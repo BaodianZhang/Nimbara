@@ -49,6 +49,11 @@ local fish = context("FishContext", 2100, true)
 fish.Enabled = false
 action(fish, "Reel", { Mouse = Enum.KeyCode.MouseLeftButton, Keyboard = Enum.KeyCode.Space, Gamepad = Enum.KeyCode.ButtonA, Touch = false })
 
+-- Strike meter for mining and chopping.
+local strike = context("StrikeContext", 2050, true)
+strike.Enabled = false
+action(strike, "Strike", { Mouse = Enum.KeyCode.MouseLeftButton, Keyboard = Enum.KeyCode.Space, Gamepad = Enum.KeyCode.ButtonA, Touch = false })
+
 -- Combat is only enabled while the player stands on the raid island.
 local combat = context("CombatContext", 1800, false)
 combat.Enabled = false

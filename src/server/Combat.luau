@@ -126,13 +126,13 @@ end
 function Combat.equip(player: Player, id)
 	local data = DataService.get(player)
 	local def = type(id) == "string" and Config.Items[id]
-	if not def or not (def.weapon or def.armor) then
+	if not def or not (def.weapon or def.armor or def.tool) then
 		return false, "Can't equip that"
 	end
 	if (data.inv[id] or 0) <= 0 then
 		return false, "You don't have one"
 	end
-	local slot = if def.weapon then "weapon" else "armor"
+	local slot = if def.weapon then "weapon" elseif def.tool then def.tool else "armor"
 	data.gear[slot] = if data.gear[slot] == id then "" else id
 	applyHealth(player)
 	updateHeldWeapon(player)

@@ -50,7 +50,8 @@ function DataService.template()
 		island = { tier = 1, blocks = {}, plots = {}, creatures = {} },
 		daily = { day = -1, list = {}, bonus = false },
 		stats = { mined = 0, chopped = 0, fished = 0, harvested = 0, placed = 0, visits = 0, crafted = 0, defeated = 0, raids = 0 },
-		gear = { weapon = "", armor = "" },
+		gear = { weapon = "", armor = "", pick = "", axe = "", rod = "" },
+		bag = 1,
 		raid = { week = -1, cleared = false },
 		lastSeen = os.time(),
 	}

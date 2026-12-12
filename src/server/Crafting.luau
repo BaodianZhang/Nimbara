@@ -33,17 +33,23 @@ function Crafting.craft(player: Player, out, count)
 	if made == 0 then
 		return false, "Not enough materials"
 	end
-	Progress.addItem(player, recipe.out, made)
+	local got = Progress.addItem(player, recipe.out, made * (recipe.makes or 1))
 	data.stats.crafted += made
 	Progress.addXP(player, "Crafting", recipe.xp * made)
 	Progress.challenge(player, "craft", made)
 	local def = Config.Items[recipe.out]
-	Progress.notify(player, string.format("Crafted %s%s", if made > 1 then made .. "x " else "", def.name), "gain")
-	-- the first weapon or armour you make is equipped automatically
+	Progress.notify(player, string.format("Crafted %s%s", if got > 1 then got .. "x " else "", def.name), "gain")
+	-- the first weapon or armour you make is equipped automatically; better tools replace worse ones
 	if def.weapon and data.gear.weapon == "" then
 		data.gear.weapon = recipe.out
 	elseif def.armor and data.gear.armor == "" then
 		data.gear.armor = recipe.out
+	elseif def.tool then
+		local current = Config.Items[data.gear[def.tool]] or Config.Items[Config.ToolSlots[def.tool]]
+		if def.tier > current.tier then
+			data.gear[def.tool] = recipe.out
+			Progress.notify(player, def.name .. " equipped", "info")
+		end
 	end
 	Progress.push(player)
 	return true

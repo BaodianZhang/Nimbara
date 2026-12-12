@@ -9,6 +9,7 @@ local Models = require(ReplicatedStorage.Nimbara.Models)
 local DataService = require(script.Parent.DataService)
 local Progress = require(script.Parent.Progress)
 local IslandService = require(script.Parent.IslandService)
+local Harvest = require(script.Parent.Harvest)
 
 local Gameplay = {}
 local Remotes
@@ -38,59 +39,7 @@ local function burst(pos: Vector3, color: Color3, count: number)
 	game:GetService("Debris"):AddItem(p, 1.5)
 end
 
-local function giveSummary(player: Player, gains)
-	local parts = {}
-	for _, g in gains do
-		table.insert(parts, string.format("+%d %s", g[2], g[1]))
-	end
-	Progress.notify(player, table.concat(parts, "   "), "gain")
-end
-
----------------------------------------------------------------------------------------------------
--- Gathering
-local function harvestNode(player: Player, island, node)
-	if node.depleted or not node.model then
-		return
-	end
-	local cfg = Config.Gather[node.kind]
-	local lvl = Progress.level(player, "Gathering")
-	local bonus = math.floor(lvl / 10)
-	local gains = {}
-	local pos = node.model.PrimaryPart.Position
-	if node.kind == "Rock" then
-		local stone = rng:NextInteger(2, 3) + bonus
-		Progress.addItem(player, "Stone", stone)
-		table.insert(gains, { "Cloudstone", stone })
-		local oreChance = cfg.oreChance + lvl * 0.004
-		if node.ore or rng:NextNumber() < oreChance then
-			local ore = if node.ore then rng:NextInteger(1, 2) else 1
-			Progress.addItem(player, "Ore", ore)
-			table.insert(gains, { "Glimmer Ore", ore })
-		end
-		island.data.stats.mined += 1
-		Progress.challenge(player, "mine", 1)
-		burst(pos, Color3.fromRGB(180, 186, 200), 18)
-	else
-		local wood = rng:NextInteger(2, 3) + bonus
-		Progress.addItem(player, "Wood", wood)
-		table.insert(gains, { "Sky Oak Log", wood })
-		island.data.stats.chopped += 1
-		Progress.challenge(player, "chop", 1)
-		burst(pos + Vector3.new(0, 6, 0), Color3.fromRGB(120, 190, 90), 24)
-	end
-	if rng:NextNumber() < cfg.shardChance then
-		Progress.addShards(player, 1)
-		table.insert(gains, { "Sky Shard", 1 })
-	end
-	giveSummary(player, gains)
-	Progress.addXP(player, "Gathering", cfg.xp)
-	IslandService.depleteNode(island, node)
-	task.delay(cfg.respawn, function()
-		if IslandService.get(player) == island and node.depleted then
-			IslandService.growNode(island, node)
-		end
-	end)
-end
+-- Mining and chopping live in Harvest (strike meter).
 
 ---------------------------------------------------------------------------------------------------
 -- Fishing: the server picks the bite time; the client shows it and reports the reel; the server checks it.
@@ -104,7 +53,8 @@ local function castLine(player: Player, island)
 	end
 	local lvl = Progress.level(player, "Gathering")
 	local wait = rng:NextNumber(Config.Fishing.minWait, Config.Fishing.maxWait)
-	local window = math.min(Config.Fishing.maxWindow, Config.Fishing.baseWindow + lvl * Config.Fishing.windowPerLevel)
+	local _, rod = Harvest.tool(player, "rod")
+	local window = math.min(Config.Fishing.maxWindow, Config.Fishing.baseWindow + lvl * Config.Fishing.windowPerLevel) + (rod.power - 1) * 0.25
 	fishing[player] = { active = true, biteAt = now + wait, window = window, cooldownUntil = 0 }
 	-- bobber dangling into the mist below the dock
 	local spot = island.dock.PrimaryPart
@@ -140,12 +90,16 @@ local function endFishing(player: Player)
 	end
 end
 
-local function rollCatch(lvl: number)
+-- Better rods pull rarer fish: Glowgill and Stormray weights scale with rod power.
+local function rollCatch(lvl: number, rodPower: number)
 	local total = 0
 	local options = {}
 	for _, c in Config.Fishing.catches do
-		if lvl >= c.level then
-			local w = c.weight + (c.weightPerLevel or 0) * (lvl - c.level)
+		if lvl >= c.level or (c.id == "Stormray" and rodPower >= 3) then
+			local w = c.weight + (c.weightPerLevel or 0) * math.max(0, lvl - c.level)
+			if c.id == "Glowgill" or c.id == "Stormray" then
+				w *= 1 + 0.4 * (rodPower - 1)
+			end
 			total += w
 			table.insert(options, { c, w })
 		end
@@ -178,7 +132,8 @@ function Gameplay.reel(player: Player)
 		return true
 	end
 	local lvl = Progress.level(player, "Gathering")
-	local c = rollCatch(lvl)
+	local _, rod = Harvest.tool(player, "rod")
+	local c = rollCatch(lvl, rod.power)
 	local text
 	if c.id == "Shard" then
 		Progress.addShards(player, 1)
@@ -232,8 +187,8 @@ local function refreshPlot(island, idx: number, force: boolean?)
 	else
 		local p, ready, left = cropProgress(st)
 		stage = if ready then "ready" else tostring(math.floor(p * 5))
-		prompt.ActionText = if ready then "Harvest" else "Growing"
-		prompt.ObjectText = if ready then st.c .. " is ready!" else string.format("%s  %s", st.c, fmtTime(left))
+		prompt.ActionText = if ready then "Harvest" elseif not st.w then "Water" else "Growing"
+		prompt.ObjectText = if ready then st.c .. " is ready!" else string.format("%s  %s%s%s", st.c, fmtTime(left), if st.w then "  (watered)" else "  (thirsty)", if st.f then "  +compost" else "")
 	end
 	stage = (st and st.c or "") .. stage
 	if stage ~= plot.stage or force then
@@ -283,7 +238,13 @@ function Gameplay.plant(player: Player, idx: number, crop: string)
 		return false, "Not enough coins for seeds"
 	end
 	data.coins -= def.seedCost
-	data.island.plots[tostring(idx)] = { c = crop, t = os.time() }
+	local st = { c = crop, t = os.time() }
+	-- compost is worked into the soil automatically when you have some
+	if (data.inv.Compost or 0) > 0 then
+		Progress.addItem(player, "Compost", -1)
+		st.f = 1
+	end
+	data.island.plots[tostring(idx)] = st
 	refreshPlot(island, idx, true)
 	Progress.push(player)
 	return true
@@ -321,24 +282,87 @@ local function harvest(player: Player, island, idx: number)
 		return
 	end
 	local _, ready, left = cropProgress(st)
+	local def = Config.Crops[st.c]
+	local F = Config.Farm
 	if not ready then
-		Progress.notify(player, string.format("%s will be ready in %s", st.c, fmtTime(left)), "info")
+		if not st.w then
+			-- watering once skips part of the remaining growth and improves the harvest quality
+			st.w = 1
+			st.t -= math.floor(math.min(left, def.grow * F.WaterSkip))
+			burst(island.plots[idx].base + Vector3.new(0, 2, 0), Color3.fromRGB(120, 190, 255), 14)
+			Remotes.Gather:FireAllClients("water", island.plots[idx].base)
+			Progress.addXP(player, "Farming", math.max(1, math.floor(def.xp * 0.2)))
+			refreshPlot(island, idx, true)
+		else
+			Progress.notify(player, string.format("%s will be ready in %s", st.c, fmtTime(left)), "info")
+		end
 		return
 	end
-	local def = Config.Crops[st.c]
-	local n = rng:NextInteger(def.yield[1], def.yield[2])
+	local n = rng:NextInteger(def.yield[1], def.yield[2]) + (if st.f then F.CompostYield else 0)
 	local lvl = Progress.level(player, "Farming")
-	if rng:NextNumber() < lvl * 0.01 then
-		n += 1 -- green thumb bonus
+	local care = (if st.w then F.WaterBonus else 0) + (if st.f then F.CompostBonus else 0)
+	local roll = rng:NextNumber()
+	local quality = ""
+	if roll < F.GoldChance + lvl * F.PerLevel + care * 0.4 then
+		quality = "Golden"
+		n = math.floor(n * F.GoldMult + 0.5)
+	elseif roll < F.GoldChance + F.SilverChance + lvl * F.PerLevel * 2 + care then
+		quality = "Silver"
+		n = math.floor(n * F.SilverMult + 0.5)
 	end
-	Progress.addItem(player, st.c, n)
+	local got = Progress.addItem(player, st.c, n)
 	island.data.island.plots[tostring(idx)] = nil
 	island.data.stats.harvested += 1
-	burst(island.plots[idx].base + Vector3.new(0, 2, 0), Config.Items[st.c].color, 16)
+	burst(island.plots[idx].base + Vector3.new(0, 2, 0), if quality == "Golden" then Color3.fromRGB(255, 214, 90) else Config.Items[st.c].color, if quality == "" then 16 else 34)
 	refreshPlot(island, idx, true)
-	Progress.addXP(player, "Farming", def.xp)
+	Progress.addXP(player, "Farming", def.xp + (if quality == "Golden" then def.xp else 0))
 	Progress.challenge(player, "harvest", 1)
-	Progress.notify(player, string.format("+%d %s", n, Config.Items[st.c].name), "gain")
+	Progress.notify(player, string.format("%s+%d %s", if quality ~= "" then quality .. " harvest!  " else "", got, Config.Items[st.c].name), if quality == "Golden" then "reward" else "gain")
+end
+
+-- Waters every thirsty growing plot (a quick lap of the farm), used by the farm menu button.
+function Gameplay.waterAll(player: Player)
+	local island = IslandService.get(player)
+	if not island then
+		return false, "No island"
+	end
+	local n = 0
+	for idx in island.plots do
+		local st = plotState(island, idx)
+		if st and not st.w then
+			local _, ready = cropProgress(st)
+			if not ready then
+				harvest(player, island, idx)
+				n += 1
+			end
+		end
+	end
+	if n == 0 then
+		return false, "Nothing needs water"
+	end
+	Progress.notify(player, string.format("Watered %d plot%s", n, if n == 1 then "" else "s"), "info")
+	return true
+end
+
+-- Bag upgrades are bought at the market.
+function Gameplay.upgradeBag(player: Player)
+	local data = DataService.get(player)
+	local nextTier = Config.Bag[data.bag + 1]
+	if not nextTier then
+		return false, "Your bag is as big as it gets"
+	end
+	if data.coins < nextTier.coins then
+		return false, "Not enough coins"
+	end
+	if not Progress.has(player, nextTier.cost) then
+		return false, "Missing materials"
+	end
+	Progress.take(player, nextTier.cost)
+	data.coins -= nextTier.coins
+	data.bag += 1
+	Progress.notify(player, string.format("Bag upgraded: holds %d items", nextTier.size), "level")
+	Progress.push(player)
+	return true
 end
 
 ---------------------------------------------------------------------------------------------------
@@ -433,6 +457,9 @@ function Gameplay.sell(player: Player, item: string, amount)
 	if n <= 0 or n > have then
 		return false, "You don't have that many"
 	end
+	if def.sell <= 0 then
+		return false, "That can't be sold"
+	end
 	local earned = n * def.sell
 	Progress.addItem(player, item, -n)
 	if (data.inv[item] or 0) == 0 then
@@ -503,7 +530,7 @@ function Gameplay.onPrompt(prompt: ProximityPrompt, player: Player)
 		local id = prompt.Parent.Parent:GetAttribute("NodeId")
 		local node = island.nodes[id]
 		if node then
-			harvestNode(player, island, node)
+			Harvest.begin(player, island, node)
 		end
 	elseif kind == "Fish" then
 		castLine(player, island)
@@ -544,12 +571,6 @@ function Gameplay.init(remotes)
 	end)
 	IslandService.onExpanded(function(_, island)
 		buildPlots(island)
-	end)
-	Progress.LevelChanged.Event:Connect(function(player, skill)
-		local island = IslandService.get(player)
-		if island and skill == "Gathering" then
-			IslandService.refreshHoldDurations(island)
-		end
 	end)
 	Players.PlayerRemoving:Connect(function(player)
 		endFishing(player)

@@ -9,6 +9,7 @@ local IslandService = require(script.Parent.IslandService)
 local Gameplay = require(script.Parent.Gameplay)
 local Combat = require(script.Parent.Combat)
 local Crafting = require(script.Parent.Crafting)
+local Harvest = require(script.Parent.Harvest)
 
 -- Remotes ------------------------------------------------------------------------------------------
 local remotesFolder = ReplicatedStorage.Nimbara:FindFirstChild("Remotes")
@@ -18,7 +19,7 @@ end
 remotesFolder = Instance.new("Folder")
 remotesFolder.Name = "Remotes"
 local Remotes = {}
-for _, n in { "State", "Notify", "XP", "Fishing", "OpenMenu", "Combat" } do
+for _, n in { "State", "Notify", "XP", "Fishing", "OpenMenu", "Combat", "Gather" } do
 	local r = Instance.new("RemoteEvent")
 	r.Name = n
 	r.Parent = remotesFolder
@@ -34,6 +35,7 @@ Progress.init(Remotes)
 Gameplay.init(Remotes)
 IslandService.buildPlaza()
 Combat.init(Remotes)
+Harvest.init(Remotes)
 
 -- Requests -----------------------------------------------------------------------------------------
 local handlers = {
@@ -98,6 +100,19 @@ local handlers = {
 	end,
 	Summon = function(p)
 		return Combat.summon(p)
+	end,
+	Strike = function(p, quality)
+		return Harvest.strike(p, if quality == "perfect" or quality == "good" then quality else "miss")
+	end,
+	StopStrike = function(p)
+		Harvest.stop(p)
+		return true
+	end,
+	WaterAll = function(p)
+		return Gameplay.waterAll(p)
+	end,
+	UpgradeBag = function(p)
+		return Gameplay.upgradeBag(p)
 	end,
 	Islands = function(p)
 		local list = {}
@@ -213,7 +228,7 @@ end)
 --   "call", module, fn, ...  -> module[fn](firstPlayer, ...)
 --   "get", "a.b.c" / "set", "a.b.c", value -> read/write the first player's save data
 if game:GetService("RunService"):IsStudio() then
-	local modules = { Gameplay = Gameplay, IslandService = IslandService, Progress = Progress, DataService = DataService, Combat = Combat, Crafting = Crafting }
+	local modules = { Gameplay = Gameplay, IslandService = IslandService, Progress = Progress, DataService = DataService, Combat = Combat, Crafting = Crafting, Harvest = Harvest }
 	local hook = Instance.new("BindableFunction")
 	hook.Name = "NimbaraDebug"
 	hook.OnInvoke = function(op, a, b, ...)
@@ -232,10 +247,14 @@ if game:GetService("RunService"):IsStudio() then
 		end
 		local node = DataService.get(player)
 		local keys = string.split(a, ".")
-		for i = 1, #keys - 1 do
-			node = node[tonumber(keys[i]) or keys[i]]
+		local function key(t, k) -- numeric keys for arrays, string keys for maps such as plots
+			local n = tonumber(k)
+			return if n ~= nil and t[n] ~= nil then n elseif t[k] ~= nil or n == nil then k else n
 		end
-		local last = tonumber(keys[#keys]) or keys[#keys]
+		for i = 1, #keys - 1 do
+			node = node[key(node, keys[i])]
+		end
+		local last = key(node, keys[#keys])
 		if op == "set" then
 			node[last] = b
 		end

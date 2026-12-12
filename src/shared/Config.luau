@@ -137,8 +137,99 @@ function Config.weekIndex(t: number?): number
 end
 
 Config.Gather = {
-	Rock = { xp = 8, respawn = 60, baseHold = 1.6, minHold = 0.6, oreChance = 0.12, shardChance = 0.025 },
-	Tree = { xp = 9, respawn = 75, baseHold = 1.9, minHold = 0.7, shardChance = 0.015 },
+	-- hp = strikes needed with a power-1 tool; rich nodes (sparkling) give double yield.
+	Rock = { xp = 8, respawn = 60, hp = 4, shardChance = 0.025, gem = "Skyglass", gemChance = 0.03, richChance = 0.12 },
+	OreRock = { xp = 14, respawn = 90, hp = 7, shardChance = 0.04, gem = "Skyglass", gemChance = 0.06, richChance = 0.12, tier = 2 },
+	Tree = { xp = 9, respawn = 75, hp = 4, shardChance = 0.015, gem = "Amber", gemChance = 0.03, richChance = 0.12 },
+}
+-- Strike meter: a marker sweeps a bar; Good hits deal the tool's power, Perfect hits double it and build a combo.
+Config.Strike = {
+	MinInterval = 0.28, -- server-side limit between strikes
+	SweepTime = 0.9, -- seconds for one pass of the marker (gets a little faster with Gathering level)
+	GoodWidth = 0.26, -- fraction of the bar
+	PerfectWidth = 0.07,
+	MissDamage = 0.5,
+	GemPerCombo = 0.01, -- extra gem chance per Perfect in the current combo
+	PerfectXP = 2,
+}
+
+-- Tools: higher power means fewer strikes; tier gates tougher nodes. Everyone starts with tier 1 tools.
+Config.ToolSlots = { pick = "WornPick", axe = "WornAxe", rod = "WornRod" }
+local tools = {
+	WornPick = { name = "Worn Pickaxe", tool = "pick", power = 1, tier = 1, sell = 0, color = Color3.fromRGB(140, 120, 100) },
+	StonePick = { name = "Cloudstone Pickaxe", tool = "pick", power = 2, tier = 2, sell = 15, color = Color3.fromRGB(160, 166, 178) },
+	GlimmerPick = { name = "Glimmer Pickaxe", tool = "pick", power = 3, tier = 3, sell = 60, color = Color3.fromRGB(120, 210, 255) },
+	StormPick = { name = "Storm Pickaxe", tool = "pick", power = 5, tier = 4, sell = 160, color = Color3.fromRGB(110, 120, 230) },
+	WornAxe = { name = "Worn Axe", tool = "axe", power = 1, tier = 1, sell = 0, color = Color3.fromRGB(140, 120, 100) },
+	StoneAxe = { name = "Cloudstone Axe", tool = "axe", power = 2, tier = 2, sell = 15, color = Color3.fromRGB(160, 166, 178) },
+	GlimmerAxe = { name = "Glimmer Axe", tool = "axe", power = 3, tier = 3, sell = 60, color = Color3.fromRGB(120, 210, 255) },
+	StormAxe = { name = "Storm Axe", tool = "axe", power = 5, tier = 4, sell = 160, color = Color3.fromRGB(110, 120, 230) },
+	WornRod = { name = "Worn Rod", tool = "rod", power = 1, tier = 1, sell = 0, color = Color3.fromRGB(140, 120, 100) },
+	WoolRod = { name = "Woolline Rod", tool = "rod", power = 2, tier = 2, sell = 40, color = Color3.fromRGB(240, 240, 250) },
+	GlimmerRod = { name = "Glimmer Rod", tool = "rod", power = 3, tier = 3, sell = 90, color = Color3.fromRGB(120, 210, 255) },
+}
+for id, def in tools do
+	def.noBag = true
+	Config.Items[id] = def
+end
+local extra = {
+	Skyglass = { name = "Skyglass Gem", sell = 45, color = Color3.fromRGB(150, 230, 255) },
+	Amber = { name = "Sky Amber", sell = 30, color = Color3.fromRGB(255, 180, 70) },
+	Compost = { name = "Compost", sell = 2, color = Color3.fromRGB(110, 84, 58) },
+}
+for id, def in extra do
+	Config.Items[id] = def
+end
+Config.Items.WardenCore.noBag = true
+for _, id in { "Skyglass", "Amber", "Compost", "StonePick", "StoneAxe", "WoolRod", "GlimmerPick", "GlimmerAxe", "GlimmerRod", "StormPick", "StormAxe" } do
+	table.insert(Config.ItemOrder, id)
+end
+local toolRecipes = {
+	{ out = "Compost", cost = { Wood = 2, Skywheat = 2 }, level = 1, xp = 4, cat = "Farming", makes = 3 },
+	{ out = "StonePick", cost = { Wood = 8, Stone = 16 }, level = 1, xp = 18, cat = "Tools" },
+	{ out = "StoneAxe", cost = { Wood = 10, Stone = 12 }, level = 1, xp = 18, cat = "Tools" },
+	{ out = "WoolRod", cost = { Wood = 8, Wool = 2 }, level = 3, xp = 26, cat = "Tools" },
+	{ out = "GlimmerPick", cost = { Ore = 12, Wood = 10, Skyglass = 1 }, level = 5, xp = 50, cat = "Tools" },
+	{ out = "GlimmerAxe", cost = { Ore = 10, Wood = 14, Amber = 1 }, level = 5, xp = 50, cat = "Tools" },
+	{ out = "GlimmerRod", cost = { Ore = 8, Glowgill = 4, Amber = 1 }, level = 6, xp = 55, cat = "Tools" },
+	{ out = "StormPick", cost = { Ore = 24, Stormray = 2, Skyglass = 3, MistEssence = 10 }, level = 10, xp = 110, cat = "Tools" },
+	{ out = "StormAxe", cost = { Ore = 20, Stormray = 2, Amber = 3, MistEssence = 10 }, level = 10, xp = 110, cat = "Tools" },
+}
+for i, r in toolRecipes do
+	table.insert(Config.Recipes, i, r)
+end
+
+-- Bag: everything you carry except tools, gear and Warden Cores shares one capacity.
+Config.Bag = {
+	{ size = 80 },
+	{ size = 150, coins = 250, cost = {} },
+	{ size = 250, coins = 800, cost = { Wool = 3 } },
+	{ size = 400, coins = 2000, cost = { Wool = 8, Skyglass = 2 } },
+	{ size = 600, coins = 5500, cost = { Wool = 12, Amber = 4, Skyglass = 4 } },
+	{ size = 900, coins = 14000, cost = { Wool = 20, WardenCore = 2 } },
+}
+function Config.bagUsed(inv): number
+	local n = 0
+	for id, c in inv do
+		local def = Config.Items[id]
+		if def and not def.noBag and not def.weapon and not def.armor then
+			n += c
+		end
+	end
+	return n
+end
+
+-- Crop care: watering once per crop skips part of its growth; compost is used automatically at planting.
+Config.Farm = {
+	WaterSkip = 0.3, -- fraction of the grow time removed by watering
+	SilverChance = 0.18,
+	GoldChance = 0.03,
+	PerLevel = 0.004, -- extra silver and gold chance per Farming level
+	WaterBonus = 0.12,
+	CompostBonus = 0.15,
+	SilverMult = 1.5,
+	GoldMult = 2.5,
+	CompostYield = 1,
 }
 
 Config.Fishing = {

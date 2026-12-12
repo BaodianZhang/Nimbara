@@ -270,13 +270,13 @@ local function spawnNodes(island)
 	island.nodes = island.nodes or {}
 	for _, t in trees do
 		if not island.nodes[t.id] then
-			island.nodes[t.id] = { id = t.id, kind = "Tree", pos = IslandService.groundAt(world(island, t.pos)), rng = Random.new(island.seed + #t.id * 31 + t.pos.X) }
+			island.nodes[t.id] = { id = t.id, kind = "Tree", rich = math.random() < Config.Gather.Tree.richChance, pos = IslandService.groundAt(world(island, t.pos)), rng = Random.new(island.seed + #t.id * 31 + t.pos.X) }
 			IslandService.growNode(island, island.nodes[t.id])
 		end
 	end
 	for _, r in rocks do
 		if not island.nodes[r.id] then
-			island.nodes[r.id] = { id = r.id, kind = "Rock", ore = r.ore, pos = IslandService.groundAt(world(island, r.pos)), rng = Random.new(island.seed + r.pos.Z * 3) }
+			island.nodes[r.id] = { id = r.id, kind = "Rock", ore = r.ore, rich = math.random() < Config.Gather.Rock.richChance, pos = IslandService.groundAt(world(island, r.pos)), rng = Random.new(island.seed + r.pos.Z * 3) }
 			IslandService.growNode(island, island.nodes[r.id])
 		end
 	end
@@ -356,9 +356,7 @@ function IslandService.growNode(island, node)
 		node.stub = nil
 	end
 	node.depleted = false
-	local cfg = Config.Gather[node.kind]
-	local lvl = Progress.level(island.owner, "Gathering")
-	local hold = math.max(cfg.minHold, cfg.baseHold - lvl * 0.03)
+	local rich = if node.rich then "Rich " else ""
 	if node.kind == "Tree" then
 		local m, blobs = Models.tree(island.folder.Nodes, node.pos, Random.new(node.rng:NextInteger(1, 1e6)))
 		node.model = m
@@ -366,13 +364,27 @@ function IslandService.growNode(island, node)
 		for _, b in blobs do
 			Terrain:FillBall(b[1], b[2], Enum.Material.LeafyGrass)
 		end
-		prompt(m.PrimaryPart, "Chop", "Sky Oak", hold, "Tree")
+		prompt(m.PrimaryPart, "Chop", rich .. "Sky Oak", 0, "Tree")
 	else
 		local m = Models.rock(island.folder.Nodes, node.pos, Random.new(node.rng:NextInteger(1, 1e6)), node.ore)
 		node.model = m
-		prompt(m.PrimaryPart, "Mine", if node.ore then "Glimmer Rock" else "Cloudstone Rock", hold, "Rock")
+		prompt(m.PrimaryPart, "Mine", rich .. (if node.ore then "Glimmer Rock (Cloudstone Pickaxe)" else "Cloudstone Rock"), 0, "Rock")
+	end
+	if node.rich then
+		-- rich nodes glitter so they are worth seeking out
+		local pe = Instance.new("ParticleEmitter")
+		pe.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+		pe.Color = ColorSequence.new(Color3.fromRGB(255, 230, 140))
+		pe.LightEmission = 1
+		pe.Size = NumberSequence.new(0.45, 0)
+		pe.Lifetime = NumberRange.new(0.8, 1.4)
+		pe.Rate = 8
+		pe.Speed = NumberRange.new(0.5, 1.5)
+		pe.SpreadAngle = Vector2.new(180, 180)
+		pe.Parent = node.model.PrimaryPart
 	end
 	node.model:SetAttribute("NodeId", node.id)
+	node.model:SetAttribute("Rich", node.rich == true)
 end
 
 function IslandService.depleteNode(island, node)
@@ -389,18 +401,6 @@ function IslandService.depleteNode(island, node)
 	node.model = nil
 end
 
-function IslandService.refreshHoldDurations(island)
-	local lvl = Progress.level(island.owner, "Gathering")
-	for _, node in island.nodes do
-		if node.model and node.model.PrimaryPart then
-			local cfg = Config.Gather[node.kind]
-			local p = node.model.PrimaryPart:FindFirstChildOfClass("ProximityPrompt")
-			if p then
-				p.HoldDuration = math.max(cfg.minHold, cfg.baseHold - lvl * 0.03)
-			end
-		end
-	end
-end
 
 local function buildFeatures(island)
 	local f = island.folder.Features

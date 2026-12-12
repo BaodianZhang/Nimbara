@@ -31,6 +31,7 @@ local function snapshot(data)
 		daily = data.daily,
 		stats = data.stats,
 		gear = data.gear,
+		bag = data.bag,
 		raidCleared = data.raid.week == Config.weekIndex() and data.raid.cleared,
 		nextWeek = (Config.weekIndex() + 1) * 7 * 86400 + 4 * 86400,
 	}
@@ -77,13 +78,34 @@ function Progress.addShards(player: Player, n: number)
 	Progress.push(player)
 end
 
-function Progress.addItem(player: Player, item: string, n: number)
+function Progress.bagSize(player: Player): number
 	local data = DataService.get(player)
+	local tier = Config.Bag[data and data.bag or 1] or Config.Bag[1]
+	return tier.size
+end
+
+-- Adds (or removes, n < 0) items. Gains that count toward the bag are capped by its free space;
+-- returns how many were actually added.
+local lastFullWarning: { [Player]: number } = {}
+function Progress.addItem(player: Player, item: string, n: number): number
+	local data = DataService.get(player)
+	local def = Config.Items[item]
+	if n > 0 and def and not def.noBag and not def.weapon and not def.armor then
+		local free = Progress.bagSize(player) - Config.bagUsed(data.inv)
+		if n > free then
+			n = math.max(0, free)
+			if os.clock() - (lastFullWarning[player] or 0) > 6 then
+				lastFullWarning[player] = os.clock()
+				Progress.notify(player, "Your bag is full! Sell, craft or upgrade your bag at the market.", "error")
+			end
+		end
+	end
 	data.inv[item] = (data.inv[item] or 0) + n
 	if data.inv[item] <= 0 then
 		data.inv[item] = nil
 	end
 	Progress.push(player)
+	return n
 end
 
 function Progress.has(player: Player, cost): boolean

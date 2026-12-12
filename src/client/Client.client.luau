@@ -217,11 +217,28 @@ end
 
 menus.Market = function()
 	windowTitle.Text = "Market"
-	windowSub.Text = "Sell what you gather and grow. Trading with other players opens in a later update."
+	windowSub.Text = "Sell what you gather and grow, and buy a bigger bag."
+	local bagTier = state.bag or 1
+	local nextBag = Config.Bag[bagTier + 1]
+	local br = row(66)
+	if nextBag then
+		local parts = { UI.formatNumber(nextBag.coins) .. " coins" }
+		local okMats = state.coins >= nextBag.coins
+		for item, n in nextBag.cost do
+			table.insert(parts, n .. " " .. Config.Items[item].name)
+			if (state.inv[item] or 0) < n then
+				okMats = false
+			end
+		end
+		rowText(br, string.format("Bag  %d / %d", Config.bagUsed(state.inv), Config.Bag[bagTier].size), string.format("Upgrade to %d: %s", nextBag.size, table.concat(parts, ", ")), C.gold)
+		rowButtons(br, { { "Upgrade", act("UpgradeBag"), C.gold, 90, okMats } })
+	else
+		rowText(br, string.format("Bag  %d / %d", Config.bagUsed(state.inv), Config.Bag[bagTier].size), "Your bag is fully upgraded.", C.gold)
+	end
 	local any, total = false, 0
 	for _, id in Config.ItemOrder do
 		local n = state.inv[id] or 0
-		if n > 0 then
+		if n > 0 and Config.Items[id].sell > 0 then
 			any = true
 			local def = Config.Items[id]
 			total += n * def.sell
@@ -240,6 +257,13 @@ end
 menus.Seeds = function(plotIdx)
 	windowTitle.Text = "Plant Seeds"
 	windowSub.Text = "Crops keep growing while you are away (counted for up to 2 hours)."
+	note(string.format("Water growing crops to skip part of their growth. Compost (%d in your bag, craft it at the workbench) is worked in when you plant: +1 yield. Care raises the chance of Silver and Golden harvests.", state.inv.Compost or 0))
+	local wr = row(46)
+	wr.BackgroundTransparency = 1
+	rowButtons(wr, { { "Water all", function()
+		closeWindow()
+		act("WaterAll")()
+	end, C.accent, 110 } })
 	local lvl = state.skills.Farming.level
 	for _, id in Config.CropOrder do
 		local def = Config.Crops[id]
@@ -358,7 +382,18 @@ end
 menus.Bag = function()
 	windowTitle.Text = "Bag"
 	local s = state.stats
-	windowSub.Text = string.format("Rocks mined %d  -  trees chopped %d  -  fish caught %d  -  harvests %d", s.mined, s.chopped, s.fished, s.harvested)
+	windowSub.Text = string.format("Bag %d / %d   -   rocks %d  -  trees %d  -  fish %d  -  harvests %d", Config.bagUsed(state.inv), Config.Bag[state.bag or 1].size, s.mined, s.chopped, s.fished, s.harvested)
+	-- tools in use
+	local tr = row(56)
+	local names = {}
+	for _, slot in { "pick", "axe", "rod" } do
+		local id = state.gear and state.gear[slot]
+		if not id or id == "" or (state.inv[id] or 0) <= 0 then
+			id = Config.ToolSlots[slot]
+		end
+		table.insert(names, string.format("%s (power %d)", Config.Items[id].name, Config.Items[id].power))
+	end
+	rowText(tr, "Tools", table.concat(names, "  -  "), C.accent)
 	local grid = new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, -8, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Parent = content }, {
 		new("UIGridLayout", { CellSize = UDim2.fromOffset(108, 74), CellPadding = UDim2.fromOffset(8, 8), SortOrder = Enum.SortOrder.LayoutOrder }),
 	})
@@ -382,14 +417,14 @@ menus.Bag = function()
 	for _, id in Config.ItemOrder do
 		local def = Config.Items[id]
 		local n = state.inv[id] or 0
-		if n > 0 and (def.weapon or def.armor or def.heal) then
+		if n > 0 and (def.weapon or def.armor or def.heal or def.tool) then
 			if not gearAny then
 				gearAny = true
-				UI.label({ Text = "Gear & Food", FontFace = UI.Bold, TextSize = 18, Size = UDim2.new(1, -8, 0, 26), Parent = content })
+				UI.label({ Text = "Tools, Gear & Food", FontFace = UI.Bold, TextSize = 18, Size = UDim2.new(1, -8, 0, 26), Parent = content })
 			end
 			local r = row()
-			local equipped = state.gear and (state.gear.weapon == id or state.gear.armor == id)
-			local info = if def.weapon then string.format("%d damage per hit", def.weapon) elseif def.armor then string.format("+%d max health", def.armor) else string.format("Restores %d health", def.heal)
+			local equipped = state.gear and (state.gear.weapon == id or state.gear.armor == id or (def.tool and state.gear[def.tool] == id))
+			local info = if def.weapon then string.format("%d damage per hit", def.weapon) elseif def.armor then string.format("+%d max health", def.armor) elseif def.tool then string.format("power %d, tier %d", def.power, def.tier) else string.format("Restores %d health", def.heal)
 			rowText(r, string.format("%s  x%d", def.name, n), info .. (if equipped then "  -  equipped" else ""), if equipped then C.good else def.color)
 			if def.heal then
 				rowButtons(r, { { "Eat", act("Eat", id), C.good } })
@@ -404,8 +439,16 @@ menus.Craft = function()
 	windowTitle.Text = "Workbench"
 	local lvl = state.skills.Crafting.level
 	windowSub.Text = string.format("Crafting level %d. Gear for the Gale Spire, food that heals, and goods worth more than their parts.", lvl)
+	local ordered = {}
+	for _, cat in { "Tools", "Farming", "Food", "Gear", "Goods" } do
+		for _, r in Config.Recipes do
+			if r.cat == cat then
+				table.insert(ordered, r)
+			end
+		end
+	end
 	local lastCat = nil
-	for _, r in Config.Recipes do
+	for _, r in ordered do
 		if r.cat ~= lastCat then
 			lastCat = r.cat
 			UI.label({ Text = r.cat, FontFace = UI.Bold, TextSize = 18, Size = UDim2.new(1, -8, 0, 24), Parent = content })
@@ -418,7 +461,7 @@ menus.Craft = function()
 				can = false
 			end
 		end
-		local info = if def.weapon then string.format("%d dmg", def.weapon) elseif def.armor then string.format("+%d HP", def.armor) elseif def.heal then string.format("heals %d", def.heal) else string.format("sells %d", def.sell)
+		local info = if def.weapon then string.format("%d dmg", def.weapon) elseif def.armor then string.format("+%d HP", def.armor) elseif def.tool then string.format("power %d", def.power) elseif def.heal then string.format("heals %d", def.heal) elseif r.makes then string.format("makes %d", r.makes) else string.format("sells %d", def.sell)
 		local rr = row(66)
 		rowText(rr, def.name .. "  (" .. info .. ")", if locked then "Unlocks at Crafting " .. r.level else costText(r.cost), if locked then C.sub elseif can then def.color else C.text)
 		rowButtons(rr, { { "Craft", act("Craft", r.out, 1), C.good, 70, can }, { "x5", act("Craft", r.out, 5), C.panel2, 48, can } })
@@ -1096,6 +1139,144 @@ task.spawn(function()
 			watch(d)
 		end
 		raid.DescendantAdded:Connect(watch)
+	end
+end)
+
+---------------------------------------------------------------------------------------------------
+-- Strike meter: mining and chopping. A marker sweeps the bar; strike inside the green zone for a
+-- Good hit, inside the gold centre for a Perfect (double damage, builds a combo that raises gem odds).
+local StrikeContext = Inputs:WaitForChild("StrikeContext", 10)
+local strikePanel = scaled(UI.panel({ Visible = false, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -150), Size = UDim2.fromOffset(420, 150), Parent = gui }))
+local strikeTitle = UI.label({ Text = "", FontFace = UI.Bold, TextSize = 18, Position = UDim2.fromOffset(14, 8), Size = UDim2.new(1, -60, 0, 22), Parent = strikePanel })
+local strikeTool = UI.label({ Text = "", TextSize = 13, TextColor3 = C.sub, Position = UDim2.fromOffset(14, 30), Size = UDim2.new(1, -60, 0, 16), Parent = strikePanel })
+UI.button("X", C.panel2, function()
+	act("StopStrike")()
+end, { Size = UDim2.fromOffset(32, 32), Position = UDim2.new(1, -42, 0, 10), TextColor3 = C.text, Parent = strikePanel })
+local nodeHpBack = new("Frame", { BackgroundColor3 = Color3.fromRGB(30, 36, 48), BorderSizePixel = 0, Position = UDim2.fromOffset(14, 52), Size = UDim2.new(1, -28, 0, 8), Parent = strikePanel }, { UI.corner(4) })
+local nodeHpFill = new("Frame", { BackgroundColor3 = Color3.fromRGB(240, 196, 110), BorderSizePixel = 0, Size = UDim2.fromScale(1, 1), Parent = nodeHpBack }, { UI.corner(4) })
+local track = new("Frame", { BackgroundColor3 = Color3.fromRGB(24, 28, 38), BorderSizePixel = 0, Position = UDim2.fromOffset(14, 70), Size = UDim2.new(1, -28, 0, 30), ClipsDescendants = true, Parent = strikePanel }, { UI.corner(8) })
+local goodZone = new("Frame", { BackgroundColor3 = Color3.fromRGB(90, 190, 110), BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0), Size = UDim2.fromScale(0.25, 1), Parent = track })
+local perfectZone = new("Frame", { BackgroundColor3 = Color3.fromRGB(255, 214, 90), BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0), Size = UDim2.fromScale(0.07, 1), Parent = track })
+local marker = new("Frame", { BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.new(0, 5, 1, 8), Position = UDim2.fromScale(0, 0.5), ZIndex = 3, Parent = track }, { UI.corner(2) })
+local strikeResult = UI.label({ Text = "", FontFace = UI.Bold, TextSize = 18, TextXAlignment = Enum.TextXAlignment.Center, Position = UDim2.fromOffset(0, 106), Size = UDim2.new(1, 0, 0, 22), Parent = strikePanel })
+local strikeHint = UI.label({ Text = "", TextSize = 13, TextColor3 = C.sub, TextXAlignment = Enum.TextXAlignment.Center, Position = UDim2.fromOffset(0, 128), Size = UDim2.new(1, 0, 0, 16), Parent = strikePanel })
+local strikeBtn = scaled(UI.button("Strike!", C.gold, nil, { Visible = false, AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -16, 1, -160), Size = UDim2.fromOffset(120, 70), TextSize = 22, Parent = gui }))
+if StrikeContext then
+	StrikeContext.Enabled = false
+	local b = StrikeContext.Strike:FindFirstChild("Touch")
+	if b then
+		b.UIButton = strikeBtn
+	end
+end
+
+local striking = nil
+local strikeRng = Random.new()
+local function newZone()
+	if striking then
+		striking.center = strikeRng:NextNumber(0.18, 0.82)
+		goodZone.Position = UDim2.fromScale(striking.center, 0)
+		perfectZone.Position = UDim2.fromScale(striking.center, 0)
+	end
+end
+local function endStrike()
+	striking = nil
+	strikePanel.Visible = false
+	strikeBtn.Visible = false
+	if StrikeContext then
+		StrikeContext.Enabled = false
+	end
+end
+local function markerX(): number
+	local u = ((os.clock() - striking.t0) / striking.sweep) % 2
+	return if u < 1 then u else 2 - u
+end
+local function doStrike()
+	local s = striking
+	if not s or building or os.clock() - s.last < 0.3 then
+		return
+	end
+	s.last = os.clock()
+	local d = math.abs(markerX() - s.center)
+	local quality = if d <= s.perfect / 2 then "perfect" elseif d <= s.good / 2 then "good" else "miss"
+	if quality == "perfect" then
+		s.combo += 1
+		strikeResult.Text = if s.combo > 1 then string.format("PERFECT  x%d", s.combo) else "PERFECT!"
+		strikeResult.TextColor3 = C.gold
+	elseif quality == "good" then
+		s.combo = 0
+		strikeResult.Text = "Good"
+		strikeResult.TextColor3 = C.good
+	else
+		s.combo = 0
+		strikeResult.Text = "Glancing blow"
+		strikeResult.TextColor3 = C.sub
+	end
+	playSwing(player)
+	newZone()
+	task.spawn(function()
+		local ok, hp = call("Strike", quality)
+		if ok and striking == s and hp then
+			nodeHpFill.Size = UDim2.fromScale(math.clamp(hp / s.max, 0, 1), 1)
+		end
+	end)
+end
+if StrikeContext then
+	StrikeContext.Strike.Pressed:Connect(function()
+		if UserInputService.PreferredInput ~= Enum.PreferredInput.Touch and isOverGui() then
+			return
+		end
+		doStrike()
+	end)
+end
+RunService.RenderStepped:Connect(function()
+	if striking then
+		marker.Position = UDim2.fromScale(markerX(), 0.5)
+		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+		if not root or (root.Position - striking.pos).Magnitude > 16 then
+			endStrike()
+			act("StopStrike")()
+		end
+	end
+end)
+
+local chipColors = { Tree = Color3.fromRGB(176, 130, 84), Rock = Color3.fromRGB(170, 172, 180) }
+Remotes.Gather.OnClientEvent:Connect(function(kind, a, b, c, d)
+	if kind == "start" then
+		striking = { sweep = a.sweep, good = a.good, perfect = a.perfect, max = a.max, pos = a.pos, t0 = os.clock(), last = 0, combo = 0, center = 0.5 }
+		strikeTitle.Text = (if a.rich then "Rich " else "") .. a.name
+		strikeTitle.TextColor3 = if a.rich then C.gold else C.text
+		strikeTool.Text = "Using " .. a.tool
+		nodeHpFill.Size = UDim2.fromScale(math.clamp(a.hp / a.max, 0, 1), 1)
+		goodZone.Size = UDim2.fromScale(a.good, 1)
+		perfectZone.Size = UDim2.fromScale(a.perfect, 1)
+		strikeResult.Text = ""
+		local input = UserInputService.PreferredInput
+		strikeHint.Text = if input == Enum.PreferredInput.Touch then "Tap Strike when the marker is in the gold" elseif input == Enum.PreferredInput.Gamepad then "Press A when the marker is in the gold" else "Click or press Space when the marker is in the gold"
+		newZone()
+		strikePanel.Visible = true
+		strikeBtn.Visible = input == Enum.PreferredInput.Touch
+		if StrikeContext then
+			StrikeContext.Enabled = true
+		end
+	elseif kind == "stop" or kind == "done" then
+		if kind == "done" and striking then
+			strikeResult.Text = string.format("Broken! %d / %d perfect", a, b)
+			task.delay(0.25, endStrike)
+		else
+			endStrike()
+		end
+	elseif kind == "hit" then
+		burstAt(a + Vector3.new(0, if b == "Tree" then 3 else 1, 0), chipColors[b] or chipColors.Rock, if c == "perfect" then 10 else 5, 0.35)
+		if d ~= player then
+			playSwing(d)
+		end
+	elseif kind == "gem" then
+		toast("Rare find: " .. a .. "!", "reward")
+		burstAt(b + Vector3.new(0, 2, 0), Color3.fromRGB(255, 230, 140), 24, 0.6)
+	elseif kind == "burst" then
+		burstAt(a, b, c, 0.6)
+	elseif kind == "water" then
+		burstAt(a + Vector3.new(0, 1.5, 0), Color3.fromRGB(130, 190, 255), 12, 0.4)
 	end
 end)
 
