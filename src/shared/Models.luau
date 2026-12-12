@@ -1,6 +1,7 @@
 -- Procedural visuals for Nimbara. Everything is built from tapered limbs, ellipsoids and faceted
 -- wedges so that props read as organic shapes rather than plain boxes.
 local Config = require(script.Parent.Config)
+local CollectionService = game:GetService("CollectionService")
 
 local Models = {}
 
@@ -245,6 +246,32 @@ function Models.scenery(parent: Instance, kind: string, base: Vector3, rng: Rand
 				Color = Color3.fromRGB(96, 140, 64),
 			})
 		end
+	elseif kind == "Glowcaps" then
+		-- bioluminescent mushrooms: plain by day, the caps light up after dusk (client Ambience)
+		local tint = if rng:NextNumber() < 0.5 then Color3.fromRGB(120, 230, 255) else Color3.fromRGB(196, 150, 255)
+		local brightest
+		for i = 1, rng:NextInteger(4, 7) do
+			local s = if i == 1 then 1.5 else rnd(rng, 0.55, 1.1)
+			local p = base + (if i == 1 then Vector3.zero else Vector3.new(rnd(rng, -1.6, 1.6), 0, rnd(rng, -1.6, 1.6)))
+			local lean = Vector3.new(rnd(rng, -0.25, 0.25), 1, rnd(rng, -0.25, 0.25)).Unit
+			local top = p + lean * (1.1 * s)
+			limb(m, p - Vector3.new(0, 0.2, 0), top, 0.16 * s, { CanCollide = false, CanQuery = false, Color = Color3.fromRGB(226, 222, 206), Material = Enum.Material.SmoothPlastic })
+			local cap = blob(m, CFrame.lookAt(top, top + lean) * CFrame.Angles(-math.pi / 2, 0, 0), Vector3.new(1.3 * s, 0.55 * s, 1.3 * s), { CanCollide = false, CanQuery = false, Color = tint:Lerp(Color3.fromRGB(90, 96, 120), 0.45), Material = Enum.Material.SmoothPlastic })
+			cap:SetAttribute("GlowColor", tint)
+			CollectionService:AddTag(cap, "NightGlow")
+			if i == 1 then
+				brightest = cap
+			end
+		end
+		local l = Instance.new("PointLight")
+		l.Color = tint
+		l.Range = 11
+		l.Brightness = 0
+		l.Shadows = false
+		l:SetAttribute("Night", 1.4)
+		l:SetAttribute("Day", 0)
+		CollectionService:AddTag(l, "NightLight")
+		l.Parent = brightest
 	else -- Flowers
 		local palette = { Color3.fromRGB(250, 214, 92), Color3.fromRGB(236, 132, 178), Color3.fromRGB(170, 150, 240), Color3.fromRGB(252, 250, 244) }
 		local col = palette[rng:NextInteger(1, #palette)]
@@ -530,7 +557,20 @@ local function furniture(id: string, cf: CFrame): Model
 		l.Range = 18
 		l.Brightness = 1.2
 		l.Shadows = true
+		l:SetAttribute("Night", 2.2)
+		l:SetAttribute("Day", 0.4)
+		CollectionService:AddTag(l, "NightLight")
 		l.Parent = core
+		-- soft halo around the glass that only shows after dark
+		local halo = Instance.new("PointLight")
+		halo.Name = "Halo"
+		halo.Color = Color3.fromRGB(255, 176, 96)
+		halo.Range = 6
+		halo.Brightness = 0
+		halo:SetAttribute("Night", 3)
+		halo:SetAttribute("Day", 0)
+		CollectionService:AddTag(halo, "NightLight")
+		halo.Parent = core
 	elseif id == "Bench" then
 		for i = -1, 1 do
 			part(m, { Size = Vector3.new(3.8, 0.2, 0.42), CFrame = cf * CFrame.new(0, -0.6, i * 0.48), Material = wood.Material, Color = wood.Color })

@@ -324,7 +324,7 @@ local function decorate(island)
 		if ok then
 			table.insert(placed, p)
 			local roll = rng:NextNumber()
-			local kind = if roll < 0.45 then "Bush" elseif roll < 0.75 then "Flowers" else "Stones"
+			local kind = if roll < 0.42 then "Bush" elseif roll < 0.68 then "Flowers" elseif roll < 0.84 then "Stones" else "Glowcaps"
 			local m = Models.scenery(folder, kind, IslandService.groundAt(world(island, p)), Random.new(rng:NextInteger(1, 1e6)))
 			m:SetAttribute("Cell", ci .. "," .. cj)
 		end
@@ -422,6 +422,15 @@ local function buildFeatures(island)
 	local wPos = IslandService.groundAt(world(island, LAYOUT.workbench))
 	local bench = Models.workbench(f, CFrame.lookAt(wPos, Vector3.new(island.center.X, wPos.Y, island.center.Z)) * CFrame.Angles(0, math.pi, 0))
 	prompt(bench.PrimaryPart, "Craft", "Workbench", 0, "Workbench")
+	-- a lantern post beside each landmark so the island reads at night
+	for _, at in { heartPos, mPos, wPos, penPos + (island.center - penPos) * Vector3.new(1, 0, 1).Unit * (LAYOUT.penRadius - 5) } do
+		local inward = ((island.center - at) * Vector3.new(1, 0, 1)).Unit
+		local side = inward:Cross(Vector3.yAxis)
+		local spot = IslandService.groundAt(at + inward * 5 + side * 3.5)
+		local lantern = Models.buildPiece("Lantern", CFrame.lookAt(spot + Vector3.new(0, 2, 0), spot + Vector3.new(0, 2, 0) + side))
+		lantern.Name = "Lantern"
+		lantern.Parent = f
+	end
 	buildDock(island)
 end
 

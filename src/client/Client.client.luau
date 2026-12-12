@@ -1516,6 +1516,7 @@ end)
 
 local MobFx = require(script.Parent.MobFx)
 MobFx.init({ fxFolder = fxFolder, burstAt = burstAt, sparksAt = sparksAt, streak = streak })
+require(script.Parent.Ambience).init()
 
 Remotes.Combat.OnClientEvent:Connect(function(kind, a, b, c, d, e)
 	if kind == "hit" then
