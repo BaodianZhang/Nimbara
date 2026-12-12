@@ -88,7 +88,7 @@ cc.Parent = Lighting
 -- Terrain look ------------------------------------------------------------------------------------
 local terrain = workspace.Terrain
 terrain.Decoration = true
-terrain:SetAttribute("GrassLength", 0.5) -- short lawn so plots and paths stay visible
+terrain.GrassLength = 0.35 -- short lawn so plots and paths stay visible
 terrain:SetMaterialColor(Enum.Material.Grass, Color3.fromRGB(104, 156, 72))
 terrain:SetMaterialColor(Enum.Material.LeafyGrass, Color3.fromRGB(78, 132, 60))
 terrain:SetMaterialColor(Enum.Material.Ground, Color3.fromRGB(112, 86, 62))

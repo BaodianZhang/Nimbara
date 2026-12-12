@@ -110,9 +110,20 @@ local rayParams = RaycastParams.new()
 rayParams.FilterType = Enum.RaycastFilterType.Include
 rayParams.FilterDescendantsInstances = { Terrain }
 
+-- Ground height under a point, looking through tree canopies (LeafyGrass voxels).
 function IslandService.groundAt(pos: Vector3): Vector3
-	local res = workspace:Raycast(Vector3.new(pos.X, Config.IslandTopY + 30, pos.Z), Vector3.new(0, -60, 0), rayParams)
-	return if res then res.Position else Vector3.new(pos.X, Config.IslandTopY, pos.Z)
+	local from = Vector3.new(pos.X, Config.IslandTopY + 30, pos.Z)
+	for _ = 1, 6 do
+		local res = workspace:Raycast(from, Vector3.new(0, Config.IslandTopY - 40 - from.Y, 0), rayParams)
+		if not res then
+			break
+		end
+		if res.Material ~= Enum.Material.LeafyGrass then
+			return res.Position
+		end
+		from = res.Position - Vector3.new(0, 1, 0)
+	end
+	return Vector3.new(pos.X, Config.IslandTopY, pos.Z)
 end
 
 -- Repaint the lawn (grass voxels only): dirt paths, tilled farm soil and a cobbled ring around the Heart.
@@ -152,9 +163,12 @@ end
 
 ---------------------------------------------------------------------------------------------------
 -- Resource node placement: fixed candidate lists per island, so nodes keep their spots on expansion.
-local function inExclusion(p: Vector3, radius: number): boolean
+local function inExclusion(p: Vector3, radius: number, tree: boolean?): boolean
 	if p.Magnitude > radius - 7 then
 		return true
+	end
+	if tree and p.X < 4 and p.X > -45 and p.Z > -6 and p.Z < 35 then
+		return true -- keep canopies off the farm field
 	end
 	local checks = {
 		{ LAYOUT.spawn, 8 },
@@ -196,7 +210,7 @@ local function nodeSpots(seed: number, tierDef)
 		return true
 	end
 	for idx, p in candidates do
-		if not inExclusion(p, tierDef.radius) and free(p) then
+		if not inExclusion(p, tierDef.radius, idx % 2 == 0) and free(p) then
 			if idx % 2 == 0 and #trees < tierDef.trees then
 				table.insert(trees, { id = "T" .. idx, pos = p })
 				table.insert(taken, p)
@@ -260,6 +274,70 @@ local function spawnNodes(island)
 		if not island.nodes[r.id] then
 			island.nodes[r.id] = { id = r.id, kind = "Rock", ore = r.ore, pos = IslandService.groundAt(world(island, r.pos)), rng = Random.new(island.seed + r.pos.Z * 3) }
 			IslandService.growNode(island, island.nodes[r.id])
+		end
+	end
+end
+
+-- Decorative bushes, stones and flowers on open lawn. Rebuilt on expansion; skips built-on cells.
+local function decorate(island)
+	local folder = island.folder:FindFirstChild("Scenery")
+	if folder then
+		folder:Destroy()
+	end
+	folder = Instance.new("Folder")
+	folder.Name = "Scenery"
+	local radius = IslandService.radius(island)
+	local rng = Random.new(island.seed + 4242)
+	local g = Config.GridSize
+	local want = math.floor(radius * 0.45)
+	local placed = {}
+	for i = 1, want * 4 do
+		if #placed >= want then
+			break
+		end
+		local a = i * 2.39996 + rng:NextNumber(-0.4, 0.4)
+		local d = rng:NextNumber(10, radius - 4)
+		local p = Vector3.new(math.cos(a) * d, 0, math.sin(a) * d)
+		local ok = not inExclusion(p, radius + 3)
+		for _, node in island.nodes do
+			if ok and ((node.pos - island.center) * Vector3.new(1, 0, 1) - p).Magnitude < 7 then
+				ok = false
+			end
+		end
+		for _, q in placed do
+			if ok and (q - p).Magnitude < 6 then
+				ok = false
+			end
+		end
+		local ci, cj = math.round(p.X / g), math.round(p.Z / g)
+		for di = -1, 1 do
+			for dj = -1, 1 do
+				if island.cells[(ci + di) .. ",0," .. (cj + dj)] then
+					ok = false
+				end
+			end
+		end
+		if ok then
+			table.insert(placed, p)
+			local roll = rng:NextNumber()
+			local kind = if roll < 0.45 then "Bush" elseif roll < 0.75 then "Flowers" else "Stones"
+			local m = Models.scenery(folder, kind, IslandService.groundAt(world(island, p)), Random.new(rng:NextInteger(1, 1e6)))
+			m:SetAttribute("Cell", ci .. "," .. cj)
+		end
+	end
+	folder.Parent = island.folder
+end
+
+-- Removes scenery around a build cell so pieces never clip through bushes.
+local function clearSceneryAt(island, i: number, j: number)
+	local folder = island.folder:FindFirstChild("Scenery")
+	if not folder then
+		return
+	end
+	for _, m in folder:GetChildren() do
+		local si, sj = string.match(m:GetAttribute("Cell") or "", "^(-?%d+),(-?%d+)$")
+		if si and math.abs(tonumber(si) - i) <= 1 and math.abs(tonumber(sj) - j) <= 1 then
+			m:Destroy()
 		end
 	end
 end
@@ -405,6 +483,7 @@ function IslandService.place(player: Player, id: string, i: number, k: number, j
 		return false, "Not enough materials"
 	end
 	spawnPiece(island, id, i, k, j, r)
+	clearSceneryAt(island, i, j)
 	table.insert(data.island.blocks, table.concat({ id, i, k, j, r }, "|"))
 	data.stats.placed += 1
 	Progress.addXP(player, "Building", def.xp)
@@ -506,6 +585,7 @@ function IslandService.create(player: Player, data)
 			end
 		end
 	end
+	decorate(island)
 	for _, fn in spawnedHandlers do
 		fn(player, island)
 	end
@@ -533,6 +613,7 @@ function IslandService.expand(player: Player)
 	paintGrounds(island)
 	buildDock(island)
 	spawnNodes(island)
+	decorate(island)
 	for _, fn in expandedHandlers do
 		fn(player, island)
 	end

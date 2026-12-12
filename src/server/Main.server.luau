@@ -188,6 +188,41 @@ game:BindToClose(function()
 	end
 end)
 
+-- Studio-only test hook: ServerStorage.NimbaraDebug:Invoke(op, ...) reaches the live modules.
+--   "call", module, fn, ...  -> module[fn](firstPlayer, ...)
+--   "get", "a.b.c" / "set", "a.b.c", value -> read/write the first player's save data
+if game:GetService("RunService"):IsStudio() then
+	local modules = { Gameplay = Gameplay, IslandService = IslandService, Progress = Progress, DataService = DataService }
+	local hook = Instance.new("BindableFunction")
+	hook.Name = "NimbaraDebug"
+	hook.OnInvoke = function(op, a, b, ...)
+		local player = Players:GetPlayers()[1]
+		if op == "call" then
+			return modules[a][b](player, ...)
+		elseif op == "prompt" then -- trigger the first prompt of Kind a on the player's island
+			local island = IslandService.get(player)
+			for _, d in island.folder:GetDescendants() do
+				if d:IsA("ProximityPrompt") and d:GetAttribute("Kind") == a and (b == nil or d:GetAttribute("Index") == b or d:GetAttribute("Plot") == b) then
+					Gameplay.onPrompt(d, player)
+					return true
+				end
+			end
+			return false
+		end
+		local node = DataService.get(player)
+		local keys = string.split(a, ".")
+		for i = 1, #keys - 1 do
+			node = node[tonumber(keys[i]) or keys[i]]
+		end
+		local last = tonumber(keys[#keys]) or keys[#keys]
+		if op == "set" then
+			node[last] = b
+		end
+		return node[last]
+	end
+	hook.Parent = game:GetService("ServerStorage")
+end
+
 -- Autosave + rescue players who fall into the cloud sea.
 task.spawn(function()
 	local t = 0

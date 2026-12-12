@@ -203,6 +203,69 @@ function Models.rubble(parent: Instance, base: Vector3, rng: Random)
 	return m
 end
 
+-- Small non-interactive scenery: leafy bushes, mossy stones and wildflower patches.
+function Models.scenery(parent: Instance, kind: string, base: Vector3, rng: Random)
+	local m = model("Scenery", nil)
+	local noCol = { CanCollide = false, CanQuery = false, CastShadow = true }
+	if kind == "Bush" then
+		local leaf = Color3.fromRGB(70, 122, 56)
+		local s = rnd(rng, 0.8, 1.25)
+		for _ = 1, rng:NextInteger(5, 7) do
+			local off = Vector3.new(rnd(rng, -1.4, 1.4), rnd(rng, 0.6, 1.6), rnd(rng, -1.4, 1.4)) * s
+			local size = Vector3.new(rnd(rng, 1.8, 2.8), rnd(rng, 1.4, 2.1), rnd(rng, 1.8, 2.8)) * s
+			local b = blob(m, CFrame.new(base + off) * CFrame.Angles(0, rnd(rng, 0, 6), rnd(rng, -0.3, 0.3)), size, noCol)
+			b.Material = Enum.Material.Grass
+			b.Color = shade(leaf, rng, 0.1)
+		end
+		if rng:NextNumber() < 0.5 then -- a few berries or blossoms
+			local dot = if rng:NextNumber() < 0.5 then Color3.fromRGB(226, 84, 90) else Color3.fromRGB(250, 238, 200)
+			for _ = 1, rng:NextInteger(4, 7) do
+				local a = rnd(rng, 0, math.pi * 2)
+				local p = base + Vector3.new(math.cos(a) * 1.9 * s, rnd(rng, 1, 2.2) * s, math.sin(a) * 1.9 * s)
+				blob(m, CFrame.new(p), Vector3.one * 0.35, { CanCollide = false, CanQuery = false, Color = dot, Material = Enum.Material.SmoothPlastic })
+			end
+		end
+	elseif kind == "Stones" then
+		for i = 1, rng:NextInteger(2, 4) do
+			local s = Vector3.new(rnd(rng, 1, 2.2), rnd(rng, 0.6, 1.3), rnd(rng, 1, 2.2)) * (if i == 1 then 1.3 else 1)
+			local off = if i == 1 then Vector3.zero else Vector3.new(rnd(rng, -1.8, 1.8), 0, rnd(rng, -1.8, 1.8))
+			part(m, {
+				Size = s,
+				Material = Enum.Material.Slate,
+				Color = shade(Color3.fromRGB(118, 122, 128), rng, 0.08),
+				CanCollide = false,
+				CanQuery = false,
+				CFrame = CFrame.new(base + off + Vector3.new(0, s.Y * 0.3, 0)) * CFrame.Angles(rnd(rng, -0.3, 0.3), rnd(rng, 0, 6), rnd(rng, -0.3, 0.3)),
+			}, if i % 2 == 0 then "WedgePart" else "Part")
+			-- moss cap
+			blob(m, CFrame.new(base + off + Vector3.new(0, s.Y * 0.75, 0)), Vector3.new(s.X * 0.8, 0.35, s.Z * 0.8), {
+				CanCollide = false,
+				CanQuery = false,
+				Material = Enum.Material.Grass,
+				Color = Color3.fromRGB(96, 140, 64),
+			})
+		end
+	else -- Flowers
+		local palette = { Color3.fromRGB(250, 214, 92), Color3.fromRGB(236, 132, 178), Color3.fromRGB(170, 150, 240), Color3.fromRGB(252, 250, 244) }
+		local col = palette[rng:NextInteger(1, #palette)]
+		for _ = 1, rng:NextInteger(6, 10) do
+			local p = base + Vector3.new(rnd(rng, -2, 2), 0, rnd(rng, -2, 2))
+			local h = rnd(rng, 0.8, 1.5)
+			local top = p + Vector3.new(rnd(rng, -0.15, 0.15), h, rnd(rng, -0.15, 0.15))
+			limb(m, p, top, 0.05, { CanCollide = false, CanQuery = false, Color = Color3.fromRGB(78, 128, 56), Material = Enum.Material.SmoothPlastic })
+			blob(m, CFrame.new(top) * CFrame.Angles(rnd(rng, -0.3, 0.3), 0, rnd(rng, -0.3, 0.3)), Vector3.new(0.55, 0.18, 0.55), {
+				CanCollide = false,
+				CanQuery = false,
+				Color = shade(col, rng, 0.06),
+				Material = Enum.Material.SmoothPlastic,
+			})
+			blob(m, CFrame.new(top + Vector3.new(0, 0.07, 0)), Vector3.one * 0.18, { CanCollide = false, CanQuery = false, Color = Color3.fromRGB(240, 180, 60), Material = Enum.Material.SmoothPlastic })
+		end
+	end
+	m.Parent = parent
+	return m
+end
+
 ---------------------------------------------------------------------------------------------------
 -- Farm plot (tilled soil framed by small logs) and crops at any growth stage.
 function Models.soilPlot(parent: Instance, center: Vector3)
