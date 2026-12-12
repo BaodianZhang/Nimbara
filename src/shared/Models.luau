@@ -418,18 +418,39 @@ end
 
 ---------------------------------------------------------------------------------------------------
 -- Creatures: an anchored invisible root with welded ellipsoid body parts, so the server can tween the root.
+-- Parts built inside a bone group weld to that group's pivot, and the pivot joins the root through a
+-- Motor6D named after the group, so clients can animate the group with Motor6D.Transform.
 local function weldAll(m: Model, root: BasePart)
 	for _, d in m:GetDescendants() do
 		if d:IsA("BasePart") and d ~= root then
 			d.Anchored = false
 			d.CanCollide = false
 			d.Massless = true
-			local w = Instance.new("WeldConstraint")
-			w.Part0 = root
-			w.Part1 = d
-			w.Parent = d
+			local g = d.Parent
+			local pivot = if g and g ~= m and g:GetAttribute("Bone") then g:FindFirstChild("Pivot") else nil
+			if pivot and pivot == d then
+				local j = Instance.new("Motor6D")
+				j.Name = g.Name
+				j.Part0 = root
+				j.Part1 = d
+				j.C0 = root.CFrame:ToObjectSpace(d.CFrame)
+				j.Parent = root
+			else
+				local w = Instance.new("WeldConstraint")
+				w.Part0 = pivot or root
+				w.Part1 = d
+				w.Parent = d
+			end
 		end
 	end
+end
+
+-- An animated body group. The pivot keeps the root's orientation so poses read in the monster's frame.
+local function bone(m: Model, name: string, pivot: CFrame): Model
+	local g = model(name, m)
+	g:SetAttribute("Bone", true)
+	part(g, { Name = "Pivot", Size = Vector3.one * 0.2, CFrame = pivot, Transparency = 1, CanCollide = false, CanQuery = false, CanTouch = false })
+	return g
 end
 
 function Models.creature(parent: Instance, kind: string, cf: CFrame)
@@ -1130,16 +1151,18 @@ function Models.mistling(parent: Instance, cf: CFrame, scale: number?)
 		blob(m, at(o.X, o.Y, o.Z), Vector3.new(sz, sz * 0.85, sz), { Material = cloudMat, Color = shade(Color3.fromRGB(74, 70, 100), rng, 0.06) })
 	end
 	-- tapering storm tail
-	local tail = { Vector3.new(0, -1.25, 0.6), Vector3.new(0.15, -1.95, 1.1), Vector3.new(-0.1, -2.5, 1.55) }
+	local tailBone = bone(m, "Tail", at(0, -0.9, 0.45))
+	local tail = { Vector3.new(0, -1.25, 0.6), Vector3.new(0.15, -1.95, 1.1), Vector3.new(-0.1, -2.5, 1.55), Vector3.new(0.1, -2.95, 1.95) }
 	for i, o in tail do
-		local sz = 1.35 - i * 0.32
-		blob(m, at(o.X, o.Y, o.Z), Vector3.new(sz, sz * 1.2, sz), { Material = cloudMat, Color = shade(Color3.fromRGB(58, 56, 80), rng, 0.04) })
+		local sz = 1.4 - i * 0.27
+		blob(tailBone, at(o.X, o.Y, o.Z), Vector3.new(sz, sz * 1.2, sz), { Material = cloudMat, Color = shade(Color3.fromRGB(58, 56, 80), rng, 0.04) })
 	end
 	-- crown of jagged spikes swept backwards
 	local spike = Color3.fromRGB(34, 32, 48)
+	local crown = bone(m, "Crown", at(0, 1.0, 0.4))
 	for i = -2, 2 do
 		local len = 1.5 - math.abs(i) * 0.22 + rng:NextNumber(-0.1, 0.2)
-		local w = part(m, {
+		local w = part(crown, {
 			Size = Vector3.new(0.3, len, 0.8),
 			CFrame = at(i * 0.42, 1.05 + len * 0.35, 0.35 + math.abs(i) * 0.12) * CFrame.Angles(math.rad(-38), 0, math.rad(-i * 16)),
 			Material = Enum.Material.Slate,
@@ -1149,6 +1172,23 @@ function Models.mistling(parent: Instance, cf: CFrame, scale: number?)
 	end
 	for s = -1, 1, 2 do
 		part(m, { Size = Vector3.new(0.2, 0.9, 0.6), CFrame = at(1.35 * s, 0.1, 0.5) * CFrame.Angles(math.rad(-20), 0, math.rad(-70 * s)), Material = Enum.Material.Slate, Color = spike }, "WedgePart")
+	end
+	-- wispy clawed arms that rise during the wind-up and rake on the lunge
+	local armColor = Color3.fromRGB(56, 52, 78)
+	for s = -1, 1, 2 do
+		local sh = at(1.05 * s, -0.25, -0.2)
+		local arm = bone(m, if s < 0 then "ClawL" else "ClawR", sh)
+		local a, b, c = sh.Position, at(1.6 * s, -0.95, -0.75).Position, at(1.35 * s, -1.4, -1.45).Position
+		limb(arm, a, b, 0.3, { Material = cloudMat, Color = armColor })
+		blob(arm, CFrame.new(b), Vector3.one * 0.6, { Material = cloudMat, Color = armColor })
+		limb(arm, b, c, 0.21, { Material = cloudMat, Color = armColor })
+		local dir = (c - b).Unit
+		for k = -1, 1 do
+			-- hooked talons curling downwards
+			local base = CFrame.lookAt(c, c + dir) * CFrame.new(k * 0.14, 0, -0.1)
+			blob(arm, base * CFrame.new(0, 0, -0.22), Vector3.new(0.11, 0.11, 0.5), { Material = Enum.Material.Slate, Color = spike })
+			blob(arm, base * CFrame.new(0, -0.12, -0.5) * CFrame.Angles(math.rad(-50), 0, 0), Vector3.new(0.08, 0.08, 0.3), { Material = Enum.Material.Slate, Color = Color3.fromRGB(210, 200, 230) })
+		end
 	end
 	-- glowing core showing through the cloud
 	local glow = Color3.fromRGB(214, 92, 255)
@@ -1165,9 +1205,11 @@ function Models.mistling(parent: Instance, cf: CFrame, scale: number?)
 	end
 	-- fanged maw
 	blob(m, at(0, -0.35, -1.18), Vector3.new(1.15, 0.42, 0.3), { Material = Enum.Material.SmoothPlastic, Color = Color3.fromRGB(26, 12, 32) })
+	local jaw = bone(m, "Jaw", at(0, -0.3, -0.35))
+	blob(jaw, at(0, -0.58, -1.05), Vector3.new(1.2, 0.34, 0.62), { Material = cloudMat, Color = Color3.fromRGB(54, 50, 74) })
 	for i = -2, 2 do
 		local up = i % 2 == 0
-		part(m, {
+		part(if up then m else jaw, {
 			Size = Vector3.new(0.05, 0.22, 0.14),
 			CFrame = at(i * 0.2, if up then -0.22 else -0.48, -1.3) * CFrame.Angles(if up then math.rad(180) else 0, math.rad(90), 0),
 			Material = Enum.Material.SmoothPlastic,
@@ -1213,11 +1255,11 @@ function Models.stormhorn(parent: Instance, cf: CFrame, scale: number?)
 	end
 	local cloud = { Material = Enum.Material.SmoothPlastic, Color = Color3.fromRGB(46, 47, 54) }
 	local stone = Color3.fromRGB(64, 62, 62)
-	local bone = Color3.fromRGB(196, 184, 156)
+	local ivory = Color3.fromRGB(196, 184, 156)
 	local fire = Color3.fromRGB(255, 96, 36)
 	local classes = { "Part", "WedgePart", "CornerWedgePart" }
-	local function plate(c: CFrame, size: Vector3, i: number)
-		part(m, { Size = size, CFrame = c, Material = Enum.Material.Slate, Color = shade(stone, rng, 0.07) }, classes[(i % 3) + 1])
+	local function plate(c: CFrame, size: Vector3, i: number, parent: Instance?)
+		part(parent or m, { Size = size, CFrame = c, Material = Enum.Material.Slate, Color = shade(stone, rng, 0.07) }, classes[(i % 3) + 1])
 	end
 	-- hunched mass: chest, belly and huge shoulders
 	blob(m, at(0, 0.4, 0), Vector3.new(6.2, 5.4, 5.2), cloud)
@@ -1245,12 +1287,13 @@ function Models.stormhorn(parent: Instance, cf: CFrame, scale: number?)
 	l.Parent = rift
 	-- low-slung head with a heavy jaw
 	local head = at(0, 1.2, -3.2)
-	blob(m, head, Vector3.new(2.6, 2.2, 2.6), cloud)
-	plate(head * CFrame.new(0, 0.75, -0.3) * CFrame.Angles(math.rad(-15), 0, 0), Vector3.new(2.4, 0.7, 1.8), 0)
-	blob(m, head * CFrame.new(0, -0.9, -0.5), Vector3.new(2.2, 1, 1.8), { Material = Enum.Material.Slate, Color = shade(stone, rng, 0.05) })
+	local headBone = bone(m, "Head", at(0, 0.9, -2.0))
+	blob(headBone, head, Vector3.new(2.6, 2.2, 2.6), cloud)
+	plate(head * CFrame.new(0, 0.75, -0.3) * CFrame.Angles(math.rad(-15), 0, 0), Vector3.new(2.4, 0.7, 1.8), 0, headBone)
+	blob(headBone, head * CFrame.new(0, -0.9, -0.5), Vector3.new(2.2, 1, 1.8), { Material = Enum.Material.Slate, Color = shade(stone, rng, 0.05) })
 	for i = -2, 2 do
 		local len = if math.abs(i) == 2 then 0.7 else 0.32 + rng:NextNumber(0, 0.12) -- tusks at the corners
-		part(m, { Size = Vector3.new(0.08, len, 0.24), CFrame = head * CFrame.new(i * 0.36, -0.2 - len * 0.3, -1.25) * CFrame.Angles(0, math.rad(90), 0), Material = Enum.Material.SmoothPlastic, Color = bone }, "WedgePart")
+		part(headBone, { Size = Vector3.new(0.08, len, 0.24), CFrame = head * CFrame.new(i * 0.36, -0.2 - len * 0.3, -1.25) * CFrame.Angles(0, math.rad(90), 0), Material = Enum.Material.SmoothPlastic, Color = ivory }, "WedgePart")
 	end
 	local eyeLight = Instance.new("PointLight")
 	eyeLight.Color = fire
@@ -1258,7 +1301,7 @@ function Models.stormhorn(parent: Instance, cf: CFrame, scale: number?)
 	eyeLight.Brightness = 1.5
 	eyeLight.Parent = root
 	for s = -1, 1, 2 do
-		part(m, { Size = Vector3.new(0.6, 0.16, 0.15), CFrame = head * CFrame.new(0.52 * s, 0.25, -1.27) * CFrame.Angles(0, 0, math.rad(-24 * s)), Material = Enum.Material.Neon, Color = fire })
+		part(headBone, { Size = Vector3.new(0.6, 0.16, 0.15), CFrame = head * CFrame.new(0.52 * s, 0.25, -1.27) * CFrame.Angles(0, 0, math.rad(-24 * s)), Material = Enum.Material.Neon, Color = fire })
 		-- great horns: a smooth sweep out from the skull that hooks forward, dark ridged horn
 		-- fading from weathered tan at the root to near black at the point
 		local prev = nil
@@ -1269,8 +1312,8 @@ function Models.stormhorn(parent: Instance, cf: CFrame, scale: number?)
 			if prev then
 				local r = 0.66 * (1 - t) + 0.1
 				local c = Color3.fromRGB(150, 132, 108):Lerp(Color3.fromRGB(46, 40, 38), t ^ 1.4)
-				limb(m, prev, pt, r, { Material = Enum.Material.Slate, Color = c })
-				blob(m, CFrame.new(pt), Vector3.one * (r * 2.05), { Material = Enum.Material.Slate, Color = c })
+				limb(headBone, prev, pt, r, { Material = Enum.Material.Slate, Color = c })
+				blob(headBone, CFrame.new(pt), Vector3.one * (r * 2.05), { Material = Enum.Material.Slate, Color = c })
 			end
 			prev = pt
 		end
@@ -1290,12 +1333,21 @@ function Models.stormhorn(parent: Instance, cf: CFrame, scale: number?)
 		local sh = at(3.4 * s, 1.2, -0.4).Position
 		local el = at(4.0 * s, -1.6, -1.6).Position
 		local fist = at(3.6 * s, -3.8, -2.6).Position
-		limb(m, sh, el, 1.05, cloud)
-		limb(m, el, fist, 0.9, cloud)
-		blob(m, CFrame.new(el), Vector3.one * 2, cloud)
-		for i = 0, 3 do
-			plate(CFrame.new(fist) * CFrame.new(rng:NextNumber(-0.5, 0.5), rng:NextNumber(-0.4, 0.4), rng:NextNumber(-0.5, 0.5)) * CFrame.Angles(rng:NextNumber(0, 6), rng:NextNumber(0, 6), 0), Vector3.new(1.4, 1.3, 1.4), i)
+		local arm = bone(m, if s < 0 then "ArmL" else "ArmR", CFrame.new(sh) * cf.Rotation)
+		limb(arm, sh, el, 1.05, cloud)
+		limb(arm, el, fist, 0.9, cloud)
+		blob(arm, CFrame.new(el), Vector3.one * 2, cloud)
+		-- overlapping stone bracers down the forearm and a pauldron on the upper arm
+		for k = 1, 3 do
+			local p = el:Lerp(fist, k / 4)
+			plate(CFrame.lookAt(p, fist) * CFrame.new(0.5 * s, 0.45, 0) * CFrame.Angles(0, 0, math.rad(-35 * s)), Vector3.new(1.15, 0.45, 1.05), k, arm)
 		end
+		plate(CFrame.lookAt(sh:Lerp(el, 0.45), el) * CFrame.new(0.7 * s, 0.3, 0) * CFrame.Angles(0, 0, math.rad(-40 * s)), Vector3.new(1.3, 0.5, 1.6), 2, arm)
+		for i = 0, 3 do
+			plate(CFrame.new(fist) * CFrame.new(rng:NextNumber(-0.5, 0.5), rng:NextNumber(-0.4, 0.4), rng:NextNumber(-0.5, 0.5)) * CFrame.Angles(rng:NextNumber(0, 6), rng:NextNumber(0, 6), 0), Vector3.new(1.4, 1.3, 1.4), i, arm)
+		end
+		-- glowing cracks across the knuckles
+		part(arm, { Size = Vector3.new(0.14, 1.1, 0.14), CFrame = CFrame.lookAt(fist, fist + cf.LookVector) * CFrame.new(0, 0, -0.95) * CFrame.Angles(0, 0, math.rad(30 * s)), Material = Enum.Material.Neon, Color = fire })
 	end
 	-- storm skirt it hovers on
 	for k = 0, 5 do
@@ -1339,11 +1391,11 @@ function Models.warden(parent: Instance, cf: CFrame)
 	local rng = Random.new(4040)
 	local stone = Color3.fromRGB(96, 102, 116)
 	local classes = { "Part", "WedgePart", "CornerWedgePart" }
-	local function chunk(center: CFrame, scale: number, count: number)
+	local function chunk(center: CFrame, scale: number, count: number, parent: Instance?)
 		for i = 1, count do
 			local s = Vector3.new(rnd(rng, 2, 3.6), rnd(rng, 2, 3.4), rnd(rng, 2, 3.6)) * scale
 			local off = if i == 1 then Vector3.zero else Vector3.new(rnd(rng, -1, 1), rnd(rng, -1, 1), rnd(rng, -1, 1)) * scale
-			part(m, {
+			part(parent or m, {
 				Size = s,
 				Material = Enum.Material.Slate,
 				Color = shade(stone, rng, 0.08),
@@ -1355,11 +1407,13 @@ function Models.warden(parent: Instance, cf: CFrame)
 	-- torso, hips and head
 	chunk(cf * CFrame.new(0, 0.5, 0), 1.7, 7)
 	chunk(cf * CFrame.new(0, -3.6, 0), 1.2, 5)
-	chunk(cf * CFrame.new(0, 5.4, 0), 0.9, 4)
+	local headBone = bone(m, "Head", cf * CFrame.new(0, 4.2, 0))
+	chunk(cf * CFrame.new(0, 5.4, 0), 0.9, 4, headBone)
 	-- cloud mantle around the shoulders and a cloud tail below
+	local mantle = bone(m, "Mantle", cf * CFrame.new(0, 3.4, 0))
 	for k = 0, 7 do
 		local a = k / 8 * math.pi * 2
-		blob(m, cf * CFrame.new(math.cos(a) * 4.6, 3.4 + math.sin(a * 2) * 0.4, math.sin(a) * 4.6), Vector3.new(4, 2.8, 4), { Material = Enum.Material.SmoothPlastic, Color = Color3.fromRGB(236, 238, 248) })
+		blob(mantle, cf * CFrame.new(math.cos(a) * 4.6, 3.4 + math.sin(a * 2) * 0.4, math.sin(a) * 4.6), Vector3.new(4, 2.8, 4), { Material = Enum.Material.SmoothPlastic, Color = Color3.fromRGB(236, 238, 248) })
 	end
 	for k = 0, 4 do
 		local a = k / 5 * math.pi * 2
@@ -1367,8 +1421,10 @@ function Models.warden(parent: Instance, cf: CFrame)
 	end
 	-- floating fists
 	for s = -1, 1, 2 do
-		chunk(cf * CFrame.new(7.8 * s, -1.5, -1.5), 0.95, 4)
-		limb(m, (cf * CFrame.new(5 * s, 2.5, 0)).Position, (cf * CFrame.new(7.2 * s, 0, -1)).Position, 0.25, { Material = Enum.Material.Neon, Color = glow, Transparency = 0.4 })
+		local arm = bone(m, if s < 0 then "FistL" else "FistR", cf * CFrame.new(5 * s, 2.5, 0))
+		chunk(cf * CFrame.new(7.8 * s, -1.5, -1.5), 0.95, 4, arm)
+		limb(arm, (cf * CFrame.new(5 * s, 2.5, 0)).Position, (cf * CFrame.new(7.2 * s, 0, -1)).Position, 0.25, { Material = Enum.Material.Neon, Color = glow, Transparency = 0.4 })
+		blob(arm, cf * CFrame.new(7.8 * s, -1.5, -2.9), Vector3.new(1.3, 1.3, 0.5), { Material = Enum.Material.Neon, Color = glow })
 	end
 	-- glowing core, rune lines and eyes
 	local core = blob(m, cf * CFrame.new(0, 1, -2.9), Vector3.new(2.4, 2.4, 1.4), { Material = Enum.Material.Neon, Color = glow })
@@ -1381,7 +1437,7 @@ function Models.warden(parent: Instance, cf: CFrame)
 		part(m, { Size = Vector3.new(5.5, 0.22, 0.22), CFrame = cf * CFrame.new(0, y, -3.1), Material = Enum.Material.Neon, Color = glow })
 	end
 	for s = -1, 1, 2 do
-		part(m, { Size = Vector3.new(0.9, 0.3, 0.3), CFrame = cf * CFrame.new(0.65 * s, 5.6, -2.3) * CFrame.Angles(0, 0, math.rad(-12 * s)), Material = Enum.Material.Neon, Color = glow })
+		part(headBone, { Size = Vector3.new(0.9, 0.3, 0.3), CFrame = cf * CFrame.new(0.65 * s, 5.6, -2.3) * CFrame.Angles(0, 0, math.rad(-12 * s)), Material = Enum.Material.Neon, Color = glow })
 	end
 	weldAll(m, root)
 	m.Parent = parent

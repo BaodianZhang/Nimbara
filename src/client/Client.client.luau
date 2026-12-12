@@ -1330,6 +1330,9 @@ local function abilityFx(p: Player, id: string)
 end
 local abilityPose = { GaleDash = "dash", Cyclone = "cyclone", Skyfall = "skyfall" }
 
+local MobFx = require(script.Parent.MobFx)
+MobFx.init({ fxFolder = fxFolder, burstAt = burstAt, sparksAt = sparksAt, streak = streak })
+
 Remotes.Combat.OnClientEvent:Connect(function(kind, a, b, c, d, e)
 	if kind == "hit" then
 		-- a = pos, b = amount, c = enemy model, d = attacker, e = critical/heavy
@@ -1393,12 +1396,35 @@ Remotes.Combat.OnClientEvent:Connect(function(kind, a, b, c, d, e)
 					h:Destroy()
 				end
 			end)
+			local anim = MobFx.anim(a)
+			anim.windAt, anim.windDur = os.clock(), b or 0.5
+			MobFx.windup(a, b or 0.5)
+		end
+	elseif kind == "strike" then
+		-- a = monster, b = where the blow lands
+		if typeof(a) == "Instance" and a.Parent then
+			local anim = MobFx.anim(a)
+			anim.strikeAt, anim.strikeDur = os.clock(), if a.Name == "Stormhorn" then 0.9 else 0.4
+			MobFx.strike(a, b)
+		end
+	elseif kind == "bossAct" then
+		-- a = boss, b = move, c = wind-up time, d = target spot
+		if typeof(a) == "Instance" and a.Parent then
+			local anim = MobFx.anim(a)
+			anim.act, anim.actAt, anim.actDur = b, os.clock(), c or 1
+			if b == "swipe" then
+				anim.side = -anim.side
+			end
+			MobFx.bossAct(a, b, c or 1, d)
 		end
 	elseif kind == "poof" then
 		burstAt(a, Color3.fromRGB(226, 222, 255), 14 * b, 1.2 * b)
 	elseif kind == "shock" then
 		ringAt(a, b, Color3.fromRGB(255, 140, 90))
 		burstAt(a, Color3.fromRGB(200, 196, 190), 30, 2.5)
+		if c == "boss" then
+			MobFx.wardenSlam(a, b)
+		end
 		local root = rootOf(player)
 		if root and (root.Position - a).Magnitude < b * 3 then
 			addShake(0.5)
@@ -1416,6 +1442,7 @@ Remotes.Combat.OnClientEvent:Connect(function(kind, a, b, c, d, e)
 		-- a = boss position, b = where the swipe lands
 		local at = b or a
 		ringAt(at, 6, Color3.fromRGB(255, 120, 90))
+		MobFx.crescent(at, a, 6, Color3.fromRGB(255, 214, 190))
 		burstAt(at + Vector3.new(0, 1, 0), Color3.fromRGB(200, 200, 210), 14, 1.6)
 		local root = rootOf(player)
 		if root and (root.Position - at).Magnitude < 14 then

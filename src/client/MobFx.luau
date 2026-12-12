@@ -1,0 +1,447 @@
+-- Monster animation and move effects (client). Rigged monsters (see Models.weldAll) are posed every
+-- frame through Motor6D.Transform: an idle loop, the wind-up of an attack and the strike itself, per
+-- monster kind. Each move also gets its own effects on the ground and in the air.
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local Debris = game:GetService("Debris")
+local CollectionService = game:GetService("CollectionService")
+
+local MobFx = {}
+-- shared effect helpers from the client script, set by MobFx.init
+local fxFolder: Folder
+local burstAt, sparksAt, streak
+
+local fxRng = Random.new()
+local mobAnim = setmetatable({}, { __mode = "k" })
+local function animOf(m: Model)
+	local a = mobAnim[m]
+	if not a then
+		a = { phase = fxRng:NextNumber(0, 20), motors = {}, side = 1 }
+		local root = m.PrimaryPart
+		if root then
+			for _, j in root:GetChildren() do
+				if j:IsA("Motor6D") then
+					a.motors[j.Name] = j
+				end
+			end
+		end
+		mobAnim[m] = a
+	end
+	return a
+end
+local function ease(x: number): number
+	x = math.clamp(x, 0, 1)
+	return x * x * (3 - 2 * x)
+end
+local function setPose(a, name: string, cf: CFrame)
+	local j = a.motors[name]
+	if j and j.Parent then
+		j.Transform = cf
+	end
+end
+local Ang = CFrame.Angles
+local SIDES = { { -1, "L" }, { 1, "R" } }
+
+local function animateMob(m: Model, now: number)
+	local a = animOf(m)
+	local t = now + a.phase
+	local wind = 0
+	if a.windAt and now < a.windAt + a.windDur then
+		wind = ease((now - a.windAt) / a.windDur)
+	end
+	local sp = if a.strikeAt then (now - a.strikeAt) / (a.strikeDur or 0.4) else 2
+	local striking = sp >= 0 and sp < 1
+	if m.Name == "Mistling" then
+		-- jaw gapes and claws rise through the wind-up, then the claws rake down and the jaw snaps shut
+		local raise = if striking then 1 - ease(sp * 1.6) else wind
+		local rake = if striking then math.sin(sp * math.pi) else 0
+		setPose(a, "Tail", Ang(math.sin(t * 2.6) * 0.22 + raise * 0.5, math.sin(t * 1.9) * 0.35, 0))
+		setPose(a, "Crown", Ang(-0.08 * math.sin(t * 3.1) - raise * 0.55, 0, 0))
+		setPose(a, "Jaw", Ang(-math.max(0, 0.08 + 0.05 * math.sin(t * 9) + raise * 0.65 - rake * 0.9), 0, 0))
+		for _, s in SIDES do
+			local side = s[1]
+			local idle = math.sin(t * 2.2 + side) * 0.15
+			setPose(a, "Claw" .. s[2], Ang(idle + raise * 1.6 - rake * 1.1, 0, side * (0.08 * math.sin(t * 1.7) + raise * 0.5)))
+		end
+	elseif m.Name == "Stormhorn" then
+		-- fists rise overhead with a roar, crash down on the strike, then the brute settles
+		local armX, squeeze, headX
+		if striking then
+			if sp < 0.3 then
+				local k = ease(sp / 0.3)
+				armX, squeeze, headX = 2.5 - 2.95 * k, 1 - k, 0.5 - 0.85 * k
+			else
+				local k = 1 - ease((sp - 0.3) / 0.7)
+				armX, squeeze, headX = -0.45 * k, 0, -0.35 * k
+			end
+		else
+			armX, squeeze, headX = 2.5 * wind, wind, 0.5 * wind
+		end
+		for _, s in SIDES do
+			local side = s[1]
+			local idle = 0.07 * math.sin(t * 1.4 + side * 0.8) * (1 - wind)
+			setPose(a, "Arm" .. s[2], Ang(armX + idle, 0, side * (0.04 * math.sin(t * 1.1) - 0.3 * squeeze)))
+		end
+		local growl = if wind > 0 then 0.05 * math.sin(t * 40) * wind else 0
+		setPose(a, "Head", Ang(headX + 0.05 * math.sin(t * 1.4), 0.12 * math.sin(t * 0.5) * (1 - wind), growl))
+	else
+		-- Gale Warden: the cloud mantle turns slowly, fists drift; moves come from bossAct
+		setPose(a, "Mantle", Ang(0, now * 0.4, 0) * Ang(0.04 * math.sin(t * 0.8), 0, 0.04 * math.cos(t * 0.8)))
+		local act = a.act
+		if act and now > a.actAt + a.actDur + 1.6 then
+			a.act, act = nil, nil
+		end
+		local ap = if act then (now - a.actAt) / a.actDur else 0
+		local after = if act then now - (a.actAt + a.actDur) else 0
+		local headX, headY = 0.05 * math.sin(t), 0.2 * math.sin(t * 0.4)
+		for _, s in SIDES do
+			local side = s[1]
+			local x = 0.12 * math.sin(t * 1.3 + side * 1.2)
+			local y = 0
+			local z = side * 0.06 * math.sin(t * 0.9)
+			if act == "slam" then
+				if ap < 1 then
+					local w = ease(ap)
+					x += 2.3 * w
+					z -= side * 0.35 * w
+					headX += 0.3 * w
+				else
+					local down = ease(after / 0.18)
+					local rec = ease((after - 0.7) / 0.6)
+					x += (2.3 - 1.6 * down) * (1 - rec)
+					z -= side * 0.35 * (1 - down)
+					headX += (0.3 - 0.55 * down) * (1 - rec)
+				end
+			elseif act == "swipe" and side == a.side then
+				if ap < 1 then
+					local w = ease(ap)
+					y -= side * 0.9 * w
+					z += side * 0.5 * w
+					x += 0.3 * w
+				else
+					local k = ease(after / 0.22)
+					local rec = ease((after - 0.45) / 0.5)
+					y += (-side * 0.9 + side * 2.0 * k) * (1 - rec)
+					z += side * 0.5 * (1 - k) * (1 - rec)
+					x += (0.3 + 0.5 * k) * (1 - rec)
+				end
+			elseif act == "volley" or act == "summon" then
+				local w = if ap < 1 then ease(ap / 0.4) else 1 - ease(after / 0.5)
+				z += side * 1.3 * w
+				x += 0.4 * w
+				headX += 0.45 * w
+			end
+			setPose(a, "Fist" .. s[2], Ang(x, y, z))
+		end
+		setPose(a, "Head", Ang(headX, headY, 0))
+	end
+end
+
+local function stepAll()
+	local now = os.clock()
+	local cam = workspace.CurrentCamera.CFrame.Position
+	for _, m in CollectionService:GetTagged("Monster") do
+		local root = m:IsA("Model") and m.PrimaryPart
+		if root and (root.Position - cam).Magnitude < 260 then
+			animateMob(m, now)
+		end
+	end
+end
+
+-- Monster move effects ---------------------------------------------------------------------------
+local fxParams = RaycastParams.new()
+fxParams.FilterType = Enum.RaycastFilterType.Exclude
+local function groundBelow(pos: Vector3): Vector3?
+	local filter = { fxFolder }
+	for _, p in Players:GetPlayers() do
+		if p.Character then
+			table.insert(filter, p.Character)
+		end
+	end
+	local raid = workspace:FindFirstChild("Raid")
+	if raid and raid:FindFirstChild("Enemies") then
+		table.insert(filter, raid.Enemies)
+	end
+	fxParams.FilterDescendantsInstances = filter
+	local hit = workspace:Raycast(pos + Vector3.new(0, 2, 0), Vector3.new(0, -60, 0), fxParams)
+	return hit and hit.Position
+end
+local function fxPart(props, class: string?): BasePart
+	local p = Instance.new(class or "Part")
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.CastShadow = false
+	for k, v in props do
+		p[k] = v
+	end
+	p.Parent = fxFolder
+	return p
+end
+-- a jagged lightning bolt between two points
+local function bolt(a: Vector3, b: Vector3, color: Color3, width: number, life: number)
+	local dir = b - a
+	if dir.Magnitude < 0.2 then
+		return
+	end
+	local segs = math.clamp(math.floor(dir.Magnitude / 1.6), 3, 10)
+	local side = dir:Cross(Vector3.yAxis)
+	side = if side.Magnitude < 0.01 then Vector3.xAxis else side.Unit
+	local up = dir:Cross(side).Unit
+	local jag = math.min(1.1, dir.Magnitude * 0.14)
+	local prev = a
+	for i = 1, segs do
+		local p = if i == segs then b else a + dir * (i / segs) + side * fxRng:NextNumber(-1, 1) * jag + up * fxRng:NextNumber(-1, 1) * jag
+		local len = (p - prev).Magnitude
+		local s = fxPart({ Material = Enum.Material.Neon, Color = color, Size = Vector3.new(width, width, len + width), CFrame = CFrame.lookAt((prev + p) / 2, p) })
+		TweenService:Create(s, TweenInfo.new(life), { Transparency = 1, Size = Vector3.new(width * 0.3, width * 0.3, len) }):Play()
+		Debris:AddItem(s, life + 0.05)
+		prev = p
+	end
+end
+-- glowing fissures that split the ground outwards from a point
+local function groundCracks(at: Vector3, radius: number, glow: Color3, count: number)
+	for i = 1, count do
+		local ang = i / count * math.pi * 2 + fxRng:NextNumber(-0.25, 0.25)
+		local dir = Vector3.new(math.cos(ang), 0, math.sin(ang))
+		local perp = Vector3.new(-dir.Z, 0, dir.X)
+		local total = radius * fxRng:NextNumber(0.6, 1.05)
+		local pts = { at, at + dir * total * 0.45 + perp * fxRng:NextNumber(-0.7, 0.7), at + dir * total + perp * fxRng:NextNumber(-0.9, 0.9) }
+		for k = 1, 2 do
+			local a, b = pts[k] + Vector3.new(0, 0.07, 0), pts[k + 1] + Vector3.new(0, 0.07, 0)
+			local len = (b - a).Magnitude
+			local cf = CFrame.lookAt((a + b) / 2, b)
+			local w = if k == 1 then 0.55 else 0.32
+			local dark = fxPart({ Material = Enum.Material.Slate, Color = Color3.fromRGB(36, 32, 30), Size = Vector3.new(w, 0.12, len + w * 0.5), CFrame = cf })
+			local hot = fxPart({ Material = Enum.Material.Neon, Color = glow, Size = Vector3.new(w * 0.4, 0.14, len), CFrame = cf * CFrame.new(0, 0.02, 0) })
+			TweenService:Create(hot, TweenInfo.new(1.3, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Transparency = 1 }):Play()
+			TweenService:Create(dark, TweenInfo.new(1, Enum.EasingStyle.Quad, Enum.EasingDirection.In, 0, false, 1.4), { Transparency = 1 }):Play()
+			Debris:AddItem(hot, 1.4)
+			Debris:AddItem(dark, 2.5)
+		end
+	end
+end
+-- loose chunks thrown outwards that tumble and fade
+local function flingDebris(at: Vector3, count: number, color: Color3, speed: number, size: number)
+	local classes = { "Part", "WedgePart" }
+	for i = 1, count do
+		local sz = fxRng:NextNumber(0.5, 1) * size
+		local p = fxPart({ Material = Enum.Material.Slate, Color = color, Size = Vector3.new(sz, sz * 0.75, sz * 1.1), CFrame = CFrame.new(at + Vector3.new(0, 0.8, 0)) * Ang(fxRng:NextNumber(0, 6), fxRng:NextNumber(0, 6), 0) }, classes[i % 2 + 1])
+		p.Anchored = false
+		p.Massless = true
+		local ang = fxRng:NextNumber(0, math.pi * 2)
+		p.AssemblyLinearVelocity = Vector3.new(math.cos(ang), 0, math.sin(ang)) * fxRng:NextNumber(speed * 0.4, speed) + Vector3.new(0, fxRng:NextNumber(16, 30), 0)
+		p.AssemblyAngularVelocity = fxRng:NextUnitVector() * 12
+		TweenService:Create(p, TweenInfo.new(0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.In, 0, false, 0.6), { Transparency = 1 }):Play()
+		Debris:AddItem(p, 1.2)
+	end
+end
+-- a ring closing in on a point, the tell of a gathering charge
+local function chargeRing(pos: Vector3, radius: number, color: Color3, dur: number)
+	local r = fxPart({ Shape = Enum.PartType.Cylinder, Material = Enum.Material.Neon, Color = color, Transparency = 0.7, Size = Vector3.new(0.15, radius * 2, radius * 2), CFrame = CFrame.new(pos + Vector3.new(0, 0.2, 0)) * Ang(0, 0, math.rad(90)) })
+	TweenService:Create(r, TweenInfo.new(dur, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Size = Vector3.new(0.15, 0.6, 0.6), Transparency = 0.2 }):Play()
+	Debris:AddItem(r, dur)
+end
+local function brighten(m: Model, mult: number, dur: number)
+	for _, l in m:GetDescendants() do
+		if l:IsA("PointLight") then
+			local base = l:GetAttribute("Base") or l.Brightness
+			l:SetAttribute("Base", base)
+			TweenService:Create(l, TweenInfo.new(dur, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Brightness = base * mult }):Play()
+			task.delay(dur + 0.2, function()
+				if l.Parent then
+					TweenService:Create(l, TweenInfo.new(0.5), { Brightness = base }):Play()
+				end
+			end)
+		end
+	end
+end
+
+local VIOLET = Color3.fromRGB(214, 92, 255)
+local EMBER = Color3.fromRGB(255, 110, 40)
+local GALE = Color3.fromRGB(140, 225, 255)
+local mobRocks = setmetatable({}, { __mode = "k" })
+
+local function windupFx(m: Model, dur: number)
+	local root = m.PrimaryPart
+	if not root then
+		return
+	end
+	local scale = m:GetScale()
+	if m.Name == "Mistling" then
+		-- static crackles over its body and the core brightens as it charges
+		brighten(m, 3.5, dur)
+		local g = groundBelow(root.Position)
+		if g then
+			chargeRing(g, 3.2 * scale, VIOLET, dur)
+		end
+		task.spawn(function()
+			local t0 = os.clock()
+			while os.clock() - t0 < dur and root.Parent do
+				local c = root.Position
+				bolt(c + fxRng:NextUnitVector() * 0.9 * scale, c + fxRng:NextUnitVector() * 1.9 * scale, Color3.fromRGB(236, 170, 255), 0.08 * scale, 0.08)
+				task.wait(0.05)
+			end
+		end)
+	elseif m.Name == "Stormhorn" then
+		-- a roar: embers pour out of the chest rift and stones tear loose from the ground and hover
+		brighten(m, 2.5, dur)
+		for _, d in m:GetDescendants() do
+			if d:IsA("ParticleEmitter") and d.Parent:IsA("BasePart") and d.Parent.Material == Enum.Material.Neon then
+				d:Emit(30)
+			end
+		end
+		local g = groundBelow(root.Position)
+		if g then
+			burstAt(g + Vector3.new(0, 0.6, 0), Color3.fromRGB(150, 140, 128), 10, 1.6)
+			local rocks = {}
+			for i = 1, 7 do
+				local ang = i / 7 * math.pi * 2 + fxRng:NextNumber(-0.3, 0.3)
+				local r = fxRng:NextNumber(2.5, 5) * scale
+				local p = g + Vector3.new(math.cos(ang) * r, 0.2, math.sin(ang) * r)
+				local sz = fxRng:NextNumber(0.6, 1.3)
+				local rock = fxPart({ Material = Enum.Material.Slate, Color = Color3.fromRGB(96, 90, 84), Size = Vector3.new(sz, sz * 0.8, sz * 1.1), CFrame = CFrame.new(p) * Ang(fxRng:NextNumber(0, 6), fxRng:NextNumber(0, 6), 0) }, if i % 2 == 0 then "WedgePart" else "Part")
+				TweenService:Create(rock, TweenInfo.new(dur, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { CFrame = CFrame.new(p + Vector3.new(0, fxRng:NextNumber(1.5, 4) * scale, 0)) * Ang(fxRng:NextNumber(0, 6), fxRng:NextNumber(0, 6), 0) }):Play()
+				Debris:AddItem(rock, dur + 1.5)
+				table.insert(rocks, rock)
+			end
+			mobRocks[m] = rocks
+		end
+	end
+end
+
+local function strikeFx(m: Model, at: Vector3?)
+	local root = m.PrimaryPart
+	if not root or not at then
+		return
+	end
+	local scale = m:GetScale()
+	if m.Name == "Mistling" then
+		-- the lunge discharges as a forked bolt into its prey
+		local from = root.Position + root.CFrame.LookVector * scale
+		bolt(from, at, Color3.fromRGB(226, 150, 255), 0.24 * scale, 0.2)
+		bolt(from, at, Color3.new(1, 1, 1), 0.09, 0.12)
+		sparksAt(at, VIOLET, 14)
+		local g = groundBelow(at)
+		if g then
+			local scorch = fxPart({ Shape = Enum.PartType.Cylinder, Material = Enum.Material.Neon, Color = Color3.fromRGB(120, 50, 160), Transparency = 0.3, Size = Vector3.new(0.08, 3.4 * scale, 3.4 * scale), CFrame = CFrame.new(g + Vector3.new(0, 0.06, 0)) * Ang(0, 0, math.rad(90)) })
+			TweenService:Create(scorch, TweenInfo.new(1.2, Enum.EasingStyle.Quad), { Transparency = 1, Color = Color3.fromRGB(30, 20, 40) }):Play()
+			Debris:AddItem(scorch, 1.3)
+		end
+	elseif m.Name == "Stormhorn" then
+		-- fists split the ground: burning fissures, thrown rubble and the hovering stones flung out
+		groundCracks(at, 6.8, EMBER, 8)
+		flingDebris(at, 10, Color3.fromRGB(90, 84, 78), 30, 1.1)
+		sparksAt(at + Vector3.new(0, 1, 0), EMBER, 24)
+		for _, rock in mobRocks[m] or {} do
+			if rock.Parent then
+				local out = (rock.Position - at) * Vector3.new(1, 0, 1)
+				out = if out.Magnitude > 0.1 then out.Unit else Vector3.xAxis
+				rock.Anchored = false
+				rock.AssemblyLinearVelocity = out * fxRng:NextNumber(24, 40) + Vector3.new(0, 14, 0)
+				rock.AssemblyAngularVelocity = fxRng:NextUnitVector() * 10
+				TweenService:Create(rock, TweenInfo.new(0.4, Enum.EasingStyle.Quad, Enum.EasingDirection.In, 0, false, 0.5), { Transparency = 1 }):Play()
+			end
+		end
+		mobRocks[m] = nil
+	end
+end
+
+local function bossActFx(m: Model, act: string, dur: number, at: Vector3?)
+	local root = m.PrimaryPart
+	if not root then
+		return
+	end
+	if act == "slam" then
+		brighten(m, 2, dur)
+		-- wind is drawn in towards the Warden as it rises
+		task.spawn(function()
+			for _ = 1, 6 do
+				if not root.Parent then
+					break
+				end
+				local dir = fxRng:NextUnitVector() * Vector3.new(1, 0.3, 1)
+				streak(root.Position + dir.Unit * 16, root.Position + dir.Unit * 5, Color3.fromRGB(230, 245, 255))
+				task.wait(dur / 6)
+			end
+		end)
+	elseif act == "volley" then
+		-- storm shards are hurled skywards from the core before they rain down on the marks
+		brighten(m, 3, dur)
+		sparksAt(root.Position, GALE, 24)
+		for i = 1, 3 do
+			local s = fxPart({ Material = Enum.Material.Neon, Color = GALE, Size = Vector3.new(1, 4, 1), CFrame = root.CFrame * CFrame.new((i - 2) * 2.5, 2, -3) })
+			TweenService:Create(s, TweenInfo.new(0.7, Enum.EasingStyle.Quad, Enum.EasingDirection.In, 0, false, dur * 0.6), { CFrame = root.CFrame * CFrame.new((i - 2) * 8, 45, -6) * Ang(0, 0, math.rad(45)), Transparency = 0.6 }):Play()
+			Debris:AddItem(s, dur * 0.6 + 0.75)
+		end
+	elseif act == "swipe" and at then
+		local g = groundBelow(at)
+		if g then
+			chargeRing(g, 6, Color3.fromRGB(255, 150, 120), dur)
+		end
+	elseif act == "summon" then
+		-- violet storm rifts tear open around the Warden
+		for k = 0, 3 do
+			local ang = k / 4 * math.pi * 2
+			local g = groundBelow(root.Position + Vector3.new(math.cos(ang) * 10, 0, math.sin(ang) * 10))
+			if g then
+				bolt(g + Vector3.new(0, 14, 0), g, VIOLET, 0.35, 0.3)
+				burstAt(g, Color3.fromRGB(110, 70, 150), 10, 1.4)
+			end
+		end
+	end
+end
+
+-- the Warden's swipe: a crescent of wind sweeping across the marked spot
+local function crescent(center: Vector3, from: Vector3, radius: number, color: Color3)
+	local fwd = (center - from) * Vector3.new(1, 0, 1)
+	fwd = if fwd.Magnitude > 0.1 then fwd.Unit else Vector3.zAxis
+	local right = Vector3.new(-fwd.Z, 0, fwd.X)
+	local n = 9
+	for i = 0, n do
+		local a = (i / n - 0.5) * math.pi * 0.9
+		local p = center - fwd * radius * 0.4 + (fwd * math.cos(a) + right * math.sin(a)) * radius
+		local tangent = (-fwd * math.sin(a) + right * math.cos(a))
+		task.delay(i * 0.018, function()
+			local s = fxPart({ Material = Enum.Material.Neon, Color = color, Transparency = 0.15, Size = Vector3.new(0.25, 1.6, radius * 0.38), CFrame = CFrame.lookAt(p + Vector3.new(0, 1.2, 0), p + Vector3.new(0, 1.2, 0) + tangent) })
+			TweenService:Create(s, TweenInfo.new(0.35, Enum.EasingStyle.Quad), { Transparency = 1, Size = Vector3.new(0.05, 0.3, radius * 0.38) }):Play()
+			Debris:AddItem(s, 0.4)
+		end)
+	end
+end
+
+-- the Warden's slam: crystal spikes burst from the ground in a ring and a gust races outwards
+local function wardenSlamFx(at: Vector3, radius: number)
+	for i = 1, 12 do
+		local ang = i / 12 * math.pi * 2 + fxRng:NextNumber(-0.2, 0.2)
+		local r = radius * fxRng:NextNumber(0.45, 0.9)
+		local base = at + Vector3.new(math.cos(ang) * r, 0, math.sin(ang) * r)
+		local h = fxRng:NextNumber(3, 6)
+		local tilt = CFrame.Angles(0, -ang, 0) * CFrame.Angles(0, 0, math.rad(fxRng:NextNumber(-25, -10)))
+		local spike = fxPart({ Material = Enum.Material.Glass, Color = GALE, Transparency = 0.2, Size = Vector3.new(0.9, h, 0.9), CFrame = CFrame.new(base - Vector3.new(0, h * 0.6, 0)) * tilt })
+		TweenService:Create(spike, TweenInfo.new(0.12, Enum.EasingStyle.Back), { CFrame = CFrame.new(base + Vector3.new(0, h * 0.3, 0)) * tilt }):Play()
+		TweenService:Create(spike, TweenInfo.new(0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.In, 0, false, 0.7), { CFrame = CFrame.new(base - Vector3.new(0, h * 0.7, 0)) * tilt, Transparency = 1 }):Play()
+		Debris:AddItem(spike, 1.3)
+	end
+	for i = 1, 14 do
+		local ang = i / 14 * math.pi * 2
+		local dir = Vector3.new(math.cos(ang), 0, math.sin(ang))
+		streak(at + dir * 2 + Vector3.new(0, 0.8, 0), at + dir * radius * 1.3 + Vector3.new(0, 0.8, 0), Color3.fromRGB(235, 248, 255))
+	end
+	groundCracks(at, radius * 0.7, GALE, 6)
+end
+
+function MobFx.init(deps)
+	fxFolder, burstAt, sparksAt, streak = deps.fxFolder, deps.burstAt, deps.sparksAt, deps.streak
+	RunService.Stepped:Connect(stepAll)
+end
+MobFx.anim = animOf
+MobFx.windup = windupFx
+MobFx.strike = strikeFx
+MobFx.bossAct = bossActFx
+MobFx.crescent = crescent
+MobFx.wardenSlam = wardenSlamFx
+
+return MobFx

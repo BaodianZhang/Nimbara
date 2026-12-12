@@ -6,6 +6,7 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local StarterPlayer = game:GetService("StarterPlayer")
 local ProximityPromptService = game:GetService("ProximityPromptService")
+local CollectionService = game:GetService("CollectionService")
 
 local Config = require(ReplicatedStorage.Nimbara.Config)
 local Models = require(ReplicatedStorage.Nimbara.Models)
@@ -230,6 +231,7 @@ local function spawnEnemy(kind: string, pos: Vector3, home: Vector3)
 	m:SetAttribute("HP", hp)
 	m:SetAttribute("MaxHP", hp)
 	m:SetAttribute("Radius", def.radius * scale)
+	CollectionService:AddTag(m, "Monster") -- clients animate tagged monsters
 	local e = {
 		kind = kind,
 		def = def,
@@ -527,6 +529,7 @@ local function stepMob(e, dt: number, now: number)
 		elseif e.windup and now - e.windup >= def.windup then
 			e.windup = nil
 			e.lunge = now
+			Remotes.Combat:FireAllClients("strike", e.model, if e.slamAt then ground(e.slamAt) else targetRoot.Position)
 			if def.slamRadius and e.slamAt then
 				local at = ground(e.slamAt)
 				Remotes.Combat:FireAllClients("shock", at, def.slamRadius)
@@ -616,6 +619,7 @@ local function spawnBoss(summoner: Player)
 	m:SetAttribute("HP", hp)
 	m:SetAttribute("MaxHP", hp)
 	m:SetAttribute("BossName", Config.Raid.Boss)
+	CollectionService:AddTag(m, "Monster")
 	local now = os.clock()
 	boss = {
 		kind = "Boss",
@@ -680,7 +684,7 @@ function finishBoss(won: boolean)
 		Remotes.Combat:FireAllClients("poof", b.root.Position, 6)
 		-- crumble: drop the welded body as loose debris for a moment
 		for _, d in b.model:GetDescendants() do
-			if d:IsA("WeldConstraint") then
+			if d:IsA("WeldConstraint") or d:IsA("Motor6D") then
 				d:Destroy()
 			elseif d:IsA("BasePart") and d ~= b.root then
 				d.CanCollide = true
@@ -774,13 +778,14 @@ local function stepBoss(b, dt: number, now: number)
 		b.action, b.actionAt = "slamRise", now
 		b.slamAt = flat(b.pos) + Vector3.new(0, RAID_CENTER.Y, 0)
 		telegraphAt(b.slamAt, R.SlamRadius, R.SlamTelegraph)
+		Remotes.Combat:FireAllClients("bossAct", b.model, "slam", R.SlamTelegraph)
 	elseif b.action == "slamRise" and now - b.actionAt >= R.SlamTelegraph then
 		b.action, b.actionAt = "slamDown", now
 	elseif b.action == "slamDown" and now - b.actionAt >= 0.18 then
 		b.action = "recover"
 		b.actionAt = now
 		b.nextSlam = now + R.SlamEvery * pace
-		Remotes.Combat:FireAllClients("shock", ground(b.slamAt), R.SlamRadius)
+		Remotes.Combat:FireAllClients("shock", ground(b.slamAt), R.SlamRadius, "boss")
 		for _, p in present do
 			local root = aliveRoot(p)
 			if root and flat(root.Position - b.slamAt).Magnitude <= R.SlamRadius then
@@ -793,6 +798,7 @@ local function stepBoss(b, dt: number, now: number)
 	-- storm-shard volley on up to three raiders
 	if now >= b.nextVolley and b.action == nil then
 		b.nextVolley = now + R.VolleyEvery * pace
+		Remotes.Combat:FireAllClients("bossAct", b.model, "volley", 0.9)
 		local picks = table.clone(present)
 		for _ = 1, math.min(3, #picks) do
 			local p = table.remove(picks, rng:NextInteger(1, #picks))
@@ -820,6 +826,7 @@ local function stepBoss(b, dt: number, now: number)
 		b.nextMelee = now + 3 * pace
 		local at = troot.Position
 		telegraphAt(at, 6, CC.BossSwipeWindup)
+		Remotes.Combat:FireAllClients("bossAct", b.model, "swipe", CC.BossSwipeWindup, at)
 		task.delay(CC.BossSwipeWindup, function()
 			if boss ~= b then
 				return
@@ -838,6 +845,7 @@ local function stepBoss(b, dt: number, now: number)
 	local nextT = thresholds[b.addsSpawned + 1]
 	if nextT and b.hp < b.max * nextT then
 		b.addsSpawned += 1
+		Remotes.Combat:FireAllClients("bossAct", b.model, "summon", 0.8)
 		for k = 1, 2 + math.floor(#present / 2) do
 			local a = rng:NextNumber(0, math.pi * 2)
 			local p = flat(b.pos) + Vector3.new(math.cos(a) * 10, RAID_CENTER.Y, math.sin(a) * 10)
