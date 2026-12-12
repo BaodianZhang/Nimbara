@@ -325,4 +325,52 @@ Config.ChallengePool = {
 Config.ChallengesPerDay = 3
 Config.ChallengeAllBonusShards = 2
 
+-- Sky Plaza hub: a daily market, a daily gift with a login streak, the Cloudhop Climb and Starfall.
+Config.Hub = {
+	Radius = 48,
+	-- Each day the market offers MarketOffers deals from this pool, the same for everyone. Prices
+	-- sit well above the sell value, so buying is a shortcut to a goal and never a coin loop.
+	MarketPool = {
+		{ item = "Skyglass", amount = 1, price = 140, limit = 2 },
+		{ item = "Amber", amount = 1, price = 95, limit = 2 },
+		{ item = "Wool", amount = 2, price = 70, limit = 3 },
+		{ item = "Ore", amount = 5, price = 55, limit = 4 },
+		{ item = "MistEssence", amount = 3, price = 30, limit = 4 },
+		{ item = "Compost", amount = 6, price = 20, limit = 5 },
+		{ item = "BerryTart", amount = 2, price = 70, limit = 3 },
+		{ item = "SunStew", amount = 1, price = 120, limit = 2 },
+		{ item = "Glowgill", amount = 3, price = 40, limit = 3 },
+		{ item = "Stormray", amount = 1, price = 90, limit = 1 },
+		{ item = "Egg", amount = 3, price = 32, limit = 3 },
+	},
+	MarketOffers = 4,
+	-- Daily gift: coins grow with the streak of consecutive days (capped), Sky Shards on every 7th day.
+	Gift = { base = 40, perDay = 20, maxDay = 7, shardsEvery = 7, shards = 3 },
+	-- Cloudhop Climb: a floating parkour course; the first finish each day pays out.
+	Climb = { coins = 60, shards = 1, steps = 16, height = 64 },
+	-- Starfall: every few minutes stars rain over the plaza for everyone to catch.
+	Starfall = { every = 10 * 60, duration = 50, interval = 1.1, coins = { 4, 9 }, shardChance = 0.04 },
+}
+
+function Config.dayIndex(t: number?): number
+	return math.floor((t or os.time()) / 86400)
+end
+
+-- The market's offers for a day: indices into Config.Hub.MarketPool, identical on server and client.
+function Config.marketOffers(day: number): { number }
+	local rng = Random.new(day * 7919 + 17)
+	local pool = {}
+	for i = 1, #Config.Hub.MarketPool do
+		table.insert(pool, i)
+	end
+	local list = {}
+	for _ = 1, Config.Hub.MarketOffers do
+		table.insert(list, table.remove(pool, rng:NextInteger(1, #pool)))
+	end
+	return list
+end
+
+-- Day/night cycle: one full day every DayLength seconds, with daylight lasting DayShare of it.
+Config.Sky = { DayLength = 20 * 60, DayShare = 0.7 }
+
 return Config

@@ -1,0 +1,587 @@
+-- Sky Plaza hub: the shared space every player passes through. The Skywell fountain at its heart,
+-- a daily market, a daily gift chest with a login streak, the Cloudhop Climb parkour course, the
+-- Starfall event, a notice board with the server's top islanders, and the day/night sky.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local Lighting = game:GetService("Lighting")
+
+local Config = require(ReplicatedStorage.Nimbara.Config)
+local Models = require(ReplicatedStorage.Nimbara.Models)
+local DataService = require(script.Parent.DataService)
+local Progress = require(script.Parent.Progress)
+local IslandService = require(script.Parent.IslandService)
+
+local Hub = {}
+local Remotes
+local H = Config.Hub
+local CENTER = Vector3.new(0, Config.IslandTopY, 0)
+local part, blob, limb, shade = Models.part, Models.blob, Models.limb, Models.shade
+local rng = Random.new()
+local folder: Folder
+local board: { [string]: TextLabel } = {}
+
+local function groundAt(x: number, z: number): Vector3
+	return IslandService.groundAt(CENTER + Vector3.new(x, 0, z))
+end
+local function model(name: string): Model
+	local m = Instance.new("Model")
+	m.Name = name
+	return m
+end
+local function surfaceText(p: BasePart, face: Enum.NormalId, props)
+	local sg = Instance.new("SurfaceGui")
+	sg.Face = face
+	sg.PixelsPerStud = 40
+	sg.LightInfluence = 0.2
+	sg.Parent = p
+	local t = Instance.new("TextLabel")
+	t.BackgroundTransparency = 1
+	t.Size = UDim2.new(1, -24, 1, -16)
+	t.Position = UDim2.fromOffset(12, 8)
+	t.Font = Enum.Font.Fantasy
+	t.TextColor3 = Color3.fromRGB(255, 236, 190)
+	t.TextScaled = true
+	for k, v in props do
+		t[k] = v
+	end
+	t.Parent = sg
+	return t
+end
+
+---------------------------------------------------------------------------------------------------
+-- Scenery
+local STONE = Color3.fromRGB(206, 200, 190)
+local DARK_STONE = Color3.fromRGB(128, 124, 120)
+local WATER = Color3.fromRGB(96, 178, 228)
+local GLOW = Color3.fromRGB(140, 225, 255)
+
+-- The Skywell: a tiered stone fountain with a hovering crystal that lights the plaza at night.
+local function buildSkywell(base: Vector3)
+	local m = model("Skywell")
+	local up = Vector3.yAxis
+	-- stepped plinth and a rounded rim of worn stones
+	limb(m, base - up * 0.6, base + up * 0.5, 8.4, { Material = Enum.Material.Slate, Color = DARK_STONE })
+	limb(m, base + up * 0.4, base + up * 1.3, 7.4, { Material = Enum.Material.Slate, Color = STONE })
+	for k = 0, 27 do
+		local a = k / 28 * math.pi * 2
+		blob(m, CFrame.new(base + Vector3.new(math.cos(a) * 7.1, 1.65, math.sin(a) * 7.1)) * CFrame.Angles(0, -a, 0), Vector3.new(1.3, 1.0, 1.9), { Material = Enum.Material.Slate, Color = shade(STONE, rng, 0.05) })
+	end
+	local water = limb(m, base + up * 1.2, base + up * 1.55, 6.7, { Material = Enum.Material.Glass, Color = WATER, Transparency = 0.25, Reflectance = 0.1 })
+	water.CanCollide = false
+	-- fluted column with a bowl on top
+	limb(m, base + up * 1.3, base + up * 5.6, 1.05, { Material = Enum.Material.Marble, Color = Color3.fromRGB(236, 232, 226) })
+	for k = 0, 7 do
+		local a = k / 8 * math.pi * 2
+		limb(m, base + Vector3.new(math.cos(a) * 1.0, 1.4, math.sin(a) * 1.0), base + Vector3.new(math.cos(a) * 1.0, 5.4, math.sin(a) * 1.0), 0.22, { Material = Enum.Material.Marble, Color = Color3.fromRGB(222, 218, 210) })
+	end
+	limb(m, base + up * 5.5, base + up * 6.1, 2.4, { Material = Enum.Material.Marble, Color = Color3.fromRGB(236, 232, 226) })
+	local bowlWater = limb(m, base + up * 6.05, base + up * 6.2, 2.1, { Material = Enum.Material.Glass, Color = WATER, Transparency = 0.25 })
+	bowlWater.CanCollide = false
+	-- the crystal: a glowing core in a glass shell, hovering above the bowl
+	local crystal = blob(m, CFrame.new(base + up * 10), Vector3.new(2.2, 4.6, 2.2), { Name = "Crystal", Material = Enum.Material.Neon, Color = GLOW, CanCollide = false })
+	crystal:SetAttribute("Hover", true)
+	local shell = blob(m, CFrame.new(base + up * 10), Vector3.new(3, 5.6, 3), { Material = Enum.Material.Glass, Color = Color3.fromRGB(200, 240, 255), Transparency = 0.55, CanCollide = false })
+	shell:SetAttribute("Hover", true)
+	local light = Instance.new("PointLight")
+	light.Color = GLOW
+	light.Range = 30
+	light.Brightness = 1.4
+	light.Parent = crystal
+	local motes = Instance.new("ParticleEmitter")
+	motes.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	motes.Color = ColorSequence.new(GLOW)
+	motes.LightEmission = 1
+	motes.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.35), NumberSequenceKeypoint.new(1, 0) })
+	motes.Lifetime = NumberRange.new(2, 3.5)
+	motes.Rate = 10
+	motes.Speed = NumberRange.new(1, 2.5)
+	motes.SpreadAngle = Vector2.new(180, 180)
+	motes.Parent = crystal
+	-- water arcing from the bowl and spray on the pool
+	local spout = part(m, { Size = Vector3.one * 0.4, CFrame = CFrame.new(base + up * 6.3), Transparency = 1, CanCollide = false, CanQuery = false })
+	local jets = Instance.new("ParticleEmitter")
+	jets.Texture = "rbxasset://textures/particles/smoke_main.dds"
+	jets.Color = ColorSequence.new(Color3.fromRGB(200, 236, 255))
+	jets.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.35), NumberSequenceKeypoint.new(1, 1) })
+	jets.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.35), NumberSequenceKeypoint.new(1, 0.9) })
+	jets.Lifetime = NumberRange.new(0.9, 1.2)
+	jets.Rate = 70
+	jets.Speed = NumberRange.new(9, 11)
+	jets.SpreadAngle = Vector2.new(28, 28)
+	jets.Acceleration = Vector3.new(0, -26, 0)
+	jets.Parent = spout
+	m.Parent = folder
+end
+
+-- Cobbled square around the fountain and paths out to each attraction, painted into the terrain
+-- so the lawn's grass gives way to stone instead of poking through it.
+local function buildPaving(targets: { Vector3 })
+	local Terrain = workspace.Terrain
+	local onlyTerrain = RaycastParams.new()
+	onlyTerrain.FilterType = Enum.RaycastFilterType.Include
+	onlyTerrain.FilterDescendantsInstances = { Terrain }
+	local function groundAt(x: number, z: number): Vector3
+		local res = workspace:Raycast(CENTER + Vector3.new(x, 60, z), Vector3.new(0, -120, 0), onlyTerrain)
+		return res and res.Position or CENTER + Vector3.new(x, 0, z)
+	end
+	local c = groundAt(16, 0) - Vector3.new(16, 0, 0)
+	Terrain:FillCylinder(CFrame.new(c - Vector3.new(0, 0.8, 0)), 1.6, 15, Enum.Material.Cobblestone)
+	for _, t in targets do
+		local flatT = Vector3.new(t.X, 0, t.Z)
+		local dir = flatT.Unit
+		-- lay the path as short slabs so it follows the lawn's gentle slopes
+		local dist = flatT.Magnitude
+		local d = 13
+		while d < dist do
+			local step = math.min(4, dist - d)
+			local mid = dir * (d + step / 2)
+			local g = groundAt(mid.X, mid.Z)
+			Terrain:FillBlock(CFrame.lookAt(g - Vector3.new(0, 0.8, 0), g - Vector3.new(0, 0.8, 0) + dir), Vector3.new(4.5, 1.6, step + 0.6), Enum.Material.Cobblestone)
+			d += step
+		end
+		Terrain:FillCylinder(CFrame.new(groundAt(t.X, t.Z) - Vector3.new(0, 0.8, 0)), 1.6, 4, Enum.Material.Cobblestone)
+	end
+end
+
+-- Market stall reusing the island stall, signed for the plaza.
+local function buildMarket(cf: CFrame)
+	local m = Models.stall(folder, cf)
+	m.Name = "DailyMarket"
+	local sign = m:FindFirstChild("Sign", true)
+	local label = sign and sign:FindFirstChildWhichIsA("SurfaceGui") and sign:FindFirstChildWhichIsA("SurfaceGui"):FindFirstChildWhichIsA("TextLabel")
+	if label then
+		label.Text = "DAILY DEALS"
+	end
+	local p = IslandService.prompt(m.PrimaryPart, "Browse", "Daily Market", 0, "HubMarket")
+	p.MaxActivationDistance = 12
+end
+
+-- The gift chest: banded oak with a domed lid and a glowing clasp, on a stone pedestal.
+local function buildGift(cf: CFrame)
+	local m = model("GiftChest")
+	local wood = { Material = Enum.Material.WoodPlanks, Color = Color3.fromRGB(150, 98, 58) }
+	local band = { Material = Enum.Material.Metal, Color = Color3.fromRGB(196, 158, 74) }
+	limb(m, (cf * CFrame.new(0, 0, 0)).Position, (cf * CFrame.new(0, 0.7, 0)).Position, 2.6, { Material = Enum.Material.Slate, Color = STONE })
+	local body = part(m, { Size = Vector3.new(3.4, 1.8, 2.3), CFrame = cf * CFrame.new(0, 1.6, 0), Material = wood.Material, Color = wood.Color })
+	limb(m, (cf * CFrame.new(-1.7, 2.5, 0)).Position, (cf * CFrame.new(1.7, 2.5, 0)).Position, 1.15, { Material = wood.Material, Color = Color3.fromRGB(162, 108, 64) })
+	for _, x in { -1.25, 0, 1.25 } do
+		part(m, { Size = Vector3.new(0.24, 1.86, 2.36), CFrame = cf * CFrame.new(x, 1.6, 0), Material = band.Material, Color = band.Color })
+		limb(m, (cf * CFrame.new(x - 0.12, 2.5, 0)).Position, (cf * CFrame.new(x + 0.12, 2.5, 0)).Position, 1.2, band)
+	end
+	local clasp = blob(m, cf * CFrame.new(0, 2.25, -1.28), Vector3.new(0.6, 0.7, 0.3), { Material = Enum.Material.Neon, Color = Color3.fromRGB(255, 214, 120) })
+	local l = Instance.new("PointLight")
+	l.Color = Color3.fromRGB(255, 214, 140)
+	l.Range = 10
+	l.Brightness = 1
+	l.Parent = clasp
+	local sp = Instance.new("ParticleEmitter")
+	sp.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	sp.Color = ColorSequence.new(Color3.fromRGB(255, 226, 150))
+	sp.LightEmission = 1
+	sp.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.3), NumberSequenceKeypoint.new(1, 0) })
+	sp.Lifetime = NumberRange.new(0.8, 1.4)
+	sp.Rate = 6
+	sp.Speed = NumberRange.new(1, 2)
+	sp.SpreadAngle = Vector2.new(60, 60)
+	sp.EmissionDirection = Enum.NormalId.Top
+	sp.Parent = body
+	m.PrimaryPart = body
+	m.Parent = folder
+	IslandService.prompt(body, "Open", "Daily Gift", 0, "HubGift")
+end
+
+-- Notice board: the Starfall timer on the left panel, the server's top islanders on the right.
+local function buildBoard(cf: CFrame)
+	local m = model("NoticeBoard")
+	local post = { Material = Enum.Material.Wood, Color = Color3.fromRGB(96, 68, 48) }
+	for _, x in { -5.4, 0, 5.4 } do
+		limb(m, (cf * CFrame.new(x, 0, 0)).Position, (cf * CFrame.new(x, 7.6, 0)).Position, 0.3, post)
+	end
+	-- little shingled roof over the board
+	for s = -1, 1, 2 do
+		local w = part(m, { Size = Vector3.new(12.4, 0.3, 1.7), CFrame = cf * CFrame.new(0, 8.0, s * 0.7) * CFrame.Angles(math.rad(-28 * s), 0, 0), Material = Enum.Material.Slate, Color = Color3.fromRGB(122, 74, 60) })
+		w.CanCollide = false
+	end
+	local function panel(x: number, title: string, key: string)
+		local p = part(m, { Size = Vector3.new(5, 4.6, 0.3), CFrame = cf * CFrame.new(x, 4.7, 0), Material = Enum.Material.WoodPlanks, Color = Color3.fromRGB(150, 106, 68) })
+		surfaceText(p, Enum.NormalId.Front, { Text = title, Size = UDim2.new(1, -24, 0.22, 0), TextColor3 = Color3.fromRGB(255, 226, 150) })
+		board[key] = surfaceText(p, Enum.NormalId.Front, { Text = "", Size = UDim2.new(1, -28, 0.72, 0), Position = UDim2.new(0, 14, 0.25, 0), Font = Enum.Font.GothamMedium, TextColor3 = Color3.fromRGB(250, 244, 230), TextYAlignment = Enum.TextYAlignment.Top })
+	end
+	panel(-2.7, "STARFALL", "Starfall")
+	panel(2.7, "TOP ISLANDERS", "Top")
+	m.Parent = folder
+end
+
+---------------------------------------------------------------------------------------------------
+-- Cloudhop Climb: stone stepping discs on puffs of cloud, spiralling up around a crystal spire.
+local CLIMB_CENTER = Vector3.new(-22, 0, 22)
+local climbing: { [Player]: number } = {}
+
+local function buildClimb()
+	local m = model("CloudhopClimb")
+	local c = H.Climb
+	local g = groundAt(CLIMB_CENTER.X, CLIMB_CENTER.Z)
+	-- the spire: a tapering rock column ringed with crystals
+	for k = 0, 7 do
+		local t0, t1 = k / 8, (k + 1) / 8
+		local r0, r1 = 3.2 * (1 - t0 * 0.6), 3.2 * (1 - t1 * 0.6)
+		local a = g + Vector3.new(math.sin(k * 1.7) * 0.4, c.height * t0 - 1, math.cos(k * 1.3) * 0.4)
+		local b = g + Vector3.new(math.sin((k + 1) * 1.7) * 0.4, c.height * t1 - 1, math.cos((k + 1) * 1.3) * 0.4)
+		limb(m, a, b, r0, { Material = Enum.Material.Slate, Color = shade(DARK_STONE, rng, 0.05) })
+		blob(m, CFrame.new(b), Vector3.one * (r1 * 2.1), { Material = Enum.Material.Slate, Color = shade(DARK_STONE, rng, 0.05) })
+		if k % 2 == 1 then
+			local ang = rng:NextNumber(0, math.pi * 2)
+			local cp = b + Vector3.new(math.cos(ang) * r1, -1, math.sin(ang) * r1)
+			local cr = blob(m, CFrame.lookAt(cp, cp + Vector3.new(math.cos(ang), 0.8, math.sin(ang))) * CFrame.Angles(math.rad(90), 0, 0), Vector3.new(0.7, 2.4, 0.7), { Material = Enum.Material.Neon, Color = GLOW })
+			cr.CanCollide = false
+		end
+	end
+	-- stepping discs
+	for i = 1, c.steps do
+		local t = i / c.steps
+		local ang = i * 0.62
+		local r = 11.5
+		local top = g + Vector3.new(math.cos(ang) * r, c.height * t, math.sin(ang) * r)
+		local radius = if i == c.steps then 4.2 else 2.5
+		limb(m, top - Vector3.new(0, 0.9, 0), top, radius, { Material = Enum.Material.Slate, Color = shade(STONE, rng, 0.05) })
+		for k = 0, 3 do
+			local a = k / 4 * math.pi * 2 + i
+			local puff = blob(m, CFrame.new(top + Vector3.new(math.cos(a) * radius * 0.7, -1.4, math.sin(a) * radius * 0.7)), Vector3.new(radius * 1.2, 1.5, radius * 1.2), { Material = Enum.Material.SmoothPlastic, Color = Color3.fromRGB(246, 248, 255) })
+			puff.CanCollide = false
+		end
+		if i == c.steps then
+			-- the summit bell under a little stone arch
+			local post = { Material = Enum.Material.Slate, Color = STONE }
+			limb(m, top + Vector3.new(-2, 0, 0), top + Vector3.new(-2, 5, 0), 0.35, post)
+			limb(m, top + Vector3.new(2, 0, 0), top + Vector3.new(2, 5, 0), 0.35, post)
+			limb(m, top + Vector3.new(-2.4, 5, 0), top + Vector3.new(2.4, 5, 0), 0.4, post)
+			local bell = blob(m, CFrame.new(top + Vector3.new(0, 3.6, 0)), Vector3.new(1.9, 2.1, 1.9), { Name = "Bell", Material = Enum.Material.Metal, Color = Color3.fromRGB(214, 168, 80) })
+			limb(m, top + Vector3.new(0, 2.7, 0), top + Vector3.new(0, 2.5, 0), 1.05, { Material = Enum.Material.Metal, Color = Color3.fromRGB(184, 140, 64) })
+			local p = IslandService.prompt(bell, "Ring", "Summit Bell", 0, "HubClimbEnd")
+			p.MaxActivationDistance = 9
+		end
+	end
+	-- the start pad: a glowing rune circle at the spire's foot
+	local startAng = 0
+	local pos = groundAt(CLIMB_CENTER.X + math.cos(startAng) * 8, CLIMB_CENTER.Z + math.sin(startAng) * 8)
+	local pad = limb(m, pos + Vector3.new(0, -0.1, 0), pos + Vector3.new(0, 0.2, 0), 2.6, { Name = "StartPad", Material = Enum.Material.Neon, Color = GLOW, Transparency = 0.35 })
+	pad.CanCollide = false
+	limb(m, pos + Vector3.new(0, -0.3, 0), pos + Vector3.new(0, 0.1, 0), 3.1, { Material = Enum.Material.Slate, Color = STONE })
+	Models.signpost(m, CFrame.lookAt(pos + Vector3.new(4.5, 0, 0), pos + Vector3.new(4.5, 0, 0) + Vector3.new(1, 0, -1)), "Cloudhop Climb")
+	pad.Touched:Connect(function(hit)
+		local player = Players:GetPlayerFromCharacter(hit.Parent)
+		if player and DataService.get(player) and not climbing[player] then
+			climbing[player] = os.clock()
+			Remotes.Hub:FireClient(player, "climbStart")
+		end
+	end)
+	m.Parent = folder
+end
+
+local function finishClimb(player: Player)
+	local data = DataService.get(player)
+	local started = climbing[player]
+	if not data then
+		return
+	end
+	if not started then
+		Progress.notify(player, "Step on the glowing pad at the spire's foot to start the climb timer.", "info")
+		return
+	end
+	climbing[player] = nil
+	local t = os.clock() - started
+	if t < 8 then
+		return -- too fast to be a real climb
+	end
+	local hub = data.hub
+	local best = hub.climbBest
+	local newBest = best <= 0 or t < best
+	if newBest then
+		hub.climbBest = math.floor(t * 10) / 10
+	end
+	local day = Config.dayIndex()
+	local text = string.format("Summit in %.1fs%s", t, if newBest then " - new best!" else string.format(" (best %.1fs)", best))
+	if hub.climbDay ~= day then
+		hub.climbDay = day
+		Progress.addCoins(player, H.Climb.coins)
+		Progress.addShards(player, H.Climb.shards)
+		text ..= string.format("  Daily reward: +%d coins, +%d Sky Shard", H.Climb.coins, H.Climb.shards)
+	end
+	Progress.notify(player, text, "reward")
+	Remotes.Hub:FireClient(player, "climbEnd", t, hub.climbBest)
+	Progress.push(player)
+end
+
+---------------------------------------------------------------------------------------------------
+-- Daily gift and market
+function Hub.claimGift(player: Player)
+	local data = DataService.get(player)
+	local hub = data.hub
+	local day = Config.dayIndex()
+	if hub.giftDay == day then
+		local left = (day + 1) * 86400 - os.time()
+		Progress.notify(player, string.format("Already opened today. The next gift is ready in %dh %dm.", left // 3600, (left % 3600) // 60), "info")
+		return false
+	end
+	hub.streak = if hub.giftDay == day - 1 then hub.streak + 1 else 1
+	hub.giftDay = day
+	local g = H.Gift
+	local coins = g.base + g.perDay * (math.min(hub.streak, g.maxDay) - 1)
+	Progress.addCoins(player, coins)
+	local text = string.format("Daily gift: +%d coins  (day %d streak)", coins, hub.streak)
+	if hub.streak % g.shardsEvery == 0 then
+		Progress.addShards(player, g.shards)
+		text ..= string.format(" and +%d Sky Shards!", g.shards)
+	end
+	Progress.notify(player, text, "reward")
+	Remotes.Hub:FireClient(player, "gift", coins)
+	return true
+end
+
+function Hub.buy(player: Player, slot)
+	local data = DataService.get(player)
+	local day = Config.dayIndex()
+	local offers = Config.marketOffers(day)
+	local idx = offers[tonumber(slot) or 0]
+	if not idx then
+		return false, "That deal isn't available"
+	end
+	local offer = H.MarketPool[idx]
+	local hub = data.hub
+	if hub.marketDay ~= day then
+		hub.marketDay = day
+		hub.bought = {}
+	end
+	local key = "i" .. idx
+	local n = hub.bought[key] or 0
+	if n >= offer.limit then
+		return false, "Sold out for you today - new deals tomorrow"
+	end
+	if data.coins < offer.price then
+		return false, "Not enough coins"
+	end
+	local def = Config.Items[offer.item]
+	if def and not def.noBag and not def.weapon and not def.armor then
+		if Progress.bagSize(player) - Config.bagUsed(data.inv) < offer.amount then
+			return false, "Your bag is full"
+		end
+	end
+	data.coins -= offer.price
+	hub.bought[key] = n + 1
+	Progress.addItem(player, offer.item, offer.amount)
+	Progress.push(player)
+	return true
+end
+
+---------------------------------------------------------------------------------------------------
+-- Starfall: stars streak down over the plaza; touching one pays out.
+local function spawnStar()
+	local a = rng:NextNumber(0, math.pi * 2)
+	local d = math.sqrt(rng:NextNumber()) * (H.Radius - 8)
+	local g = groundAt(math.cos(a) * d, math.sin(a) * d)
+	local star = part(folder, { Name = "Star", Shape = Enum.PartType.Ball, Size = Vector3.one * 1.6, CFrame = CFrame.new(g + Vector3.new(rng:NextNumber(-20, 20), 70, rng:NextNumber(-20, 20))), Material = Enum.Material.Neon, Color = Color3.fromRGB(255, 226, 120), CanCollide = false, CanTouch = false })
+	local l = Instance.new("PointLight")
+	l.Color = Color3.fromRGB(255, 220, 140)
+	l.Range = 12
+	l.Brightness = 2
+	l.Parent = star
+	local a0 = Instance.new("Attachment")
+	a0.Position = Vector3.new(0, 0.6, 0)
+	a0.Parent = star
+	local a1 = Instance.new("Attachment")
+	a1.Position = Vector3.new(0, -0.6, 0)
+	a1.Parent = star
+	local trail = Instance.new("Trail")
+	trail.Attachment0 = a0
+	trail.Attachment1 = a1
+	trail.Lifetime = 0.5
+	trail.LightEmission = 1
+	trail.Color = ColorSequence.new(Color3.fromRGB(255, 240, 180), Color3.fromRGB(255, 160, 80))
+	trail.Transparency = NumberSequence.new(0, 1)
+	trail.Parent = star
+	local landAt = g + Vector3.new(0, 1.2, 0)
+	TweenService:Create(star, TweenInfo.new(1.3, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { CFrame = CFrame.new(landAt) }):Play()
+	task.delay(1.3, function()
+		if not star.Parent then
+			return
+		end
+		Remotes.Hub:FireAllClients("starLand", landAt)
+		star.CanTouch = true
+		star.Size = Vector3.one * 2.2
+		local taken = false
+		star.Touched:Connect(function(hit)
+			local player = Players:GetPlayerFromCharacter(hit.Parent)
+			if taken or not player or not DataService.get(player) then
+				return
+			end
+			taken = true
+			local coins = rng:NextInteger(H.Starfall.coins[1], H.Starfall.coins[2])
+			Progress.addCoins(player, coins)
+			local text = "+" .. coins .. " coins"
+			if rng:NextNumber() < H.Starfall.shardChance then
+				Progress.addShards(player, 1)
+				text ..= "  +1 Sky Shard!"
+			end
+			Remotes.Hub:FireAllClients("starTaken", star.Position, if player then player.UserId else 0, text)
+			star:Destroy()
+		end)
+		task.delay(14, function()
+			if star.Parent then
+				TweenService:Create(star, TweenInfo.new(0.6), { Transparency = 1, Size = Vector3.one * 0.2 }):Play()
+				task.delay(0.7, function()
+					star:Destroy()
+				end)
+			end
+		end)
+	end)
+end
+
+local function nextStarfall(now: number): number
+	return (math.floor(now / H.Starfall.every) + 1) * H.Starfall.every
+end
+
+local function starfallLoop()
+	local at = nextStarfall(os.time())
+	folder:SetAttribute("StarfallAt", at)
+	while true do
+		local now = os.time()
+		local left = at - now
+		if left <= 0 then
+			folder:SetAttribute("StarfallEnd", at + H.Starfall.duration)
+			for _, p in Players:GetPlayers() do
+				Progress.notify(p, "Starfall over the Sky Plaza! Catch the falling stars for coins.", "challenge")
+			end
+			Remotes.Hub:FireAllClients("starfall", at + H.Starfall.duration)
+			local t0 = os.clock()
+			while os.clock() - t0 < H.Starfall.duration do
+				spawnStar()
+				if #Players:GetPlayers() > 2 then
+					spawnStar()
+				end
+				task.wait(H.Starfall.interval)
+			end
+			at = nextStarfall(os.time())
+			folder:SetAttribute("StarfallAt", at)
+		else
+			if board.Starfall then
+				board.Starfall.Text = string.format("Stars fall over the plaza every %d minutes.\n\nNext shower in\n%d:%02d", H.Starfall.every // 60, left // 60, left % 60)
+			end
+			task.wait(1)
+		end
+	end
+end
+
+local function leaderboardLoop()
+	while true do
+		local list = {}
+		for _, p in Players:GetPlayers() do
+			local data = DataService.get(p)
+			if data then
+				local total = 0
+				for _, s in Config.Skills do
+					total += data.skills[s].level
+				end
+				table.insert(list, { name = p.DisplayName, total = total })
+			end
+		end
+		table.sort(list, function(a, b)
+			return a.total > b.total
+		end)
+		local lines = {}
+		for i = 1, math.min(5, #list) do
+			table.insert(lines, string.format("%d. %s  -  Lv %d", i, list[i].name, list[i].total))
+		end
+		if board.Top then
+			board.Top.Text = if #lines > 0 then table.concat(lines, "\n") else "Nobody yet!"
+		end
+		task.wait(10)
+	end
+end
+
+---------------------------------------------------------------------------------------------------
+-- Day and night: the server turns the clock; colours follow the sun so dusk and night read clearly.
+local function lerpColor(a: Color3, b: Color3, t: number): Color3
+	return a:Lerp(b, math.clamp(t, 0, 1))
+end
+local function skyLoop()
+	local S = Config.Sky
+	local atm = Lighting:FindFirstChildOfClass("Atmosphere")
+	local dayAmbient, nightAmbient = Color3.fromRGB(130, 140, 160), Color3.fromRGB(64, 74, 112)
+	local dayAtm, duskAtm, nightAtm = Color3.fromRGB(198, 222, 255), Color3.fromRGB(255, 186, 150), Color3.fromRGB(52, 62, 104)
+	local dayDecay, duskDecay, nightDecay = Color3.fromRGB(120, 150, 200), Color3.fromRGB(240, 130, 110), Color3.fromRGB(30, 36, 70)
+	while true do
+		local phase = (workspace:GetServerTimeNow() % S.DayLength) / S.DayLength
+		local clock
+		if phase < S.DayShare then
+			clock = 6 + 12 * (phase / S.DayShare)
+		else
+			clock = (18 + 12 * ((phase - S.DayShare) / (1 - S.DayShare))) % 24
+		end
+		Lighting.ClockTime = clock
+		-- sunlight: 1 at noon, 0 at night, easing through dawn (5-7) and dusk (17-19)
+		local sun
+		if clock >= 7 and clock <= 17 then
+			sun = 1
+		elseif clock > 5 and clock < 7 then
+			sun = (clock - 5) / 2
+		elseif clock > 17 and clock < 19 then
+			sun = (19 - clock) / 2
+		else
+			sun = 0
+		end
+		local dusk = 1 - math.abs(sun - 0.5) * 2 -- peaks halfway through dawn and dusk
+		if sun >= 1 then
+			dusk = 0
+		end
+		Lighting.OutdoorAmbient = lerpColor(nightAmbient, dayAmbient, sun)
+		Lighting.Brightness = 1 + 1.6 * sun
+		if atm then
+			local base = lerpColor(nightAtm, dayAtm, sun)
+			atm.Color = lerpColor(base, duskAtm, dusk * 0.8)
+			atm.Decay = lerpColor(lerpColor(nightDecay, dayDecay, sun), duskDecay, dusk * 0.8)
+		end
+		task.wait(0.25)
+	end
+end
+
+---------------------------------------------------------------------------------------------------
+function Hub.onPrompt(prompt: ProximityPrompt, player: Player)
+	local kind = prompt:GetAttribute("Kind")
+	if kind == "HubMarket" then
+		Remotes.OpenMenu:FireClient(player, "DailyMarket")
+	elseif kind == "HubGift" then
+		Hub.claimGift(player)
+	elseif kind == "HubClimbEnd" then
+		finishClimb(player)
+	end
+end
+
+function Hub.init(remotes)
+	Remotes = remotes
+	folder = workspace:WaitForChild("Plaza")
+	buildSkywell(groundAt(0, 0) - Vector3.new(0, 0.4, 0))
+	buildPaving({ Vector3.new(27, 0, -8), Vector3.new(18, 0, 20), Vector3.new(-25, 0, -12), Vector3.new(-14, 0, 22), Vector3.new(0, 0, -22), Vector3.new(0, 0, 18) })
+	local function facing(x: number, z: number): CFrame
+		local p = groundAt(x, z)
+		return CFrame.lookAt(p, Vector3.new(0, p.Y, 0))
+	end
+	buildMarket(facing(27, -8))
+	buildGift(facing(18, 20))
+	buildBoard(facing(-25, -12))
+	buildClimb()
+	game:GetService("ProximityPromptService").PromptTriggered:Connect(function(prompt, player)
+		if prompt:IsDescendantOf(folder) then
+			Hub.onPrompt(prompt, player)
+		end
+	end)
+	Players.PlayerRemoving:Connect(function(p)
+		climbing[p] = nil
+	end)
+	task.spawn(starfallLoop)
+	task.spawn(leaderboardLoop)
+	task.spawn(skyLoop)
+end
+
+return Hub

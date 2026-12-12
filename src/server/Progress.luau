@@ -34,6 +34,8 @@ local function snapshot(data)
 		bag = data.bag,
 		raidCleared = data.raid.week == Config.weekIndex() and data.raid.cleared,
 		nextWeek = (Config.weekIndex() + 1) * 7 * 86400 + 4 * 86400,
+		hub = data.hub,
+		day = Config.dayIndex(),
 	}
 end
 

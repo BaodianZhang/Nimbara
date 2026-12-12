@@ -553,6 +553,24 @@ menus.Skills = function()
 	end
 end
 
+-- Daily Market at the Sky Plaza: the same four deals for everyone today, limited per player.
+menus.DailyMarket = function()
+	windowTitle.Text = "Daily Market"
+	local left = (state.day + 1) * 86400 - os.time()
+	windowSub.Text = string.format("Today's deals at the Sky Plaza. New stock in %dh %dm.", left // 3600, (left % 3600) // 60)
+	local hub = state.hub or {}
+	local bought = if hub.marketDay == state.day then hub.bought or {} else {}
+	for slot, idx in Config.marketOffers(state.day) do
+		local offer = Config.Hub.MarketPool[idx]
+		local def = Config.Items[offer.item]
+		local n = bought["i" .. idx] or 0
+		local r = row(58)
+		rowText(r, string.format("%s  x%d", def.name, offer.amount), string.format("%s coins  -  %d of %d left today", UI.formatNumber(offer.price), offer.limit - n, offer.limit), def.color)
+		rowButtons(r, { { "Buy", act("HubBuy", slot), C.gold, 84, n < offer.limit and state.coins >= offer.price } })
+	end
+	note("The market restocks every day. Open the gift chest by the fountain daily to build your streak, and ring the bell atop the Cloudhop Climb once a day for a reward.")
+end
+
 menus.Craft = function()
 	windowTitle.Text = "Workbench"
 	local lvl = state.skills.Crafting.level
@@ -1028,7 +1046,7 @@ local function watch(d: Instance)
 		if f and f:GetAttribute("OwnerId") ~= player.UserId and d:GetAttribute("Kind") ~= "Door" then
 			d.Enabled = false
 		end
-	elseif d:IsA("BasePart") and (d:GetAttribute("Spin") or d:GetAttribute("Bob")) then
+	elseif d:IsA("BasePart") and (d:GetAttribute("Spin") or d:GetAttribute("Bob") or d:GetAttribute("Hover")) then
 		animated[d] = d.CFrame
 		d.Destroying:Connect(function()
 			animated[d] = nil
@@ -1044,7 +1062,10 @@ islandsFolder.DescendantAdded:Connect(watch)
 RunService.RenderStepped:Connect(function()
 	local t = os.clock()
 	for p, base in animated do
-		if p:GetAttribute("Spin") then
+		if p:GetAttribute("Hover") then
+			-- upright float and slow turn, for crystals that should not tumble
+			p.CFrame = CFrame.new(base.Position + Vector3.new(0, math.sin(t * 1.1) * 0.6, 0)) * CFrame.Angles(0, t * 0.5, 0) * base.Rotation
+		elseif p:GetAttribute("Spin") then
 			p.CFrame = CFrame.new(base.Position + Vector3.new(0, math.sin(t * 1.5) * 0.4, 0)) * CFrame.Angles(0, t * 0.8, 0) * CFrame.Angles(math.rad(45), 0, math.rad(45))
 		else
 			local dip = if fishing and t >= biteAt then -0.9 + math.sin(t * 18) * 0.3 else math.sin(t * 2.5) * 0.25
@@ -1447,6 +1468,51 @@ local function abilityFx(p: Player, id: string)
 	end
 end
 local abilityPose = { GaleDash = "dash", Cyclone = "cyclone", Skyfall = "skyfall" }
+
+---------------------------------------------------------------------------------------------------
+-- Sky Plaza events: the climb timer, the gift chest and Starfall.
+local climbLabel = new("TextLabel", { Visible = false, BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 74), Size = UDim2.fromOffset(300, 40), FontFace = UI.Bold, TextSize = 30, TextColor3 = Color3.fromRGB(190, 236, 255), TextStrokeTransparency = 0.4, Text = "", Parent = gui })
+local climbStart: number? = nil
+RunService.RenderStepped:Connect(function()
+	if climbStart then
+		climbLabel.Text = string.format("Climb  %.1fs", os.clock() - climbStart)
+	end
+end)
+Remotes.Hub.OnClientEvent:Connect(function(kind, a, b, c)
+	if kind == "climbStart" then
+		climbStart = os.clock()
+		climbLabel.Visible = true
+		toast("Climb started! Hop the clouds to the summit bell.", "info")
+	elseif kind == "climbEnd" then
+		climbStart = nil
+		climbLabel.Text = string.format("Summit  %.1fs", a)
+		task.delay(3, function()
+			if not climbStart then
+				climbLabel.Visible = false
+			end
+		end)
+		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+		if root then
+			sparksAt(root.Position + Vector3.new(0, 2, 0), Color3.fromRGB(255, 220, 140), 30)
+			ringAt(root.Position - Vector3.new(0, 2.5, 0), 8, Color3.fromRGB(255, 220, 140))
+		end
+	elseif kind == "gift" then
+		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+		if root then
+			sparksAt(root.Position + Vector3.new(0, 1, 0), Color3.fromRGB(255, 214, 120), 26)
+			worldText(root.Position + Vector3.new(0, 3, 0), "+" .. a .. " coins", Color3.fromRGB(255, 220, 120), 28)
+		end
+	elseif kind == "starLand" then
+		ringAt(a - Vector3.new(0, 1, 0), 3, Color3.fromRGB(255, 220, 130))
+		sparksAt(a, Color3.fromRGB(255, 230, 160), 10)
+	elseif kind == "starTaken" then
+		sparksAt(a, Color3.fromRGB(255, 236, 170), 22)
+		burstAt(a, Color3.fromRGB(255, 226, 150), 6, 0.8)
+		if b == player.UserId then
+			worldText(a + Vector3.new(0, 2, 0), c, Color3.fromRGB(255, 222, 120), 26)
+		end
+	end
+end)
 
 local MobFx = require(script.Parent.MobFx)
 MobFx.init({ fxFolder = fxFolder, burstAt = burstAt, sparksAt = sparksAt, streak = streak })

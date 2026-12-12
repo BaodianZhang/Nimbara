@@ -53,6 +53,7 @@ function DataService.template()
 		gear = { weapon = "", armor = "", pick = "", axe = "", rod = "" },
 		bag = 1,
 		raid = { week = -1, cleared = false },
+		hub = { giftDay = -1, streak = 0, climbDay = -1, climbBest = 0, marketDay = -1, bought = {} },
 		lastSeen = os.time(),
 	}
 end

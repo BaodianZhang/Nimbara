@@ -10,6 +10,7 @@ local Gameplay = require(script.Parent.Gameplay)
 local Combat = require(script.Parent.Combat)
 local Crafting = require(script.Parent.Crafting)
 local Harvest = require(script.Parent.Harvest)
+local Hub = require(script.Parent.Hub)
 
 -- Remotes ------------------------------------------------------------------------------------------
 local remotesFolder = ReplicatedStorage.Nimbara:FindFirstChild("Remotes")
@@ -19,7 +20,7 @@ end
 remotesFolder = Instance.new("Folder")
 remotesFolder.Name = "Remotes"
 local Remotes = {}
-for _, n in { "State", "Notify", "XP", "Fishing", "OpenMenu", "Combat", "Gather" } do
+for _, n in { "State", "Notify", "XP", "Fishing", "OpenMenu", "Combat", "Gather", "Hub" } do
 	local r = Instance.new("RemoteEvent")
 	r.Name = n
 	r.Parent = remotesFolder
@@ -36,6 +37,7 @@ Gameplay.init(Remotes)
 IslandService.buildPlaza()
 Combat.init(Remotes)
 Harvest.init(Remotes)
+Hub.init(Remotes)
 
 -- Requests -----------------------------------------------------------------------------------------
 local handlers = {
@@ -80,7 +82,7 @@ local handlers = {
 		return true
 	end,
 	Plaza = function(p)
-		Gameplay.teleport(p, CFrame.new(IslandService.groundAt(Vector3.new(0, Config.IslandTopY, 6)) + Vector3.new(0, 4, 0)))
+		Gameplay.teleport(p, CFrame.new(IslandService.groundAt(Vector3.new(0, Config.IslandTopY, 18)) + Vector3.new(0, 4, 0)))
 		return true
 	end,
 	Craft = function(p, out, count)
@@ -116,6 +118,9 @@ local handlers = {
 	end,
 	WaterAll = function(p)
 		return Gameplay.waterAll(p)
+	end,
+	HubBuy = function(p, slot)
+		return Hub.buy(p, slot)
 	end,
 	UpgradeBag = function(p)
 		return Gameplay.upgradeBag(p)
@@ -234,7 +239,7 @@ end)
 --   "call", module, fn, ...  -> module[fn](firstPlayer, ...)
 --   "get", "a.b.c" / "set", "a.b.c", value -> read/write the first player's save data
 if game:GetService("RunService"):IsStudio() then
-	local modules = { Gameplay = Gameplay, IslandService = IslandService, Progress = Progress, DataService = DataService, Combat = Combat, Crafting = Crafting, Harvest = Harvest }
+	local modules = { Gameplay = Gameplay, IslandService = IslandService, Progress = Progress, DataService = DataService, Combat = Combat, Crafting = Crafting, Harvest = Harvest, Hub = Hub }
 	local hook = Instance.new("BindableFunction")
 	hook.Name = "NimbaraDebug"
 	hook.OnInvoke = function(op, a, b, ...)

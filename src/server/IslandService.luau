@@ -713,17 +713,17 @@ function IslandService.destroy(player: Player)
 	slots[island.slot] = nil
 end
 
--- Central plaza where the game's spawn sits; later stages hang raid portals and the arena off it.
+-- Central plaza where the game's spawn sits; the Hub module fills it with the shared attractions.
 function IslandService.buildPlaza()
 	local center = Vector3.new(0, Config.IslandTopY, 0)
 	clearTerrain(center)
-	sculpt(center, 30, 999)
+	sculpt(center, Config.Hub.Radius, 999)
 	local folder = Instance.new("Folder")
 	folder.Name = "Plaza"
 	folder.Parent = workspace
 	local spawn = workspace:FindFirstChildOfClass("SpawnLocation")
 	if spawn then
-		spawn.CFrame = CFrame.new(IslandService.groundAt(center) + Vector3.new(0, 0.5, 0))
+		spawn.CFrame = CFrame.new(IslandService.groundAt(center + Vector3.new(0, 0, 18)) + Vector3.new(0, 0.5, 0))
 		spawn.Transparency = 1
 		spawn.CanCollide = false
 		local decal = spawn:FindFirstChildOfClass("Decal")
@@ -731,8 +731,8 @@ function IslandService.buildPlaza()
 			decal.Transparency = 1
 		end
 	end
-	local sp = IslandService.groundAt(center + Vector3.new(0, 0, -10))
-	Models.signpost(folder, CFrame.lookAt(sp, sp + Vector3.new(0, 0, 1)), "Sky Plaza")
+	local sp = IslandService.groundAt(center + Vector3.new(7, 0, 24))
+	Models.signpost(folder, CFrame.lookAt(sp, Vector3.new(center.X, sp.Y, center.Z)), "Sky Plaza")
 	for k = 1, 6 do
 		local a = k / 6 * math.pi * 2
 		local p = IslandService.groundAt(center + Vector3.new(math.cos(a) * 18, 0, math.sin(a) * 18))
