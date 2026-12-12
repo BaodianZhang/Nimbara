@@ -58,7 +58,11 @@ action(strike, "Strike", { Mouse = Enum.KeyCode.MouseLeftButton, Keyboard = Enum
 local combat = context("CombatContext", 1800, false)
 combat.Enabled = false
 action(combat, "Attack", { Mouse = Enum.KeyCode.MouseLeftButton, Gamepad = Enum.KeyCode.ButtonR2, Touch = false })
-action(combat, "Eat", { Keyboard = Enum.KeyCode.F, Gamepad = Enum.KeyCode.ButtonY, Touch = false })
+action(combat, "Eat", { Keyboard = Enum.KeyCode.F, Gamepad = Enum.KeyCode.DPadDown, Touch = false })
+action(combat, "Dodge", { Keyboard = Enum.KeyCode.Q, Gamepad = Enum.KeyCode.ButtonB, Touch = false })
+action(combat, "Ability1", { Keyboard = Enum.KeyCode.One, Gamepad = Enum.KeyCode.ButtonX, Touch = false })
+action(combat, "Ability2", { Keyboard = Enum.KeyCode.Two, Gamepad = Enum.KeyCode.ButtonY, Touch = false })
+action(combat, "Ability3", { Keyboard = Enum.KeyCode.Three, Gamepad = Enum.KeyCode.ButtonR1, Touch = false })
 
 -- Lighting & sky ----------------------------------------------------------------------------------
 -- Lighting.Technology can't be set from a plugin/MCP context: set it to Future by hand in Properties.

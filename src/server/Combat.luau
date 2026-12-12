@@ -30,6 +30,16 @@ local enemies = {} -- [Model] = record
 local lastSwing: { [Player]: number } = {}
 local lastEat: { [Player]: number } = {}
 local lastHurt: { [Player]: number } = {}
+local combo: { [Player]: { n: number, at: number } } = {}
+local invulnUntil: { [Player]: number } = {}
+local dodgeReady: { [Player]: number } = {}
+local critBuffUntil: { [Player]: number } = {}
+local abilityReady: { [Player]: { [string]: number } } = {}
+local mobTurn: { [Player]: number } = {}
+local AbilityById = {}
+for _, a in Config.Abilities do
+	AbilityById[a.id] = a
+end
 local boss = nil -- active boss record
 local bossCooldownUntil = 0
 
@@ -184,7 +194,16 @@ local function hurtPlayer(player: Player, amount: number, from: Vector3?)
 	if not root then
 		return
 	end
-	lastHurt[player] = os.clock()
+	local now = os.clock()
+	if now < (invulnUntil[player] or 0) then
+		-- dodged at the last moment: reward it with a guaranteed critical on the next hit
+		if now > (critBuffUntil[player] or 0) then
+			critBuffUntil[player] = now + CC.PerfectDodgeBuff
+			Remotes.Combat:FireClient(player, "perfect")
+		end
+		return
+	end
+	lastHurt[player] = now
 	hum:TakeDamage(amount)
 	-- the client owns its character's physics, so it applies the knock-back itself
 	Remotes.Combat:FireClient(player, "hurt", amount, from)
@@ -193,22 +212,35 @@ end
 
 ---------------------------------------------------------------------------------------------------
 -- Enemies
-local function floatHeight(pos: Vector3): number
-	return ground(pos).Y + 3.6
+local telegraphAt -- forward
+
+local function floatHeight(pos: Vector3, hover: number?): number
+	return ground(pos).Y + (hover or 3.6)
 end
 
-local function spawnMistling(pos: Vector3, home: Vector3)
-	local cf = CFrame.new(Vector3.new(pos.X, floatHeight(pos), pos.Z))
-	local m = Models.mistling(enemyFolder, cf)
-	local def = Config.Enemies.Mistling
-	m:SetAttribute("HP", def.hp)
-	m:SetAttribute("MaxHP", def.hp)
+-- Spawns a regular monster. Mistlings roll a size: a bigger one has more health and hits harder.
+local function spawnEnemy(kind: string, pos: Vector3, home: Vector3)
+	local def = Config.Enemies[kind]
+	local scale = if def.sizes then rng:NextNumber(def.sizes[1], def.sizes[2]) else def.scale or 1
+	local hover = def.hover * (0.5 + scale * 0.5)
+	local cf = CFrame.new(Vector3.new(pos.X, floatHeight(pos, hover), pos.Z))
+	local m = if kind == "Stormhorn" then Models.stormhorn(enemyFolder, cf, scale) else Models.mistling(enemyFolder, cf, scale)
+	local sizeMult = if def.sizes then scale else 1 -- only random sizes change health and damage
+	local hp = math.floor(def.hp * sizeMult + 0.5)
+	m:SetAttribute("HP", hp)
+	m:SetAttribute("MaxHP", hp)
+	m:SetAttribute("Radius", def.radius * scale)
 	local e = {
-		kind = "Mistling",
+		kind = kind,
+		def = def,
+		scale = scale,
+		hover = hover,
+		radius = def.radius * scale,
+		damage = math.floor(def.damage * (0.6 + sizeMult * 0.4) + 0.5),
 		model = m,
 		root = m.PrimaryPart,
-		hp = def.hp,
-		max = def.hp,
+		hp = hp,
+		max = hp,
 		pos = cf.Position,
 		home = home,
 		nextAttack = 0,
@@ -221,8 +253,8 @@ local function spawnMistling(pos: Vector3, home: Vector3)
 end
 
 local function rewardKill(e, killer: Player?)
-	if e.kind == "Mistling" then
-		local def = Config.Enemies.Mistling
+	if e.kind ~= "Boss" then
+		local def = e.def
 		for player in e.hitters do
 			if player.Parent then
 				Progress.addXP(player, "Combat", def.xp)
@@ -240,13 +272,13 @@ end
 
 local function killEnemy(e)
 	enemies[e.model] = nil
-	Remotes.Combat:FireAllClients("poof", e.root.Position, if e.kind == "Mistling" then 1 else 3)
+	Remotes.Combat:FireAllClients("poof", e.root.Position, if e.kind == "Boss" then 3 elseif e.kind == "Stormhorn" then 2.4 else e.scale)
 	e.model:Destroy()
 end
 
 local finishBoss -- forward
 
-local function damageEnemy(e, amount: number, player: Player)
+local function damageEnemy(e, amount: number, player: Player, crit: boolean?)
 	if e.hp <= 0 then
 		return
 	end
@@ -254,14 +286,19 @@ local function damageEnemy(e, amount: number, player: Player)
 	e.hp -= amount
 	e.hitters[player] = (e.hitters[player] or 0) + amount
 	e.model:SetAttribute("HP", math.max(0, e.hp))
-	Remotes.Combat:FireAllClients("hit", e.root.Position + Vector3.new(rng:NextNumber(-1, 1), if e.kind == "Boss" then 7 else 2.5, rng:NextNumber(-1, 1)), amount)
+	Remotes.Combat:FireAllClients("hit", e.root.Position + Vector3.new(rng:NextNumber(-1, 1), if e.kind == "Boss" then 7 else (e.radius or 1.5) * 1.6, rng:NextNumber(-1, 1)), amount, e.model, player, crit)
 	Progress.addXP(player, "Combat", math.max(1, math.floor(amount * CC.XPPerDamage)))
-	if e.kind == "Mistling" then
+	if e.kind ~= "Boss" then
 		e.target = player -- turn on whoever hit it
-		-- small knock back
+		-- knock back (bigger on critical hits, barely for heavy brutes); a critical also breaks a
+		-- small monster's wind-up, but not a brute's
 		local root = aliveRoot(player)
-		if root then
-			e.pos += flat(e.pos - root.Position).Unit * 1.5
+		local away = root and flat(e.pos - root.Position)
+		if away and away.Magnitude > 0.1 then
+			e.pos += away.Unit * (if crit then 4 else 1.5) * e.def.knock
+		end
+		if crit and not e.def.poise then
+			e.windup = nil
 		end
 	end
 	if e.hp <= 0 then
@@ -274,47 +311,173 @@ local function damageEnemy(e, amount: number, player: Player)
 	end
 end
 
-function Combat.attack(player: Player)
+local function weaponDamage(player: Player): number
+	local data = DataService.get(player)
+	local w = weaponOf(player)
+	local base = if w then Config.Items[w].weapon else CC.FistDamage
+	return base * (1 + CC.DamagePerLevel * (data.skills.Combat.level - 1))
+end
+
+-- Rolls a critical: 10%, or guaranteed while the perfect-dodge buff is up (which it consumes).
+local function rollCrit(player: Player): boolean
+	if os.clock() < (critBuffUntil[player] or 0) then
+		critBuffUntil[player] = 0
+		return true
+	end
+	return rng:NextNumber() < 0.1
+end
+
+-- Enemies within reach of a point, nearest first. cone = minimum dot with `look` (nil = all around).
+local function enemiesNear(pos: Vector3, reach: number, look: Vector3?, cone: number?)
+	local list = {}
+	for _, e in enemies do
+		local r = reach + (e.radius or 1.5)
+		local to = flat(e.root.Position - pos)
+		local dist = to.Magnitude
+		local vertical = math.abs(e.root.Position.Y - pos.Y)
+		if dist <= r and vertical < (if e.kind == "Boss" then 16 else 8) and (not look or dist < 3 or to.Unit:Dot(look) > cone) then
+			table.insert(list, { e = e, d = dist })
+		end
+	end
+	table.sort(list, function(a, b)
+		return a.d < b.d
+	end)
+	return list
+end
+
+-- The client turns its character toward the target as it swings; use the facing it sends so the
+-- hit doesn't depend on when the new rotation replicates.
+local function facing(root: BasePart, dir): Vector3
+	if typeof(dir) == "Vector3" and dir == dir then
+		local f = flat(dir)
+		if f.Magnitude > 0.5 then
+			return f.Unit
+		end
+	end
+	return flat(root.CFrame.LookVector).Unit
+end
+
+-- Basic attack: a three-hit chain. The third hit is a wide, heavy finisher.
+function Combat.attack(player: Player, dir)
 	local root = aliveRoot(player)
 	if not root then
 		return false
 	end
 	local now = os.clock()
-	if now - (lastSwing[player] or 0) < CC.SwingCooldown - 0.05 then
+	local c = combo[player] or { n = 0, at = 0 }
+	local recovery = if c.n == 3 then CC.FinisherRecovery else CC.SwingCooldown
+	if now - (lastSwing[player] or 0) < recovery - 0.08 then
 		return false
 	end
 	lastSwing[player] = now
-	local data = DataService.get(player)
-	local w = weaponOf(player)
-	local base = if w then Config.Items[w].weapon else CC.FistDamage
-	local dmg = base * (1 + CC.DamagePerLevel * (data.skills.Combat.level - 1))
-	local look = flat(root.CFrame.LookVector).Unit
-	local hits = 0
-	local maxHits = if w == "GaleBlade" or w == "StormBlade" then 3 else 2
-	-- nearest enemies in front of the player first
-	local candidates = {}
-	for _, e in enemies do
-		local reach = CC.Reach + (if e.kind == "Boss" then 6 else 1.5)
-		local to = flat(e.root.Position - root.Position)
-		local dist = to.Magnitude
-		local vertical = math.abs(e.root.Position.Y - root.Position.Y)
-		if dist <= reach and vertical < (if e.kind == "Boss" then 16 else 8) and (dist < 3 or to.Unit:Dot(look) > 0.1) then
-			table.insert(candidates, { e = e, d = dist })
-		end
+	if now - c.at > CC.ComboWindow then
+		c.n = 0
 	end
-	table.sort(candidates, function(a, b)
-		return a.d < b.d
-	end)
-	for _, c in candidates do
+	c.n = c.n % 3 + 1
+	c.at = now
+	combo[player] = c
+	local finisher = c.n == 3
+	local w = weaponOf(player)
+	local dmg = weaponDamage(player) * CC.ComboMult[c.n]
+	local look = facing(root, dir)
+	local maxHits = (if w == "GaleBlade" or w == "StormBlade" then 3 else 2) + (if finisher then 2 else 0)
+	local hits = 0
+	for _, cand in enemiesNear(root.Position, CC.Reach + (if finisher then 2 else 0), look, if finisher then -0.3 else 0.1) do
 		if hits >= maxHits then
 			break
 		end
 		hits += 1
-		local crit = rng:NextNumber() < 0.1
-		damageEnemy(c.e, if crit then dmg * 1.5 else dmg, player)
+		local crit = rollCrit(player)
+		damageEnemy(cand.e, if crit then dmg * 1.5 else dmg, player, crit or finisher)
 	end
-	Remotes.Combat:FireAllClients("swing", player)
-	return true, hits
+	Remotes.Combat:FireAllClients("swing", player, c.n)
+	return true, hits, c.n
+end
+
+-- Dodge: a short burst of invulnerability; the client moves the character.
+function Combat.dodge(player: Player)
+	local root = aliveRoot(player)
+	local now = os.clock()
+	if not root or now < (dodgeReady[player] or 0) then
+		return false
+	end
+	dodgeReady[player] = now + CC.DodgeCooldown
+	invulnUntil[player] = now + CC.DodgeIFrames
+	Remotes.Combat:FireAllClients("dodge", player)
+	return true
+end
+
+function Combat.ability(player: Player, id, dir)
+	local def = type(id) == "string" and AbilityById[id]
+	local root = aliveRoot(player)
+	if not def or not root then
+		return false
+	end
+	if not player:GetAttribute("InRaid") then
+		return false, "Abilities work in combat zones"
+	end
+	if Progress.level(player, "Combat") < def.level then
+		return false, string.format("%s unlocks at Combat level %d", def.name, def.level)
+	end
+	local now = os.clock()
+	local ready = abilityReady[player] or {}
+	abilityReady[player] = ready
+	if now < (ready[id] or 0) - 0.1 then
+		return false
+	end
+	ready[id] = now + def.cooldown
+	local dmg = weaponDamage(player) * def.mult
+	Remotes.Combat:FireAllClients("ability", player, id)
+	if id == "GaleDash" then
+		-- cut everything along the dash path; brief invulnerability while dashing
+		invulnUntil[player] = math.max(invulnUntil[player] or 0, now + 0.3)
+		local start = root.Position
+		dir = facing(root, dir)
+		for _, e in enemies do
+			local rel = flat(e.root.Position - start)
+			local along = rel:Dot(dir)
+			local side = (rel - dir * along).Magnitude
+			if along > -2 and along < def.range + 3 and side < (if e.kind == "Boss" then 9 else 5) and math.abs(e.root.Position.Y - start.Y) < 16 then
+				local crit = rollCrit(player)
+				damageEnemy(e, if crit then dmg * 1.5 else dmg, player, true)
+			end
+		end
+	elseif id == "Cyclone" then
+		task.spawn(function()
+			for _ = 1, def.ticks do
+				local r = aliveRoot(player)
+				if not r then
+					break
+				end
+				for _, cand in enemiesNear(r.Position, def.radius) do
+					local e = cand.e
+					if e.kind ~= "Boss" and not e.def.poise then
+						local pull = flat(r.Position - e.pos)
+						if pull.Magnitude > 3 then
+							e.pos += pull.Unit * math.min(3, pull.Magnitude - 3)
+						end
+					end
+					damageEnemy(e, dmg, player)
+				end
+				task.wait(0.3)
+			end
+		end)
+	elseif id == "Skyfall" then
+		invulnUntil[player] = math.max(invulnUntil[player] or 0, now + 0.7)
+		task.delay(0.6, function()
+			local r = aliveRoot(player)
+			if not r then
+				return
+			end
+			local at = ground(r.Position)
+			Remotes.Combat:FireAllClients("shock", at, def.radius)
+			for _, cand in enemiesNear(at, def.radius) do
+				local crit = rollCrit(player)
+				damageEnemy(cand.e, if crit then dmg * 1.5 else dmg, player, true)
+			end
+		end)
+	end
+	return true, def.cooldown
 end
 
 local function nearestPlayer(pos: Vector3, maxDist: number)
@@ -331,8 +494,8 @@ local function nearestPlayer(pos: Vector3, maxDist: number)
 	return best, bestD
 end
 
-local function stepMistling(e, dt: number, now: number)
-	local def = Config.Enemies.Mistling
+local function stepMob(e, dt: number, now: number)
+	local def = e.def
 	local targetRoot = e.target and aliveRoot(e.target)
 	if not targetRoot or not inRaidZone(targetRoot.Position) or (targetRoot.Position - e.pos).Magnitude > def.aggro * 1.5 then
 		e.target = nil
@@ -349,10 +512,34 @@ local function stepMistling(e, dt: number, now: number)
 		if to.Magnitude > def.range - 1 then
 			goal = targetRoot.Position - to.Unit * (def.range - 1.5)
 		end
-		if to.Magnitude <= def.range + 0.5 and now >= e.nextAttack then
+		-- wind up (flash and rear back), then lunge: a clear tell that can be dodged
+		-- a pack takes turns: attacks on the same player are spaced out, so a crowd stays readable
+		if not e.windup and to.Magnitude <= def.range + 0.5 and now >= e.nextAttack and now >= (mobTurn[e.target] or 0) then
+			e.windup = now
 			e.nextAttack = now + def.cooldown
-			hurtPlayer(e.target, def.damage, e.pos)
+			mobTurn[e.target] = now + CC.PackSpacing
+			Remotes.Combat:FireAllClients("windup", e.model, def.windup)
+			if def.slamRadius then
+				-- the brute marks where its fists will land, just in front of it
+				e.slamAt = e.pos + to.Unit * math.min(to.Magnitude, def.range - 2)
+				telegraphAt(e.slamAt, def.slamRadius, def.windup)
+			end
+		elseif e.windup and now - e.windup >= def.windup then
+			e.windup = nil
 			e.lunge = now
+			if def.slamRadius and e.slamAt then
+				local at = ground(e.slamAt)
+				Remotes.Combat:FireAllClients("shock", at, def.slamRadius)
+				for _, p in Players:GetPlayers() do
+					local r = aliveRoot(p)
+					if r and flat(r.Position - at).Magnitude <= def.slamRadius and math.abs(r.Position.Y - at.Y) < 10 then
+						hurtPlayer(p, e.damage, at)
+					end
+				end
+				e.slamAt = nil
+			elseif to.Magnitude <= def.range + 1.5 then
+				hurtPlayer(e.target, e.damage, e.pos)
+			end
 		end
 	else
 		if not e.wanderTo or flat(e.wanderTo - e.pos).Magnitude < 2 then
@@ -373,12 +560,24 @@ local function stepMistling(e, dt: number, now: number)
 	if fromCenter.Magnitude > RAID_RADIUS - 4 then
 		e.pos = RAID_CENTER + fromCenter.Unit * (RAID_RADIUS - 4) + Vector3.new(0, e.pos.Y - RAID_CENTER.Y, 0)
 	end
-	local y = floatHeight(e.pos) + math.sin(now * 2.2 + e.phase) * 0.5
+	local y = floatHeight(e.pos, e.hover) + math.sin(now * (if def.poise then 1.2 else 2.2) + e.phase) * (if def.poise then 0.25 else 0.5)
 	e.pos = Vector3.new(e.pos.X, y, e.pos.Z)
 	local face = if targetRoot then flat(targetRoot.Position - e.pos) else flat((goal or e.pos + Vector3.zAxis) - e.pos)
 	local cf = if face.Magnitude > 0.1 then CFrame.lookAt(e.pos, e.pos + face) else CFrame.new(e.pos) * (e.root.CFrame - e.root.Position)
-	if e.lunge and now - e.lunge < 0.25 then
-		cf *= CFrame.new(0, 0, -math.sin((now - e.lunge) / 0.25 * math.pi) * 1.6)
+	if def.poise then
+		-- brute: rear up high, then crash down onto the marked ring
+		if e.windup then
+			local t = math.clamp((now - e.windup) / def.windup, 0, 1)
+			cf *= CFrame.new(0, 2.2 * t, 1.2 * t) * CFrame.Angles(0.45 * t, 0, 0)
+		elseif e.lunge and now - e.lunge < 0.35 then
+			local t = (now - e.lunge) / 0.35
+			cf *= CFrame.new(0, -1.4 * math.sin(t * math.pi), -1.5 * math.sin(t * math.pi)) * CFrame.Angles(-0.35 * math.sin(t * math.pi), 0, 0)
+		end
+	elseif e.windup then
+		local t = math.clamp((now - e.windup) / def.windup, 0, 1)
+		cf *= CFrame.new(0, 0.4 * t, 1.2 * t) * CFrame.Angles(-0.35 * t, 0, 0)
+	elseif e.lunge and now - e.lunge < 0.25 then
+		cf *= CFrame.new(0, 0, -math.sin((now - e.lunge) / 0.25 * math.pi) * 2.6)
 	end
 	e.root.CFrame = cf
 end
@@ -396,7 +595,7 @@ local function raidPlayers()
 	return list
 end
 
-local function telegraphAt(pos: Vector3, radius: number, duration: number)
+function telegraphAt(pos: Vector3, radius: number, duration: number)
 	local t = Models.telegraph(raidFolder, ground(pos), radius)
 	t.Size = Vector3.new(0.12, 1, 1)
 	TweenService:Create(t, TweenInfo.new(duration, Enum.EasingStyle.Linear), { Size = Vector3.new(0.12, radius * 2, radius * 2), Transparency = 0.4 }):Play()
@@ -413,12 +612,14 @@ local function spawnBoss(summoner: Player)
 	local pos = ground(RAID_CENTER) + Vector3.new(0, 11, 0)
 	local m = Models.warden(enemyFolder, CFrame.new(pos) * CFrame.Angles(0, math.pi, 0))
 	m.Name = "Boss"
+	m:SetAttribute("Radius", 6)
 	m:SetAttribute("HP", hp)
 	m:SetAttribute("MaxHP", hp)
 	m:SetAttribute("BossName", Config.Raid.Boss)
 	local now = os.clock()
 	boss = {
 		kind = "Boss",
+		radius = 6,
 		model = m,
 		root = m.PrimaryPart,
 		hp = hp,
@@ -615,9 +816,22 @@ local function stepBoss(b, dt: number, now: number)
 	-- close-range fist swipe
 	-- (flat distance, so raiders who keep at the edge of their reach can avoid it)
 	if troot and flat(troot.Position - b.pos).Magnitude < R.MeleeRange and now >= b.nextMelee and b.action == nil then
+		-- fist swipe: marked on the ground first, lands after a short wind-up
 		b.nextMelee = now + 3 * pace
-		Remotes.Combat:FireAllClients("swipe", b.root.Position)
-		hurtPlayer(target, R.MeleeDamage, b.pos)
+		local at = troot.Position
+		telegraphAt(at, 6, CC.BossSwipeWindup)
+		task.delay(CC.BossSwipeWindup, function()
+			if boss ~= b then
+				return
+			end
+			Remotes.Combat:FireAllClients("swipe", b.root.Position, at)
+			for _, p in Players:GetPlayers() do
+				local r = aliveRoot(p)
+				if r and flat(r.Position - at).Magnitude <= 6 then
+					hurtPlayer(p, R.MeleeDamage, b.pos)
+				end
+			end
+		end)
 	end
 	-- call Mistlings at two-thirds and one-third health
 	local thresholds = { 0.66, 0.33 }
@@ -627,7 +841,7 @@ local function stepBoss(b, dt: number, now: number)
 		for k = 1, 2 + math.floor(#present / 2) do
 			local a = rng:NextNumber(0, math.pi * 2)
 			local p = flat(b.pos) + Vector3.new(math.cos(a) * 10, RAID_CENTER.Y, math.sin(a) * 10)
-			local e = spawnMistling(p, p)
+			local e = spawnEnemy("Mistling", p, p)
 			e.summoned = true
 		end
 		for _, p in present do
@@ -754,6 +968,7 @@ function Combat.init(remotes)
 	end
 	Players.PlayerRemoving:Connect(function(p)
 		lastSwing[p], lastEat[p], lastHurt[p] = nil, nil, nil
+		combo[p], invulnUntil[p], dodgeReady[p], critBuffUntil[p], abilityReady[p], mobTurn[p] = nil, nil, nil, nil, nil, nil
 		if boss then
 			boss.hitters[p] = nil
 		end
@@ -770,8 +985,10 @@ function Combat.init(remotes)
 		for k = 1, Config.Raid.PracticeMistlings do
 			-- spread over the north half of the island, well away from the arrival portal on the south edge
 			local a = math.pi + k / (Config.Raid.PracticeMistlings + 1) * math.pi
-			practiceSlots[k] = { pos = RAID_CENTER + Vector3.new(math.cos(a) * 22, 0, math.sin(a) * 22), e = nil, respawnAt = 0 }
+			practiceSlots[k] = { kind = "Mistling", pos = RAID_CENTER + Vector3.new(math.cos(a) * 22, 0, math.sin(a) * 22), e = nil, respawnAt = 0, respawn = 20 }
 		end
+		-- one Stormhorn guards the far north rim
+		table.insert(practiceSlots, { kind = "Stormhorn", pos = RAID_CENTER + Vector3.new(0, 0, -32), e = nil, respawnAt = 0, respawn = 45 })
 		while true do
 			local dt = task.wait(0.5)
 			local now = os.clock()
@@ -792,10 +1009,10 @@ function Combat.init(remotes)
 			for _, slot in practiceSlots do
 				if slot.e and not enemies[slot.e.model] then
 					slot.e = nil
-					slot.respawnAt = now + 20
+					slot.respawnAt = now + slot.respawn
 				end
 				if not slot.e and now >= slot.respawnAt then
-					slot.e = spawnMistling(slot.pos, slot.pos)
+					slot.e = spawnEnemy(slot.kind, slot.pos, slot.pos)
 				end
 			end
 		end
@@ -804,8 +1021,8 @@ function Combat.init(remotes)
 	RunService.Heartbeat:Connect(function(dt)
 		local now = os.clock()
 		for _, e in enemies do
-			if e.kind == "Mistling" then
-				stepMistling(e, dt, now)
+			if e.kind ~= "Boss" then
+				stepMob(e, dt, now)
 			end
 		end
 		if boss then

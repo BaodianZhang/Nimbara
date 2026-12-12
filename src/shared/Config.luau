@@ -109,9 +109,27 @@ Config.Combat = {
 	RegenDelay = 6, -- seconds without taking damage before regenerating
 	RegenPerSecond = 0.04, -- fraction of max health
 	XPPerDamage = 1 / 8,
+	ComboWindow = 0.95, -- seconds after a swing in which the next one continues the chain
+	ComboMult = { 1, 1.15, 1.8 }, -- third hit is the finisher
+	FinisherRecovery = 0.65,
+	DodgeCooldown = 0.8,
+	DodgeIFrames = 0.38,
+	PerfectDodgeBuff = 2.5, -- seconds: the next hit after a last-moment dodge is a guaranteed critical
+	MistlingWindup = 0.5, -- enemies flash before they strike, so attacks can be dodged
+	BossSwipeWindup = 0.75,
+	PackSpacing = 1.1, -- seconds between Mistling attacks on the same player
+}
+-- Combat abilities, unlocked by Combat level. mult scales the weapon's damage.
+Config.Abilities = {
+	{ id = "GaleDash", name = "Gale Dash", level = 1, cooldown = 6, mult = 2.0, range = 18, desc = "Dash through enemies, cutting everything in your path" },
+	{ id = "Cyclone", name = "Cyclone", level = 4, cooldown = 12, mult = 0.9, ticks = 3, radius = 11, desc = "Spin into a whirlwind that pulls in and hits nearby enemies three times" },
+	{ id = "Skyfall", name = "Skyfall", level = 8, cooldown = 16, mult = 3.0, radius = 10, desc = "Leap up and crash down, striking everything where you land" },
 }
 Config.Enemies = {
-	Mistling = { hp = 60, damage = 5, range = 5, cooldown = 1.6, speed = 11, xp = 12, coins = 3, essence = { 1, 2 }, aggro = 18 },
+	-- small and quick, in packs. Each spawns at a random size: bigger ones have more health and hit harder.
+	Mistling = { hp = 60, damage = 7, range = 5, cooldown = 1.8, speed = 11, xp = 12, coins = 3, essence = { 1, 2 }, aggro = 18, windup = 0.5, radius = 1.5, hover = 3.6, knock = 1, sizes = { 0.8, 1.35 } },
+	-- big and slow: a telegraphed ground slam that hits everyone in the ring. Dodge out or through it.
+	Stormhorn = { hp = 340, damage = 18, range = 7.5, cooldown = 3.6, speed = 6.5, scale = 1.3, xp = 70, coins = 18, essence = { 3, 5 }, aggro = 22, windup = 1.1, radius = 3.8, hover = 5.6, knock = 0.2, poise = true, slamRadius = 7.5 },
 }
 Config.Raid = {
 	Boss = "Gale Warden",
@@ -124,7 +142,7 @@ Config.Raid = {
 	VolleyDamage = 18,
 	VolleyRadius = 5,
 	VolleyEvery = 9,
-	MeleeDamage = 10,
+	MeleeDamage = 14,
 	MeleeRange = 10,
 	FirstClear = { coins = 500, shards = 8, cores = 3, xp = 250 },
 	Repeat = { coins = 80, xp = 90 },

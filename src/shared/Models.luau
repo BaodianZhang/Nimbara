@@ -1074,6 +1074,25 @@ function Models.weapon(id: string): Model
 			end
 		end
 	end
+	-- swing trail from the base of the blade to its tip
+	local tipY = if id == "Club" then 3.4 else 0.75 + (2.6 + (def.tier or 1) * 0.25)
+	local a0 = Instance.new("Attachment")
+	a0.Position = Vector3.new(0, if id == "Club" then 1.2 else 1.0, 0)
+	a0.Parent = handle
+	local a1 = Instance.new("Attachment")
+	a1.Position = Vector3.new(0, tipY, 0)
+	a1.Parent = handle
+	local trail = Instance.new("Trail")
+	trail.Attachment0 = a0
+	trail.Attachment1 = a1
+	trail.Lifetime = 0.16
+	trail.MinLength = 0.05
+	trail.LightEmission = 0.5
+	trail.Color = ColorSequence.new(Color3.new(1, 1, 1), def.color or Color3.fromRGB(220, 200, 170))
+	trail.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.35), NumberSequenceKeypoint.new(1, 1) })
+	trail.FaceCamera = true
+	trail.Enabled = false -- the client turns it on only while a swing plays
+	trail.Parent = handle
 	for _, d in m:GetDescendants() do
 		if d:IsA("BasePart") then
 			d.Anchored = false
@@ -1092,41 +1111,222 @@ function Models.weapon(id: string): Model
 	return m
 end
 
--- Mistling: a small storm-cloud creature with a glowing core.
-function Models.mistling(parent: Instance, cf: CFrame)
+-- Mistling: a small, vicious storm wisp. Bruised thundercloud body, a crown of jagged dark spikes,
+-- slit eyes and a fanged maw around a crackling core. scale lets packs mix runts and big ones.
+function Models.mistling(parent: Instance, cf: CFrame, scale: number?)
 	local m = model("Mistling", nil)
+	local rng = Random.new()
 	local root = part(m, { Name = "Root", Size = Vector3.new(3, 3, 3), CFrame = cf, Transparency = 1, CanCollide = false })
 	m.PrimaryPart = root
-	local puff = { Material = Enum.Material.SmoothPlastic, Color = Color3.fromRGB(226, 224, 246) }
 	local function at(x, y, z)
 		return cf * CFrame.new(x, y, z)
 	end
-	blob(m, at(0, 0, 0), Vector3.new(2.6, 2.1, 2.5), puff)
-	for _, o in { Vector3.new(1.1, 0.4, 0.3), Vector3.new(-1.1, 0.4, 0.3), Vector3.new(0.5, 0.95, 0.6), Vector3.new(-0.5, 0.95, 0.6), Vector3.new(0, 0.6, 1.0) } do
-		blob(m, at(o.X, o.Y, o.Z), Vector3.new(1.5, 1.3, 1.5), { Material = puff.Material, Color = Color3.fromRGB(206, 204, 236) })
+	local cloud = Color3.fromRGB(62, 58, 86)
+	local cloudMat = Enum.Material.SmoothPlastic
+	-- lumpy body, darker underneath
+	blob(m, at(0, 0, 0), Vector3.new(2.7, 2.2, 2.6), { Material = cloudMat, Color = cloud })
+	for _, o in { Vector3.new(1.15, 0.35, 0.4), Vector3.new(-1.15, 0.35, 0.4), Vector3.new(0.6, 0.95, 0.7), Vector3.new(-0.6, 0.95, 0.7), Vector3.new(0, 0.55, 1.1), Vector3.new(0, -0.5, 0.9) } do
+		local sz = 1.3 + rng:NextNumber(0, 0.5)
+		blob(m, at(o.X, o.Y, o.Z), Vector3.new(sz, sz * 0.85, sz), { Material = cloudMat, Color = shade(Color3.fromRGB(74, 70, 100), rng, 0.06) })
 	end
-	blob(m, at(0, -1.2, 0.5), Vector3.new(1.2, 1.4, 1.2), { Material = puff.Material, Color = Color3.fromRGB(190, 188, 226) })
-	blob(m, at(0, -2.0, 0.9), Vector3.new(0.6, 1.0, 0.6), { Material = puff.Material, Color = Color3.fromRGB(176, 174, 216) })
-	local core = blob(m, at(0, 0.1, 0.2), Vector3.new(1.1, 1.1, 1.1), { Material = Enum.Material.Neon, Color = Color3.fromRGB(176, 150, 255), Transparency = 0.25 })
-	local l = Instance.new("PointLight")
-	l.Color = Color3.fromRGB(170, 150, 255)
-	l.Range = 8
-	l.Brightness = 1.5
-	l.Parent = core
+	-- tapering storm tail
+	local tail = { Vector3.new(0, -1.25, 0.6), Vector3.new(0.15, -1.95, 1.1), Vector3.new(-0.1, -2.5, 1.55) }
+	for i, o in tail do
+		local sz = 1.35 - i * 0.32
+		blob(m, at(o.X, o.Y, o.Z), Vector3.new(sz, sz * 1.2, sz), { Material = cloudMat, Color = shade(Color3.fromRGB(58, 56, 80), rng, 0.04) })
+	end
+	-- crown of jagged spikes swept backwards
+	local spike = Color3.fromRGB(34, 32, 48)
+	for i = -2, 2 do
+		local len = 1.5 - math.abs(i) * 0.22 + rng:NextNumber(-0.1, 0.2)
+		local w = part(m, {
+			Size = Vector3.new(0.3, len, 0.8),
+			CFrame = at(i * 0.42, 1.05 + len * 0.35, 0.35 + math.abs(i) * 0.12) * CFrame.Angles(math.rad(-38), 0, math.rad(-i * 16)),
+			Material = Enum.Material.Slate,
+			Color = shade(spike, rng, 0.04),
+		}, "WedgePart")
+		w.CFrame *= CFrame.Angles(0, math.rad(90), 0) -- show the triangular profile from the front
+	end
 	for s = -1, 1, 2 do
-		blob(m, at(0.45 * s, 0.25, -1.15), Vector3.new(0.38, 0.5, 0.2), { Color = Color3.fromRGB(30, 28, 48) })
-		part(m, { Size = Vector3.new(0.5, 0.12, 0.12), CFrame = at(0.45 * s, 0.62, -1.18) * CFrame.Angles(0, 0, math.rad(-22 * s)), Color = Color3.fromRGB(70, 66, 110) })
+		part(m, { Size = Vector3.new(0.2, 0.9, 0.6), CFrame = at(1.35 * s, 0.1, 0.5) * CFrame.Angles(math.rad(-20), 0, math.rad(-70 * s)), Material = Enum.Material.Slate, Color = spike }, "WedgePart")
+	end
+	-- glowing core showing through the cloud
+	local glow = Color3.fromRGB(214, 92, 255)
+	local core = blob(m, at(0, 0.05, -0.35), Vector3.new(1.3, 1.3, 1.3), { Material = Enum.Material.Neon, Color = glow, Transparency = 0.35 })
+	local l = Instance.new("PointLight")
+	l.Color = glow
+	l.Range = 9
+	l.Brightness = 1.6
+	l.Parent = core
+	-- angry slit eyes under a heavy brow
+	for s = -1, 1, 2 do
+		part(m, { Size = Vector3.new(0.62, 0.14, 0.12), CFrame = at(0.46 * s, 0.42, -1.2) * CFrame.Angles(0, 0, math.rad(-24 * s)), Material = Enum.Material.Neon, Color = Color3.fromRGB(255, 120, 230) })
+		part(m, { Size = Vector3.new(0.8, 0.22, 0.4), CFrame = at(0.5 * s, 0.66, -1.1) * CFrame.Angles(0, 0, math.rad(-28 * s)), Material = cloudMat, Color = Color3.fromRGB(50, 48, 68) })
+	end
+	-- fanged maw
+	blob(m, at(0, -0.35, -1.18), Vector3.new(1.15, 0.42, 0.3), { Material = Enum.Material.SmoothPlastic, Color = Color3.fromRGB(26, 12, 32) })
+	for i = -2, 2 do
+		local up = i % 2 == 0
+		part(m, {
+			Size = Vector3.new(0.05, 0.22, 0.14),
+			CFrame = at(i * 0.2, if up then -0.22 else -0.48, -1.3) * CFrame.Angles(if up then math.rad(180) else 0, math.rad(90), 0),
+			Material = Enum.Material.SmoothPlastic,
+			Color = Color3.fromRGB(236, 230, 220),
+		}, "WedgePart")
 	end
 	local pe = Instance.new("ParticleEmitter")
 	pe.Texture = "rbxasset://textures/particles/smoke_main.dds"
-	pe.Color = ColorSequence.new(Color3.fromRGB(220, 216, 255))
-	pe.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.6), NumberSequenceKeypoint.new(1, 1) })
-	pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.8), NumberSequenceKeypoint.new(1, 0.2) })
-	pe.Lifetime = NumberRange.new(0.6, 1)
-	pe.Rate = 10
-	pe.Speed = NumberRange.new(0.5)
+	pe.Color = ColorSequence.new(Color3.fromRGB(90, 86, 120))
+	pe.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.55), NumberSequenceKeypoint.new(1, 1) })
+	pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.9), NumberSequenceKeypoint.new(1, 0.2) })
+	pe.Lifetime = NumberRange.new(0.6, 1.1)
+	pe.Rate = 12
+	pe.Speed = NumberRange.new(0.6)
 	pe.Parent = root
+	local sparks = Instance.new("ParticleEmitter")
+	sparks.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	sparks.Color = ColorSequence.new(glow)
+	sparks.LightEmission = 1
+	sparks.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.35), NumberSequenceKeypoint.new(1, 0) })
+	sparks.Lifetime = NumberRange.new(0.15, 0.3)
+	sparks.Rate = 6
+	sparks.Speed = NumberRange.new(4, 7)
+	sparks.SpreadAngle = Vector2.new(180, 180)
+	sparks.Parent = root
 	weldAll(m, root)
+	if scale and scale ~= 1 then
+		m:ScaleTo(scale)
+	end
+	m.Parent = parent
+	return m
+end
+
+-- Stormhorn: a hulking brute of thundercloud and cracked stone with great curved horns, a burning
+-- chest rift and stone-knuckled forearms. Root sits at its chest; it stands about 11 studs tall.
+function Models.stormhorn(parent: Instance, cf: CFrame, scale: number?)
+	local m = model("Stormhorn", nil)
+	local rng = Random.new(9191)
+	local root = part(m, { Name = "Root", Size = Vector3.new(7, 8, 7), CFrame = cf, Transparency = 1, CanCollide = false })
+	m.PrimaryPart = root
+	local function at(x, y, z)
+		return cf * CFrame.new(x, y, z)
+	end
+	local cloud = { Material = Enum.Material.SmoothPlastic, Color = Color3.fromRGB(46, 47, 54) }
+	local stone = Color3.fromRGB(64, 62, 62)
+	local bone = Color3.fromRGB(196, 184, 156)
+	local fire = Color3.fromRGB(255, 96, 36)
+	local classes = { "Part", "WedgePart", "CornerWedgePart" }
+	local function plate(c: CFrame, size: Vector3, i: number)
+		part(m, { Size = size, CFrame = c, Material = Enum.Material.Slate, Color = shade(stone, rng, 0.07) }, classes[(i % 3) + 1])
+	end
+	-- hunched mass: chest, belly and huge shoulders
+	blob(m, at(0, 0.4, 0), Vector3.new(6.2, 5.4, 5.2), cloud)
+	blob(m, at(0, -2.2, 0.6), Vector3.new(5, 3.8, 4.4), { Material = cloud.Material, Color = Color3.fromRGB(48, 52, 68) })
+	for s = -1, 1, 2 do
+		blob(m, at(3.1 * s, 1.7, 0.4), Vector3.new(3.6, 3.2, 3.6), cloud)
+	end
+	-- stone armour over the back and shoulders
+	for i = 0, 6 do
+		local a = (i / 6 - 0.5) * 2.4
+		plate(at(math.sin(a) * 2.6, 2.7 + math.cos(a) * 0.6, 1.4) * CFrame.Angles(math.rad(-30), a * 0.4, 0) , Vector3.new(1.9, 1.2, 2.4), i)
+	end
+	for s = -1, 1, 2 do
+		plate(at(3.3 * s, 3.1, 0.3) * CFrame.Angles(0, 0, math.rad(25 * s)), Vector3.new(2.6, 1, 2.8), 1)
+		plate(at(3.5 * s, 2.5, -0.6) * CFrame.Angles(math.rad(20), 0, math.rad(40 * s)), Vector3.new(1.6, 0.9, 1.8), 2)
+	end
+	-- burning rift across the chest
+	local rift = part(m, { Size = Vector3.new(0.35, 3.2, 0.3), CFrame = at(0.2, 0.5, -2.55) * CFrame.Angles(0, 0, math.rad(14)), Material = Enum.Material.Neon, Color = fire })
+	part(m, { Size = Vector3.new(0.25, 1.6, 0.3), CFrame = at(-0.5, 1.3, -2.5) * CFrame.Angles(0, 0, math.rad(-40)), Material = Enum.Material.Neon, Color = fire })
+	part(m, { Size = Vector3.new(0.25, 1.3, 0.3), CFrame = at(0.75, -0.5, -2.45) * CFrame.Angles(0, 0, math.rad(50)), Material = Enum.Material.Neon, Color = fire })
+	local l = Instance.new("PointLight")
+	l.Color = fire
+	l.Range = 16
+	l.Brightness = 2
+	l.Parent = rift
+	-- low-slung head with a heavy jaw
+	local head = at(0, 1.2, -3.2)
+	blob(m, head, Vector3.new(2.6, 2.2, 2.6), cloud)
+	plate(head * CFrame.new(0, 0.75, -0.3) * CFrame.Angles(math.rad(-15), 0, 0), Vector3.new(2.4, 0.7, 1.8), 0)
+	blob(m, head * CFrame.new(0, -0.9, -0.5), Vector3.new(2.2, 1, 1.8), { Material = Enum.Material.Slate, Color = shade(stone, rng, 0.05) })
+	for i = -2, 2 do
+		local len = if math.abs(i) == 2 then 0.7 else 0.32 + rng:NextNumber(0, 0.12) -- tusks at the corners
+		part(m, { Size = Vector3.new(0.08, len, 0.24), CFrame = head * CFrame.new(i * 0.36, -0.2 - len * 0.3, -1.25) * CFrame.Angles(0, math.rad(90), 0), Material = Enum.Material.SmoothPlastic, Color = bone }, "WedgePart")
+	end
+	local eyeLight = Instance.new("PointLight")
+	eyeLight.Color = fire
+	eyeLight.Range = 7
+	eyeLight.Brightness = 1.5
+	eyeLight.Parent = root
+	for s = -1, 1, 2 do
+		part(m, { Size = Vector3.new(0.6, 0.16, 0.15), CFrame = head * CFrame.new(0.52 * s, 0.25, -1.27) * CFrame.Angles(0, 0, math.rad(-24 * s)), Material = Enum.Material.Neon, Color = fire })
+		-- great horns: a smooth sweep out from the skull that hooks forward, dark ridged horn
+		-- fading from weathered tan at the root to near black at the point
+		local prev = nil
+		local SEG = 9
+		for k = 0, SEG do
+			local t = k / SEG
+			local pt = (head * CFrame.new(s * (0.8 + 3.0 * math.sin(t * math.pi / 2)), 0.65 + 2.3 * t ^ 1.25, 0.4 * math.sin(t * math.pi) - 1.9 * t * t)).Position
+			if prev then
+				local r = 0.66 * (1 - t) + 0.1
+				local c = Color3.fromRGB(150, 132, 108):Lerp(Color3.fromRGB(46, 40, 38), t ^ 1.4)
+				limb(m, prev, pt, r, { Material = Enum.Material.Slate, Color = c })
+				blob(m, CFrame.new(pt), Vector3.one * (r * 2.05), { Material = Enum.Material.Slate, Color = c })
+			end
+			prev = pt
+		end
+		-- ridged shoulder spikes for a jagged silhouette
+		for k = 0, 2 do
+			local w = part(m, {
+				Size = Vector3.new(0.5, 1.6 - k * 0.3, 1.1),
+				CFrame = at((2.6 + k * 0.7) * s, 3.7 - k * 0.35, 0.8 + k * 0.2) * CFrame.Angles(math.rad(-25), 0, math.rad(-20 * s - k * 10 * s)),
+				Material = Enum.Material.Slate,
+				Color = shade(stone, rng, 0.05),
+			}, "WedgePart")
+			w.CFrame *= CFrame.Angles(0, math.rad(90), 0)
+		end
+	end
+	-- massive forearms with stone knuckles, hanging forward
+	for s = -1, 1, 2 do
+		local sh = at(3.4 * s, 1.2, -0.4).Position
+		local el = at(4.0 * s, -1.6, -1.6).Position
+		local fist = at(3.6 * s, -3.8, -2.6).Position
+		limb(m, sh, el, 1.05, cloud)
+		limb(m, el, fist, 0.9, cloud)
+		blob(m, CFrame.new(el), Vector3.one * 2, cloud)
+		for i = 0, 3 do
+			plate(CFrame.new(fist) * CFrame.new(rng:NextNumber(-0.5, 0.5), rng:NextNumber(-0.4, 0.4), rng:NextNumber(-0.5, 0.5)) * CFrame.Angles(rng:NextNumber(0, 6), rng:NextNumber(0, 6), 0), Vector3.new(1.4, 1.3, 1.4), i)
+		end
+	end
+	-- storm skirt it hovers on
+	for k = 0, 5 do
+		local a = k / 6 * math.pi * 2
+		blob(m, at(math.cos(a) * 1.8, -4.3 - (k % 2) * 0.5, math.sin(a) * 1.8 + 0.6), Vector3.new(2.6, 1.8, 2.6), { Material = cloud.Material, Color = Color3.fromRGB(42, 46, 60) })
+	end
+	local pe = Instance.new("ParticleEmitter")
+	pe.Texture = "rbxasset://textures/particles/smoke_main.dds"
+	pe.Color = ColorSequence.new(Color3.fromRGB(60, 64, 82))
+	pe.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.5), NumberSequenceKeypoint.new(1, 1) })
+	pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 2), NumberSequenceKeypoint.new(1, 0.6) })
+	pe.Lifetime = NumberRange.new(0.8, 1.4)
+	pe.Rate = 14
+	pe.Speed = NumberRange.new(0.8)
+	pe.EmissionDirection = Enum.NormalId.Bottom
+	pe.Parent = root
+	local embers = Instance.new("ParticleEmitter")
+	embers.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	embers.Color = ColorSequence.new(fire)
+	embers.LightEmission = 1
+	embers.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.4), NumberSequenceKeypoint.new(1, 0) })
+	embers.Lifetime = NumberRange.new(0.4, 0.8)
+	embers.Rate = 8
+	embers.Speed = NumberRange.new(2, 4)
+	embers.SpreadAngle = Vector2.new(40, 40)
+	embers.EmissionDirection = Enum.NormalId.Top
+	embers.Parent = rift
+	weldAll(m, root)
+	if scale and scale ~= 1 then
+		m:ScaleTo(scale)
+	end
 	m.Parent = parent
 	return m
 end

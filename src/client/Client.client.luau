@@ -943,7 +943,7 @@ local combatPanel = scaled(new("Frame", { Visible = false, BackgroundTransparenc
 local hpBack = UI.panel({ Size = UDim2.new(1, 0, 0, 30), Position = UDim2.fromOffset(0, 0), Parent = combatPanel })
 local hpFill = new("Frame", { BackgroundColor3 = Color3.fromRGB(110, 220, 120), BorderSizePixel = 0, Position = UDim2.fromOffset(4, 4), Size = UDim2.new(1, -8, 1, -8), Parent = hpBack }, { UI.corner(8) })
 local hpText = UI.label({ Text = "", FontFace = UI.Bold, TextSize = 16, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromScale(1, 1), ZIndex = 3, Parent = hpBack })
-local combatHint = UI.label({ Text = "", TextSize = 14, TextColor3 = C.sub, TextXAlignment = Enum.TextXAlignment.Center, Position = UDim2.fromOffset(0, 36), Size = UDim2.new(1, 0, 0, 20), Parent = combatPanel })
+local combatHint = UI.label({ Text = "", TextSize = 14, TextColor3 = Color3.fromRGB(235, 240, 250), TextStrokeTransparency = 0.45, TextXAlignment = Enum.TextXAlignment.Center, Position = UDim2.fromOffset(0, 36), Size = UDim2.new(1, 0, 0, 20), Parent = combatPanel })
 local combatTouch = scaled(new("Frame", { Visible = false, BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -16, 1, -150), Size = UDim2.fromOffset(120, 140), Parent = gui }, { UI.list(nil, 10, Enum.HorizontalAlignment.Right) }))
 local attackBtn = UI.button("Attack", C.bad, nil, { Size = UDim2.fromOffset(110, 64), TextSize = 20, LayoutOrder = 1, Parent = combatTouch })
 local eatBtn = UI.button("Eat", C.good, nil, { Size = UDim2.fromOffset(110, 44), LayoutOrder = 2, Parent = combatTouch })
@@ -979,34 +979,218 @@ local function foodCount(): number
 	return n
 end
 
--- Swing: override the right shoulder after the animator runs, for a short overhead-to-forward arc.
-local swings: { [Model]: number } = {}
+-- Ability bar: dodge plus the three combat abilities, with key hints, cooldowns and level locks.
+local Abilities = Config.Abilities
+local CC = Config.Combat
+-- sits at the bottom right, where the thumb rests on touch and away from the health bar
+local abilityBar = scaled(new("Frame", { Visible = false, BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -24, 1, -24), Size = UDim2.fromOffset(4 * 70 + 3 * 10, 70), Parent = gui }, { UI.list(Enum.FillDirection.Horizontal, 10, Enum.HorizontalAlignment.Right) }))
+local slots = {}
+local function makeSlot(id: string, label: string, color: Color3, order: number)
+	local b = new("TextButton", { Text = "", AutoButtonColor = false, BackgroundColor3 = C.panel, BackgroundTransparency = 0.1, Size = UDim2.fromOffset(70, 70), LayoutOrder = order, Parent = abilityBar }, { UI.corner(12), UI.stroke(0.5, color) })
+	new("Frame", { BackgroundColor3 = color, BackgroundTransparency = 0.55, BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.42), Size = UDim2.fromOffset(26, 26), Rotation = 45, Parent = b }, { UI.corner(6) })
+	UI.label({ Text = label, FontFace = UI.Bold, TextSize = 13, TextXAlignment = Enum.TextXAlignment.Center, TextWrapped = true, Position = UDim2.new(0, 2, 1, -26), Size = UDim2.new(1, -4, 0, 24), ZIndex = 2, Parent = b })
+	local key = UI.label({ Text = "", FontFace = UI.Bold, TextSize = 13, TextColor3 = C.gold, Position = UDim2.fromOffset(6, 3), Size = UDim2.fromOffset(30, 16), ZIndex = 4, Parent = b })
+	local shade = new("Frame", { BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 0.35, BorderSizePixel = 0, AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.fromScale(1, 0), ZIndex = 3, Parent = b }, { UI.corner(12) })
+	local cd = UI.label({ Text = "", FontFace = UI.Bold, TextSize = 22, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.new(1, 0, 1, -18), ZIndex = 5, Parent = b })
+	local lock = UI.label({ Visible = false, Text = "", FontFace = UI.Bold, TextSize = 13, TextColor3 = C.sub, TextXAlignment = Enum.TextXAlignment.Center, BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 6, Parent = b })
+	slots[id] = { button = b, key = key, shade = shade, cd = cd, lock = lock, stroke = b:FindFirstChildOfClass("UIStroke") }
+	return b
+end
+makeSlot("Dodge", "Dodge", Color3.fromRGB(150, 220, 255), 0)
+local abilityColors = { GaleDash = Color3.fromRGB(140, 230, 255), Cyclone = Color3.fromRGB(190, 240, 200), Skyfall = Color3.fromRGB(255, 190, 120) }
+for i, a in Abilities do
+	makeSlot(a.id, a.name, abilityColors[a.id] or C.accent, i)
+end
+local dodgeBtn = UI.button("Dodge", C.accent, nil, { Size = UDim2.fromOffset(110, 44), LayoutOrder = 3, Parent = combatTouch })
+dodgeBtn.Visible = false -- the abilityBar slot doubles as the touch button
+if CombatContext then
+	local function bindTouch(action: string, btn: GuiButton)
+		local a = CombatContext:FindFirstChild(action)
+		local t = a and a:FindFirstChild("Touch")
+		if t then
+			t.UIButton = btn
+		end
+	end
+	bindTouch("Dodge", slots.Dodge.button)
+	for i, a in Abilities do
+		bindTouch("Ability" .. i, slots[a.id].button)
+	end
+end
+
+local cdUntil: { [string]: number } = {}
+local cdLength: { [string]: number } = { Dodge = CC.DodgeCooldown }
+for _, a in Abilities do
+	cdLength[a.id] = a.cooldown
+end
+local function combatLevel(): number
+	return state and state.skills.Combat.level or 1
+end
+
+---------------------------------------------------------------------------------------------------
+-- Pose animator. Attacks, dodges and abilities are keyframed poses for the R15 joints, layered over
+-- whatever the Animator plays (walk, idle): the waist and root are rotated on top, the arms blend
+-- from the animation into the pose and back. Runs after animations, in Stepped.
+local function smooth(x: number): number
+	x = math.clamp(x, 0, 1)
+	return x * x * (3 - 2 * x)
+end
+-- keys: { t, fields }. Fields: ry rp rt rr = right arm yaw/pitch/twist/roll, xa xb = right wrist
+-- bend (angles were fitted so the blade lies along each swing), ly lp lr = left arm,
+-- wy wx = waist yaw/pitch, by bx bz bd = root yaw/pitch/roll/drop. Missing fields are 0 (rest).
+local POSES = {
+	slash1 = { dur = 0.38, keys = {
+		{ 0, {} },
+		{ 0.28, { ry = -1.65, rp = 1.2, rt = -1.2, xa = -1, xb = -0.75, wy = -0.55, lp = 0.3, ly = 0.3 } },
+		{ 0.55, { ry = 0.75, rp = 2.0, rt = -0.9, xa = -1, wy = 0.6, lp = 0.2, bd = 0.15 } },
+		{ 0.78, { ry = 0.9, rp = 1.85, rt = -0.9, xa = -0.9, wy = 0.5, bd = 0.1 } },
+		{ 1, {} },
+	} },
+	slash2 = { dur = 0.38, keys = {
+		{ 0, {} },
+		{ 0.25, { ry = 1.5, rp = 1.2, rt = 1.8, xa = -1, wy = 0.5, lp = -0.3 } },
+		{ 0.55, { ry = -0.3, rp = 1.8, rt = -0.3, xa = -1, wy = -0.65, lp = 0.3, bd = 0.15 } },
+		{ 0.78, { ry = -0.45, rp = 1.7, rt = -0.3, xa = -0.9, wy = -0.55, bd = 0.1 } },
+		{ 1, {} },
+	} },
+	slash3 = { dur = 0.6, keys = {
+		{ 0, {} },
+		{ 0.38, { rp = 2.85, lp = 2.4, lr = 0.2, wx = 0.3, bd = -0.2 } },
+		{ 0.56, { ry = 0.15, rp = 1.6, rt = -0.3, xa = -1, xb = -0.25, lp = 0.5, wx = -0.45, bx = -0.18, bd = 0.6 } },
+		{ 0.8, { ry = 0.15, rp = 1.5, rt = -0.3, xa = -0.9, lp = 0.4, wx = -0.4, bx = -0.15, bd = 0.5 } },
+		{ 1, {} },
+	} },
+	chop = { dur = 0.34, keys = {
+		{ 0, {} },
+		{ 0.35, { rp = 2.4, wx = 0.15 } },
+		{ 0.65, { rp = 0.3, wx = -0.25, bd = 0.15 } },
+		{ 1, {} },
+	} },
+	dash = { dur = 0.42, keys = {
+		{ 0, {} },
+		{ 0.18, { ry = 0.45, rp = 2.0, rt = -0.3, xa = -1, xb = -0.25, lp = -0.9, wy = -0.35, bx = -0.4, bd = 0.45 } },
+		{ 0.7, { ry = 0.4, rp = 1.9, rt = -0.3, xa = -1, xb = -0.25, lp = -0.8, wy = -0.3, bx = -0.35, bd = 0.4 } },
+		{ 1, {} },
+	} },
+	cyclone = { dur = 0.95, spin = 4 * math.pi, keys = {
+		{ 0, {} },
+		{ 0.1, { ry = -1.5, rp = 1.4, rt = 0.3, xa = -1, lp = 1.4, ly = 1.4, bd = 0.3 } },
+		{ 0.88, { ry = -1.5, rp = 1.4, rt = 0.3, xa = -1, lp = 1.4, ly = 1.4, bd = 0.3 } },
+		{ 1, {} },
+	} },
+	skyfall = { dur = 1.0, keys = {
+		{ 0, {} },
+		{ 0.15, { rp = 2.9, lp = 2.9, wx = 0.3, bx = 0.15 } },
+		{ 0.5, { rp = 2.8, lp = 2.7, wx = 0.35, bx = 0.2 } },
+		{ 0.62, { ry = 0.15, rp = 1.6, rt = -0.3, xa = -1, lp = 0.6, wx = -0.5, bx = -0.3, bd = 0.7 } },
+		{ 0.85, { ry = 0.15, rp = 1.5, rt = -0.3, xa = -0.9, lp = 0.5, wx = -0.45, bx = -0.25, bd = 0.6 } },
+		{ 1, {} },
+	} },
+}
+local FIELDS = { "ry", "rp", "rt", "rr", "xa", "xb", "ly", "lp", "lr", "wy", "wx", "by", "bx", "bz", "bd" }
+local function dodgePose(fwd: number, side: number)
+	return { dur = 0.42, keys = {
+		{ 0, {} },
+		{ 0.3, { bd = 0.9, bx = -0.5 * fwd, bz = -0.5 * side, rp = 0.4, lp = 0.4, wx = -0.2 * math.abs(fwd) } },
+		{ 0.7, { bd = 0.6, bx = -0.3 * fwd, bz = -0.3 * side, rp = 0.2, lp = 0.2 } },
+		{ 1, {} },
+	} }
+end
+
+local clips: { [Model]: any } = {}
+local hitStopUntil = 0
+local function sample(pose, t: number)
+	local keys = pose.keys
+	local out = {}
+	for i = 1, #keys - 1 do
+		local k0, k1 = keys[i], keys[i + 1]
+		if t <= k1[1] or i == #keys - 1 then
+			local a = smooth((t - k0[1]) / math.max(1e-3, k1[1] - k0[1]))
+			for _, f in FIELDS do
+				local v0, v1 = k0[2][f] or 0, k1[2][f] or 0
+				out[f] = v0 + (v1 - v0) * a
+			end
+			break
+		end
+	end
+	return out
+end
+local function setTrail(char: Model, on: boolean)
+	local w = char:FindFirstChild("Weapon")
+	local trail = w and w.PrimaryPart and w.PrimaryPart:FindFirstChildOfClass("Trail")
+	if trail then
+		trail.Enabled = on
+	end
+end
+local function playPose(char: Model?, pose)
+	if not char or not pose then
+		return
+	end
+	clips[char] = { pose = pose, t = 0 }
+	setTrail(char, true)
+end
+local function joint(char: Model, partName: string, name: string): Motor6D?
+	local p = char:FindFirstChild(partName)
+	local j = p and p:FindFirstChild(name)
+	return if j and j:IsA("Motor6D") then j else nil
+end
+local lastStep = os.clock()
 RunService.Stepped:Connect(function()
 	local now = os.clock()
-	for char, start in swings do
-		local t = (now - start) / 0.32
-		local upper = char.Parent and char:FindFirstChild("RightUpperArm")
-		local shoulder = upper and upper:FindFirstChild("RightShoulder")
-		if t >= 1 or not shoulder then
-			swings[char] = nil
-		elseif shoulder:IsA("Motor6D") then
-			local a = if t < 0.35 then t / 0.35 * 2.4 else 2.4 - (t - 0.35) / 0.65 * 3.4
-			shoulder.Transform = CFrame.Angles(a, 0, -0.3 * math.sin(t * math.pi))
+	local dt = math.min(0.1, now - lastStep)
+	lastStep = now
+	for char, clip in clips do
+		if now >= hitStopUntil or char ~= player.Character then
+			clip.t += dt
+		end
+		local pose = clip.pose
+		local t = clip.t / pose.dur
+		if t >= 1 or not char.Parent then
+			clips[char] = nil
+			if char.Parent then
+				setTrail(char, false)
+			end
+			continue
+		end
+		local s = sample(pose, t)
+		local w = smooth(clip.t / 0.07) * smooth((pose.dur - clip.t) / 0.12)
+		local rs, ls = joint(char, "RightUpperArm", "RightShoulder"), joint(char, "LeftUpperArm", "LeftShoulder")
+		local waist, root = joint(char, "UpperTorso", "Waist"), joint(char, "LowerTorso", "Root")
+		if rs then
+			local cf = CFrame.Angles(0, s.ry, 0) * CFrame.Angles(s.rp, 0, s.rr) * CFrame.Angles(0, s.rt, 0)
+			rs.Transform = rs.Transform:Lerp(cf, w)
+		end
+		local wrist, elbow = joint(char, "RightHand", "RightWrist"), joint(char, "RightLowerArm", "RightElbow")
+		if wrist then
+			wrist.Transform = wrist.Transform:Lerp(CFrame.Angles(s.xa, 0, s.xb), w)
+		end
+		if elbow then
+			elbow.Transform = elbow.Transform:Lerp(CFrame.identity, w) -- straight arm through the swing
+		end
+		if ls then
+			local cf = CFrame.Angles(0, s.ly, 0) * CFrame.Angles(s.lp, 0, s.lr)
+			ls.Transform = ls.Transform:Lerp(cf, w)
+		end
+		if waist then
+			waist.Transform *= CFrame.Angles(s.wx, s.wy, 0)
+		end
+		if root then
+			local spin = if pose.spin then pose.spin * smooth(t) else 0
+			root.Transform = CFrame.new(0, -s.bd, 0) * CFrame.Angles(s.bx, s.by + spin, s.bz) * root.Transform
 		end
 	end
 end)
 local function playSwing(p: Player)
-	if p.Character then
-		swings[p.Character] = os.clock()
-	end
+	playPose(p.Character, POSES.chop)
 end
 
 -- Floating numbers and effects in the world (client-side only).
 local fxFolder = new("Folder", { Name = "NimbaraFX", Parent = workspace })
 local function worldText(pos: Vector3, text: string, color: Color3, size: number)
 	local anchor = new("Part", { Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false, Transparency = 1, Size = Vector3.one * 0.2, Position = pos, Parent = fxFolder })
-	local bb = new("BillboardGui", { Size = UDim2.fromOffset(120, 40), AlwaysOnTop = true, StudsOffset = Vector3.zero, Parent = anchor })
+	local bb = new("BillboardGui", { Size = UDim2.fromOffset(140, 44), AlwaysOnTop = true, StudsOffset = Vector3.zero, Parent = anchor })
 	local l = new("TextLabel", { BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Text = text, TextColor3 = color, TextStrokeTransparency = 0.35, FontFace = UI.Bold, TextSize = size, Parent = bb })
+	local pop = new("UIScale", { Scale = 1.6, Parent = l })
+	TweenService:Create(pop, TweenInfo.new(0.18, Enum.EasingStyle.Back), { Scale = 1 }):Play()
 	TweenService:Create(bb, TweenInfo.new(0.9, Enum.EasingStyle.Quad), { StudsOffset = Vector3.new(0, 3, 0) }):Play()
 	TweenService:Create(l, TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
 	Debris:AddItem(anchor, 1)
@@ -1028,15 +1212,134 @@ local function burstAt(pos: Vector3, color: Color3, count: number, size: number)
 	pe:Emit(count)
 	Debris:AddItem(p, 1.5)
 end
+local function sparksAt(pos: Vector3, color: Color3, count: number)
+	local p = new("Part", { Anchored = true, CanCollide = false, CanQuery = false, Transparency = 1, Size = Vector3.one, Position = pos, Parent = fxFolder })
+	local pe = new("ParticleEmitter", {
+		Texture = "rbxasset://textures/particles/sparkles_main.dds",
+		Color = ColorSequence.new(color),
+		LightEmission = 1,
+		Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.5), NumberSequenceKeypoint.new(1, 0) }),
+		Lifetime = NumberRange.new(0.2, 0.4),
+		Speed = NumberRange.new(18, 30),
+		SpreadAngle = Vector2.new(180, 180),
+		Drag = 6,
+		Enabled = false,
+		Parent = p,
+	})
+	pe:Emit(count)
+	Debris:AddItem(p, 0.6)
+end
 local function ringAt(pos: Vector3, radius: number, color: Color3)
 	local r = new("Part", { Anchored = true, CanCollide = false, CanQuery = false, Shape = Enum.PartType.Cylinder, Material = Enum.Material.Neon, Color = color, Transparency = 0.3, Size = Vector3.new(0.3, 2, 2), CFrame = CFrame.new(pos + Vector3.new(0, 0.3, 0)) * CFrame.Angles(0, 0, math.rad(90)), Parent = fxFolder })
 	TweenService:Create(r, TweenInfo.new(0.45, Enum.EasingStyle.Quad), { Size = Vector3.new(0.3, radius * 2.2, radius * 2.2), Transparency = 1 }):Play()
 	Debris:AddItem(r, 0.5)
 end
+-- a bright streak between two points, used for the dash
+local function streak(a: Vector3, b: Vector3, color: Color3)
+	local len = (b - a).Magnitude
+	if len < 1 then
+		return
+	end
+	local s = new("Part", { Anchored = true, CanCollide = false, CanQuery = false, Material = Enum.Material.Neon, Color = color, Transparency = 0.25, Size = Vector3.new(0.6, 0.6, len), CFrame = CFrame.lookAt((a + b) / 2, b), Parent = fxFolder })
+	TweenService:Create(s, TweenInfo.new(0.35, Enum.EasingStyle.Quad), { Size = Vector3.new(0.05, 0.05, len), Transparency = 1 }):Play()
+	Debris:AddItem(s, 0.4)
+end
 
-Remotes.Combat.OnClientEvent:Connect(function(kind, a, b, c)
+-- Camera shake through Humanoid.CameraOffset, decaying quickly.
+local shake = 0
+local function addShake(amount: number)
+	shake = math.min(1.2, shake + amount)
+end
+RunService.RenderStepped:Connect(function(dt)
+	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if not hum then
+		return
+	end
+	if shake > 0.01 then
+		local t = os.clock() * 40
+		hum.CameraOffset = Vector3.new(math.noise(t, 0) * shake, math.noise(0, t) * shake, 0)
+		shake *= math.exp(-dt * 9)
+	elseif shake > 0 then
+		shake = 0
+		hum.CameraOffset = Vector3.zero
+	end
+end)
+
+-- Highlights on enemies: a white flash when hit, a red glow while winding up an attack.
+local function flash(model: Instance?, color: Color3, from: number, time: number, name: string)
+	if typeof(model) ~= "Instance" or not model.Parent then
+		return
+	end
+	local h = model:FindFirstChild(name)
+	if not h then
+		h = new("Highlight", { Name = name, DepthMode = Enum.HighlightDepthMode.Occluded, OutlineTransparency = 1, Parent = model })
+	end
+	h.FillColor = color
+	h.FillTransparency = from
+	TweenService:Create(h, TweenInfo.new(time, Enum.EasingStyle.Quad), { FillTransparency = 1 }):Play()
+	task.delay(time + 0.05, function()
+		if h.Parent and h.FillTransparency >= 0.99 then
+			h:Destroy()
+		end
+	end)
+end
+
+local colorFx = new("ColorCorrectionEffect", { Name = "NimbaraCombatFX", Parent = workspace.CurrentCamera })
+local function perfectFx()
+	colorFx.TintColor = Color3.fromRGB(190, 225, 255)
+	colorFx.Saturation = -0.35
+	colorFx.Contrast = 0.15
+	TweenService:Create(colorFx, TweenInfo.new(0.7, Enum.EasingStyle.Quad), { TintColor = Color3.new(1, 1, 1), Saturation = 0, Contrast = 0 }):Play()
+	local cam = workspace.CurrentCamera
+	local fov = 70
+	cam.FieldOfView = fov + 8
+	TweenService:Create(cam, TweenInfo.new(0.5, Enum.EasingStyle.Quad), { FieldOfView = fov }):Play()
+end
+
+local function rootOf(p: Player): BasePart?
+	local c = p.Character
+	return c and c:FindFirstChild("HumanoidRootPart") :: BasePart?
+end
+local function abilityFx(p: Player, id: string)
+	local root = rootOf(p)
+	if not root then
+		return
+	end
+	local color = abilityColors[id] or Color3.new(1, 1, 1)
+	if id == "GaleDash" then
+		local start = root.Position
+		burstAt(start, color, 10, 0.8)
+		task.delay(0.24, function()
+			if root.Parent then
+				streak(start, root.Position, color)
+				burstAt(root.Position, color, 8, 0.7)
+			end
+		end)
+	elseif id == "Cyclone" then
+		for i = 0, 2 do
+			task.delay(i * 0.3, function()
+				if root.Parent then
+					ringAt(root.Position - Vector3.new(0, 2.6, 0), 11, color)
+					burstAt(root.Position, color, 12, 1)
+				end
+			end)
+		end
+	elseif id == "Skyfall" then
+		burstAt(root.Position - Vector3.new(0, 2.5, 0), Color3.fromRGB(230, 225, 215), 14, 1.2)
+	end
+end
+local abilityPose = { GaleDash = "dash", Cyclone = "cyclone", Skyfall = "skyfall" }
+
+Remotes.Combat.OnClientEvent:Connect(function(kind, a, b, c, d, e)
 	if kind == "hit" then
-		worldText(a, tostring(b), Color3.fromRGB(255, 236, 140), 26)
+		-- a = pos, b = amount, c = enemy model, d = attacker, e = critical/heavy
+		worldText(a, if e then b .. "!" else tostring(b), if e then Color3.fromRGB(255, 170, 70) else Color3.fromRGB(255, 236, 140), if e then 32 else 26)
+		flash(c, Color3.new(1, 1, 1), if e then 0.05 else 0.3, if e then 0.22 else 0.14, "HitFlash")
+		sparksAt(a - Vector3.new(0, 1, 0), if e then Color3.fromRGB(255, 200, 120) else Color3.fromRGB(255, 255, 230), if e then 16 else 8)
+		if d == player then
+			hitStopUntil = math.max(hitStopUntil, os.clock() + (if e then 0.09 else 0.05))
+			addShake(if e then 0.35 else 0.12)
+		end
 	elseif kind == "dmgPlayer" then
 		worldText(a, "-" .. b, Color3.fromRGB(255, 110, 100), 20)
 	elseif kind == "heal" then
@@ -1044,22 +1347,62 @@ Remotes.Combat.OnClientEvent:Connect(function(kind, a, b, c)
 	elseif kind == "hurt" then
 		hurtFlash.BackgroundTransparency = 0.6
 		TweenService:Create(hurtFlash, TweenInfo.new(0.4), { BackgroundTransparency = 1 }):Play()
-		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+		addShake(0.6)
+		local root = rootOf(player)
 		if root and b then
 			local push = (root.Position - b) * Vector3.new(1, 0, 1)
 			if push.Magnitude > 0.1 then
 				root.AssemblyLinearVelocity += push.Unit * 34 + Vector3.new(0, 20, 0)
 			end
 		end
+	elseif kind == "perfect" then
+		toast("Perfect dodge! Your next hit is a critical.", "reward")
+		perfectFx()
+		local root = rootOf(player)
+		if root then
+			sparksAt(root.Position, Color3.fromRGB(190, 230, 255), 20)
+		end
 	elseif kind == "swing" then
 		if a ~= player then
-			playSwing(a)
+			playPose(a.Character, POSES["slash" .. (b or 1)] or POSES.slash1)
+		end
+	elseif kind == "dodge" then
+		if a ~= player then
+			playPose(a.Character, dodgePose(-1, 0))
+			local root = rootOf(a)
+			if root then
+				burstAt(root.Position - Vector3.new(0, 2.5, 0), Color3.fromRGB(230, 235, 245), 6, 0.8)
+			end
+		end
+	elseif kind == "ability" then
+		if a ~= player then
+			playPose(a.Character, POSES[abilityPose[b] or "dash"])
+			abilityFx(a, b)
+		end
+	elseif kind == "windup" then
+		-- an enemy is about to strike: glow red for the wind-up so it can be dodged
+		if typeof(a) == "Instance" and a.Parent then
+			local h = a:FindFirstChild("Windup") or new("Highlight", { Name = "Windup", DepthMode = Enum.HighlightDepthMode.Occluded, Parent = a })
+			h.FillColor = Color3.fromRGB(255, 60, 50)
+			h.OutlineColor = Color3.fromRGB(255, 90, 70)
+			h.FillTransparency = 0.9
+			h.OutlineTransparency = 0.6
+			TweenService:Create(h, TweenInfo.new(b or 0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { FillTransparency = 0.62, OutlineTransparency = 0 }):Play()
+			task.delay(b or 0.5, function()
+				if h.Parent then
+					h:Destroy()
+				end
+			end)
 		end
 	elseif kind == "poof" then
 		burstAt(a, Color3.fromRGB(226, 222, 255), 14 * b, 1.2 * b)
 	elseif kind == "shock" then
 		ringAt(a, b, Color3.fromRGB(255, 140, 90))
 		burstAt(a, Color3.fromRGB(200, 196, 190), 30, 2.5)
+		local root = rootOf(player)
+		if root and (root.Position - a).Magnitude < b * 3 then
+			addShake(0.5)
+		end
 	elseif kind == "shard" then
 		local spike = new("Part", { Anchored = true, CanCollide = false, CanQuery = false, Material = Enum.Material.Neon, Color = Color3.fromRGB(140, 220, 255), Size = Vector3.new(1.4, 7, 1.4), CFrame = CFrame.new(a + Vector3.new(0, 40, 0)) * CFrame.Angles(0, 0, math.rad(45)), Parent = fxFolder })
 		TweenService:Create(spike, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { CFrame = CFrame.new(a + Vector3.new(0, 2.5, 0)) * CFrame.Angles(0, 0, math.rad(45)) }):Play()
@@ -1070,16 +1413,148 @@ Remotes.Combat.OnClientEvent:Connect(function(kind, a, b, c)
 			Debris:AddItem(spike, 0.7)
 		end)
 	elseif kind == "swipe" then
-		burstAt(a + Vector3.new(0, -4, 0), Color3.fromRGB(200, 200, 210), 10, 1.5)
+		-- a = boss position, b = where the swipe lands
+		local at = b or a
+		ringAt(at, 6, Color3.fromRGB(255, 120, 90))
+		burstAt(at + Vector3.new(0, 1, 0), Color3.fromRGB(200, 200, 210), 14, 1.6)
+		local root = rootOf(player)
+		if root and (root.Position - at).Magnitude < 14 then
+			addShake(0.4)
+		end
 	end
 end)
 
-local function attack()
-	if not inRaid() or building or isOverGui() then
+---------------------------------------------------------------------------------------------------
+-- Movement helpers: short bursts along the ground that stop at walls and island edges.
+local moveParams = RaycastParams.new()
+moveParams.FilterType = Enum.RaycastFilterType.Exclude
+local function safeDistance(root: BasePart, dir: Vector3, want: number): number
+	-- dashes pass through enemies, so only terrain and buildings stop them
+	local raid = workspace:FindFirstChild("Raid")
+	local filter = { player.Character, fxFolder }
+	if raid and raid:FindFirstChild("Enemies") then
+		table.insert(filter, raid.Enemies)
+	end
+	moveParams.FilterDescendantsInstances = filter
+	local wall = workspace:Raycast(root.Position, dir * (want + 1.5), moveParams)
+	local limit = if wall then math.max(0, wall.Distance - 2) else want
+	-- walk the path in steps and stop before the first spot with no ground below
+	local safe = 0
+	local step = 2
+	local d = step
+	while d <= limit do
+		local p = root.Position + dir * d
+		if not workspace:Raycast(p, Vector3.new(0, -14, 0), moveParams) then
+			break
+		end
+		safe = d
+		d += step
+	end
+	return math.min(safe, limit)
+end
+local function burst(root: BasePart, dir: Vector3, dist: number, time: number)
+	if dist < 0.5 then
 		return
 	end
-	playSwing(player)
-	task.spawn(call, "Attack")
+	local att = new("Attachment", { Name = "BurstAttachment", Parent = root })
+	local lv = new("LinearVelocity", {
+		Attachment0 = att,
+		RelativeTo = Enum.ActuatorRelativeTo.World,
+		VelocityConstraintMode = Enum.VelocityConstraintMode.Plane,
+		PrimaryTangentAxis = Vector3.xAxis,
+		SecondaryTangentAxis = Vector3.zAxis,
+		PlaneVelocity = Vector2.new(dir.X, dir.Z) * (dist / time),
+		MaxForce = 1e6,
+		Parent = root,
+	})
+	task.delay(time, function()
+		lv:Destroy()
+		att:Destroy()
+		if root.Parent then
+			local v = root.AssemblyLinearVelocity
+			root.AssemblyLinearVelocity = Vector3.new(v.X * 0.2, v.Y, v.Z * 0.2)
+		end
+	end)
+end
+local function face(root: BasePart, dir: Vector3)
+	if dir.Magnitude > 0.1 then
+		root.CFrame = CFrame.lookAt(root.Position, root.Position + Vector3.new(dir.X, 0, dir.Z))
+	end
+end
+
+-- Soft lock: the nearest enemy roughly in front (or very close), so swings turn toward it.
+local function softTarget(root: BasePart, range: number): BasePart?
+	local raid = workspace:FindFirstChild("Raid")
+	local folder = raid and raid:FindFirstChild("Enemies")
+	if not folder then
+		return nil
+	end
+	local look = root.CFrame.LookVector * Vector3.new(1, 0, 1)
+	look = if look.Magnitude > 0 then look.Unit else Vector3.zAxis
+	local best, bestScore = nil, math.huge
+	for _, m in folder:GetChildren() do
+		local p = m:IsA("Model") and m.PrimaryPart
+		if p and (m:GetAttribute("HP") or 1) > 0 then
+			local to = (p.Position - root.Position) * Vector3.new(1, 0, 1)
+			local reachExtra = (m:GetAttribute("Radius") or 1.5) - 1.5
+			local dist = to.Magnitude - reachExtra
+			if dist < range and math.abs(p.Position.Y - root.Position.Y) < 16 then
+				local dot = if to.Magnitude > 0.1 then to.Unit:Dot(look) else 1
+				local score = dist - dot * 6
+				if score < bestScore then
+					best, bestScore = p, score
+				end
+			end
+		end
+	end
+	return best
+end
+
+local function combatReady(): boolean
+	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	return inRaid() and not building and hum ~= nil and hum.Health > 0
+end
+
+-- Attacks: a three-hit chain with buffered input, matching the server's combo timing.
+local comboN, lastAttack, nextAttack = 0, 0, 0
+local queuedAttack = 0
+local function attack()
+	if not combatReady() or isOverGui() then
+		return
+	end
+	local now = os.clock()
+	if now < nextAttack then
+		if nextAttack - now < 0.3 then
+			queuedAttack = now -- buffered: fires as soon as the recovery ends
+		end
+		return
+	end
+	queuedAttack = 0
+	if now - lastAttack > CC.ComboWindow then
+		comboN = 0
+	end
+	comboN = comboN % 3 + 1
+	lastAttack = now
+	nextAttack = now + (if comboN == 3 then CC.FinisherRecovery else CC.SwingCooldown)
+	local root = rootOf(player)
+	local dir = root and root.CFrame.LookVector
+	if root then
+		local target = softTarget(root, CC.Reach + 6)
+		if target then
+			local to = (target.Position - root.Position) * Vector3.new(1, 0, 1)
+			if to.Magnitude > 0.5 then
+				dir = to.Unit
+				face(root, dir)
+				-- step in when the target is just out of reach
+				local gap = to.Magnitude - 2.5 - (target.Parent and target.Parent:GetAttribute("Radius") or 1.5)
+				if gap > 1 then
+					burst(root, dir, math.min(gap, safeDistance(root, dir, 6)), 0.12)
+				end
+			end
+		end
+	end
+	playPose(player.Character, POSES["slash" .. comboN])
+	task.spawn(call, "Attack", dir)
 end
 local function eat()
 	if not inRaid() then
@@ -1087,10 +1562,120 @@ local function eat()
 	end
 	act("Eat")()
 end
+
+local function moveDir(root: BasePart): (Vector3, number, number)
+	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	local mv = hum and hum.MoveDirection or Vector3.zero
+	if mv.Magnitude < 0.1 then
+		-- no stick input: hop backwards
+		return -(root.CFrame.LookVector * Vector3.new(1, 0, 1)).Unit, -1, 0
+	end
+	mv = (mv * Vector3.new(1, 0, 1)).Unit
+	local rel = root.CFrame:VectorToObjectSpace(mv)
+	return mv, -rel.Z, rel.X
+end
+
+local function dodge()
+	if not combatReady() then
+		return
+	end
+	local now = os.clock()
+	if now < (cdUntil.Dodge or 0) then
+		return
+	end
+	local root = rootOf(player)
+	if not root then
+		return
+	end
+	cdUntil.Dodge = now + CC.DodgeCooldown
+	local dir, fwd, side = moveDir(root)
+	burst(root, dir, safeDistance(root, dir, 11), 0.22)
+	playPose(player.Character, dodgePose(fwd, side))
+	burstAt(root.Position - Vector3.new(0, 2.5, 0), Color3.fromRGB(230, 235, 245), 6, 0.8)
+	-- a dodge cancels the swing recovery, so you can attack straight out of it
+	nextAttack = math.min(nextAttack, now + 0.2)
+	task.spawn(call, "Dodge")
+end
+
+local function useAbility(i: number)
+	local def = Abilities[i]
+	if not def or not combatReady() then
+		return
+	end
+	if combatLevel() < def.level then
+		toast(string.format("%s unlocks at Combat level %d", def.name, def.level), "error")
+		return
+	end
+	local now = os.clock()
+	if now < (cdUntil[def.id] or 0) then
+		return
+	end
+	local root = rootOf(player)
+	if not root then
+		return
+	end
+	cdUntil[def.id] = now + def.cooldown
+	local dir = (root.CFrame.LookVector * Vector3.new(1, 0, 1)).Unit
+	local target = softTarget(root, def.range or def.radius or 12)
+	if target then
+		local to = (target.Position - root.Position) * Vector3.new(1, 0, 1)
+		if to.Magnitude > 0.5 then
+			dir = to.Unit
+			face(root, dir)
+		end
+	end
+	playPose(player.Character, POSES[abilityPose[def.id]])
+	abilityFx(player, def.id)
+	if def.id == "GaleDash" then
+		burst(root, dir, safeDistance(root, dir, def.range), 0.24)
+	elseif def.id == "Skyfall" then
+		root.AssemblyLinearVelocity = Vector3.new(0, 58, 0) + dir * 6
+		task.delay(0.45, function()
+			if root.Parent then
+				root.AssemblyLinearVelocity = Vector3.new(0, -95, 0)
+			end
+		end)
+		task.delay(0.62, function()
+			addShake(0.6)
+		end)
+	end
+	nextAttack = math.max(nextAttack, now + 0.25)
+	task.spawn(function()
+		local ok, msg = call("Ability", def.id, dir)
+		if not ok then
+			cdUntil[def.id] = 0
+			if type(msg) == "string" then
+				toast(msg, "error")
+			end
+		end
+	end)
+end
+
 if CombatContext then
 	CombatContext.Attack.Pressed:Connect(attack)
 	CombatContext.Eat.Pressed:Connect(eat)
+	local d = CombatContext:FindFirstChild("Dodge")
+	if d then
+		d.Pressed:Connect(dodge)
+	end
+	for i = 1, #Abilities do
+		local a = CombatContext:FindFirstChild("Ability" .. i)
+		if a then
+			a.Pressed:Connect(function()
+				useAbility(i)
+			end)
+		end
+	end
 end
+RunService.Heartbeat:Connect(function()
+	if queuedAttack > 0 and os.clock() >= nextAttack then
+		if os.clock() - queuedAttack < 0.45 then
+			attack()
+		else
+			queuedAttack = 0
+		end
+	end
+end)
 
 local function refreshCombat()
 	local on = inRaid()
@@ -1098,14 +1683,61 @@ local function refreshCombat()
 		CombatContext.Enabled = on and not building
 	end
 	combatPanel.Visible = on
-	combatTouch.Visible = on and UserInputService.PreferredInput == Enum.PreferredInput.Touch
+	abilityBar.Visible = on
 	local input = UserInputService.PreferredInput
-	combatHint.Text = string.format("%s attack  -  %s eat (%d food)", if input == Enum.PreferredInput.Gamepad then "R2" elseif input == Enum.PreferredInput.Touch then "Tap Attack to" else "Click to", if input == Enum.PreferredInput.Gamepad then "Y to" elseif input == Enum.PreferredInput.Touch then "Eat to" else "F to", foodCount())
+	local touch = input == Enum.PreferredInput.Touch
+	local pad = input == Enum.PreferredInput.Gamepad
+	combatTouch.Visible = on and touch
+	-- on touch the Attack/Eat buttons sit above the ability row
+	combatTouch.Position = UDim2.new(1, -24, 1, -110)
+	local keys = if pad then { "B", "X", "Y", "R1" } elseif touch then { "", "", "", "" } else { "Q", "1", "2", "3" }
+	slots.Dodge.key.Text = keys[1]
+	for i, a in Abilities do
+		slots[a.id].key.Text = keys[i + 1] or ""
+	end
+	combatHint.Text = if touch
+		then string.format("Tap Attack for a 3-hit combo  -  Eat (%d food)", foodCount())
+		elseif pad then string.format("R2 attack (3-hit combo)  -  B dodge  -  D-pad down to eat (%d food)", foodCount())
+		else string.format("Click to attack (3-hit combo)  -  Q dodge  -  F to eat (%d food)", foodCount())
 	eatBtn.Text = string.format("Eat (%d)", foodCount())
 end
 player:GetAttributeChangedSignal("InRaid"):Connect(refreshCombat)
 UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(refreshCombat)
 Remotes.State.OnClientEvent:Connect(refreshCombat)
+
+-- ability bar cooldowns and locks
+RunService.RenderStepped:Connect(function()
+	if not abilityBar.Visible then
+		return
+	end
+	local now = os.clock()
+	local lvl = combatLevel()
+	for id, s in slots do
+		local def = nil
+		for _, a in Abilities do
+			if a.id == id then
+				def = a
+			end
+		end
+		local locked = def ~= nil and lvl < def.level
+		s.lock.Visible = locked
+		if locked then
+			s.lock.Text = "Lv " .. def.level
+			s.shade.Size = UDim2.fromScale(1, 1)
+			s.cd.Text = ""
+		else
+			local left = (cdUntil[id] or 0) - now
+			if left > 0 then
+				s.shade.Size = UDim2.fromScale(1, math.clamp(left / cdLength[id], 0, 1))
+				s.cd.Text = if left >= 1 then tostring(math.ceil(left)) else string.format("%.1f", left)
+			else
+				s.shade.Size = UDim2.fromScale(1, 0)
+				s.cd.Text = ""
+			end
+		end
+		s.stroke.Transparency = if locked or (cdUntil[id] or 0) > now then 0.7 else 0.2
+	end
+end)
 
 RunService.Heartbeat:Connect(function()
 	if CombatContext then

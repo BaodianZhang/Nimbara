@@ -92,14 +92,20 @@ local handlers = {
 	Eat = function(p, id)
 		return Combat.eat(p, id)
 	end,
-	Attack = function(p)
-		return Combat.attack(p)
+	Attack = function(p, dir)
+		return Combat.attack(p, dir)
 	end,
 	Travel = function(p, dest)
 		return Combat.travel(p, if dest == "Raid" then "Raid" else "Plaza")
 	end,
 	Summon = function(p)
 		return Combat.summon(p)
+	end,
+	Dodge = function(p)
+		return Combat.dodge(p)
+	end,
+	Ability = function(p, id, dir)
+		return Combat.ability(p, id, dir)
 	end,
 	Strike = function(p, quality)
 		return Harvest.strike(p, if quality == "perfect" or quality == "good" then quality else "miss")
