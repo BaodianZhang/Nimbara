@@ -480,6 +480,10 @@ function Gameplay.onPrompt(prompt: ProximityPrompt, player: Player)
 	if not kind or not folder then
 		return
 	end
+	if kind == "Door" then
+		IslandService.toggleDoor(prompt)
+		return
+	end
 	if folder:GetAttribute("OwnerId") ~= player.UserId then
 		Progress.notify(player, "Only the island's owner can do that.", "error")
 		return

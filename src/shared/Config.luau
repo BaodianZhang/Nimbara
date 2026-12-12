@@ -12,6 +12,7 @@ Config.CloudSeaY = 110 -- falling below this sends you home
 Config.SlotRingRadius = 420 -- distance of player islands from the central plaza
 Config.MaxSlots = 8
 Config.GridSize = 4
+Config.GroundOffset = 2 -- the sculpted lawn surface sits this far above IslandTopY; build layer 0 rests on it
 
 -- XP needed to go from `level` to `level + 1`.
 function Config.xpToNext(level: number): number
@@ -95,14 +96,17 @@ end
 Config.Build = {
 	{ id = "Plank", name = "Oak Planks", kind = "block", material = Enum.Material.WoodPlanks, color = Color3.fromRGB(161, 115, 72), cost = { Wood = 1 }, level = 1, xp = 2 },
 	{ id = "Cobble", name = "Cobblestone", kind = "block", material = Enum.Material.Cobblestone, color = Color3.fromRGB(130, 134, 140), cost = { Stone = 1 }, level = 1, xp = 2 },
+	{ id = "Floor", name = "Plank Floor", kind = "floor", color = Color3.fromRGB(172, 128, 86), cost = { Wood = 1 }, level = 1, xp = 2 },
 	{ id = "Fence", name = "Fence", kind = "furniture", cost = { Wood = 2 }, level = 1, xp = 5 },
 	{ id = "Roof", name = "Shingle Roof", kind = "wedge", material = Enum.Material.Slate, color = Color3.fromRGB(122, 74, 60), cost = { Wood = 1, Stone = 1 }, level = 2, xp = 3 },
+	{ id = "Door", name = "Wooden Door", kind = "door", tall = true, color = Color3.fromRGB(150, 98, 60), cost = { Wood = 4 }, level = 2, xp = 8 },
 	{ id = "Lantern", name = "Lantern Post", kind = "furniture", cost = { Stone = 1, Ore = 1 }, level = 2, xp = 6 },
 	{ id = "Turf", name = "Turf", kind = "block", material = Enum.Material.Grass, color = Color3.fromRGB(106, 158, 74), cost = { Stone = 1 }, level = 2, xp = 2 },
 	{ id = "Brick", name = "Clay Brick", kind = "block", material = Enum.Material.Brick, color = Color3.fromRGB(170, 92, 72), cost = { Stone = 2 }, level = 3, xp = 3 },
 	{ id = "Bench", name = "Bench", kind = "furniture", cost = { Wood = 4 }, level = 3, xp = 8 },
+	{ id = "Glass", name = "Window", kind = "window", color = Color3.fromRGB(200, 230, 255), cost = { Wood = 1, Stone = 2 }, level = 3, xp = 4 },
 	{ id = "Planter", name = "Flower Planter", kind = "furniture", cost = { Stone = 2, Wood = 1 }, level = 4, xp = 8 },
-	{ id = "Glass", name = "Glass Pane Block", kind = "block", material = Enum.Material.Glass, color = Color3.fromRGB(200, 230, 255), transparency = 0.55, cost = { Stone = 3 }, level = 5, xp = 4 },
+	{ id = "Chimney", name = "Chimney", kind = "chimney", color = Color3.fromRGB(150, 84, 66), cost = { Stone = 4 }, level = 4, xp = 8 },
 	{ id = "Table", name = "Table", kind = "furniture", cost = { Wood = 5 }, level = 6, xp = 10 },
 	{ id = "Banner", name = "Wool Banner", kind = "furniture", cost = { Wool = 2, Wood = 1 }, level = 7, xp = 12 },
 	{ id = "Marble", name = "Sky Marble", kind = "block", material = Enum.Material.Marble, color = Color3.fromRGB(236, 236, 240), cost = { Stone = 2, Ore = 1 }, level = 8, xp = 5 },

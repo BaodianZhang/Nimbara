@@ -426,15 +426,64 @@ end
 
 function IslandService.cellCFrame(island, i: number, k: number, j: number, r: number): CFrame
 	local g = Config.GridSize
-	return CFrame.new(island.center + Vector3.new(i * g, k * g + g / 2, j * g)) * CFrame.Angles(0, r * math.pi / 2, 0)
+	return CFrame.new(island.center + Vector3.new(i * g, Config.GroundOffset + k * g + g / 2, j * g)) * CFrame.Angles(0, r * math.pi / 2, 0)
+end
+
+-- Floors live in their own key space ("f:i,k,j") so furniture can stand in the same cell.
+local function pieceKey(id: string, i, k, j): string
+	return (if Config.BuildById[id].kind == "floor" then "f:" else "") .. cellKey(i, k, j)
 end
 
 local function spawnPiece(island, id: string, i, k, j, r)
 	local piece = Models.buildPiece(id, IslandService.cellCFrame(island, i, k, j, r))
-	piece:SetAttribute("Cell", cellKey(i, k, j))
+	local key = pieceKey(id, i, k, j)
+	piece:SetAttribute("Cell", key)
+	piece:SetAttribute("R", r)
+	piece:SetAttribute("K", k)
+	island.cells[key] = piece
+	if Config.BuildById[id].tall then
+		island.cells[cellKey(i, k + 1, j)] = piece
+	end
+	if id == "Door" then
+		local p = prompt(piece.PrimaryPart, "Open", "Door", 0, "Door")
+		p.MaxActivationDistance = 8
+	end
 	piece.Parent = island.folder.Builds
-	island.cells[cellKey(i, k, j)] = piece
 	return piece
+end
+
+-- Rebuilds the neighbour-aware trim of the piece whose base cell is (i, k, j).
+local function refreshTrim(island, i: number, k: number, j: number)
+	local piece = island.cells[cellKey(i, k, j)]
+	if not piece or piece:GetAttribute("Cell") ~= cellKey(i, k, j) then
+		return
+	end
+	local r = piece:GetAttribute("R") or 0
+	Models.trim(piece, piece.Name, IslandService.cellCFrame(island, i, k, j, r), r, k, function(di, dk, dj)
+		local n = island.cells[cellKey(i + di, k + dk, j + dj)]
+		if n and n ~= piece then
+			return n.Name, n:GetAttribute("R")
+		end
+		return nil
+	end)
+end
+
+local NEIGHBOURS = { { 0, 0, 0 }, { 1, 0, 0 }, { -1, 0, 0 }, { 0, 1, 0 }, { 0, -1, 0 }, { 0, 0, 1 }, { 0, 0, -1 } }
+local function refreshAround(island, i: number, k: number, j: number, tall: boolean?)
+	for h = 0, if tall then 1 else 0 do
+		for _, o in NEIGHBOURS do
+			refreshTrim(island, i + o[1], k + h + o[2], j + o[3])
+		end
+	end
+end
+
+-- Doors can be opened by anyone (visitors too).
+function IslandService.toggleDoor(prompt: ProximityPrompt)
+	local piece = prompt.Parent and prompt.Parent.Parent
+	if piece and piece:IsA("Model") then
+		local open = Models.toggleDoor(piece)
+		prompt.ActionText = if open then "Close" else "Open"
+	end
 end
 
 local overlap = OverlapParams.new()
@@ -463,26 +512,30 @@ function IslandService.place(player: Player, id: string, i: number, k: number, j
 	if #data.island.blocks >= tierDef.maxBuild then
 		return false, "Build limit reached - expand your island"
 	end
-	if k < 0 or k > Config.BuildMaxHeightCells then
+	local height = if def.tall then 2 else 1
+	if k < 0 or k + height - 1 > Config.BuildMaxHeightCells then
 		return false, "Too high"
 	end
 	local g = Config.GridSize
 	if Vector2.new(i * g, j * g).Magnitude > tierDef.radius - 3 then
 		return false, "Outside your island"
 	end
-	if island.cells[cellKey(i, k, j)] then
-		return false, "Space taken"
-	end
-	local cf = IslandService.cellCFrame(island, i, k, j, 0)
 	local f = island.folder
 	overlap.FilterDescendantsInstances = { f.Features, f.Nodes, f.Plots, f.Creatures }
-	if #workspace:GetPartBoundsInBox(cf, Vector3.new(3.4, 3.4, 3.4), overlap) > 0 then
-		return false, "Something is in the way"
+	for h = 0, height - 1 do
+		if island.cells[pieceKey(id, i, k + h, j)] then
+			return false, "Space taken"
+		end
+		local cf = IslandService.cellCFrame(island, i, k + h, j, 0)
+		if #workspace:GetPartBoundsInBox(cf, Vector3.new(3.4, 3.4, 3.4), overlap) > 0 then
+			return false, "Something is in the way"
+		end
 	end
 	if not Progress.take(player, def.cost) then
 		return false, "Not enough materials"
 	end
 	spawnPiece(island, id, i, k, j, r)
+	refreshAround(island, i, k, j, def.tall)
 	clearSceneryAt(island, i, j)
 	table.insert(data.island.blocks, table.concat({ id, i, k, j, r }, "|"))
 	data.stats.placed += 1
@@ -500,10 +553,11 @@ function IslandService.remove(player: Player, key: string)
 	if not piece then
 		return false, "Nothing there"
 	end
+	key = piece:GetAttribute("Cell") -- the base cell of tall pieces
 	local blocks = island.data.island.blocks
 	for idx, entry in blocks do
 		local id, i, k, j = string.match(entry, "^(%w+)|(-?%d+)|(-?%d+)|(-?%d+)|")
-		if id and cellKey(i, k, j) == key then
+		if id and Config.BuildById[id] and pieceKey(id, i, k, j) == key then
 			table.remove(blocks, idx)
 			local def = Config.BuildById[id]
 			for item, n in def.cost do
@@ -513,7 +567,14 @@ function IslandService.remove(player: Player, key: string)
 		end
 	end
 	piece:Destroy()
+	local bi, bk, bj = string.match(key, "(-?%d+),(-?%d+),(-?%d+)$")
+	bi, bk, bj = tonumber(bi), tonumber(bk), tonumber(bj)
+	local tall = Config.BuildById[piece.Name] and Config.BuildById[piece.Name].tall
 	island.cells[key] = nil
+	if tall then
+		island.cells[cellKey(bi, bk + 1, bj)] = nil
+	end
+	refreshAround(island, bi, bk, bj, tall)
 	Progress.push(player)
 	return true
 end
@@ -577,8 +638,19 @@ function IslandService.create(player: Player, data)
 	local count = 0
 	for _, entry in data.island.blocks do
 		local id, i, k, j, r = string.match(entry, "^(%w+)|(-?%d+)|(-?%d+)|(-?%d+)|(%d+)$")
-		if id and Config.BuildById[id] and not island.cells[cellKey(i, k, j)] then
+		if id and Config.BuildById[id] and not island.cells[pieceKey(id, i, k, j)] then
 			spawnPiece(island, id, tonumber(i), tonumber(k), tonumber(j), tonumber(r))
+			count += 1
+			if count % 80 == 0 then
+				task.wait()
+			end
+		end
+	end
+	count = 0
+	for key, piece in island.cells do
+		if piece:GetAttribute("Cell") == key and piece.Name ~= "Floor" then
+			local i, k, j = string.match(key, "^(-?%d+),(-?%d+),(-?%d+)$")
+			refreshTrim(island, tonumber(i), tonumber(k), tonumber(j))
 			count += 1
 			if count % 80 == 0 then
 				task.wait()

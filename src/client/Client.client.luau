@@ -588,7 +588,9 @@ local function computeTarget()
 		i, k, j = tonumber(a), tonumber(b), tonumber(c)
 		local n = res.Normal
 		local ax, ay, az = math.abs(n.X), math.abs(n.Y), math.abs(n.Z)
-		if ay >= ax and ay >= az then
+		if piece.Name == "Floor" and n.Y > 0.5 then
+			-- furniture stands on a floor inside the same cell
+		elseif ay >= ax and ay >= az then
 			k += math.sign(n.Y)
 		elseif ax >= az then
 			i += math.sign(n.X)
@@ -596,10 +598,10 @@ local function computeTarget()
 			j += math.sign(n.Z)
 		end
 	else
-		local lp = res.Position + res.Normal * 0.5 - center
-		i, j, k = math.round(lp.X / 4), math.round(lp.Z / 4), math.floor(lp.Y / 4)
+		local lp = res.Position + res.Normal * 0.5 - center - Vector3.new(0, Config.GroundOffset, 0)
+		i, j, k = math.round(lp.X / 4), math.round(lp.Z / 4), math.max(0, math.floor(lp.Y / 4))
 	end
-	local cf = CFrame.new(center + Vector3.new(i * 4, k * 4 + 2, j * 4)) * CFrame.Angles(0, rotation * math.pi / 2, 0)
+	local cf = CFrame.new(center + Vector3.new(i * 4, Config.GroundOffset + k * 4 + 2, j * 4)) * CFrame.Angles(0, rotation * math.pi / 2, 0)
 	return { i = i, k = k, j = j, cf = cf, center = center }
 end
 
@@ -793,7 +795,7 @@ local function watch(d: Instance)
 		while f and f.Parent ~= workspace.Islands do
 			f = f.Parent
 		end
-		if f and f:GetAttribute("OwnerId") ~= player.UserId then
+		if f and f:GetAttribute("OwnerId") ~= player.UserId and d:GetAttribute("Kind") ~= "Door" then
 			d.Enabled = false
 		end
 	elseif d:IsA("BasePart") and (d:GetAttribute("Spin") or d:GetAttribute("Bob")) then

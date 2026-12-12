@@ -557,20 +557,278 @@ local function furniture(id: string, cf: CFrame): Model
 	return m
 end
 
+-- Pieces that count as solid wall for trim purposes (corner posts, beams, quoins).
+local WALLS = { Plank = true, Cobble = true, Brick = true, Marble = true, Glass = true, Door = true, Chimney = true }
+Models.Walls = WALLS
+local SQ = math.sqrt(0.5)
+local DARK_WOOD = { Material = Enum.Material.Wood, Color = Color3.fromRGB(84, 58, 40) }
+local TRIM_WHITE = { Material = Enum.Material.WoodPlanks, Color = Color3.fromRGB(238, 230, 214) }
+
+-- Detail part: never collides or blocks build raycasts, so the core stays the only target.
+local function detail(parent, props, class: string?)
+	props.CanCollide = false
+	props.CanQuery = false
+	props.CanTouch = false
+	return part(parent, props, class)
+end
+
+-- CFrame on a roof wedge's slope: `s` along the slope (−2.83 low edge .. 2.83 ridge), `lift` off the surface.
+local function slopeCF(cf: CFrame, s: number, lift: number): CFrame
+	return cf * CFrame.new(0, (s + lift) * SQ, (s - lift) * SQ) * CFrame.Angles(math.rad(-45), 0, 0)
+end
+
+local function windowPiece(m: Model, cf: CFrame)
+	-- deep painted frame with cross mullions, a glass pane and sills on both sides
+	local frame = { Material = TRIM_WHITE.Material, Color = TRIM_WHITE.Color }
+	for _, y in { -1.72, 1.72 } do
+		detail(m, { Size = Vector3.new(4, 0.56, 4), CFrame = cf * CFrame.new(0, y, 0), Material = frame.Material, Color = frame.Color })
+	end
+	for _, x in { -1.72, 1.72 } do
+		detail(m, { Size = Vector3.new(0.56, 2.9, 4), CFrame = cf * CFrame.new(x, 0, 0), Material = frame.Material, Color = frame.Color })
+	end
+	detail(m, { Size = Vector3.new(0.18, 2.9, 0.3), CFrame = cf, Material = frame.Material, Color = frame.Color })
+	detail(m, { Size = Vector3.new(2.9, 0.18, 0.3), CFrame = cf, Material = frame.Material, Color = frame.Color })
+	detail(m, { Size = Vector3.new(2.9, 2.9, 0.08), CFrame = cf, Material = Enum.Material.Glass, Color = Color3.fromRGB(70, 96, 116), Transparency = 0.35 })
+	for _, z in { -1, 1 } do
+		detail(m, { Size = Vector3.new(4.3, 0.28, 0.6), CFrame = cf * CFrame.new(0, -1.86, z * 2.2), Material = frame.Material, Color = Color3.fromRGB(214, 204, 186) })
+	end
+end
+
+local function doorPiece(m: Model, cf: CFrame, rng: Random)
+	-- cf is the centre of the lower cell; the door fills two cells (8 studs) of height
+	local base = cf * CFrame.new(0, -2, 0)
+	for _, x in { -1.7, 1.7 } do
+		detail(m, { Size = Vector3.new(0.6, 8, 4), CFrame = base * CFrame.new(x, 4, 0), Material = DARK_WOOD.Material, Color = DARK_WOOD.Color })
+	end
+	detail(m, { Size = Vector3.new(4, 0.9, 4), CFrame = base * CFrame.new(0, 7.55, 0), Material = DARK_WOOD.Material, Color = DARK_WOOD.Color })
+	detail(m, { Size = Vector3.new(4.4, 0.25, 4.4), CFrame = base * CFrame.new(0, 8.0, 0), Material = DARK_WOOD.Material, Color = DARK_WOOD.Color })
+	detail(m, { Size = Vector3.new(2.8, 0.2, 4), CFrame = base * CFrame.new(0, 0.1, 0), Material = Enum.Material.Slate, Color = Color3.fromRGB(120, 116, 112) })
+	-- hinged leaf: anchored hinge with welded boards so the whole leaf swings when the hinge turns
+	local leaf = model("Leaf", m)
+	local hingeCF = base * CFrame.new(-1.4, 3.55, 0)
+	local hinge = part(leaf, { Name = "Hinge", Size = Vector3.new(0.2, 0.2, 0.2), CFrame = hingeCF, Transparency = 1, CanCollide = false, CanQuery = false })
+	leaf.PrimaryPart = hinge
+	local wood = Color3.fromRGB(150, 98, 60)
+	local pieces = {}
+	for b = 0, 3 do
+		table.insert(pieces, part(leaf, {
+			Size = Vector3.new(0.7, 6.9, 0.35),
+			CFrame = hingeCF * CFrame.new(0.35 + b * 0.7, 0, 0),
+			Material = Enum.Material.WoodPlanks,
+			Color = shade(wood, rng, 0.05),
+			CanQuery = false,
+		}))
+	end
+	for _, y in { -2.4, 2.4 } do
+		table.insert(pieces, part(leaf, { Size = Vector3.new(2.6, 0.3, 0.12), CFrame = hingeCF * CFrame.new(1.4, y, -0.22), Material = Enum.Material.Metal, Color = Color3.fromRGB(56, 54, 56), CanCollide = false, CanQuery = false }))
+	end
+	local knob = part(leaf, { Shape = Enum.PartType.Ball, Size = Vector3.one * 0.35, CFrame = hingeCF * CFrame.new(2.4, 0, -0.3), Material = Enum.Material.Metal, Color = Color3.fromRGB(200, 170, 90), CanCollide = false, CanQuery = false })
+	table.insert(pieces, knob)
+	for _, p in pieces do
+		p.Anchored = false
+		p.Massless = true
+		local w = Instance.new("WeldConstraint")
+		w.Part0 = hinge
+		w.Part1 = p
+		w.Parent = p
+	end
+end
+
+local function roofPiece(m: Model, cf: CFrame, color: Color3, rng: Random)
+	-- overlapping shingle courses; the lowest course overhangs the wall below as an eave
+	local rows = { { -2.25, 2.0 }, { -0.85, 1.75 }, { 0.5, 1.75 }, { 1.85, 1.75 } }
+	for idx, r in rows do
+		detail(m, {
+			Size = Vector3.new(4.36, 0.24, r[2]),
+			CFrame = slopeCF(cf, r[1], 0.14 + idx * 0.015) * CFrame.Angles(math.rad(-5), 0, 0),
+			Material = Enum.Material.Slate,
+			Color = shade(if idx % 2 == 0 then color:Lerp(Color3.new(0, 0, 0), 0.12) else color, rng, 0.05),
+		})
+	end
+	-- fascia board under the eave
+	detail(m, { Size = Vector3.new(4.36, 0.45, 0.25), CFrame = cf * CFrame.new(0, -2.25, -2.75), Material = DARK_WOOD.Material, Color = DARK_WOOD.Color })
+end
+
+local function chimneyPiece(m: Model, cf: CFrame)
+	detail(m, { Size = Vector3.new(3.3, 0.35, 3.3), CFrame = cf * CFrame.new(0, -1.2, 0), Material = Enum.Material.Slate, Color = Color3.fromRGB(110, 106, 104) })
+end
+
 function Models.buildPiece(id: string, cf: CFrame): Instance
 	local def = Config.BuildById[id]
-	if def.kind == "block" or def.kind == "wedge" then
-		local p = part(nil, {
-			Name = id,
+	if def.kind == "furniture" then
+		return furniture(id, cf)
+	end
+	local m = model(id, nil)
+	local rng = Random.new(math.floor(cf.X * 7 + cf.Y * 13 + cf.Z * 3))
+	local color = shade(def.color, rng, 0.05)
+	local root
+	if def.kind == "door" then
+		root = part(m, { Name = "Root", Size = Vector3.new(4, 8, 4), CFrame = cf * CFrame.new(0, 2, 0), Transparency = 1, CanCollide = false })
+		doorPiece(model("Body", m), cf, rng)
+	elseif def.kind == "chimney" then
+		root = part(m, { Name = "Root", Size = Vector3.new(2.8, 4, 2.8), CFrame = cf, Material = Enum.Material.Brick, Color = color })
+		chimneyPiece(m, cf)
+	elseif def.kind == "floor" then
+		-- thin boarded floor resting on the bottom of the cell; boards run along x
+		root = part(m, { Name = "Root", Size = Vector3.new(4, 0.5, 4), CFrame = cf * CFrame.new(0, -1.75, 0), Material = Enum.Material.WoodPlanks, Color = color })
+		for b = 0, 3 do
+			detail(m, { Size = Vector3.new(4, 0.06, 0.94), CFrame = cf * CFrame.new(0, -1.48, -1.5 + b), Material = Enum.Material.WoodPlanks, Color = shade(color, rng, 0.08) })
+		end
+	elseif def.kind == "window" then
+		root = part(m, { Name = "Root", Size = Vector3.new(4, 4, 4), CFrame = cf, Transparency = 1 })
+		windowPiece(model("Body", m), cf)
+	else
+		root = part(m, {
+			Name = "Root",
 			Size = Vector3.new(4, 4, 4),
 			CFrame = cf,
 			Material = def.material,
-			Color = def.color,
+			Color = if def.kind == "wedge" then color:Lerp(Color3.new(0, 0, 0), 0.35) else color,
 			Transparency = def.transparency or 0,
 		}, if def.kind == "wedge" then "WedgePart" else "Part")
-		return p
+		if def.kind == "wedge" then
+			roofPiece(m, cf, color, rng)
+		end
 	end
-	return furniture(id, cf)
+	m.PrimaryPart = root
+	return m
+end
+
+-- Neighbour-aware trim. ctx(di, dk, dj) returns the id and rotation of the piece in that world cell.
+-- k is the piece's layer (0 = on the ground). Rebuilt whenever a neighbouring cell changes.
+function Models.trim(piece: Model, id: string, cf: CFrame, r: number, k: number, ctx)
+	local old = piece:FindFirstChild("Trim")
+	if old then
+		old:Destroy()
+	end
+	local t = model("Trim", nil)
+	local function wallAt(di, dk, dj)
+		local nid = ctx(di, dk, dj)
+		return nid ~= nil and WALLS[nid] == true
+	end
+	local c = CFrame.new(cf.Position)
+	local sides = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }
+	if id == "Glass" or id == "Door" then
+		-- openings turn to sit flush in whichever wall they were placed into
+		local alongX = wallAt(1, 0, 0) or wallAt(-1, 0, 0)
+		local alongZ = wallAt(0, 0, 1) or wallAt(0, 0, -1)
+		local face = r
+		if alongX and not alongZ and r % 2 == 1 then
+			face = 0
+		elseif alongZ and not alongX and r % 2 == 0 then
+			face = 1
+		end
+		if face ~= (piece:GetAttribute("Face") or r) then
+			local body = piece:FindFirstChild("Body")
+			if body then
+				body:Destroy()
+			end
+			piece:SetAttribute("Open", nil)
+			local fcf = c * CFrame.Angles(0, face * math.pi / 2, 0)
+			if id == "Glass" then
+				windowPiece(model("Body", piece), fcf)
+			else
+				doorPiece(model("Body", piece), fcf, Random.new(math.floor(c.X * 7 + c.Z * 3)))
+			end
+		end
+		piece:SetAttribute("Face", face)
+	end
+	if id == "Plank" or id == "Brick" or id == "Marble" then
+		local style = if id == "Plank" then DARK_WOOD elseif id == "Brick" then { Material = Enum.Material.Limestone, Color = Color3.fromRGB(206, 196, 178) } else { Material = Enum.Material.Marble, Color = Color3.fromRGB(250, 249, 246) }
+		-- outside corners
+		for _, sx in { -1, 1 } do
+			for _, sz in { -1, 1 } do
+				if not wallAt(sx, 0, 0) and not wallAt(0, 0, sz) then
+					if id == "Brick" then
+						detail(t, { Size = Vector3.new(1.5, 1.85, 1.0), CFrame = c * CFrame.new(sx * 1.37, -1, sz * 1.62), Material = style.Material, Color = style.Color })
+						detail(t, { Size = Vector3.new(1.0, 1.85, 1.5), CFrame = c * CFrame.new(sx * 1.62, 1, sz * 1.37), Material = style.Material, Color = style.Color })
+					else
+						local w = if id == "Plank" then 0.9 else 1.0
+						detail(t, { Size = Vector3.new(w, 4, w), CFrame = c * CFrame.new(sx * 1.85, 0, sz * 1.85), Material = style.Material, Color = style.Color })
+					end
+				end
+			end
+		end
+		-- exposed faces: top beam / cornice and bottom plinth
+		local topOpen = not wallAt(0, 1, 0)
+		local bottomOpen = not wallAt(0, -1, 0)
+		for _, s in sides do
+			if not wallAt(s[1], 0, s[2]) then
+				local along = if s[1] ~= 0 then Vector3.new(0.5, 0, 4.1) else Vector3.new(4.1, 0, 0.5)
+				local out = Vector3.new(s[1], 0, s[2])
+				if topOpen then
+					local h = if id == "Marble" then 0.6 elseif id == "Plank" then 0.55 else 0.4
+					detail(t, { Size = along + Vector3.new(0, h, 0), CFrame = c * CFrame.new(out * 1.95 + Vector3.new(0, 2 - h / 2, 0)), Material = style.Material, Color = style.Color })
+				end
+				if bottomOpen then
+					if k == 0 and id ~= "Marble" then
+						detail(t, { Size = along + Vector3.new(0, 1.0, 0), CFrame = c * CFrame.new(out * 1.97 + Vector3.new(0, -1.5, 0)), Material = Enum.Material.Cobblestone, Color = Color3.fromRGB(122, 122, 126) })
+					else
+						detail(t, { Size = along + Vector3.new(0, 0.45, 0), CFrame = c * CFrame.new(out * 1.95 + Vector3.new(0, -1.78, 0)), Material = style.Material, Color = style.Color })
+					end
+				end
+			end
+		end
+	elseif id == "Roof" then
+		local a = r * math.pi / 2
+		local back = Vector3.new(math.round(math.sin(a)), 0, math.round(math.cos(a)))
+		local right = Vector3.new(math.round(math.cos(a)), 0, math.round(-math.sin(a)))
+		local rcf = cf -- includes rotation
+		for _, sx in { -1, 1 } do
+			local nid, nr = ctx(right.X * sx, 0, right.Z * sx)
+			if not (nid == "Roof" and nr == r) then
+				-- verge (barge) board along the gable edge
+				detail(t, { Size = Vector3.new(0.3, 0.6, 6.1), CFrame = slopeCF(rcf, 0, 0.2) * CFrame.new(sx * 2.2, 0, -0.2), Material = DARK_WOOD.Material, Color = DARK_WOOD.Color })
+			end
+		end
+		local bid, br = ctx(back.X, 0, back.Z)
+		if bid == "Roof" and br == (r + 2) % 4 then
+			detail(t, { Size = Vector3.new(4.4, 0.75, 0.75), CFrame = rcf * CFrame.new(0, 2.02, 2) * CFrame.Angles(math.rad(45), 0, 0), Material = Enum.Material.Slate, Color = Color3.fromRGB(70, 44, 38) })
+		end
+	elseif id == "Chimney" then
+		if ctx(0, 1, 0) ~= "Chimney" then
+			detail(t, { Size = Vector3.new(3.5, 0.5, 3.5), CFrame = c * CFrame.new(0, 2.25, 0), Material = Enum.Material.Slate, Color = Color3.fromRGB(92, 88, 86) })
+			local pot = detail(t, { Size = Vector3.new(1.4, 0.9, 1.4), CFrame = c * CFrame.new(0, 2.9, 0), Material = Enum.Material.Brick, Color = Color3.fromRGB(150, 90, 70) })
+			local smoke = Instance.new("ParticleEmitter")
+			smoke.Texture = "rbxasset://textures/particles/smoke_main.dds"
+			smoke.Color = ColorSequence.new(Color3.fromRGB(220, 220, 224))
+			smoke.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.55), NumberSequenceKeypoint.new(1, 1) })
+			smoke.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.8), NumberSequenceKeypoint.new(1, 3.5) })
+			smoke.Lifetime = NumberRange.new(3, 5)
+			smoke.Rate = 3
+			smoke.Speed = NumberRange.new(2, 3)
+			smoke.SpreadAngle = Vector2.new(10, 10)
+			smoke.Acceleration = Vector3.new(1, 0.4, 0)
+			smoke.EmissionDirection = Enum.NormalId.Top
+			smoke.Parent = pot
+		end
+	end
+	if #t:GetChildren() > 0 then
+		t.Parent = piece
+	else
+		t:Destroy()
+	end
+end
+
+-- Swings a door piece open or shut. Returns the new state.
+function Models.toggleDoor(piece: Model): boolean
+	local leaf = piece:FindFirstChild("Leaf", true)
+	if not leaf or not leaf.PrimaryPart then
+		return false
+	end
+	local hinge = leaf.PrimaryPart
+	local closed = hinge:GetAttribute("Closed") or hinge.CFrame
+	hinge:SetAttribute("Closed", closed)
+	local open = not piece:GetAttribute("Open")
+	piece:SetAttribute("Open", open)
+	local goal = if open then closed * CFrame.Angles(0, math.rad(100), 0) else closed
+	game:GetService("TweenService"):Create(hinge, TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { CFrame = goal }):Play()
+	for _, p in leaf:GetChildren() do
+		if p:IsA("BasePart") and p ~= hinge and p.Size.Y > 6 then
+			p.CanCollide = not open
+		end
+	end
+	return open
 end
 
 ---------------------------------------------------------------------------------------------------
