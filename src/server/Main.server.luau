@@ -1,0 +1,215 @@
+-- Nimbara server entry point: remotes, player lifecycle, request routing, autosave.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage.Nimbara.Config)
+local DataService = require(script.Parent.DataService)
+local Progress = require(script.Parent.Progress)
+local IslandService = require(script.Parent.IslandService)
+local Gameplay = require(script.Parent.Gameplay)
+
+-- Remotes ------------------------------------------------------------------------------------------
+local remotesFolder = ReplicatedStorage.Nimbara:FindFirstChild("Remotes")
+if remotesFolder then
+	remotesFolder:Destroy()
+end
+remotesFolder = Instance.new("Folder")
+remotesFolder.Name = "Remotes"
+local Remotes = {}
+for _, n in { "State", "Notify", "XP", "Fishing", "OpenMenu" } do
+	local r = Instance.new("RemoteEvent")
+	r.Name = n
+	r.Parent = remotesFolder
+	Remotes[n] = r
+end
+local Request = Instance.new("RemoteFunction")
+Request.Name = "Request"
+Request.Parent = remotesFolder
+Remotes.Request = Request
+remotesFolder.Parent = ReplicatedStorage.Nimbara
+
+Progress.init(Remotes)
+Gameplay.init(Remotes)
+IslandService.buildPlaza()
+
+-- Requests -----------------------------------------------------------------------------------------
+local handlers = {
+	Place = function(p, id, i, k, j, r)
+		return IslandService.place(p, id, i, k, j, r)
+	end,
+	Remove = function(p, key)
+		return IslandService.remove(p, key)
+	end,
+	Expand = function(p)
+		return IslandService.expand(p)
+	end,
+	Plant = function(p, idx, crop)
+		return Gameplay.plant(p, idx, crop)
+	end,
+	PlantAll = function(p, crop)
+		return Gameplay.plantAll(p, crop)
+	end,
+	Adopt = function(p, kind)
+		return Gameplay.adopt(p, kind)
+	end,
+	Sell = function(p, item, amount)
+		return Gameplay.sell(p, item, amount)
+	end,
+	Reel = function(p)
+		return Gameplay.reel(p)
+	end,
+	CancelFish = function(p)
+		return Gameplay.cancelFishing(p)
+	end,
+	Claim = function(p, idx)
+		return Progress.claim(p, idx)
+	end,
+	Visit = function(p, userId)
+		return Gameplay.visit(p, userId)
+	end,
+	Home = function(p)
+		local island = IslandService.get(p)
+		if island then
+			Gameplay.teleport(p, IslandService.spawnCFrame(island))
+		end
+		return true
+	end,
+	Plaza = function(p)
+		Gameplay.teleport(p, CFrame.new(IslandService.groundAt(Vector3.new(0, Config.IslandTopY, 6)) + Vector3.new(0, 4, 0)))
+		return true
+	end,
+	Islands = function(p)
+		local list = {}
+		for owner, island in IslandService.all() do
+			table.insert(list, { userId = owner.UserId, name = owner.DisplayName, tier = island.data.island.tier, pieces = #island.data.island.blocks, self = owner == p })
+		end
+		return true, list
+	end,
+}
+
+local lastRequest: { [Player]: { number } } = {}
+Request.OnServerInvoke = function(player: Player, action, ...)
+	if type(action) ~= "string" or not handlers[action] then
+		return false, "Unknown action"
+	end
+	if not DataService.get(player) or not IslandService.get(player) then
+		return false, "Still loading"
+	end
+	-- simple rate limit: 20 requests per second burst
+	local now = os.clock()
+	local q = lastRequest[player] or {}
+	lastRequest[player] = q
+	while q[1] and now - q[1] > 1 do
+		table.remove(q, 1)
+	end
+	if #q >= 20 then
+		return false, "Slow down"
+	end
+	table.insert(q, now)
+	local ok, a, b = pcall(handlers[action], player, ...)
+	if not ok then
+		warn("[Nimbara] " .. action .. " failed: " .. tostring(a))
+		return false, "Something went wrong"
+	end
+	return a, b
+end
+
+-- Player lifecycle ---------------------------------------------------------------------------------
+local function onCharacter(player: Player, char: Model)
+	local island = IslandService.get(player)
+	if island then
+		char:WaitForChild("HumanoidRootPart", 10)
+		task.wait()
+		char:PivotTo(IslandService.spawnCFrame(island))
+	end
+end
+
+local function onPlayerAdded(player: Player)
+	local ls = Instance.new("Folder")
+	ls.Name = "leaderstats"
+	local coins = Instance.new("IntValue")
+	coins.Name = "Coins"
+	coins.Parent = ls
+	local level = Instance.new("IntValue")
+	level.Name = "Level"
+	level.Parent = ls
+	ls.Parent = player
+
+	local data, away, saved = DataService.load(player)
+	if not player.Parent then
+		DataService.release(player)
+		return
+	end
+	Gameplay.applyOfflineCap(data, away)
+	Progress.refreshDaily(player)
+	local island = IslandService.create(player, data)
+	if not island then
+		player:Kick("This server is full of islands - please join another server.")
+		return
+	end
+	player.CharacterAdded:Connect(function(char)
+		onCharacter(player, char)
+	end)
+	if player.Character then
+		task.spawn(onCharacter, player, player.Character)
+	end
+	Progress.push(player)
+	if not saved then
+		Progress.notify(player, "Saving is unavailable right now - progress this session won't be kept.", "error")
+	end
+	if away > 60 and #data.island.creatures + (next(data.island.plots) and 1 or 0) > 0 then
+		Progress.notify(player, string.format("Welcome back! Your farm kept growing for %d min while you were away.", math.floor(math.min(away, Config.OfflineCapSeconds) / 60)), "level")
+	end
+end
+
+Players.PlayerAdded:Connect(onPlayerAdded)
+for _, p in Players:GetPlayers() do
+	task.spawn(onPlayerAdded, p)
+end
+
+Players.PlayerRemoving:Connect(function(player)
+	lastRequest[player] = nil
+	DataService.release(player)
+	IslandService.destroy(player)
+end)
+
+game:BindToClose(function()
+	local pending = 0
+	for player in DataService.all() do
+		pending += 1
+		task.spawn(function()
+			DataService.save(player)
+			pending -= 1
+		end)
+	end
+	local start = os.clock()
+	while pending > 0 and os.clock() - start < 25 do
+		task.wait(0.2)
+	end
+end)
+
+-- Autosave + rescue players who fall into the cloud sea.
+task.spawn(function()
+	local t = 0
+	while true do
+		task.wait(1)
+		t += 1
+		for _, player in Players:GetPlayers() do
+			local char = player.Character
+			local root = char and char:FindFirstChild("HumanoidRootPart")
+			if root and root.Position.Y < Config.CloudSeaY then
+				local island = IslandService.get(player)
+				if island then
+					char:PivotTo(IslandService.spawnCFrame(island))
+					root.AssemblyLinearVelocity = Vector3.zero
+					Progress.notify(player, "The winds carried you back home.", "info")
+				end
+			end
+		end
+		if t % Config.AutosaveSeconds == 0 then
+			for player in DataService.all() do
+				task.spawn(DataService.save, player)
+			end
+		end
+	end
+end)

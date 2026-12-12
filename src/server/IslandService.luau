@@ -1,0 +1,584 @@
+-- Floating islands: terrain sculpting, layout of set pieces, player-placed build pieces.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Config = require(ReplicatedStorage.Nimbara.Config)
+local Models = require(ReplicatedStorage.Nimbara.Models)
+local DataService = require(script.Parent.DataService)
+local Progress = require(script.Parent.Progress)
+
+local Terrain = workspace.Terrain
+local IslandService = {}
+
+local islandsFolder = workspace:FindFirstChild("Islands") or Instance.new("Folder")
+islandsFolder.Name = "Islands"
+islandsFolder.Parent = workspace
+
+local slots: { [number]: any } = {} -- slot -> island record
+local byPlayer: { [Player]: any } = {}
+-- Plain callbacks (not BindableEvents: those deep-copy tables, and the island record must stay shared).
+local spawnedHandlers, expandedHandlers = {}, {}
+function IslandService.onSpawned(fn)
+	table.insert(spawnedHandlers, fn)
+end
+function IslandService.onExpanded(fn)
+	table.insert(expandedHandlers, fn)
+end
+
+-- Fixed local positions (relative to the island's centre on the grass surface).
+local LAYOUT = {
+	spawn = Vector3.new(0, 0, 4),
+	heart = Vector3.new(0, 0, -12),
+	market = Vector3.new(14, 0, 9),
+	sign = Vector3.new(5, 0, 12),
+	pen = Vector3.new(-17, 0, -19),
+	penRadius = 8,
+}
+local PLOT_POSITIONS = {}
+for c = 0, 3 do
+	for r = 0, 2 do
+		table.insert(PLOT_POSITIONS, Vector3.new(-7.5 - c * 7.5, 0, 6 + r * 7.5))
+	end
+end
+table.sort(PLOT_POSITIONS, function(a, b)
+	return a.Magnitude < b.Magnitude
+end)
+IslandService.PlotPositions = PLOT_POSITIONS
+
+function IslandService.slotCenter(slot: number): Vector3
+	local ang = (slot - 1) / Config.MaxSlots * math.pi * 2
+	return Vector3.new(math.cos(ang) * Config.SlotRingRadius, Config.IslandTopY, math.sin(ang) * Config.SlotRingRadius)
+end
+
+---------------------------------------------------------------------------------------------------
+-- Terrain
+local function sculpt(center: Vector3, radius: number, seed: number)
+	local rng = Random.new(seed)
+	local depth = radius * 1.5
+	local layers = math.floor(depth / 4)
+	-- body: stacked, shrinking, jittered layers give a rough inverted mountain
+	for i = 1, layers do
+		local t = i / layers
+		local y = -7 - t * depth
+		local r = radius * 0.96 * (1 - t) ^ 1.35 + 2
+		local mat = if t < 0.25 then Enum.Material.Ground elseif t < 0.6 then Enum.Material.Rock else Enum.Material.Slate
+		local jitter = Vector3.new(rng:NextNumber(-1, 1), 0, rng:NextNumber(-1, 1)) * r * 0.08
+		Terrain:FillCylinder(CFrame.new(center + Vector3.new(0, y, 0) + jitter), 5, r, mat)
+		local lumps = math.clamp(math.floor(r / 6), 1, 8)
+		for k = 1, lumps do
+			local a = rng:NextNumber(0, math.pi * 2)
+			local lr = math.min(rng:NextNumber(3, 7), r * 0.6)
+			local p = center + Vector3.new(math.cos(a) * r * 0.85, y - 1, math.sin(a) * r * 0.85)
+			Terrain:FillBall(p, lr, if rng:NextNumber() < 0.3 then Enum.Material.Basalt else mat)
+		end
+		if i % 6 == 0 then
+			task.wait()
+		end
+	end
+	-- dangling stalactites under the rim
+	for _ = 1, math.floor(radius / 4) do
+		local a = rng:NextNumber(0, math.pi * 2)
+		local d = rng:NextNumber(0.25, 0.8) * radius
+		-- start just inside the body's underside at this distance from the centre
+		local t = math.clamp(1 - (d / (radius * 0.96)) ^ (1 / 1.35), 0, 1)
+		local top = center + Vector3.new(math.cos(a) * d, -7 - t * depth + 2, math.sin(a) * d)
+		local len = rng:NextNumber(10, 30)
+		local r0 = rng:NextNumber(3, 5)
+		for s = 0, 4 do
+			local f = s / 4
+			Terrain:FillBall(top - Vector3.new(0, len * f, 0), math.max(1.5, r0 * (1 - f * 0.8)), Enum.Material.Rock)
+		end
+	end
+	-- soil under the lawn, then the lawn itself
+	Terrain:FillCylinder(CFrame.new(center + Vector3.new(0, -7, 0)), 6, radius * 0.98, Enum.Material.Ground)
+	Terrain:FillCylinder(CFrame.new(center + Vector3.new(0, -2.5, 0)), 5, radius, Enum.Material.Grass)
+	-- uneven coastline: earthy lumps around the rim
+	local steps = math.floor(radius * 0.7)
+	for k = 1, steps do
+		local a = k / steps * math.pi * 2 + rng:NextNumber(-0.05, 0.05)
+		local rr = radius * rng:NextNumber(0.93, 1.03)
+		local br = rng:NextNumber(4, 6.5)
+		local p = center + Vector3.new(math.cos(a) * rr, -br - 0.5, math.sin(a) * rr)
+		Terrain:FillBall(p, br, if rng:NextNumber() < 0.5 then Enum.Material.Ground else Enum.Material.Rock)
+	end
+end
+IslandService.sculpt = sculpt
+
+local function clearTerrain(center: Vector3)
+	Terrain:FillBlock(CFrame.new(center + Vector3.new(0, -60, 0)), Vector3.new(200, 200, 200), Enum.Material.Air)
+end
+
+local rayParams = RaycastParams.new()
+rayParams.FilterType = Enum.RaycastFilterType.Include
+rayParams.FilterDescendantsInstances = { Terrain }
+
+function IslandService.groundAt(pos: Vector3): Vector3
+	local res = workspace:Raycast(Vector3.new(pos.X, Config.IslandTopY + 30, pos.Z), Vector3.new(0, -60, 0), rayParams)
+	return if res then res.Position else Vector3.new(pos.X, Config.IslandTopY, pos.Z)
+end
+
+-- Repaint the lawn (grass voxels only): dirt paths, tilled farm soil and a cobbled ring around the Heart.
+local function paintDisc(center: Vector3, localPos: Vector3, radius: number, mat: Enum.Material)
+	local c = center + localPos
+	for x = -radius, radius, 4 do
+		for z = -radius, radius, 4 do
+			if x * x + z * z <= radius * radius + 4 then
+				local p = c + Vector3.new(x, 0, z)
+				local region = Region3.new(p - Vector3.new(2, 8, 2), p + Vector3.new(2, 2, 2)):ExpandToGrid(4)
+				Terrain:ReplaceMaterial(region, 4, Enum.Material.Grass, mat)
+			end
+		end
+	end
+end
+
+local function paintLine(center: Vector3, a: Vector3, b: Vector3, width: number, mat: Enum.Material)
+	local steps = math.max(1, math.ceil((b - a).Magnitude / 3))
+	for s = 0, steps do
+		paintDisc(center, a:Lerp(b, s / steps), width, mat)
+	end
+end
+
+local function paintGrounds(island)
+	local c = island.center
+	local tierDef = Config.Tiers[island.data.island.tier]
+	local dirt, cobble = Enum.Material.Ground, Enum.Material.Cobblestone
+	paintDisc(c, LAYOUT.heart, 7, cobble)
+	paintLine(c, LAYOUT.spawn, LAYOUT.heart, 2, cobble)
+	paintLine(c, LAYOUT.spawn, LAYOUT.market + Vector3.new(-4, 0, 0), 2, dirt)
+	paintLine(c, LAYOUT.spawn, Vector3.new(tierDef.radius - 8, 0, -4), 2, dirt)
+	paintLine(c, LAYOUT.spawn, LAYOUT.pen + Vector3.new(6, 0, 6), 2, dirt)
+	for idx = 1, tierDef.plots do
+		paintDisc(c, PLOT_POSITIONS[idx], 5, dirt)
+	end
+end
+
+---------------------------------------------------------------------------------------------------
+-- Resource node placement: fixed candidate lists per island, so nodes keep their spots on expansion.
+local function inExclusion(p: Vector3, radius: number): boolean
+	if p.Magnitude > radius - 7 then
+		return true
+	end
+	local checks = {
+		{ LAYOUT.spawn, 8 },
+		{ LAYOUT.heart, 8 },
+		{ LAYOUT.market, 8 },
+		{ LAYOUT.sign, 5 },
+		{ LAYOUT.pen, LAYOUT.penRadius + 4 },
+	}
+	for _, c in checks do
+		if (p - c[1]).Magnitude < c[2] then
+			return true
+		end
+	end
+	if p.X < -3 and p.X > -38 and p.Z > 1 and p.Z < 28 then
+		return true -- farm field
+	end
+	if p.X > 20 and math.abs(p.Z + 4) < 6 then
+		return true -- dock approach
+	end
+	return false
+end
+
+local function nodeSpots(seed: number, tierDef)
+	local rng = Random.new(seed + 77)
+	local candidates = {}
+	for i = 1, 90 do
+		local a = i * 2.39996 + rng:NextNumber(-0.3, 0.3)
+		local d = 14 + (i / 90) * 56 + rng:NextNumber(-3, 3)
+		table.insert(candidates, Vector3.new(math.cos(a) * d, 0, math.sin(a) * d))
+	end
+	local trees, rocks = {}, {}
+	local taken = {}
+	local function free(p)
+		for _, q in taken do
+			if (p - q).Magnitude < 11 then
+				return false
+			end
+		end
+		return true
+	end
+	for idx, p in candidates do
+		if not inExclusion(p, tierDef.radius) and free(p) then
+			if idx % 2 == 0 and #trees < tierDef.trees then
+				table.insert(trees, { id = "T" .. idx, pos = p })
+				table.insert(taken, p)
+			elseif idx % 2 == 1 and #rocks < tierDef.rocks then
+				table.insert(rocks, { id = "R" .. idx, pos = p, ore = idx % 5 == 1 })
+				table.insert(taken, p)
+			end
+		end
+	end
+	return trees, rocks
+end
+
+---------------------------------------------------------------------------------------------------
+local function prompt(parent: Instance, action: string, object: string, hold: number, kind: string)
+	local p = Instance.new("ProximityPrompt")
+	p.ActionText = action
+	p.ObjectText = object
+	p.HoldDuration = hold
+	p.MaxActivationDistance = 11
+	p.RequiresLineOfSight = false
+	p:SetAttribute("Kind", kind)
+	p.Parent = parent
+	return p
+end
+IslandService.prompt = prompt
+
+local function world(island, localPos: Vector3): Vector3
+	return island.center + localPos
+end
+IslandService.world = world
+
+function IslandService.radius(island): number
+	return Config.Tiers[island.data.island.tier].radius
+end
+
+local function buildDock(island)
+	local old = island.folder.Features:FindFirstChild("Dock")
+	if old then
+		old:Destroy()
+	end
+	local r = IslandService.radius(island)
+	local start = IslandService.groundAt(world(island, Vector3.new(r - 8, 0, -4)))
+	local cf = CFrame.new(start + Vector3.new(0, 0.5, 0))
+	local dock = Models.dock(island.folder.Features, cf, 16)
+	local p = prompt(dock.PrimaryPart, "Cast Line", "Cloud Sea Fishing", 0, "Fish")
+	p.MaxActivationDistance = 9
+	island.dock = dock
+end
+
+local function spawnNodes(island)
+	local tierDef = Config.Tiers[island.data.island.tier]
+	local trees, rocks = nodeSpots(island.seed, tierDef)
+	island.nodes = island.nodes or {}
+	for _, t in trees do
+		if not island.nodes[t.id] then
+			island.nodes[t.id] = { id = t.id, kind = "Tree", pos = IslandService.groundAt(world(island, t.pos)), rng = Random.new(island.seed + #t.id * 31 + t.pos.X) }
+			IslandService.growNode(island, island.nodes[t.id])
+		end
+	end
+	for _, r in rocks do
+		if not island.nodes[r.id] then
+			island.nodes[r.id] = { id = r.id, kind = "Rock", ore = r.ore, pos = IslandService.groundAt(world(island, r.pos)), rng = Random.new(island.seed + r.pos.Z * 3) }
+			IslandService.growNode(island, island.nodes[r.id])
+		end
+	end
+end
+
+-- (Re)creates a node's model in its full state.
+function IslandService.growNode(island, node)
+	if node.model then
+		node.model:Destroy()
+	end
+	if node.stub then
+		node.stub:Destroy()
+		node.stub = nil
+	end
+	node.depleted = false
+	local cfg = Config.Gather[node.kind]
+	local lvl = Progress.level(island.owner, "Gathering")
+	local hold = math.max(cfg.minHold, cfg.baseHold - lvl * 0.03)
+	if node.kind == "Tree" then
+		local m, blobs = Models.tree(island.folder.Nodes, node.pos, Random.new(node.rng:NextInteger(1, 1e6)))
+		node.model = m
+		node.blobs = blobs
+		for _, b in blobs do
+			Terrain:FillBall(b[1], b[2], Enum.Material.LeafyGrass)
+		end
+		prompt(m.PrimaryPart, "Chop", "Sky Oak", hold, "Tree")
+	else
+		local m = Models.rock(island.folder.Nodes, node.pos, Random.new(node.rng:NextInteger(1, 1e6)), node.ore)
+		node.model = m
+		prompt(m.PrimaryPart, "Mine", if node.ore then "Glimmer Rock" else "Cloudstone Rock", hold, "Rock")
+	end
+	node.model:SetAttribute("NodeId", node.id)
+end
+
+function IslandService.depleteNode(island, node)
+	node.depleted = true
+	if node.kind == "Tree" and node.blobs then
+		for _, b in node.blobs do
+			Terrain:FillBall(b[1], b[2] + 1, Enum.Material.Air)
+		end
+		node.stub = Models.stump(island.folder.Nodes, node.pos)
+	else
+		node.stub = Models.rubble(island.folder.Nodes, node.pos, Random.new(7))
+	end
+	node.model:Destroy()
+	node.model = nil
+end
+
+function IslandService.refreshHoldDurations(island)
+	local lvl = Progress.level(island.owner, "Gathering")
+	for _, node in island.nodes do
+		if node.model and node.model.PrimaryPart then
+			local cfg = Config.Gather[node.kind]
+			local p = node.model.PrimaryPart:FindFirstChildOfClass("ProximityPrompt")
+			if p then
+				p.HoldDuration = math.max(cfg.minHold, cfg.baseHold - lvl * 0.03)
+			end
+		end
+	end
+end
+
+local function buildFeatures(island)
+	local f = island.folder.Features
+	local heartPos = IslandService.groundAt(world(island, LAYOUT.heart))
+	local heart = Models.heart(f, CFrame.new(heartPos))
+	prompt(heart.PrimaryPart, "Open", "Island Heart", 0, "Heart")
+
+	local mPos = IslandService.groundAt(world(island, LAYOUT.market))
+	local stall = Models.stall(f, CFrame.lookAt(mPos, Vector3.new(island.center.X, mPos.Y, island.center.Z)) * CFrame.Angles(0, math.rad(180), 0))
+	prompt(stall.PrimaryPart, "Trade", "Market", 0, "Market")
+
+	local sPos = IslandService.groundAt(world(island, LAYOUT.sign))
+	Models.signpost(f, CFrame.lookAt(sPos, sPos + Vector3.new(0, 0, 1)), island.owner.DisplayName .. "'s Island")
+
+	local penPos = IslandService.groundAt(world(island, LAYOUT.pen))
+	Models.penFence(f, penPos, LAYOUT.penRadius)
+	local hut = Models.part(f, { Name = "PenHitbox", Size = Vector3.new(3, 4, 3), CFrame = CFrame.new(penPos + Vector3.new(LAYOUT.penRadius * math.cos(3 / 14 * math.pi * 2 + 0.22), 2, LAYOUT.penRadius * math.sin(3 / 14 * math.pi * 2 + 0.22))), Transparency = 1, CanCollide = false })
+	prompt(hut, "Adopt", "Creature Pen", 0, "Pen")
+	buildDock(island)
+end
+
+---------------------------------------------------------------------------------------------------
+-- Build pieces
+local function cellKey(i, k, j)
+	return i .. "," .. k .. "," .. j
+end
+
+function IslandService.cellCFrame(island, i: number, k: number, j: number, r: number): CFrame
+	local g = Config.GridSize
+	return CFrame.new(island.center + Vector3.new(i * g, k * g + g / 2, j * g)) * CFrame.Angles(0, r * math.pi / 2, 0)
+end
+
+local function spawnPiece(island, id: string, i, k, j, r)
+	local piece = Models.buildPiece(id, IslandService.cellCFrame(island, i, k, j, r))
+	piece:SetAttribute("Cell", cellKey(i, k, j))
+	piece.Parent = island.folder.Builds
+	island.cells[cellKey(i, k, j)] = piece
+	return piece
+end
+
+local overlap = OverlapParams.new()
+overlap.FilterType = Enum.RaycastFilterType.Include
+
+function IslandService.place(player: Player, id: string, i: number, k: number, j: number, r: number)
+	local island = byPlayer[player]
+	if not island then
+		return false, "No island"
+	end
+	local def = Config.BuildById[id]
+	if not def then
+		return false, "Unknown piece"
+	end
+	for _, v in { i, k, j, r } do
+		if type(v) ~= "number" or v ~= math.floor(v) or math.abs(v) > 64 then
+			return false, "Bad cell"
+		end
+	end
+	r %= 4
+	local data = island.data
+	local tierDef = Config.Tiers[data.island.tier]
+	if Progress.level(player, "Building") < def.level then
+		return false, "Requires Building level " .. def.level
+	end
+	if #data.island.blocks >= tierDef.maxBuild then
+		return false, "Build limit reached - expand your island"
+	end
+	if k < 0 or k > Config.BuildMaxHeightCells then
+		return false, "Too high"
+	end
+	local g = Config.GridSize
+	if Vector2.new(i * g, j * g).Magnitude > tierDef.radius - 3 then
+		return false, "Outside your island"
+	end
+	if island.cells[cellKey(i, k, j)] then
+		return false, "Space taken"
+	end
+	local cf = IslandService.cellCFrame(island, i, k, j, 0)
+	local f = island.folder
+	overlap.FilterDescendantsInstances = { f.Features, f.Nodes, f.Plots, f.Creatures }
+	if #workspace:GetPartBoundsInBox(cf, Vector3.new(3.4, 3.4, 3.4), overlap) > 0 then
+		return false, "Something is in the way"
+	end
+	if not Progress.take(player, def.cost) then
+		return false, "Not enough materials"
+	end
+	spawnPiece(island, id, i, k, j, r)
+	table.insert(data.island.blocks, table.concat({ id, i, k, j, r }, "|"))
+	data.stats.placed += 1
+	Progress.addXP(player, "Building", def.xp)
+	Progress.challenge(player, "place", 1)
+	return true
+end
+
+function IslandService.remove(player: Player, key: string)
+	local island = byPlayer[player]
+	if not island or type(key) ~= "string" then
+		return false, "No island"
+	end
+	local piece = island.cells[key]
+	if not piece then
+		return false, "Nothing there"
+	end
+	local blocks = island.data.island.blocks
+	for idx, entry in blocks do
+		local id, i, k, j = string.match(entry, "^(%w+)|(-?%d+)|(-?%d+)|(-?%d+)|")
+		if id and cellKey(i, k, j) == key then
+			table.remove(blocks, idx)
+			local def = Config.BuildById[id]
+			for item, n in def.cost do
+				Progress.addItem(player, item, n)
+			end
+			break
+		end
+	end
+	piece:Destroy()
+	island.cells[key] = nil
+	Progress.push(player)
+	return true
+end
+
+---------------------------------------------------------------------------------------------------
+function IslandService.get(player: Player)
+	return byPlayer[player]
+end
+
+function IslandService.all()
+	return byPlayer
+end
+
+function IslandService.spawnCFrame(island): CFrame
+	local p = IslandService.groundAt(world(island, LAYOUT.spawn)) + Vector3.new(0, 4, 0)
+	return CFrame.lookAt(p, world(island, LAYOUT.heart) + Vector3.new(0, 4, 0))
+end
+
+function IslandService.create(player: Player, data)
+	local slot
+	for s = 1, Config.MaxSlots do
+		if not slots[s] then
+			slot = s
+			break
+		end
+	end
+	if not slot then
+		return nil
+	end
+	local center = IslandService.slotCenter(slot)
+	local folder = Instance.new("Folder")
+	folder.Name = "Island_" .. slot
+	folder:SetAttribute("OwnerId", player.UserId)
+	folder:SetAttribute("OwnerName", player.DisplayName)
+	folder:SetAttribute("Center", center)
+	for _, n in { "Features", "Nodes", "Plots", "Creatures", "Builds" } do
+		local sub = Instance.new("Folder")
+		sub.Name = n
+		sub.Parent = folder
+	end
+	local island = {
+		slot = slot,
+		center = center,
+		owner = player,
+		data = data,
+		folder = folder,
+		seed = player.UserId % 2147483 + 12345,
+		cells = {},
+		nodes = {},
+	}
+	slots[slot] = island
+	byPlayer[player] = island
+	folder.Parent = islandsFolder
+
+	clearTerrain(center)
+	sculpt(center, Config.Tiers[data.island.tier].radius, island.seed)
+	paintGrounds(island)
+	buildFeatures(island)
+	spawnNodes(island)
+	-- restore saved build pieces in small batches
+	local count = 0
+	for _, entry in data.island.blocks do
+		local id, i, k, j, r = string.match(entry, "^(%w+)|(-?%d+)|(-?%d+)|(-?%d+)|(%d+)$")
+		if id and Config.BuildById[id] and not island.cells[cellKey(i, k, j)] then
+			spawnPiece(island, id, tonumber(i), tonumber(k), tonumber(j), tonumber(r))
+			count += 1
+			if count % 80 == 0 then
+				task.wait()
+			end
+		end
+	end
+	for _, fn in spawnedHandlers do
+		fn(player, island)
+	end
+	return island
+end
+
+function IslandService.expand(player: Player)
+	local island = byPlayer[player]
+	local data = island.data
+	local nextTier = Config.Tiers[data.island.tier + 1]
+	if not nextTier then
+		return false, "Your island is fully expanded"
+	end
+	if Progress.level(player, "Building") < nextTier.level then
+		return false, "Requires Building level " .. nextTier.level
+	end
+	if data.shards < nextTier.shards or data.coins < nextTier.coins then
+		return false, string.format("Needs %d Sky Shards and %d coins", nextTier.shards, nextTier.coins)
+	end
+	data.shards -= nextTier.shards
+	data.coins -= nextTier.coins
+	data.island.tier += 1
+	island.folder:SetAttribute("Tier", data.island.tier)
+	sculpt(island.center, nextTier.radius, island.seed)
+	paintGrounds(island)
+	buildDock(island)
+	spawnNodes(island)
+	for _, fn in expandedHandlers do
+		fn(player, island)
+	end
+	Progress.addXP(player, "Building", 40 * data.island.tier)
+	Progress.notify(player, string.format("Your island grew! Radius %d, %d farm plots, %d build pieces.", nextTier.radius, nextTier.plots, nextTier.maxBuild), "level")
+	Progress.push(player)
+	return true
+end
+
+function IslandService.destroy(player: Player)
+	local island = byPlayer[player]
+	if not island then
+		return
+	end
+	byPlayer[player] = nil
+	island.folder:Destroy()
+	clearTerrain(island.center)
+	slots[island.slot] = nil
+end
+
+-- Central plaza where the game's spawn sits; later stages hang raid portals and the arena off it.
+function IslandService.buildPlaza()
+	local center = Vector3.new(0, Config.IslandTopY, 0)
+	clearTerrain(center)
+	sculpt(center, 30, 999)
+	local folder = Instance.new("Folder")
+	folder.Name = "Plaza"
+	folder.Parent = workspace
+	local spawn = workspace:FindFirstChildOfClass("SpawnLocation")
+	if spawn then
+		spawn.CFrame = CFrame.new(IslandService.groundAt(center) + Vector3.new(0, 0.5, 0))
+		spawn.Transparency = 1
+		spawn.CanCollide = false
+		local decal = spawn:FindFirstChildOfClass("Decal")
+		if decal then
+			decal.Transparency = 1
+		end
+	end
+	local sp = IslandService.groundAt(center + Vector3.new(0, 0, -10))
+	Models.signpost(folder, CFrame.lookAt(sp, sp + Vector3.new(0, 0, 1)), "Sky Plaza")
+	for k = 1, 6 do
+		local a = k / 6 * math.pi * 2
+		local p = IslandService.groundAt(center + Vector3.new(math.cos(a) * 18, 0, math.sin(a) * 18))
+		Models.buildPiece("Lantern", CFrame.new(p + Vector3.new(0, 2, 0)) * CFrame.Angles(0, -a, 0)).Parent = folder
+	end
+	return center
+end
+
+return IslandService

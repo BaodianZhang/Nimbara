@@ -1,0 +1,576 @@
+-- Gathering (mining, chopping, fishing), farming (crops + creatures), the market and island visits.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
+local ProximityPromptService = game:GetService("ProximityPromptService")
+local Players = game:GetService("Players")
+
+local Config = require(ReplicatedStorage.Nimbara.Config)
+local Models = require(ReplicatedStorage.Nimbara.Models)
+local DataService = require(script.Parent.DataService)
+local Progress = require(script.Parent.Progress)
+local IslandService = require(script.Parent.IslandService)
+
+local Gameplay = {}
+local Remotes
+local rng = Random.new()
+
+local function fmtTime(s: number): string
+	s = math.max(0, math.ceil(s))
+	if s >= 3600 then
+		return string.format("%d:%02d:%02d", s // 3600, (s % 3600) // 60, s % 60)
+	end
+	return string.format("%d:%02d", s // 60, s % 60)
+end
+
+local function burst(pos: Vector3, color: Color3, count: number)
+	local p = Models.part(workspace, { Size = Vector3.one * 0.2, CFrame = CFrame.new(pos), Transparency = 1, CanCollide = false, CanQuery = false })
+	local pe = Instance.new("ParticleEmitter")
+	pe.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	pe.Rate = 0
+	pe.Lifetime = NumberRange.new(0.5, 0.9)
+	pe.Speed = NumberRange.new(6, 12)
+	pe.SpreadAngle = Vector2.new(180, 180)
+	pe.Size = NumberSequence.new(0.5, 0)
+	pe.Color = ColorSequence.new(color)
+	pe.Acceleration = Vector3.new(0, -20, 0)
+	pe.Parent = p
+	pe:Emit(count)
+	game:GetService("Debris"):AddItem(p, 1.5)
+end
+
+local function giveSummary(player: Player, gains)
+	local parts = {}
+	for _, g in gains do
+		table.insert(parts, string.format("+%d %s", g[2], g[1]))
+	end
+	Progress.notify(player, table.concat(parts, "   "), "gain")
+end
+
+---------------------------------------------------------------------------------------------------
+-- Gathering
+local function harvestNode(player: Player, island, node)
+	if node.depleted or not node.model then
+		return
+	end
+	local cfg = Config.Gather[node.kind]
+	local lvl = Progress.level(player, "Gathering")
+	local bonus = math.floor(lvl / 10)
+	local gains = {}
+	local pos = node.model.PrimaryPart.Position
+	if node.kind == "Rock" then
+		local stone = rng:NextInteger(2, 3) + bonus
+		Progress.addItem(player, "Stone", stone)
+		table.insert(gains, { "Cloudstone", stone })
+		local oreChance = cfg.oreChance + lvl * 0.004
+		if node.ore or rng:NextNumber() < oreChance then
+			local ore = if node.ore then rng:NextInteger(1, 2) else 1
+			Progress.addItem(player, "Ore", ore)
+			table.insert(gains, { "Glimmer Ore", ore })
+		end
+		island.data.stats.mined += 1
+		Progress.challenge(player, "mine", 1)
+		burst(pos, Color3.fromRGB(180, 186, 200), 18)
+	else
+		local wood = rng:NextInteger(2, 3) + bonus
+		Progress.addItem(player, "Wood", wood)
+		table.insert(gains, { "Sky Oak Log", wood })
+		island.data.stats.chopped += 1
+		Progress.challenge(player, "chop", 1)
+		burst(pos + Vector3.new(0, 6, 0), Color3.fromRGB(120, 190, 90), 24)
+	end
+	if rng:NextNumber() < cfg.shardChance then
+		Progress.addShards(player, 1)
+		table.insert(gains, { "Sky Shard", 1 })
+	end
+	giveSummary(player, gains)
+	Progress.addXP(player, "Gathering", cfg.xp)
+	IslandService.depleteNode(island, node)
+	task.delay(cfg.respawn, function()
+		if IslandService.get(player) == island and node.depleted then
+			IslandService.growNode(island, node)
+		end
+	end)
+end
+
+---------------------------------------------------------------------------------------------------
+-- Fishing: the server picks the bite time; the client shows it and reports the reel; the server checks it.
+local fishing: { [Player]: any } = {}
+
+local function castLine(player: Player, island)
+	local now = os.clock()
+	local st = fishing[player]
+	if st and (st.active or now < st.cooldownUntil) then
+		return
+	end
+	local lvl = Progress.level(player, "Gathering")
+	local wait = rng:NextNumber(Config.Fishing.minWait, Config.Fishing.maxWait)
+	local window = math.min(Config.Fishing.maxWindow, Config.Fishing.baseWindow + lvl * Config.Fishing.windowPerLevel)
+	fishing[player] = { active = true, biteAt = now + wait, window = window, cooldownUntil = 0 }
+	-- bobber dangling into the mist below the dock
+	local spot = island.dock.PrimaryPart
+	local tip = spot.Position + Vector3.new(2, 1, 0)
+	local bob = Models.part(island.folder.Features, { Name = "Bobber", Shape = Enum.PartType.Ball, Size = Vector3.one * 0.7, CFrame = CFrame.new(tip + Vector3.new(4, -9, 0)), Color = Color3.fromRGB(230, 60, 60), Material = Enum.Material.SmoothPlastic, CanCollide = false })
+	local a0 = Instance.new("Attachment")
+	a0.Parent = bob
+	local anchor = Models.part(bob, { Size = Vector3.one * 0.1, CFrame = CFrame.new(tip), Transparency = 1, CanCollide = false })
+	local a1 = Instance.new("Attachment")
+	a1.Parent = anchor
+	local beam = Instance.new("Beam")
+	beam.Attachment0 = a0
+	beam.Attachment1 = a1
+	beam.Width0 = 0.05
+	beam.Width1 = 0.05
+	beam.Color = ColorSequence.new(Color3.fromRGB(240, 240, 240))
+	beam.FaceCamera = true
+	beam.Parent = bob
+	bob:SetAttribute("Bob", true)
+	fishing[player].bobber = bob
+	Remotes.Fishing:FireClient(player, "cast", wait, window)
+end
+
+local function endFishing(player: Player)
+	local st = fishing[player]
+	if st then
+		st.active = false
+		st.cooldownUntil = os.clock() + Config.Fishing.cooldown
+		if st.bobber then
+			st.bobber:Destroy()
+			st.bobber = nil
+		end
+	end
+end
+
+local function rollCatch(lvl: number)
+	local total = 0
+	local options = {}
+	for _, c in Config.Fishing.catches do
+		if lvl >= c.level then
+			local w = c.weight + (c.weightPerLevel or 0) * (lvl - c.level)
+			total += w
+			table.insert(options, { c, w })
+		end
+	end
+	local roll = rng:NextNumber() * total
+	for _, o in options do
+		roll -= o[2]
+		if roll <= 0 then
+			return o[1]
+		end
+	end
+	return options[1][1]
+end
+
+function Gameplay.reel(player: Player)
+	local st = fishing[player]
+	if not st or not st.active then
+		return false, "Not fishing"
+	end
+	local now = os.clock()
+	local island = IslandService.get(player)
+	endFishing(player)
+	-- small allowance for network latency on both sides of the window
+	if now < st.biteAt - 0.15 then
+		Remotes.Fishing:FireClient(player, "result", "Too early - the fish swam off!")
+		return true
+	end
+	if now > st.biteAt + st.window + 0.35 then
+		Remotes.Fishing:FireClient(player, "result", "Too slow - it got away!")
+		return true
+	end
+	local lvl = Progress.level(player, "Gathering")
+	local c = rollCatch(lvl)
+	local text
+	if c.id == "Shard" then
+		Progress.addShards(player, 1)
+		text = "You fished up a Sky Shard!"
+	elseif c.id == "Driftwood" then
+		Progress.addItem(player, "Wood", 2)
+		text = "Driftwood! +2 Sky Oak Log"
+	else
+		Progress.addItem(player, c.id, 1)
+		text = "Caught a " .. Config.Items[c.id].name .. "!"
+	end
+	Progress.addXP(player, "Gathering", c.xp)
+	if island then
+		island.data.stats.fished += 1
+		burst(island.dock.PrimaryPart.Position + Vector3.new(6, -6, 0), Color3.fromRGB(200, 230, 255), 20)
+	end
+	Progress.challenge(player, "fish", 1)
+	Remotes.Fishing:FireClient(player, "result", text, c.id)
+	return true
+end
+
+function Gameplay.cancelFishing(player: Player)
+	endFishing(player)
+	return true
+end
+
+---------------------------------------------------------------------------------------------------
+-- Farming: crops
+local function plotState(island, idx: number)
+	return island.data.island.plots[tostring(idx)]
+end
+
+local function cropProgress(st)
+	local def = Config.Crops[st.c]
+	local p = (os.time() - st.t) / def.grow
+	return math.clamp(p, 0, 1), p >= 1, def.grow - (os.time() - st.t)
+end
+
+local function refreshPlot(island, idx: number, force: boolean?)
+	local plot = island.plots[idx]
+	if not plot then
+		return
+	end
+	local st = plotState(island, idx)
+	local prompt = plot.prompt
+	local stage
+	if not st then
+		stage = "empty"
+		prompt.ActionText = "Plant"
+		prompt.ObjectText = "Empty plot"
+	else
+		local p, ready, left = cropProgress(st)
+		stage = if ready then "ready" else tostring(math.floor(p * 5))
+		prompt.ActionText = if ready then "Harvest" else "Growing"
+		prompt.ObjectText = if ready then st.c .. " is ready!" else string.format("%s  %s", st.c, fmtTime(left))
+	end
+	stage = (st and st.c or "") .. stage
+	if stage ~= plot.stage or force then
+		plot.stage = stage
+		if plot.crop then
+			plot.crop:Destroy()
+			plot.crop = nil
+		end
+		if st then
+			local p, ready = cropProgress(st)
+			plot.crop = Models.crop(plot.model, st.c, plot.base + Vector3.new(0, 0.5, 0), p, ready)
+		end
+	end
+end
+
+local function buildPlots(island)
+	island.plots = island.plots or {}
+	local tierDef = Config.Tiers[island.data.island.tier]
+	for idx = 1, tierDef.plots do
+		if not island.plots[idx] then
+			local base = IslandService.groundAt(IslandService.world(island, IslandService.PlotPositions[idx]))
+			local m = Models.soilPlot(island.folder.Plots, base)
+			m.Name = "Plot" .. idx
+			local p = IslandService.prompt(m.PrimaryPart, "Plant", "Empty plot", 0, "Plot")
+			p:SetAttribute("Plot", idx)
+			p.MaxActivationDistance = 8
+			island.plots[idx] = { model = m, base = base, prompt = p }
+			refreshPlot(island, idx, true)
+		end
+	end
+end
+
+function Gameplay.plant(player: Player, idx: number, crop: string)
+	local island = IslandService.get(player)
+	local def = Config.Crops[crop]
+	if not island or not def or type(idx) ~= "number" or not island.plots[idx] then
+		return false, "Can't plant there"
+	end
+	if plotState(island, idx) then
+		return false, "Plot is already planted"
+	end
+	if Progress.level(player, "Farming") < def.level then
+		return false, "Requires Farming level " .. def.level
+	end
+	local data = island.data
+	if data.coins < def.seedCost then
+		return false, "Not enough coins for seeds"
+	end
+	data.coins -= def.seedCost
+	data.island.plots[tostring(idx)] = { c = crop, t = os.time() }
+	refreshPlot(island, idx, true)
+	Progress.push(player)
+	return true
+end
+
+-- Plants the same crop on every empty plot (convenience for larger farms).
+function Gameplay.plantAll(player: Player, crop: string)
+	local island = IslandService.get(player)
+	if not island then
+		return false, "No island"
+	end
+	local planted = 0
+	for idx in island.plots do
+		if not plotState(island, idx) then
+			local ok, err = Gameplay.plant(player, idx, crop)
+			if not ok then
+				if planted == 0 then
+					return false, err
+				end
+				break
+			end
+			planted += 1
+		end
+	end
+	if planted == 0 then
+		return false, "No empty plots"
+	end
+	return true
+end
+
+local function harvest(player: Player, island, idx: number)
+	local st = plotState(island, idx)
+	if not st then
+		Remotes.OpenMenu:FireClient(player, "Seeds", idx)
+		return
+	end
+	local _, ready, left = cropProgress(st)
+	if not ready then
+		Progress.notify(player, string.format("%s will be ready in %s", st.c, fmtTime(left)), "info")
+		return
+	end
+	local def = Config.Crops[st.c]
+	local n = rng:NextInteger(def.yield[1], def.yield[2])
+	local lvl = Progress.level(player, "Farming")
+	if rng:NextNumber() < lvl * 0.01 then
+		n += 1 -- green thumb bonus
+	end
+	Progress.addItem(player, st.c, n)
+	island.data.island.plots[tostring(idx)] = nil
+	island.data.stats.harvested += 1
+	burst(island.plots[idx].base + Vector3.new(0, 2, 0), Config.Items[st.c].color, 16)
+	refreshPlot(island, idx, true)
+	Progress.addXP(player, "Farming", def.xp)
+	Progress.challenge(player, "harvest", 1)
+	Progress.notify(player, string.format("+%d %s", n, Config.Items[st.c].name), "gain")
+end
+
+---------------------------------------------------------------------------------------------------
+-- Farming: creatures
+local function creatureReady(entry)
+	local def = Config.Creatures[entry.k]
+	local cap = math.floor(Config.OfflineCapSeconds / def.interval)
+	local n = math.min(cap, math.floor((os.time() - entry.t) / def.interval))
+	return n, cap, def
+end
+
+local function spawnCreature(island, entry, index: number)
+	local pen = IslandService.groundAt(IslandService.world(island, Vector3.new(-17, 0, -19)))
+	local cf = CFrame.new(pen + Vector3.new(rng:NextNumber(-4, 4), 0, rng:NextNumber(-4, 4))) * CFrame.Angles(0, rng:NextNumber(0, 6.28), 0)
+	local m = Models.creature(island.folder.Creatures, entry.k, cf)
+	m:SetAttribute("Index", index)
+	local p = IslandService.prompt(m.PrimaryPart, "Collect", entry.k, 0, "Creature")
+	p.MaxActivationDistance = 9
+	p:SetAttribute("Index", index)
+	return { model = m, entry = entry, prompt = p, pen = pen }
+end
+
+local function rebuildCreatures(island)
+	for _, c in island.creatures or {} do
+		c.model:Destroy()
+	end
+	island.creatures = {}
+	for i, entry in island.data.island.creatures do
+		island.creatures[i] = spawnCreature(island, entry, i)
+	end
+end
+
+function Gameplay.adopt(player: Player, kind: string)
+	local island = IslandService.get(player)
+	local def = Config.Creatures[kind]
+	if not island or not def then
+		return false, "Unknown creature"
+	end
+	local lvl = Progress.level(player, "Farming")
+	if lvl < def.level then
+		return false, "Requires Farming level " .. def.level
+	end
+	local list = island.data.island.creatures
+	if #list >= Config.maxCreatures(lvl) then
+		return false, "Your pen is full - raise Farming to fit more"
+	end
+	if island.data.coins < def.cost then
+		return false, "Not enough coins"
+	end
+	island.data.coins -= def.cost
+	local entry = { k = kind, t = os.time() }
+	table.insert(list, entry)
+	island.creatures[#list] = spawnCreature(island, entry, #list)
+	Progress.notify(player, "A " .. kind .. " joined your island!", "level")
+	Progress.push(player)
+	return true
+end
+
+local function collect(player: Player, island, index: number)
+	local c = island.creatures[index]
+	if not c then
+		return
+	end
+	local n, cap, def = creatureReady(c.entry)
+	if n <= 0 then
+		local left = def.interval - (os.time() - c.entry.t)
+		Progress.notify(player, string.format("%s needs %s more", c.entry.k, fmtTime(left)), "info")
+		return
+	end
+	if n >= cap then
+		c.entry.t = os.time()
+	else
+		c.entry.t += n * def.interval
+	end
+	Progress.addItem(player, def.item, n)
+	Progress.addXP(player, "Farming", def.xp * n)
+	Progress.challenge(player, "collect", n)
+	burst(c.model.PrimaryPart.Position + Vector3.new(0, 3, 0), Config.Items[def.item].color, 12)
+	Progress.notify(player, string.format("+%d %s", n, Config.Items[def.item].name), "gain")
+end
+
+---------------------------------------------------------------------------------------------------
+-- Market
+function Gameplay.sell(player: Player, item: string, amount)
+	local data = DataService.get(player)
+	local def = Config.Items[item]
+	if not def or not data then
+		return false, "Can't sell that"
+	end
+	local have = data.inv[item] or 0
+	local n = if amount == "all" then have else math.floor(tonumber(amount) or 0)
+	if n <= 0 or n > have then
+		return false, "You don't have that many"
+	end
+	local earned = n * def.sell
+	Progress.addItem(player, item, -n)
+	Progress.addCoins(player, earned)
+	Progress.challenge(player, "sell", earned)
+	Progress.notify(player, string.format("Sold %d %s for %d coins", n, def.name, earned), "gain")
+	return true
+end
+
+---------------------------------------------------------------------------------------------------
+-- Visiting
+function Gameplay.teleport(player: Player, cf: CFrame)
+	local char = player.Character
+	if char and char.PrimaryPart then
+		char:PivotTo(cf)
+	end
+end
+
+function Gameplay.visit(player: Player, userId)
+	local target = Players:GetPlayerByUserId(tonumber(userId) or 0)
+	local island = target and IslandService.get(target)
+	if not island then
+		return false, "That island isn't here right now"
+	end
+	Gameplay.teleport(player, IslandService.spawnCFrame(island))
+	if target ~= player then
+		DataService.get(player).stats.visits += 1
+		Progress.challenge(player, "visit", 1)
+		Progress.notify(target, player.DisplayName .. " is visiting your island!", "info")
+	end
+	return true
+end
+
+---------------------------------------------------------------------------------------------------
+local function islandOf(inst: Instance)
+	local f = inst
+	while f and f.Parent ~= workspace.Islands do
+		f = f.Parent
+	end
+	return f
+end
+
+function Gameplay.onPrompt(prompt: ProximityPrompt, player: Player)
+	local kind = prompt:GetAttribute("Kind")
+	local folder = islandOf(prompt)
+	if not kind or not folder then
+		return
+	end
+	if folder:GetAttribute("OwnerId") ~= player.UserId then
+		Progress.notify(player, "Only the island's owner can do that.", "error")
+		return
+	end
+	local island = IslandService.get(player)
+	if not island then
+		return
+	end
+	if kind == "Tree" or kind == "Rock" then
+		local id = prompt.Parent.Parent:GetAttribute("NodeId")
+		local node = island.nodes[id]
+		if node then
+			harvestNode(player, island, node)
+		end
+	elseif kind == "Fish" then
+		castLine(player, island)
+	elseif kind == "Plot" then
+		harvest(player, island, prompt:GetAttribute("Plot"))
+	elseif kind == "Creature" then
+		collect(player, island, prompt:GetAttribute("Index"))
+	elseif kind == "Market" then
+		Remotes.OpenMenu:FireClient(player, "Market")
+	elseif kind == "Heart" then
+		Remotes.OpenMenu:FireClient(player, "Heart")
+	elseif kind == "Pen" then
+		Remotes.OpenMenu:FireClient(player, "Pen")
+	end
+end
+
+-- Offline progress counts for at most Config.OfflineCapSeconds.
+function Gameplay.applyOfflineCap(data, away: number)
+	local excess = away - Config.OfflineCapSeconds
+	if excess <= 0 then
+		return
+	end
+	for _, st in data.island.plots do
+		st.t += excess
+	end
+end
+
+function Gameplay.init(remotes)
+	Remotes = remotes
+	ProximityPromptService.PromptTriggered:Connect(function(prompt, player)
+		Gameplay.onPrompt(prompt, player)
+	end)
+	IslandService.onSpawned(function(_, island)
+		buildPlots(island)
+		rebuildCreatures(island)
+	end)
+	IslandService.onExpanded(function(_, island)
+		buildPlots(island)
+	end)
+	Progress.LevelChanged.Event:Connect(function(player, skill)
+		local island = IslandService.get(player)
+		if island and skill == "Gathering" then
+			IslandService.refreshHoldDurations(island)
+		end
+	end)
+	Players.PlayerRemoving:Connect(function(player)
+		endFishing(player)
+		fishing[player] = nil
+	end)
+	-- crop visuals / prompt text, creature labels and wandering
+	task.spawn(function()
+		while true do
+			for _, island in IslandService.all() do
+				if island.plots then
+					for idx in island.plots do
+						refreshPlot(island, idx)
+					end
+				end
+				for _, c in island.creatures or {} do
+					local n, cap = creatureReady(c.entry)
+					c.prompt.ObjectText = if n > 0 then string.format("%s  (%d ready%s)", c.entry.k, n, if n >= cap then ", full" else "") else c.entry.k
+					c.prompt.ActionText = if n > 0 then "Collect" else "Pet"
+					if rng:NextNumber() < 0.35 and c.model.PrimaryPart then
+						local root = c.model.PrimaryPart
+						local target = c.pen + Vector3.new(rng:NextNumber(-5, 5), 0, rng:NextNumber(-5, 5))
+						local here = root.Position
+						local goal = Vector3.new(target.X, here.Y, target.Z)
+						local dist = (goal - here).Magnitude
+						if dist > 1 then
+							root.CFrame = CFrame.lookAt(here, goal)
+							TweenService:Create(root, TweenInfo.new(dist / 4, Enum.EasingStyle.Sine), { CFrame = CFrame.lookAt(goal, goal + (goal - here).Unit) }):Play()
+						end
+					end
+				end
+			end
+			task.wait(2)
+		end
+	end)
+end
+
+return Gameplay

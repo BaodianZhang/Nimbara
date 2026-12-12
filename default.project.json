@@ -1,0 +1,23 @@
+{
+  "name": "Nimbara",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "Nimbara": {
+        "$path": "src/shared"
+      }
+    },
+    "ServerScriptService": {
+      "NimbaraServer": {
+        "$path": "src/server"
+      }
+    },
+    "StarterPlayer": {
+      "StarterPlayerScripts": {
+        "NimbaraClient": {
+          "$path": "src/client"
+        }
+      }
+    }
+  }
+}
