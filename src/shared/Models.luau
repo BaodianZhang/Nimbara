@@ -1259,7 +1259,12 @@ function Models.stormhorn(parent: Instance, cf: CFrame, scale: number?)
 	local fire = Color3.fromRGB(255, 96, 36)
 	local classes = { "Part", "WedgePart", "CornerWedgePart" }
 	local function plate(c: CFrame, size: Vector3, i: number, parent: Instance?)
-		part(parent or m, { Size = size, CFrame = c, Material = Enum.Material.Slate, Color = shade(stone, rng, 0.07) }, classes[(i % 3) + 1])
+		-- weathered stone shells: mostly rounded slabs, with the odd jagged wedge for a rough silhouette
+		if i % 3 == 1 then
+			part(parent or m, { Size = size, CFrame = c, Material = Enum.Material.Slate, Color = shade(stone, rng, 0.07) }, classes[2])
+		else
+			blob(parent or m, c, size * Vector3.new(1.2, 1.1, 1.2), { Material = Enum.Material.Slate, Color = shade(stone, rng, 0.07) })
+		end
 	end
 	-- hunched mass: chest, belly and huge shoulders
 	blob(m, at(0, 0.4, 0), Vector3.new(6.2, 5.4, 5.2), cloud)
@@ -1305,15 +1310,15 @@ function Models.stormhorn(parent: Instance, cf: CFrame, scale: number?)
 		-- great horns: a smooth sweep out from the skull that hooks forward, dark ridged horn
 		-- fading from weathered tan at the root to near black at the point
 		local prev = nil
-		local SEG = 9
+		local SEG = 16
 		for k = 0, SEG do
 			local t = k / SEG
 			local pt = (head * CFrame.new(s * (0.8 + 3.0 * math.sin(t * math.pi / 2)), 0.65 + 2.3 * t ^ 1.25, 0.4 * math.sin(t * math.pi) - 1.9 * t * t)).Position
 			if prev then
-				local r = 0.66 * (1 - t) + 0.1
-				local c = Color3.fromRGB(150, 132, 108):Lerp(Color3.fromRGB(46, 40, 38), t ^ 1.4)
+				local r = 0.7 * (1 - t) ^ 0.85 + 0.13
+				local c = Color3.fromRGB(112, 100, 88):Lerp(Color3.fromRGB(34, 30, 30), t ^ 1.2)
 				limb(headBone, prev, pt, r, { Material = Enum.Material.Slate, Color = c })
-				blob(headBone, CFrame.new(pt), Vector3.one * (r * 2.05), { Material = Enum.Material.Slate, Color = c })
+				blob(headBone, CFrame.new(pt), Vector3.one * (r * 2), { Material = Enum.Material.Slate, Color = c })
 			end
 			prev = pt
 		end

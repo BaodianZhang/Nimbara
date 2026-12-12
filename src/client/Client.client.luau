@@ -123,7 +123,7 @@ end)
 
 ---------------------------------------------------------------------------------------------------
 -- Side buttons (right)
-local side = scaled(new("Frame", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -14, 0.45, 0), Size = UDim2.fromOffset(84, 360), Parent = gui }, { UI.list(nil, 10, Enum.HorizontalAlignment.Right) }))
+local side = scaled(new("Frame", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -14, 0.45, 0), Size = UDim2.fromOffset(84, 440), Parent = gui }, { UI.list(nil, 10, Enum.HorizontalAlignment.Right) }))
 local function sideButton(textValue: string, hint: string, order: number, onClick)
 	local b = new("TextButton", { Text = "", AutoButtonColor = true, BackgroundColor3 = C.panel, BackgroundTransparency = 0.12, Size = UDim2.fromOffset(78, 64), LayoutOrder = order, Parent = side }, { UI.corner(14), UI.stroke() })
 	UI.label({ Text = textValue, FontFace = UI.Bold, TextSize = 17, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.new(1, 0, 0, 22), Position = UDim2.fromOffset(0, 14), Parent = b })
@@ -432,6 +432,124 @@ menus.Bag = function()
 				rowButtons(r, { { if equipped then "Unequip" else "Equip", act("Equip", id), if equipped then C.panel2 else C.accent } })
 			end
 		end
+	end
+end
+
+-- Skills: every skill's level, progress, perks and what it unlocks next, plus lifetime stats.
+local function skillUnlocks(skill: string)
+	local list = {}
+	local function add(level: number, name: string)
+		table.insert(list, { level = level, name = name })
+	end
+	local function itemName(id: string): string
+		return if Config.Items[id] then Config.Items[id].name else id
+	end
+	if skill == "Building" then
+		for _, b in Config.Build do
+			add(b.level, b.name)
+		end
+		for i, t in Config.Tiers do
+			if t.level then
+				add(t.level, "Island tier " .. i)
+			end
+		end
+	elseif skill == "Gathering" then
+		for _, c in Config.Fishing.catches do
+			add(c.level, itemName(c.id))
+		end
+	elseif skill == "Farming" then
+		for _, id in Config.CropOrder do
+			add(Config.Crops[id].level, itemName(id) .. " seeds")
+		end
+		for _, id in Config.CreatureOrder do
+			add(Config.Creatures[id].level, id)
+		end
+		for lv = 5, 30, 5 do
+			add(lv, "Creature slot " .. Config.maxCreatures(lv))
+		end
+	elseif skill == "Crafting" then
+		for _, r in Config.Recipes do
+			add(r.level, itemName(r.out))
+		end
+	elseif skill == "Combat" then
+		for _, a in Config.Abilities do
+			add(a.level, a.name)
+		end
+	end
+	table.sort(list, function(a, b)
+		return a.level < b.level
+	end)
+	return list
+end
+local function skillPerk(skill: string, lv: number): string
+	if skill == "Building" then
+		return string.format("Island tier %d of %d", state.tier or 1, #Config.Tiers)
+	elseif skill == "Gathering" then
+		local f = Config.Fishing
+		return string.format("Catch window %.1fs  -  rarer fish bite more often", math.min(f.maxWindow, f.baseWindow + f.windowPerLevel * lv))
+	elseif skill == "Farming" then
+		local F = Config.Farm
+		return string.format("Silver %d%%  -  gold %.1f%%  -  %d creature slots", math.floor((F.SilverChance + F.PerLevel * lv) * 100 + 0.5), (F.GoldChance + F.PerLevel * lv) * 100, Config.maxCreatures(lv))
+	elseif skill == "Crafting" then
+		local known = 0
+		for _, r in Config.Recipes do
+			if r.level <= lv then
+				known += 1
+			end
+		end
+		return string.format("%d of %d recipes known", known, #Config.Recipes)
+	else
+		local CCfg = Config.Combat
+		return string.format("+%d%% damage  -  %d max health", math.floor(CCfg.DamagePerLevel * (lv - 1) * 100 + 0.5), CCfg.BaseHealth + CCfg.HealthPerLevel * (lv - 1))
+	end
+end
+menus.Skills = function()
+	windowTitle.Text = "Skills & Stats"
+	local total = 0
+	for _, sk in Config.Skills do
+		total += state.skills[sk].level
+	end
+	windowSub.Text = string.format("Total level %d. Each skill levels on its own; every 5 levels earns a Sky Shard.", total)
+	for _, sk in Config.Skills do
+		local info = Config.SkillInfo[sk]
+		local sd = state.skills[sk]
+		local need = Config.xpToNext(sd.level)
+		local r = row(96)
+		UI.label({ Text = sk, FontFace = UI.Bold, TextSize = 18, TextColor3 = info.color, Position = UDim2.fromOffset(12, 7), Size = UDim2.new(0.5, 0, 0, 20), Parent = r })
+		UI.label({ Text = "Lv " .. sd.level, FontFace = UI.Bold, TextSize = 18, TextXAlignment = Enum.TextXAlignment.Right, Position = UDim2.new(0.5, 0, 0, 7), Size = UDim2.new(0.5, -14, 0, 20), Parent = r })
+		local _, fill = UI.bar(info.color, { Size = UDim2.new(1, -24, 0, 8), Position = UDim2.fromOffset(12, 31), Parent = r })
+		fill.Size = UDim2.fromScale(math.clamp(sd.xp / need, 0, 1), 1)
+		UI.label({ Text = string.format("%d / %d XP  -  %s", sd.xp, need, skillPerk(sk, sd.level)), TextSize = 13, TextColor3 = C.sub, Position = UDim2.fromOffset(12, 43), Size = UDim2.new(1, -24, 0, 16), Parent = r })
+		local nextOnes = {}
+		for _, u in skillUnlocks(sk) do
+			if u.level > sd.level and #nextOnes < 3 then
+				table.insert(nextOnes, string.format("%s (Lv %d)", u.name, u.level))
+			end
+		end
+		UI.label({
+			Text = if #nextOnes > 0 then "Next: " .. table.concat(nextOnes, ", ") else info.desc,
+			TextSize = 14,
+			TextWrapped = true,
+			TextYAlignment = Enum.TextYAlignment.Top,
+			Position = UDim2.fromOffset(12, 62),
+			Size = UDim2.new(1, -24, 0, 30),
+			Parent = r,
+		})
+	end
+	UI.label({ Text = "Lifetime", FontFace = UI.Bold, TextSize = 18, Size = UDim2.new(1, -8, 0, 26), Parent = content })
+	local grid = new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, -8, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Parent = content }, {
+		new("UIGridLayout", { CellSize = UDim2.fromOffset(108, 62), CellPadding = UDim2.fromOffset(8, 8), SortOrder = Enum.SortOrder.LayoutOrder }),
+	})
+	local st = state.stats or {}
+	local cards = {
+		{ "Rocks mined", st.mined }, { "Trees chopped", st.chopped }, { "Fish caught", st.fished },
+		{ "Harvests", st.harvested }, { "Pieces built", st.placed }, { "Items crafted", st.crafted },
+		{ "Monsters beaten", st.defeated }, { "Raids won", st.raids }, { "Islands visited", st.visits },
+	}
+	for i, c in cards do
+		local card = new("Frame", { BackgroundColor3 = C.panel2, BackgroundTransparency = 0.15, LayoutOrder = i, Parent = grid }, { UI.corner(10) })
+		UI.label({ Text = tostring(c[2] or 0), FontFace = UI.Bold, TextSize = 22, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.new(1, 0, 0, 26), Position = UDim2.fromOffset(0, 8), Parent = card })
+		UI.label({ Text = c[1], TextSize = 13, TextColor3 = C.sub, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.new(1, 0, 0, 18), Position = UDim2.fromOffset(0, 36), Parent = card })
 	end
 end
 
@@ -1953,6 +2071,9 @@ sideButton("Islands", "visit", 3, function()
 end)
 sideButton("Bag", "items", 4, function()
 	openWindow("Bag")
+end)
+sideButton("Skills", "stats", 5, function()
+	openWindow("Skills")
 end)
 
 workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(rescale)
