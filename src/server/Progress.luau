@@ -30,6 +30,9 @@ local function snapshot(data)
 		creatures = #island.creatures,
 		daily = data.daily,
 		stats = data.stats,
+		gear = data.gear,
+		raidCleared = data.raid.week == Config.weekIndex() and data.raid.cleared,
+		nextWeek = (Config.weekIndex() + 1) * 7 * 86400 + 4 * 86400,
 	}
 end
 

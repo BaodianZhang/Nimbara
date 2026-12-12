@@ -991,4 +991,320 @@ function Models.penFence(parent: Instance, center: Vector3, radius: number)
 	return m
 end
 
+---------------------------------------------------------------------------------------------------
+-- Stage 2: workbench, weapons, enemies, raid set pieces.
+local IRON = { Material = Enum.Material.Metal, Color = Color3.fromRGB(70, 72, 78) }
+
+function Models.workbench(parent: Instance, cf: CFrame)
+	local m = model("Workbench", nil)
+	local top = { Material = Enum.Material.WoodPlanks, Color = Color3.fromRGB(156, 112, 72) }
+	local function at(x, y, z)
+		return cf * CFrame.new(x, y, z)
+	end
+	part(m, { Size = Vector3.new(6.4, 0.6, 3.2), CFrame = at(0, 3.1, 0), Material = top.Material, Color = top.Color })
+	for _, x in { -2.8, 2.8 } do
+		for _, z in { -1.2, 1.2 } do
+			limb(m, at(x, 0, z).Position, at(x, 2.85, z).Position, 0.24, DARK_WOOD)
+		end
+		limb(m, at(x, 0.9, -1.2).Position, at(x, 0.9, 1.2).Position, 0.14, DARK_WOOD)
+	end
+	part(m, { Size = Vector3.new(5.4, 0.3, 2.4), CFrame = at(0, 0.9, 0), Material = top.Material, Color = Color3.fromRGB(132, 94, 60) })
+	-- stacked planks on the lower shelf
+	for i = 0, 2 do
+		part(m, { Size = Vector3.new(3.6, 0.25, 0.7), CFrame = at(-0.6 + i * 0.15, 1.18 + i * 0.26, -0.4 + i * 0.35) * CFrame.Angles(0, math.rad(4 * i), 0), Material = Enum.Material.WoodPlanks, Color = Color3.fromRGB(176, 130, 84) })
+	end
+	-- vise on the corner
+	part(m, { Size = Vector3.new(0.8, 0.7, 0.9), CFrame = at(2.6, 3.75, -0.9), Material = IRON.Material, Color = IRON.Color })
+	limb(m, at(2.6, 3.8, -1.45).Position, at(2.6, 3.8, -2.0).Position, 0.06, IRON)
+	-- hammer and saw lying on the top
+	limb(m, at(-1.8, 3.5, 0.6).Position, at(-0.4, 3.5, 0.9).Position, 0.08, DARK_WOOD)
+	part(m, { Size = Vector3.new(0.35, 0.35, 0.9), CFrame = at(-0.35, 3.55, 0.92) * CFrame.Angles(0, math.rad(12), 0), Material = IRON.Material, Color = IRON.Color })
+	part(m, { Size = Vector3.new(1.9, 0.06, 0.55), CFrame = at(0.9, 3.43, -0.4) * CFrame.Angles(0, math.rad(-20), 0), Material = Enum.Material.Metal, Color = Color3.fromRGB(180, 184, 190) })
+	part(m, { Size = Vector3.new(0.5, 0.2, 0.6), CFrame = at(1.85, 3.47, -0.75) * CFrame.Angles(0, math.rad(-20), 0), Material = Enum.Material.Wood, Color = Color3.fromRGB(120, 70, 40) })
+	-- anvil on a stump beside the bench
+	limb(m, at(4.6, -0.3, 0).Position, at(4.6, 1.8, 0).Position, 0.85, { Material = Enum.Material.Wood, Color = Color3.fromRGB(110, 78, 52) })
+	part(m, { Size = Vector3.new(1.6, 0.5, 0.9), CFrame = at(4.6, 2.05, 0), Material = IRON.Material, Color = Color3.fromRGB(58, 60, 66) })
+	part(m, { Size = Vector3.new(0.9, 0.6, 0.7), CFrame = at(4.6, 2.6, 0), Material = IRON.Material, Color = Color3.fromRGB(58, 60, 66) })
+	part(m, { Size = Vector3.new(0.7, 0.6, 2.2), CFrame = at(5.3, 2.6, 0) * CFrame.Angles(0, math.rad(90), 0), Material = IRON.Material, Color = Color3.fromRGB(58, 60, 66) }, "WedgePart")
+	part(m, { Size = Vector3.new(2.0, 0.4, 0.9), CFrame = at(4.4, 3.1, 0), Material = IRON.Material, Color = Color3.fromRGB(64, 66, 72) })
+	local root = part(m, { Name = "Root", Size = Vector3.new(7, 4, 4), CFrame = at(0.8, 2, 0), Transparency = 1, CanCollide = false })
+	m.PrimaryPart = root
+	m.Parent = parent
+	return m
+end
+
+-- A hand-held weapon: Handle (the grip) with welded parts. The blade points along the Handle's +Y.
+function Models.weapon(id: string): Model
+	local def = Config.Items[id]
+	local m = model("Weapon", nil)
+	local handle = part(m, { Name = "Handle", Size = Vector3.new(0.3, 1.1, 0.3), CFrame = CFrame.new(), Material = Enum.Material.Fabric, Color = Color3.fromRGB(70, 46, 34) })
+	local function at(y, x, z)
+		return CFrame.new(x or 0, y, z or 0)
+	end
+	if id == "Club" then
+		handle.Material = Enum.Material.Wood
+		handle.Color = Color3.fromRGB(120, 84, 54)
+		limb(m, Vector3.new(0, 0.4, 0), Vector3.new(0, 2.2, 0), 0.22, { Material = Enum.Material.Wood, Color = Color3.fromRGB(132, 94, 60) })
+		limb(m, Vector3.new(0, 2.0, 0), Vector3.new(0, 3.3, 0), 0.38, { Material = Enum.Material.Wood, Color = Color3.fromRGB(140, 100, 64) })
+		part(m, { Shape = Enum.PartType.Ball, Size = Vector3.one * 0.76, CFrame = at(3.3), Material = Enum.Material.Wood, Color = Color3.fromRGB(140, 100, 64) })
+		for _, o in { Vector3.new(0.3, 2.7, 0.1), Vector3.new(-0.25, 3.0, -0.2) } do
+			part(m, { Shape = Enum.PartType.Ball, Size = Vector3.one * 0.3, CFrame = CFrame.new(o), Material = Enum.Material.Wood, Color = Color3.fromRGB(100, 72, 48) })
+		end
+	else
+		local tier = def.tier
+		local bladeColor = ({ [2] = Color3.fromRGB(170, 174, 184), [3] = Color3.fromRGB(150, 214, 245), [4] = Color3.fromRGB(120, 130, 220), [5] = Color3.fromRGB(196, 246, 255) })[tier]
+		local guardColor = ({ [2] = Color3.fromRGB(110, 86, 60), [3] = Color3.fromRGB(200, 170, 90), [4] = Color3.fromRGB(60, 64, 110), [5] = Color3.fromRGB(236, 210, 120) })[tier]
+		local len = 2.6 + tier * 0.25
+		part(m, { Shape = Enum.PartType.Ball, Size = Vector3.one * 0.4, CFrame = at(-0.62), Material = Enum.Material.Metal, Color = guardColor })
+		part(m, { Size = Vector3.new(1.5 + tier * 0.1, 0.22, 0.34), CFrame = at(0.62), Material = Enum.Material.Metal, Color = guardColor })
+		for s = -1, 1, 2 do
+			part(m, { Shape = Enum.PartType.Ball, Size = Vector3.one * 0.3, CFrame = at(0.62, s * (0.75 + tier * 0.05)), Material = Enum.Material.Metal, Color = guardColor })
+		end
+		local mat = if tier == 2 then Enum.Material.Slate else Enum.Material.Metal
+		part(m, { Size = Vector3.new(0.48, len, 0.1), CFrame = at(0.75 + len / 2), Material = mat, Color = bladeColor, Reflectance = if tier >= 3 then 0.15 else 0 })
+		part(m, { Size = Vector3.new(0.1, 0.7, 0.48), CFrame = at(0.75 + len + 0.35) * CFrame.Angles(0, math.rad(90), 0), Material = mat, Color = bladeColor }, "WedgePart").CFrame = at(0.75 + len + 0.35) * CFrame.Angles(0, math.rad(90), 0)
+		if tier >= 3 then
+			local glow = part(m, { Size = Vector3.new(0.1, len * 0.8, 0.12), CFrame = at(0.75 + len * 0.45), Material = Enum.Material.Neon, Color = def.color })
+			if tier >= 4 then
+				local l = Instance.new("PointLight")
+				l.Color = def.color
+				l.Range = 8
+				l.Brightness = 1.2
+				l.Parent = glow
+			end
+		end
+	end
+	for _, d in m:GetDescendants() do
+		if d:IsA("BasePart") then
+			d.Anchored = false
+			d.CanCollide = false
+			d.CanQuery = false
+			d.Massless = true
+			if d ~= handle then
+				local w = Instance.new("WeldConstraint")
+				w.Part0 = handle
+				w.Part1 = d
+				w.Parent = d
+			end
+		end
+	end
+	m.PrimaryPart = handle
+	return m
+end
+
+-- Mistling: a small storm-cloud creature with a glowing core.
+function Models.mistling(parent: Instance, cf: CFrame)
+	local m = model("Mistling", nil)
+	local root = part(m, { Name = "Root", Size = Vector3.new(3, 3, 3), CFrame = cf, Transparency = 1, CanCollide = false })
+	m.PrimaryPart = root
+	local puff = { Material = Enum.Material.SmoothPlastic, Color = Color3.fromRGB(226, 224, 246) }
+	local function at(x, y, z)
+		return cf * CFrame.new(x, y, z)
+	end
+	blob(m, at(0, 0, 0), Vector3.new(2.6, 2.1, 2.5), puff)
+	for _, o in { Vector3.new(1.1, 0.4, 0.3), Vector3.new(-1.1, 0.4, 0.3), Vector3.new(0.5, 0.95, 0.6), Vector3.new(-0.5, 0.95, 0.6), Vector3.new(0, 0.6, 1.0) } do
+		blob(m, at(o.X, o.Y, o.Z), Vector3.new(1.5, 1.3, 1.5), { Material = puff.Material, Color = Color3.fromRGB(206, 204, 236) })
+	end
+	blob(m, at(0, -1.2, 0.5), Vector3.new(1.2, 1.4, 1.2), { Material = puff.Material, Color = Color3.fromRGB(190, 188, 226) })
+	blob(m, at(0, -2.0, 0.9), Vector3.new(0.6, 1.0, 0.6), { Material = puff.Material, Color = Color3.fromRGB(176, 174, 216) })
+	local core = blob(m, at(0, 0.1, 0.2), Vector3.new(1.1, 1.1, 1.1), { Material = Enum.Material.Neon, Color = Color3.fromRGB(176, 150, 255), Transparency = 0.25 })
+	local l = Instance.new("PointLight")
+	l.Color = Color3.fromRGB(170, 150, 255)
+	l.Range = 8
+	l.Brightness = 1.5
+	l.Parent = core
+	for s = -1, 1, 2 do
+		blob(m, at(0.45 * s, 0.25, -1.15), Vector3.new(0.38, 0.5, 0.2), { Color = Color3.fromRGB(30, 28, 48) })
+		part(m, { Size = Vector3.new(0.5, 0.12, 0.12), CFrame = at(0.45 * s, 0.62, -1.18) * CFrame.Angles(0, 0, math.rad(-22 * s)), Color = Color3.fromRGB(70, 66, 110) })
+	end
+	local pe = Instance.new("ParticleEmitter")
+	pe.Texture = "rbxasset://textures/particles/smoke_main.dds"
+	pe.Color = ColorSequence.new(Color3.fromRGB(220, 216, 255))
+	pe.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.6), NumberSequenceKeypoint.new(1, 1) })
+	pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.8), NumberSequenceKeypoint.new(1, 0.2) })
+	pe.Lifetime = NumberRange.new(0.6, 1)
+	pe.Rate = 10
+	pe.Speed = NumberRange.new(0.5)
+	pe.Parent = root
+	weldAll(m, root)
+	m.Parent = parent
+	return m
+end
+
+-- The Gale Warden: a hovering stone colossus wrapped in a cloud mantle. Root sits at its chest.
+function Models.warden(parent: Instance, cf: CFrame)
+	local m = model("GaleWarden", nil)
+	local root = part(m, { Name = "Root", Size = Vector3.new(8, 12, 8), CFrame = cf, Transparency = 1, CanCollide = false })
+	m.PrimaryPart = root
+	local rng = Random.new(4040)
+	local stone = Color3.fromRGB(96, 102, 116)
+	local classes = { "Part", "WedgePart", "CornerWedgePart" }
+	local function chunk(center: CFrame, scale: number, count: number)
+		for i = 1, count do
+			local s = Vector3.new(rnd(rng, 2, 3.6), rnd(rng, 2, 3.4), rnd(rng, 2, 3.6)) * scale
+			local off = if i == 1 then Vector3.zero else Vector3.new(rnd(rng, -1, 1), rnd(rng, -1, 1), rnd(rng, -1, 1)) * scale
+			part(m, {
+				Size = s,
+				Material = Enum.Material.Slate,
+				Color = shade(stone, rng, 0.08),
+				CFrame = center * CFrame.new(off) * CFrame.Angles(rnd(rng, -0.4, 0.4), rnd(rng, 0, 6.28), rnd(rng, -0.4, 0.4)),
+			}, classes[(i % 3) + 1])
+		end
+	end
+	local glow = Color3.fromRGB(120, 230, 255)
+	-- torso, hips and head
+	chunk(cf * CFrame.new(0, 0.5, 0), 1.7, 7)
+	chunk(cf * CFrame.new(0, -3.6, 0), 1.2, 5)
+	chunk(cf * CFrame.new(0, 5.4, 0), 0.9, 4)
+	-- cloud mantle around the shoulders and a cloud tail below
+	for k = 0, 7 do
+		local a = k / 8 * math.pi * 2
+		blob(m, cf * CFrame.new(math.cos(a) * 4.6, 3.4 + math.sin(a * 2) * 0.4, math.sin(a) * 4.6), Vector3.new(4, 2.8, 4), { Material = Enum.Material.SmoothPlastic, Color = Color3.fromRGB(236, 238, 248) })
+	end
+	for k = 0, 4 do
+		local a = k / 5 * math.pi * 2
+		blob(m, cf * CFrame.new(math.cos(a) * 2.2, -6.5 - k % 2, math.sin(a) * 2.2), Vector3.new(3.2, 2.4, 3.2), { Material = Enum.Material.SmoothPlastic, Color = Color3.fromRGB(214, 218, 236) })
+	end
+	-- floating fists
+	for s = -1, 1, 2 do
+		chunk(cf * CFrame.new(7.8 * s, -1.5, -1.5), 0.95, 4)
+		limb(m, (cf * CFrame.new(5 * s, 2.5, 0)).Position, (cf * CFrame.new(7.2 * s, 0, -1)).Position, 0.25, { Material = Enum.Material.Neon, Color = glow, Transparency = 0.4 })
+	end
+	-- glowing core, rune lines and eyes
+	local core = blob(m, cf * CFrame.new(0, 1, -2.9), Vector3.new(2.4, 2.4, 1.4), { Material = Enum.Material.Neon, Color = glow })
+	local l = Instance.new("PointLight")
+	l.Color = glow
+	l.Range = 26
+	l.Brightness = 2
+	l.Parent = core
+	for _, y in { -1.4, 3.2 } do
+		part(m, { Size = Vector3.new(5.5, 0.22, 0.22), CFrame = cf * CFrame.new(0, y, -3.1), Material = Enum.Material.Neon, Color = glow })
+	end
+	for s = -1, 1, 2 do
+		part(m, { Size = Vector3.new(0.9, 0.3, 0.3), CFrame = cf * CFrame.new(0.65 * s, 5.6, -2.3) * CFrame.Angles(0, 0, math.rad(-12 * s)), Material = Enum.Material.Neon, Color = glow })
+	end
+	weldAll(m, root)
+	m.Parent = parent
+	return m, core
+end
+
+-- Ground telegraph for area attacks: a flat glowing ring that fills in before the hit.
+function Models.telegraph(parent: Instance, pos: Vector3, radius: number): BasePart
+	local d = part(parent, {
+		Name = "Telegraph",
+		Shape = Enum.PartType.Cylinder,
+		Size = Vector3.new(0.12, radius * 2, radius * 2),
+		CFrame = CFrame.new(pos + Vector3.new(0, 0.15, 0)) * CFrame.Angles(0, 0, math.rad(90)),
+		Material = Enum.Material.Neon,
+		Color = Color3.fromRGB(255, 90, 70),
+		Transparency = 0.65,
+		CanCollide = false,
+		CanQuery = false,
+		CanTouch = false,
+	})
+	return d
+end
+
+-- Stone archway with a swirling cloud gate.
+function Models.portal(parent: Instance, cf: CFrame, color: Color3)
+	local m = model("Portal", nil)
+	local rng = Random.new(77)
+	local stone = Color3.fromRGB(150, 152, 160)
+	for s = -1, 1, 2 do
+		for i = 0, 3 do
+			part(m, { Size = Vector3.new(2.2, 2.2, 2.2), CFrame = cf * CFrame.new(5 * s, 1.1 + i * 2.15, 0) * CFrame.Angles(0, rnd(rng, -0.2, 0.2), 0), Material = Enum.Material.Slate, Color = shade(stone, rng, 0.06) })
+		end
+	end
+	for i = 0, 6 do
+		local a = math.pi - i / 6 * math.pi
+		local p = cf * CFrame.new(math.cos(a) * 5, 9.3 + math.sin(a) * 2.6, 0)
+		part(m, { Size = Vector3.new(2.3, 1.9, 2.2), CFrame = p * CFrame.Angles(0, 0, a - math.pi / 2), Material = Enum.Material.Slate, Color = shade(stone, rng, 0.06) })
+	end
+	part(m, { Name = "Keystone", Size = Vector3.new(1.2, 1.2, 1.2), CFrame = cf * CFrame.new(0, 12.2, -1.2) * CFrame.Angles(0, 0, math.rad(45)), Material = Enum.Material.Neon, Color = color })
+	local gate = part(m, {
+		Name = "Gate",
+		Shape = Enum.PartType.Cylinder,
+		Size = Vector3.new(0.3, 8.6, 8.6),
+		CFrame = cf * CFrame.new(0, 5.6, 0) * CFrame.Angles(0, math.rad(90), 0),
+		Material = Enum.Material.Neon,
+		Color = color,
+		Transparency = 0.45,
+		CanCollide = false,
+	})
+	part(m, { Size = Vector3.new(8, 6.2, 0.3), CFrame = cf * CFrame.new(0, 3.1, 0), Material = Enum.Material.Neon, Color = color, Transparency = 0.45, CanCollide = false })
+	local pe = Instance.new("ParticleEmitter")
+	pe.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	pe.Color = ColorSequence.new(Color3.new(1, 1, 1), color)
+	pe.LightEmission = 0.8
+	pe.Size = NumberSequence.new(0.5, 0)
+	pe.Lifetime = NumberRange.new(1, 2)
+	pe.Rate = 18
+	pe.Speed = NumberRange.new(1, 2)
+	pe.SpreadAngle = Vector2.new(180, 180)
+	pe.Parent = gate
+	local l = Instance.new("PointLight")
+	l.Color = color
+	l.Range = 16
+	l.Brightness = 1.4
+	l.Parent = gate
+	for s = -1, 1, 2 do
+		part(m, { Size = Vector3.new(3.4, 0.6, 3.4), CFrame = cf * CFrame.new(5 * s, 0.1, 0), Material = Enum.Material.Cobblestone, Color = Color3.fromRGB(120, 122, 128) })
+	end
+	local root = part(m, { Name = "Root", Size = Vector3.new(8, 8, 3), CFrame = cf * CFrame.new(0, 4, 0), Transparency = 1, CanCollide = false })
+	m.PrimaryPart = root
+	m.Parent = parent
+	return m
+end
+
+-- Summoning altar: stepped round dais with a hovering storm crystal.
+function Models.altar(parent: Instance, cf: CFrame)
+	local m = model("Altar", nil)
+	local stone = { Material = Enum.Material.Slate, Color = Color3.fromRGB(128, 132, 142) }
+	for i, r in { 6, 4.6, 3.2 } do
+		part(m, { Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.8, r * 2, r * 2), CFrame = cf * CFrame.new(0, i * 0.8 - 0.4, 0) * CFrame.Angles(0, 0, math.rad(90)), Material = stone.Material, Color = shade(stone.Color, Random.new(i), 0.05) })
+	end
+	limb(m, (cf * CFrame.new(0, 2.4, 0)).Position, (cf * CFrame.new(0, 4.2, 0)).Position, 0.7, stone)
+	local gem = part(m, { Name = "Gem", Size = Vector3.new(1.4, 2.4, 1.4), CFrame = cf * CFrame.new(0, 6, 0) * CFrame.Angles(0, 0, math.rad(45)), Material = Enum.Material.Neon, Color = Color3.fromRGB(120, 230, 255) })
+	gem:SetAttribute("Spin", 1)
+	local l = Instance.new("PointLight")
+	l.Color = Color3.fromRGB(120, 230, 255)
+	l.Range = 18
+	l.Parent = gem
+	for k = 0, 5 do
+		local a = k / 6 * math.pi * 2
+		part(m, { Size = Vector3.new(0.3, 0.06, 1.6), CFrame = cf * CFrame.new(math.cos(a) * 5.2, 0.82, math.sin(a) * 5.2) * CFrame.Angles(0, -a, 0), Material = Enum.Material.Neon, Color = Color3.fromRGB(120, 230, 255) })
+	end
+	local root = part(m, { Name = "Root", Size = Vector3.new(4, 5, 4), CFrame = cf * CFrame.new(0, 3, 0), Transparency = 1, CanCollide = false })
+	m.PrimaryPart = root
+	m.Parent = parent
+	return m
+end
+
+-- Broken column for ruins: stacked, slightly offset drums with a cracked top.
+function Models.ruinPillar(parent: Instance, base: Vector3, rng: Random, height: number)
+	local m = model("Pillar", nil)
+	local col = Color3.fromRGB(196, 194, 186)
+	local y = 0
+	part(m, { Size = Vector3.new(3.6, 0.8, 3.6), CFrame = CFrame.new(base + Vector3.new(0, 0.4, 0)), Material = Enum.Material.Limestone, Color = shade(col, rng, 0.05) })
+	y = 0.8
+	while y < height do
+		local h = rnd(rng, 1.6, 2.4)
+		part(m, {
+			Shape = Enum.PartType.Cylinder,
+			Size = Vector3.new(h, 2.6, 2.6),
+			CFrame = CFrame.new(base + Vector3.new(rnd(rng, -0.1, 0.1), y + h / 2, rnd(rng, -0.1, 0.1))) * CFrame.Angles(0, rnd(rng, 0, 6), math.rad(90)),
+			Material = Enum.Material.Limestone,
+			Color = shade(col, rng, 0.05),
+		})
+		y += h
+	end
+	part(m, { Size = Vector3.new(2.4, 1.2, 2.4), CFrame = CFrame.new(base + Vector3.new(0, y + 0.3, 0)) * CFrame.Angles(rnd(rng, -0.3, 0.3), rnd(rng, 0, 6), rnd(rng, -0.3, 0.3)), Material = Enum.Material.Limestone, Color = shade(col, rng, 0.05) }, "WedgePart")
+	-- ivy creeping up one side
+	for i = 1, 4 do
+		blob(m, CFrame.new(base + Vector3.new(1.2, i * 0.9, rnd(rng, -0.6, 0.6))), Vector3.new(0.4, 1.2, 0.9), { Material = Enum.Material.Grass, Color = Color3.fromRGB(80, 130, 60), CanCollide = false })
+	end
+	m.Parent = parent
+	return m
+end
+
 return Models

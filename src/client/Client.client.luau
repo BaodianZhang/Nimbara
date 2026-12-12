@@ -183,7 +183,7 @@ local function rowText(r, title: string, sub: string, color: Color3?)
 	UI.label({ Text = sub, TextSize = 14, TextColor3 = C.sub, TextWrapped = true, Position = UDim2.fromOffset(12, 27), Size = UDim2.new(0.62, 0, 0, 24), TextYAlignment = Enum.TextYAlignment.Top, Parent = r })
 end
 local function rowButtons(r, buttons)
-	local holder = new("Frame", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -10, 0.5, 0), Size = UDim2.fromOffset(240, 34), Parent = r }, { UI.list(Enum.FillDirection.Horizontal, 6, Enum.HorizontalAlignment.Right) })
+	local holder = new("Frame", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -10, 0.5, 0), Size = UDim2.fromOffset(262, 34), Parent = r }, { UI.list(Enum.FillDirection.Horizontal, 6, Enum.HorizontalAlignment.Right) })
 	for i, b in buttons do
 		local btn = UI.button(b[1], b[3] or C.accent, b[2], { Size = UDim2.fromOffset(b[4] or 84, 32), LayoutOrder = i, TextSize = 15, Parent = holder })
 		if b[5] == false then
@@ -329,7 +329,7 @@ menus.Islands = function()
 	windowSub.Text = "Visit the other islands in this server, or head to the Sky Plaza."
 	local r = row(50)
 	r.BackgroundTransparency = 1
-	rowButtons(r, { { "Go Home", act("Home"), C.good, 110 }, { "Sky Plaza", act("Plaza"), C.panel2, 110 } })
+	rowButtons(r, { { "Go Home", act("Home"), C.good, 74 }, { "Sky Plaza", act("Plaza"), C.panel2, 80 }, { "Gale Spire", act("Travel", "Raid"), Color3.fromRGB(150, 120, 230), 86 } })
 	local loading = UI.label({ Text = "Looking for islands...", TextColor3 = C.sub, Size = UDim2.new(1, 0, 0, 24), Parent = content })
 	task.spawn(function()
 		local ok, list = call("Islands")
@@ -377,6 +377,75 @@ menus.Bag = function()
 	if not any then
 		note("Empty. Everything you gather, grow and catch lands here.")
 	end
+	-- gear and food
+	local gearAny = false
+	for _, id in Config.ItemOrder do
+		local def = Config.Items[id]
+		local n = state.inv[id] or 0
+		if n > 0 and (def.weapon or def.armor or def.heal) then
+			if not gearAny then
+				gearAny = true
+				UI.label({ Text = "Gear & Food", FontFace = UI.Bold, TextSize = 18, Size = UDim2.new(1, -8, 0, 26), Parent = content })
+			end
+			local r = row()
+			local equipped = state.gear and (state.gear.weapon == id or state.gear.armor == id)
+			local info = if def.weapon then string.format("%d damage per hit", def.weapon) elseif def.armor then string.format("+%d max health", def.armor) else string.format("Restores %d health", def.heal)
+			rowText(r, string.format("%s  x%d", def.name, n), info .. (if equipped then "  -  equipped" else ""), if equipped then C.good else def.color)
+			if def.heal then
+				rowButtons(r, { { "Eat", act("Eat", id), C.good } })
+			else
+				rowButtons(r, { { if equipped then "Unequip" else "Equip", act("Equip", id), if equipped then C.panel2 else C.accent } })
+			end
+		end
+	end
+end
+
+menus.Craft = function()
+	windowTitle.Text = "Workbench"
+	local lvl = state.skills.Crafting.level
+	windowSub.Text = string.format("Crafting level %d. Gear for the Gale Spire, food that heals, and goods worth more than their parts.", lvl)
+	local lastCat = nil
+	for _, r in Config.Recipes do
+		if r.cat ~= lastCat then
+			lastCat = r.cat
+			UI.label({ Text = r.cat, FontFace = UI.Bold, TextSize = 18, Size = UDim2.new(1, -8, 0, 24), Parent = content })
+		end
+		local def = Config.Items[r.out]
+		local locked = lvl < r.level
+		local can = not locked
+		for item, n in r.cost do
+			if (state.inv[item] or 0) < n then
+				can = false
+			end
+		end
+		local info = if def.weapon then string.format("%d dmg", def.weapon) elseif def.armor then string.format("+%d HP", def.armor) elseif def.heal then string.format("heals %d", def.heal) else string.format("sells %d", def.sell)
+		local rr = row(66)
+		rowText(rr, def.name .. "  (" .. info .. ")", if locked then "Unlocks at Crafting " .. r.level else costText(r.cost), if locked then C.sub elseif can then def.color else C.text)
+		rowButtons(rr, { { "Craft", act("Craft", r.out, 1), C.good, 70, can }, { "x5", act("Craft", r.out, 5), C.panel2, 48, can } })
+	end
+end
+
+menus.Raid = function()
+	windowTitle.Text = "Storm Altar"
+	local resetIn = math.max(0, state.nextWeek - os.time())
+	windowSub.Text = "Summon the Gale Warden, a stone colossus of the upper winds. Its health grows with every raider present."
+	local r1 = row(64)
+	if state.raidCleared then
+		rowText(r1, "Weekly reward claimed", "Resets in " .. UI.fmtTime(resetIn) .. ". Clears still give coins and Combat XP.", C.good)
+	else
+		local fc = Config.Raid.FirstClear
+		rowText(r1, "Weekly reward available", string.format("%d coins, %d Sky Shards, %d Warden Cores, %d Combat XP", fc.coins, fc.shards, fc.cores, fc.xp), C.gold)
+	end
+	note("Dodge the red circles: the Warden slams the ground around itself and drops storm shards on raiders. At two-thirds and one-third health it calls Mistlings. Bring food - Berry Tarts and Sunroot Stew restore health (F).")
+	local w = state.gear and state.gear.weapon or ""
+	local a = state.gear and state.gear.armor or ""
+	note(string.format("Your gear: %s, %s. Max health %d.", if w ~= "" then Config.Items[w].name else "bare hands", if a ~= "" then Config.Items[a].name else "no armour", Config.Combat.BaseHealth + (if a ~= "" then Config.Items[a].armor else 0) + Config.Combat.HealthPerLevel * (state.skills.Combat.level - 1)))
+	local r = row(56)
+	r.BackgroundTransparency = 1
+	UI.button("Summon the Gale Warden", Color3.fromRGB(150, 120, 230), function()
+		closeWindow()
+		act("Summon")()
+	end, { Size = UDim2.fromOffset(260, 44), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Parent = r })
 end
 
 ---------------------------------------------------------------------------------------------------
@@ -820,6 +889,213 @@ RunService.RenderStepped:Connect(function()
 			local dip = if fishing and t >= biteAt then -0.9 + math.sin(t * 18) * 0.3 else math.sin(t * 2.5) * 0.25
 			p.CFrame = base + Vector3.new(0, dip, 0)
 		end
+	end
+end)
+
+---------------------------------------------------------------------------------------------------
+-- Combat: health bar, boss bar, attack/eat input, swing animation and hit effects
+local CombatContext = Inputs:WaitForChild("CombatContext", 10)
+local Debris = game:GetService("Debris")
+local combatPanel = scaled(new("Frame", { Visible = false, BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -18), Size = UDim2.fromOffset(420, 64), Parent = gui }))
+local hpBack = UI.panel({ Size = UDim2.new(1, 0, 0, 30), Position = UDim2.fromOffset(0, 0), Parent = combatPanel })
+local hpFill = new("Frame", { BackgroundColor3 = Color3.fromRGB(110, 220, 120), BorderSizePixel = 0, Position = UDim2.fromOffset(4, 4), Size = UDim2.new(1, -8, 1, -8), Parent = hpBack }, { UI.corner(8) })
+local hpText = UI.label({ Text = "", FontFace = UI.Bold, TextSize = 16, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromScale(1, 1), ZIndex = 3, Parent = hpBack })
+local combatHint = UI.label({ Text = "", TextSize = 14, TextColor3 = C.sub, TextXAlignment = Enum.TextXAlignment.Center, Position = UDim2.fromOffset(0, 36), Size = UDim2.new(1, 0, 0, 20), Parent = combatPanel })
+local combatTouch = scaled(new("Frame", { Visible = false, BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -16, 1, -150), Size = UDim2.fromOffset(120, 140), Parent = gui }, { UI.list(nil, 10, Enum.HorizontalAlignment.Right) }))
+local attackBtn = UI.button("Attack", C.bad, nil, { Size = UDim2.fromOffset(110, 64), TextSize = 20, LayoutOrder = 1, Parent = combatTouch })
+local eatBtn = UI.button("Eat", C.good, nil, { Size = UDim2.fromOffset(110, 44), LayoutOrder = 2, Parent = combatTouch })
+if CombatContext then
+	CombatContext.Enabled = false
+	for btn, name in { [attackBtn] = "Attack", [eatBtn] = "Eat" } do
+		local b = CombatContext[name]:FindFirstChild("Touch")
+		if b then
+			b.UIButton = btn
+		end
+	end
+end
+
+local bossBar = scaled(UI.panel({ Visible = false, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 10), Size = UDim2.fromOffset(560, 54), Parent = gui }))
+local bossName = UI.label({ Text = "", FontFace = UI.Bold, TextSize = 17, TextXAlignment = Enum.TextXAlignment.Center, Position = UDim2.fromOffset(0, 4), Size = UDim2.new(1, 0, 0, 20), Parent = bossBar })
+local bossBack = new("Frame", { BackgroundColor3 = Color3.fromRGB(40, 30, 40), BorderSizePixel = 0, Position = UDim2.fromOffset(12, 28), Size = UDim2.new(1, -24, 0, 16), Parent = bossBar }, { UI.corner(6) })
+local bossFill = new("Frame", { BackgroundColor3 = Color3.fromRGB(150, 220, 255), BorderSizePixel = 0, Size = UDim2.fromScale(1, 1), Parent = bossBack }, { UI.corner(6) })
+local hurtFlash = new("Frame", { BackgroundColor3 = Color3.fromRGB(200, 30, 30), BackgroundTransparency = 1, BorderSizePixel = 0, Size = UDim2.fromScale(1, 1), ZIndex = -5, Parent = gui })
+
+local function inRaid(): boolean
+	return player:GetAttribute("InRaid") == true
+end
+
+local function foodCount(): number
+	local n = 0
+	if state then
+		for id, c in state.inv do
+			if Config.Items[id] and Config.Items[id].heal then
+				n += c
+			end
+		end
+	end
+	return n
+end
+
+-- Swing: override the right shoulder after the animator runs, for a short overhead-to-forward arc.
+local swings: { [Model]: number } = {}
+RunService.Stepped:Connect(function()
+	local now = os.clock()
+	for char, start in swings do
+		local t = (now - start) / 0.32
+		local upper = char.Parent and char:FindFirstChild("RightUpperArm")
+		local shoulder = upper and upper:FindFirstChild("RightShoulder")
+		if t >= 1 or not shoulder then
+			swings[char] = nil
+		elseif shoulder:IsA("Motor6D") then
+			local a = if t < 0.35 then t / 0.35 * 2.4 else 2.4 - (t - 0.35) / 0.65 * 3.4
+			shoulder.Transform = CFrame.Angles(a, 0, -0.3 * math.sin(t * math.pi))
+		end
+	end
+end)
+local function playSwing(p: Player)
+	if p.Character then
+		swings[p.Character] = os.clock()
+	end
+end
+
+-- Floating numbers and effects in the world (client-side only).
+local fxFolder = new("Folder", { Name = "NimbaraFX", Parent = workspace })
+local function worldText(pos: Vector3, text: string, color: Color3, size: number)
+	local anchor = new("Part", { Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false, Transparency = 1, Size = Vector3.one * 0.2, Position = pos, Parent = fxFolder })
+	local bb = new("BillboardGui", { Size = UDim2.fromOffset(120, 40), AlwaysOnTop = true, StudsOffset = Vector3.zero, Parent = anchor })
+	local l = new("TextLabel", { BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Text = text, TextColor3 = color, TextStrokeTransparency = 0.35, FontFace = UI.Bold, TextSize = size, Parent = bb })
+	TweenService:Create(bb, TweenInfo.new(0.9, Enum.EasingStyle.Quad), { StudsOffset = Vector3.new(0, 3, 0) }):Play()
+	TweenService:Create(l, TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
+	Debris:AddItem(anchor, 1)
+end
+local function burstAt(pos: Vector3, color: Color3, count: number, size: number)
+	local p = new("Part", { Anchored = true, CanCollide = false, CanQuery = false, Transparency = 1, Size = Vector3.one, Position = pos, Parent = fxFolder })
+	local pe = new("ParticleEmitter", {
+		Texture = "rbxasset://textures/particles/smoke_main.dds",
+		Color = ColorSequence.new(color),
+		Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, size), NumberSequenceKeypoint.new(1, size * 2.2) }),
+		Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.3), NumberSequenceKeypoint.new(1, 1) }),
+		Lifetime = NumberRange.new(0.6, 1.1),
+		Speed = NumberRange.new(6, 14),
+		SpreadAngle = Vector2.new(180, 180),
+		Drag = 4,
+		Enabled = false,
+		Parent = p,
+	})
+	pe:Emit(count)
+	Debris:AddItem(p, 1.5)
+end
+local function ringAt(pos: Vector3, radius: number, color: Color3)
+	local r = new("Part", { Anchored = true, CanCollide = false, CanQuery = false, Shape = Enum.PartType.Cylinder, Material = Enum.Material.Neon, Color = color, Transparency = 0.3, Size = Vector3.new(0.3, 2, 2), CFrame = CFrame.new(pos + Vector3.new(0, 0.3, 0)) * CFrame.Angles(0, 0, math.rad(90)), Parent = fxFolder })
+	TweenService:Create(r, TweenInfo.new(0.45, Enum.EasingStyle.Quad), { Size = Vector3.new(0.3, radius * 2.2, radius * 2.2), Transparency = 1 }):Play()
+	Debris:AddItem(r, 0.5)
+end
+
+Remotes.Combat.OnClientEvent:Connect(function(kind, a, b, c)
+	if kind == "hit" then
+		worldText(a, tostring(b), Color3.fromRGB(255, 236, 140), 26)
+	elseif kind == "dmgPlayer" then
+		worldText(a, "-" .. b, Color3.fromRGB(255, 110, 100), 20)
+	elseif kind == "heal" then
+		worldText(a, "+" .. b, Color3.fromRGB(120, 240, 140), 22)
+	elseif kind == "hurt" then
+		hurtFlash.BackgroundTransparency = 0.6
+		TweenService:Create(hurtFlash, TweenInfo.new(0.4), { BackgroundTransparency = 1 }):Play()
+		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+		if root and b then
+			local push = (root.Position - b) * Vector3.new(1, 0, 1)
+			if push.Magnitude > 0.1 then
+				root.AssemblyLinearVelocity += push.Unit * 34 + Vector3.new(0, 20, 0)
+			end
+		end
+	elseif kind == "swing" then
+		if a ~= player then
+			playSwing(a)
+		end
+	elseif kind == "poof" then
+		burstAt(a, Color3.fromRGB(226, 222, 255), 14 * b, 1.2 * b)
+	elseif kind == "shock" then
+		ringAt(a, b, Color3.fromRGB(255, 140, 90))
+		burstAt(a, Color3.fromRGB(200, 196, 190), 30, 2.5)
+	elseif kind == "shard" then
+		local spike = new("Part", { Anchored = true, CanCollide = false, CanQuery = false, Material = Enum.Material.Neon, Color = Color3.fromRGB(140, 220, 255), Size = Vector3.new(1.4, 7, 1.4), CFrame = CFrame.new(a + Vector3.new(0, 40, 0)) * CFrame.Angles(0, 0, math.rad(45)), Parent = fxFolder })
+		TweenService:Create(spike, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { CFrame = CFrame.new(a + Vector3.new(0, 2.5, 0)) * CFrame.Angles(0, 0, math.rad(45)) }):Play()
+		task.delay(0.2, function()
+			ringAt(a, b, Color3.fromRGB(140, 220, 255))
+			burstAt(a, Color3.fromRGB(180, 230, 255), 18, 1.4)
+			TweenService:Create(spike, TweenInfo.new(0.6), { Transparency = 1 }):Play()
+			Debris:AddItem(spike, 0.7)
+		end)
+	elseif kind == "swipe" then
+		burstAt(a + Vector3.new(0, -4, 0), Color3.fromRGB(200, 200, 210), 10, 1.5)
+	end
+end)
+
+local function attack()
+	if not inRaid() or building or isOverGui() then
+		return
+	end
+	playSwing(player)
+	task.spawn(call, "Attack")
+end
+local function eat()
+	if not inRaid() then
+		return
+	end
+	act("Eat")()
+end
+if CombatContext then
+	CombatContext.Attack.Pressed:Connect(attack)
+	CombatContext.Eat.Pressed:Connect(eat)
+end
+
+local function refreshCombat()
+	local on = inRaid()
+	if CombatContext then
+		CombatContext.Enabled = on and not building
+	end
+	combatPanel.Visible = on
+	combatTouch.Visible = on and UserInputService.PreferredInput == Enum.PreferredInput.Touch
+	local input = UserInputService.PreferredInput
+	combatHint.Text = string.format("%s attack  -  %s eat (%d food)", if input == Enum.PreferredInput.Gamepad then "R2" elseif input == Enum.PreferredInput.Touch then "Tap Attack to" else "Click to", if input == Enum.PreferredInput.Gamepad then "Y to" elseif input == Enum.PreferredInput.Touch then "Eat to" else "F to", foodCount())
+	eatBtn.Text = string.format("Eat (%d)", foodCount())
+end
+player:GetAttributeChangedSignal("InRaid"):Connect(refreshCombat)
+UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(refreshCombat)
+Remotes.State.OnClientEvent:Connect(refreshCombat)
+
+RunService.Heartbeat:Connect(function()
+	if CombatContext then
+		CombatContext.Enabled = inRaid() and not building
+	end
+	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if hum and combatPanel.Visible then
+		local f = math.clamp(hum.Health / math.max(1, hum.MaxHealth), 0, 1)
+		hpFill.Size = UDim2.new(f, -8 * f, 1, -8)
+		hpFill.BackgroundColor3 = if f > 0.5 then Color3.fromRGB(110, 220, 120) elseif f > 0.25 then Color3.fromRGB(240, 200, 80) else Color3.fromRGB(240, 90, 80)
+		hpText.Text = string.format("%d / %d", math.ceil(hum.Health), hum.MaxHealth)
+	end
+	local raid = workspace:FindFirstChild("Raid")
+	local bossModel = raid and raid:FindFirstChild("Enemies") and raid.Enemies:FindFirstChild("Boss")
+	local show = bossModel ~= nil and inRaid() and (bossModel:GetAttribute("HP") or 0) > 0
+	bossBar.Visible = show
+	toastHolder.Position = UDim2.new(0.5, 0, 0, if show then 72 else 12)
+	if show then
+		local hp, max = bossModel:GetAttribute("HP"), bossModel:GetAttribute("MaxHP")
+		bossName.Text = string.format("%s  -  %s / %s", bossModel:GetAttribute("BossName") or "Boss", UI.formatNumber(hp), UI.formatNumber(max))
+		bossFill.Size = UDim2.fromScale(math.clamp(hp / max, 0, 1), 1)
+		bossFill.BackgroundColor3 = if hp < max * 0.25 then Color3.fromRGB(255, 120, 100) else Color3.fromRGB(150, 220, 255)
+	end
+end)
+
+-- animate spinning gems on the raid island too
+task.spawn(function()
+	local raid = workspace:WaitForChild("Raid", 30)
+	if raid then
+		for _, d in raid:GetDescendants() do
+			watch(d)
+		end
+		raid.DescendantAdded:Connect(watch)
 	end
 end)
 

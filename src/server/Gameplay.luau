@@ -435,6 +435,13 @@ function Gameplay.sell(player: Player, item: string, amount)
 	end
 	local earned = n * def.sell
 	Progress.addItem(player, item, -n)
+	if (data.inv[item] or 0) == 0 then
+		for slot, id in data.gear do
+			if id == item then
+				data.gear[slot] = "" -- sold the last one: unequip it
+			end
+		end
+	end
 	Progress.addCoins(player, earned)
 	Progress.challenge(player, "sell", earned)
 	Progress.notify(player, string.format("Sold %d %s for %d coins", n, def.name, earned), "gain")
@@ -510,6 +517,8 @@ function Gameplay.onPrompt(prompt: ProximityPrompt, player: Player)
 		Remotes.OpenMenu:FireClient(player, "Heart")
 	elseif kind == "Pen" then
 		Remotes.OpenMenu:FireClient(player, "Pen")
+	elseif kind == "Workbench" then
+		Remotes.OpenMenu:FireClient(player, "Craft")
 	end
 end
 

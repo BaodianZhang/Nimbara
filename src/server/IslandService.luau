@@ -31,6 +31,7 @@ local LAYOUT = {
 	sign = Vector3.new(5, 0, 12),
 	pen = Vector3.new(-17, 0, -19),
 	penRadius = 8,
+	workbench = Vector3.new(13, 0, -13),
 }
 local PLOT_POSITIONS = {}
 for c = 0, 3 do
@@ -156,6 +157,8 @@ local function paintGrounds(island)
 	paintLine(c, LAYOUT.spawn, LAYOUT.market + Vector3.new(-4, 0, 0), 2, dirt)
 	paintLine(c, LAYOUT.spawn, Vector3.new(tierDef.radius - 8, 0, -4), 2, dirt)
 	paintLine(c, LAYOUT.spawn, LAYOUT.pen + Vector3.new(6, 0, 6), 2, dirt)
+	paintLine(c, LAYOUT.heart + Vector3.new(6, 0, 0), LAYOUT.workbench + Vector3.new(-3, 0, 2), 2, dirt)
+	paintDisc(c, LAYOUT.workbench, 5, dirt)
 	for idx = 1, tierDef.plots do
 		paintDisc(c, PLOT_POSITIONS[idx], 5, dirt)
 	end
@@ -176,6 +179,7 @@ local function inExclusion(p: Vector3, radius: number, tree: boolean?): boolean
 		{ LAYOUT.market, 8 },
 		{ LAYOUT.sign, 5 },
 		{ LAYOUT.pen, LAYOUT.penRadius + 4 },
+		{ LAYOUT.workbench, 9 },
 	}
 	for _, c in checks do
 		if (p - c[1]).Magnitude < c[2] then
@@ -415,6 +419,9 @@ local function buildFeatures(island)
 	Models.penFence(f, penPos, LAYOUT.penRadius)
 	local hut = Models.part(f, { Name = "PenHitbox", Size = Vector3.new(3, 4, 3), CFrame = CFrame.new(penPos + Vector3.new(LAYOUT.penRadius * math.cos(3 / 14 * math.pi * 2 + 0.22), 2, LAYOUT.penRadius * math.sin(3 / 14 * math.pi * 2 + 0.22))), Transparency = 1, CanCollide = false })
 	prompt(hut, "Adopt", "Creature Pen", 0, "Pen")
+	local wPos = IslandService.groundAt(world(island, LAYOUT.workbench))
+	local bench = Models.workbench(f, CFrame.lookAt(wPos, Vector3.new(island.center.X, wPos.Y, island.center.Z)) * CFrame.Angles(0, math.pi, 0))
+	prompt(bench.PrimaryPart, "Craft", "Workbench", 0, "Workbench")
 	buildDock(island)
 end
 

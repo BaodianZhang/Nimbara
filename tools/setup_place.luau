@@ -49,6 +49,12 @@ local fish = context("FishContext", 2100, true)
 fish.Enabled = false
 action(fish, "Reel", { Mouse = Enum.KeyCode.MouseLeftButton, Keyboard = Enum.KeyCode.Space, Gamepad = Enum.KeyCode.ButtonA, Touch = false })
 
+-- Combat is only enabled while the player stands on the raid island.
+local combat = context("CombatContext", 1800, false)
+combat.Enabled = false
+action(combat, "Attack", { Mouse = Enum.KeyCode.MouseLeftButton, Gamepad = Enum.KeyCode.ButtonR2, Touch = false })
+action(combat, "Eat", { Keyboard = Enum.KeyCode.F, Gamepad = Enum.KeyCode.ButtonY, Touch = false })
+
 -- Lighting & sky ----------------------------------------------------------------------------------
 -- Lighting.Technology can't be set from a plugin/MCP context: set it to Future by hand in Properties.
 Lighting.ClockTime = 14.5

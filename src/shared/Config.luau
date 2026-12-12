@@ -19,11 +19,13 @@ function Config.xpToNext(level: number): number
 	return math.floor(30 * level ^ 1.5 + 20)
 end
 
-Config.Skills = { "Building", "Gathering", "Farming" }
+Config.Skills = { "Building", "Gathering", "Farming", "Crafting", "Combat" }
 Config.SkillInfo = {
 	Building = { color = Color3.fromRGB(240, 176, 92), desc = "Place blocks and furniture" },
 	Gathering = { color = Color3.fromRGB(122, 196, 255), desc = "Mine, chop and fish" },
 	Farming = { color = Color3.fromRGB(140, 214, 110), desc = "Grow crops and raise creatures" },
+	Crafting = { color = Color3.fromRGB(214, 150, 240), desc = "Turn materials into gear, food and goods" },
+	Combat = { color = Color3.fromRGB(250, 110, 100), desc = "Fight Mistlings and raid bosses" },
 }
 -- Every 5 levels in a skill grants 1 Sky Shard; every level grants coins = level * 8.
 Config.LevelCoinReward = 8
@@ -51,7 +53,88 @@ Config.Items = {
 	Egg = { name = "Glimmer Egg", sell = 7, color = Color3.fromRGB(255, 236, 180) },
 	Wool = { name = "Cloud Wool", sell = 22, color = Color3.fromRGB(245, 245, 255) },
 }
-Config.ItemOrder = { "Wood", "Stone", "Ore", "Mistfin", "Glowgill", "Stormray", "Skywheat", "Cloudberry", "Sunroot", "Starmelon", "Egg", "Wool" }
+-- Crafted and combat items. weapon = damage per hit, armor = bonus max health, heal = health restored.
+local crafted = {
+	WardenCore = { name = "Warden Core", sell = 40, color = Color3.fromRGB(140, 230, 255) },
+	MistEssence = { name = "Mist Essence", sell = 4, color = Color3.fromRGB(214, 210, 255) },
+	Bread = { name = "Skywheat Bread", sell = 16, color = Color3.fromRGB(214, 160, 90) },
+	FishPie = { name = "Mistfin Pie", sell = 30, color = Color3.fromRGB(226, 180, 120) },
+	GlowCharm = { name = "Glow Charm", sell = 40, color = Color3.fromRGB(120, 240, 210) },
+	BerryTart = { name = "Berry Tart", sell = 20, color = Color3.fromRGB(180, 150, 255), heal = 35 },
+	SunStew = { name = "Sunroot Stew", sell = 50, color = Color3.fromRGB(255, 160, 70), heal = 70 },
+	Club = { name = "Oak Club", sell = 8, color = Color3.fromRGB(150, 104, 66), weapon = 7, tier = 1 },
+	StoneBlade = { name = "Cloudstone Blade", sell = 20, color = Color3.fromRGB(160, 166, 178), weapon = 12, tier = 2 },
+	GlimmerBlade = { name = "Glimmer Blade", sell = 60, color = Color3.fromRGB(120, 210, 255), weapon = 18, tier = 3 },
+	StormBlade = { name = "Storm Blade", sell = 120, color = Color3.fromRGB(110, 120, 230), weapon = 26, tier = 4 },
+	GaleBlade = { name = "Gale Blade", sell = 260, color = Color3.fromRGB(150, 240, 255), weapon = 36, tier = 5 },
+	WoolVest = { name = "Wool Vest", sell = 40, color = Color3.fromRGB(240, 240, 250), armor = 25 },
+	StoneMail = { name = "Cloudstone Mail", sell = 80, color = Color3.fromRGB(150, 156, 168), armor = 50 },
+	WardenPlate = { name = "Warden Plate", sell = 200, color = Color3.fromRGB(140, 220, 250), armor = 90 },
+}
+for id, def in crafted do
+	Config.Items[id] = def
+end
+Config.ItemOrder = {
+	"Wood", "Stone", "Ore", "Mistfin", "Glowgill", "Stormray", "Skywheat", "Cloudberry", "Sunroot", "Starmelon", "Egg", "Wool",
+	"MistEssence", "WardenCore", "Bread", "FishPie", "GlowCharm", "BerryTart", "SunStew",
+	"Club", "StoneBlade", "GlimmerBlade", "StormBlade", "GaleBlade", "WoolVest", "StoneMail", "WardenPlate",
+}
+
+-- Crafting at the island workbench. Goods are worth roughly a third more than their raw inputs.
+Config.Recipes = {
+	{ out = "Bread", cost = { Skywheat = 4 }, level = 1, xp = 8, cat = "Goods" },
+	{ out = "Club", cost = { Wood = 10 }, level = 1, xp = 12, cat = "Gear" },
+	{ out = "BerryTart", cost = { Cloudberry = 2, Skywheat = 2, Egg = 1 }, level = 1, xp = 10, cat = "Food" },
+	{ out = "StoneBlade", cost = { Wood = 6, Stone = 18 }, level = 2, xp = 20, cat = "Gear" },
+	{ out = "WoolVest", cost = { Wool = 2, Wood = 6 }, level = 2, xp = 24, cat = "Gear" },
+	{ out = "FishPie", cost = { Mistfin = 2, Skywheat = 2, Egg = 1 }, level = 3, xp = 14, cat = "Goods" },
+	{ out = "SunStew", cost = { Sunroot = 2, Mistfin = 2 }, level = 4, xp = 18, cat = "Food" },
+	{ out = "GlimmerBlade", cost = { Ore = 10, Wood = 8, Stone = 8, MistEssence = 4 }, level = 5, xp = 45, cat = "Gear" },
+	{ out = "GlowCharm", cost = { Glowgill = 2, Ore = 2 }, level = 5, xp = 16, cat = "Goods" },
+	{ out = "StoneMail", cost = { Stone = 40, Ore = 6, MistEssence = 6 }, level = 6, xp = 50, cat = "Gear" },
+	{ out = "StormBlade", cost = { Ore = 18, Stormray = 2, Wood = 10, MistEssence = 10 }, level = 9, xp = 80, cat = "Gear" },
+	{ out = "WardenPlate", cost = { WardenCore = 1, Stone = 50, Ore = 10 }, level = 11, xp = 120, cat = "Gear" },
+	{ out = "GaleBlade", cost = { WardenCore = 2, Ore = 20, Glowgill = 4 }, level = 12, xp = 150, cat = "Gear" },
+}
+
+-- Combat. Player health = Base + armour + PerLevel * (Combat level - 1).
+Config.Combat = {
+	BaseHealth = 100,
+	HealthPerLevel = 2,
+	DamagePerLevel = 0.03, -- +3% damage per Combat level above 1
+	FistDamage = 4,
+	SwingCooldown = 0.5,
+	Reach = 8,
+	EatCooldown = 4,
+	RegenDelay = 6, -- seconds without taking damage before regenerating
+	RegenPerSecond = 0.04, -- fraction of max health
+	XPPerDamage = 1 / 8,
+}
+Config.Enemies = {
+	Mistling = { hp = 60, damage = 5, range = 5, cooldown = 1.6, speed = 11, xp = 12, coins = 3, essence = { 1, 2 }, aggro = 18 },
+}
+Config.Raid = {
+	Boss = "Gale Warden",
+	BaseHealth = 2200,
+	HealthPerExtraPlayer = 0.65, -- +65% health per extra player present at the summon
+	SlamDamage = 28,
+	SlamRadius = 14,
+	SlamTelegraph = 1.4,
+	SlamEvery = 7,
+	VolleyDamage = 18,
+	VolleyRadius = 5,
+	VolleyEvery = 9,
+	MeleeDamage = 10,
+	MeleeRange = 10,
+	FirstClear = { coins = 500, shards = 8, cores = 3, xp = 250 },
+	Repeat = { coins = 80, xp = 90 },
+	PracticeMistlings = 4,
+}
+
+-- Weekly reset (Monday 00:00 UTC).
+function Config.weekIndex(t: number?): number
+	return math.floor(((t or os.time()) - 4 * 86400) / (7 * 86400))
+end
 
 Config.Gather = {
 	Rock = { xp = 8, respawn = 60, baseHold = 1.6, minHold = 0.6, oreChance = 0.12, shardChance = 0.025 },
@@ -127,6 +210,8 @@ Config.ChallengePool = {
 	{ id = "visit", text = "Visit %d other island", goal = 1, coins = 40, shards = 1 },
 	{ id = "collect", text = "Collect %d creature goods", goal = 4, coins = 60, shards = 1 },
 	{ id = "sell", text = "Earn %d coins at the market", goal = 150, coins = 50, shards = 1 },
+	{ id = "craft", text = "Craft %d items", goal = 5, coins = 60, shards = 1 },
+	{ id = "defeat", text = "Defeat %d Mistlings", goal = 8, coins = 70, shards = 1 },
 }
 Config.ChallengesPerDay = 3
 Config.ChallengeAllBonusShards = 2
