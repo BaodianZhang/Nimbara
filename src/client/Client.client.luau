@@ -11,6 +11,7 @@ local Nimbara = ReplicatedStorage:WaitForChild("Nimbara")
 local Config = require(Nimbara:WaitForChild("Config"))
 local Models = require(Nimbara:WaitForChild("Models"))
 local UI = require(script.Parent:WaitForChild("UI"))
+local Sfx = require(script.Parent:WaitForChild("Sfx"))
 local Remotes = Nimbara:WaitForChild("Remotes")
 local Request = Remotes:WaitForChild("Request")
 local Inputs = ReplicatedStorage:WaitForChild("Inputs")
@@ -56,8 +57,12 @@ local toastHolder = scaled(new("Frame", { BackgroundTransparency = 1, AnchorPoin
 toastHolder:FindFirstChildOfClass("UIListLayout").VerticalAlignment = Enum.VerticalAlignment.Top
 local toastColors = { info = C.accent, gain = C.good, level = C.gold, challenge = C.gold, reward = C.shard, error = C.bad }
 local toastOrder = 0
+local toastSounds = { level = "level", challenge = "chime", reward = "sparkle" }
 local function toast(text: string, kind: string?)
 	toastOrder += 1
+	if kind and toastSounds[kind] then
+		Sfx.play(toastSounds[kind])
+	end
 	local t = UI.panel({ Size = UDim2.fromOffset(440, 40), AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = toastOrder, BackgroundTransparency = 0.08, Parent = toastHolder })
 	new("Frame", { BackgroundColor3 = toastColors[kind or "info"] or C.accent, BorderSizePixel = 0, Size = UDim2.new(0, 5, 1, -12), Position = UDim2.fromOffset(8, 6), Parent = t }, { UI.corner(3) })
 	local l = UI.label({ Text = text, TextWrapped = true, Size = UDim2.new(1, -36, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Position = UDim2.fromOffset(22, 0), TextSize = 17, Parent = t })
@@ -123,7 +128,7 @@ end)
 
 ---------------------------------------------------------------------------------------------------
 -- Side buttons (right)
-local side = scaled(new("Frame", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -14, 0.45, 0), Size = UDim2.fromOffset(84, 440), Parent = gui }, { UI.list(nil, 10, Enum.HorizontalAlignment.Right) }))
+local side = scaled(new("Frame", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -14, 0.45, 0), Size = UDim2.fromOffset(84, 600), Parent = gui }, { UI.list(nil, 10, Enum.HorizontalAlignment.Right) }))
 local function sideButton(textValue: string, hint: string, order: number, onClick)
 	local b = new("TextButton", { Text = "", AutoButtonColor = true, BackgroundColor3 = C.panel, BackgroundTransparency = 0.12, Size = UDim2.fromOffset(78, 64), LayoutOrder = order, Parent = side }, { UI.corner(14), UI.stroke() })
 	UI.label({ Text = textValue, FontFace = UI.Bold, TextSize = 17, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.new(1, 0, 0, 22), Position = UDim2.fromOffset(0, 14), Parent = b })
@@ -1063,8 +1068,10 @@ Remotes.Fishing.OnClientEvent:Connect(function(kind, a, b)
 		fishText.Text = "Waiting for a bite..."
 		fishText.TextColor3 = C.text
 		fishBtn.BackgroundColor3 = Color3.fromRGB(70, 78, 92)
+		Sfx.play("swing", nil, 0.5, 0.8)
 		task.delay(a, function()
 			if token == fishToken and fishing then
+				Sfx.play("splash", nil, 0.8, 1.2)
 				fishText.Text = "BITE! Reel in now!"
 				fishText.TextColor3 = C.gold
 				fishBtn.BackgroundColor3 = C.gold
@@ -1080,6 +1087,9 @@ Remotes.Fishing.OnClientEvent:Connect(function(kind, a, b)
 		FishContext.Enabled = false
 		fishPanel.Visible = false
 		toast(a, if b then "gain" else "error")
+		if b then
+			Sfx.play("splash")
+		end
 	end
 end)
 
@@ -1304,9 +1314,12 @@ local function sample(pose, t: number)
 end
 local function setTrail(char: Model, on: boolean)
 	local w = char:FindFirstChild("Weapon")
-	local trail = w and w.PrimaryPart and w.PrimaryPart:FindFirstChildOfClass("Trail")
-	if trail then
-		trail.Enabled = on
+	if w and w.PrimaryPart then
+		for _, trail in w.PrimaryPart:GetChildren() do
+			if trail:IsA("Trail") then
+				trail.Enabled = on
+			end
+		end
 	end
 end
 local function playPose(char: Model?, pose)
@@ -1433,6 +1446,70 @@ local function streak(a: Vector3, b: Vector3, color: Color3)
 	Debris:AddItem(s, 0.4)
 end
 
+-- a jagged lightning arc: short neon segments jittered off the straight line, gone in a blink
+local function arc(a: Vector3, b: Vector3, color: Color3, width: number)
+	local n = 5
+	local prev = a
+	local side = (b - a):Cross(Vector3.yAxis)
+	side = if side.Magnitude > 0.01 then side.Unit else Vector3.xAxis
+	for i = 1, n do
+		local t = i / n
+		local p = a:Lerp(b, t)
+		if i < n then
+			p += side * (math.random() - 0.5) * 1.6 + Vector3.new(0, (math.random() - 0.5) * 1.2, 0)
+		end
+		local len = (p - prev).Magnitude
+		local seg = new("Part", { Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false, Material = Enum.Material.Neon, Color = color, Size = Vector3.new(width, width, len), CFrame = CFrame.lookAt((p + prev) / 2, p), Parent = fxFolder })
+		TweenService:Create(seg, TweenInfo.new(0.18), { Transparency = 1, Size = Vector3.new(width * 0.3, width * 0.3, len) }):Play()
+		Debris:AddItem(seg, 0.2)
+		prev = p
+	end
+end
+
+-- Hits from signature blades get their own impact: the Storm Blade bursts a ball of void that
+-- collapses inward while electric arcs crack out of it; the Gale Blade blows a ring of wind.
+local MobFxRef -- MobFx loads further down; set right after it is required
+local function bladeHitFx(weaponId: string?, pos: Vector3, from: Vector3?, heavy: boolean?)
+	if weaponId == "StormBlade" then
+		local void = new("Part", { Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false, Shape = Enum.PartType.Ball, Material = Enum.Material.SmoothPlastic, Color = Color3.fromRGB(6, 8, 22), Transparency = 0.15, Size = Vector3.one * 0.5, Position = pos, Parent = fxFolder })
+		local rim = new("Part", { Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false, Shape = Enum.PartType.Ball, Material = Enum.Material.ForceField, Color = Color3.fromRGB(70, 130, 255), Size = Vector3.one * 0.6, Position = pos, Parent = fxFolder })
+		local big = if heavy then 5.5 else 3.6
+		TweenService:Create(void, TweenInfo.new(0.09, Enum.EasingStyle.Quad), { Size = Vector3.one * big }):Play()
+		TweenService:Create(rim, TweenInfo.new(0.12, Enum.EasingStyle.Quad), { Size = Vector3.one * (big + 1) }):Play()
+		task.delay(0.1, function()
+			TweenService:Create(void, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Size = Vector3.one * 0.1, Transparency = 1 }):Play()
+			TweenService:Create(rim, TweenInfo.new(0.3), { Transparency = 1 }):Play()
+		end)
+		Debris:AddItem(void, 0.4)
+		Debris:AddItem(rim, 0.45)
+		for _ = 1, if heavy then 6 else 4 do
+			local dir = Vector3.new(math.random() - 0.5, math.random() * 0.8, math.random() - 0.5)
+			if dir.Magnitude > 0.05 then
+				arc(pos, pos + dir.Unit * (3 + math.random() * 3), if math.random() < 0.5 then Color3.fromRGB(120, 170, 255) else Color3.fromRGB(60, 90, 255), 0.12)
+			end
+		end
+		if from and MobFxRef then
+			MobFxRef.crescent(pos, from, if heavy then 5 else 3.5, Color3.fromRGB(40, 70, 220))
+		end
+		sparksAt(pos, Color3.fromRGB(110, 150, 255), 14)
+		burstAt(pos, Color3.fromRGB(14, 16, 40), 8, 0.9)
+	elseif weaponId == "GaleBlade" then
+		ringAt(pos - Vector3.new(0, 1, 0), if heavy then 7 else 4.5, Color3.fromRGB(210, 250, 255))
+		burstAt(pos, Color3.fromRGB(235, 250, 255), 10, 0.7)
+		sparksAt(pos, Color3.fromRGB(255, 236, 170), 10)
+		if from and MobFxRef then
+			MobFxRef.crescent(pos, from, if heavy then 5 else 3.6, Color3.fromRGB(220, 250, 255))
+		end
+	elseif weaponId == "GlimmerBlade" then
+		sparksAt(pos, Color3.fromRGB(170, 230, 255), 12)
+	elseif weaponId == "ThornCleaver" then
+		burstAt(pos, Color3.fromRGB(120, 170, 80), 6, 0.6)
+		if MobFxRef then
+			MobFxRef.leaves(pos, 6, 0.8)
+		end
+	end
+end
+
 -- Camera shake through Humanoid.CameraOffset, decaying quickly.
 local shake = 0
 local function addShake(amount: number)
@@ -1532,9 +1609,11 @@ Remotes.Hub.OnClientEvent:Connect(function(kind, a, b, c)
 		climbStart = os.clock()
 		climbLabel.Visible = true
 		toast("Climb started! Hop the clouds to the summit bell.", "info")
+		Sfx.play("chain")
 	elseif kind == "climbEnd" then
 		climbStart = nil
 		climbLabel.Text = string.format("Summit  %.1fs", a)
+		Sfx.play("level")
 		task.delay(3, function()
 			if not climbStart then
 				climbLabel.Visible = false
@@ -1550,6 +1629,7 @@ Remotes.Hub.OnClientEvent:Connect(function(kind, a, b, c)
 		if root then
 			sparksAt(root.Position + Vector3.new(0, 1, 0), Color3.fromRGB(255, 214, 120), 26)
 			worldText(root.Position + Vector3.new(0, 3, 0), "+" .. a .. " coins", Color3.fromRGB(255, 220, 120), 28)
+			Sfx.play("coins")
 		end
 	elseif kind == "starLand" then
 		ringAt(a - Vector3.new(0, 1, 0), 3, Color3.fromRGB(255, 220, 130))
@@ -1557,6 +1637,7 @@ Remotes.Hub.OnClientEvent:Connect(function(kind, a, b, c)
 	elseif kind == "starTaken" then
 		sparksAt(a, Color3.fromRGB(255, 236, 170), 22)
 		burstAt(a, Color3.fromRGB(255, 226, 150), 6, 0.8)
+		Sfx.play("sparkle", a)
 		if b == player.UserId then
 			worldText(a + Vector3.new(0, 2, 0), c, Color3.fromRGB(255, 222, 120), 26)
 		end
@@ -1564,8 +1645,52 @@ Remotes.Hub.OnClientEvent:Connect(function(kind, a, b, c)
 end)
 
 local MobFx = require(script.Parent.MobFx)
+MobFxRef = MobFx
 MobFx.init({ fxFolder = fxFolder, burstAt = burstAt, sparksAt = sparksAt, streak = streak })
-require(script.Parent.Ambience).init()
+local Ambience = require(script.Parent.Ambience)
+Ambience.init()
+Sfx.init({ night = Ambience.night })
+-- sound cues for region and arena events (their visual effects live in WildsFx / ArenaFx)
+task.spawn(function()
+Remotes:WaitForChild("Wilds").OnClientEvent:Connect(function(kind, a)
+	local at = if typeof(a) == "Vector3" then a elseif typeof(a) == "Instance" and a:IsA("BasePart") then a.Position else nil
+	if kind == "shrine" then
+		Sfx.play("gliss", at)
+		Sfx.play("level")
+	elseif kind == "heal" then
+		Sfx.play("sparkle", at)
+	elseif kind == "forage" then
+		Sfx.play("rustle", at)
+	elseif kind == "cache" then
+		Sfx.play("crumble", at, 0.7)
+		Sfx.play("coins")
+		Sfx.play("sparkle")
+	end
+end)
+Remotes:WaitForChild("Arena").OnClientEvent:Connect(function(kind, a, b)
+	if kind == "wave" then
+		Sfx.play(if b then "rumble" else "chain", nil, 0.8)
+	elseif kind == "cleared" then
+		Sfx.play("chime")
+	elseif kind == "over" then
+		Sfx.play(if b == "victory" then "level" else "chime")
+	elseif kind == "rift" and typeof(a) == "Vector3" then
+		Sfx.play("gliss", a, 0.8, 0.7)
+	end
+end)
+end)
+-- every button in the HUD gives a soft click
+local function clicky(d: Instance)
+	if d:IsA("GuiButton") then
+		d.Activated:Connect(function()
+			Sfx.play("click")
+		end)
+	end
+end
+for _, d in gui:GetDescendants() do
+	clicky(d)
+end
+gui.DescendantAdded:Connect(clicky)
 require(script.Parent.ArenaFx).init({ UI = UI, Remotes = Remotes, fxFolder = fxFolder, burstAt = burstAt, sparksAt = sparksAt })
 require(script.Parent.WildsFx).init({ Remotes = Remotes, fxFolder = fxFolder, burstAt = burstAt, sparksAt = sparksAt, MobFx = MobFx, getState = function()
 	return state
@@ -1577,6 +1702,21 @@ Remotes.Combat.OnClientEvent:Connect(function(kind, a, b, c, d, e)
 		worldText(a, if e then b .. "!" else tostring(b), if e then Color3.fromRGB(255, 170, 70) else Color3.fromRGB(255, 236, 140), if e then 32 else 26)
 		flash(c, Color3.new(1, 1, 1), if e then 0.05 else 0.3, if e then 0.22 else 0.14, "HitFlash")
 		sparksAt(a - Vector3.new(0, 1, 0), if e then Color3.fromRGB(255, 200, 120) else Color3.fromRGB(255, 255, 230), if e then 16 else 8)
+		Sfx.play("hit", a, if d == player then 1 else 0.6)
+		if e then
+			Sfx.play("crit", a, 0.8)
+		end
+		local wpn = typeof(d) == "Instance" and d:IsA("Player") and d.Character and d.Character:FindFirstChild("Weapon")
+		if wpn then
+			local droot = rootOf(d)
+			local wid = wpn:GetAttribute("Id")
+			bladeHitFx(wid, a, droot and droot.Position, e)
+			if wid == "StormBlade" then
+				Sfx.play("crit", a, 0.5, 0.6)
+			elseif wid == "GaleBlade" then
+				Sfx.play("dodge", a, 0.8, 0.9)
+			end
+		end
 		if d == player then
 			hitStopUntil = math.max(hitStopUntil, os.clock() + (if e then 0.09 else 0.05))
 			addShake(if e then 0.35 else 0.12)
@@ -1589,6 +1729,7 @@ Remotes.Combat.OnClientEvent:Connect(function(kind, a, b, c, d, e)
 		hurtFlash.BackgroundTransparency = 0.6
 		TweenService:Create(hurtFlash, TweenInfo.new(0.4), { BackgroundTransparency = 1 }):Play()
 		addShake(0.6)
+		Sfx.play("hurt")
 		local root = rootOf(player)
 		if root and b then
 			local push = (root.Position - b) * Vector3.new(1, 0, 1)
@@ -1597,7 +1738,8 @@ Remotes.Combat.OnClientEvent:Connect(function(kind, a, b, c, d, e)
 			end
 		end
 	elseif kind == "perfect" then
-		toast("Perfect dodge! Your next hit is a critical.", "reward")
+		toast("Perfect dodge! Your next hit is a critical.", "info")
+		Sfx.play("perfect")
 		perfectFx()
 		local root = rootOf(player)
 		if root then
@@ -1606,6 +1748,10 @@ Remotes.Combat.OnClientEvent:Connect(function(kind, a, b, c, d, e)
 	elseif kind == "swing" then
 		if a ~= player then
 			playPose(a.Character, POSES["slash" .. (b or 1)] or POSES.slash1)
+			local r = rootOf(a)
+			if r then
+				Sfx.play("swing", r, 0.6)
+			end
 		end
 	elseif kind == "dodge" then
 		if a ~= player then
@@ -1637,6 +1783,17 @@ Remotes.Combat.OnClientEvent:Connect(function(kind, a, b, c, d, e)
 			local anim = MobFx.anim(a)
 			anim.windAt, anim.windDur = os.clock(), b or 0.5
 			MobFx.windup(a, b or 0.5)
+			local body = a.PrimaryPart or a:FindFirstChildWhichIsA("BasePart")
+			if body then
+				local scale = a:GetAttribute("Scale") or 1
+				if a.Name == "Bramblehog" then
+					Sfx.play("boarGrunt", body, 1, 1.05 / scale)
+				elseif a.Name == "Stormhorn" then
+					Sfx.play("bullBreath", body)
+				else
+					Sfx.play("screech", body, 0.8, 1.6 / scale)
+				end
+			end
 		end
 	elseif kind == "strike" then
 		-- a = monster, b = where the blow lands
@@ -1644,6 +1801,18 @@ Remotes.Combat.OnClientEvent:Connect(function(kind, a, b, c, d, e)
 			local anim = MobFx.anim(a)
 			anim.strikeAt, anim.strikeDur = os.clock(), if a.Name == "Stormhorn" then 0.9 elseif a.Name == "Bramblehog" then 0.7 else 0.4
 			MobFx.strike(a, b)
+			local at = if typeof(b) == "Vector3" then b else (a.PrimaryPart and a.PrimaryPart.Position)
+			if at then
+				if a.Name == "Stormhorn" then
+					Sfx.play("thunder", at, 0.8)
+					Sfx.heavy(at)
+				elseif a.Name == "Bramblehog" then
+					Sfx.play("debris", at)
+					Sfx.play("foliage", at, 0.8)
+				else
+					Sfx.play("wings", at)
+				end
+			end
 		end
 	elseif kind == "bossAct" then
 		-- a = boss, b = move, c = wind-up time, d = target spot
@@ -1654,17 +1823,27 @@ Remotes.Combat.OnClientEvent:Connect(function(kind, a, b, c, d, e)
 				anim.side = -anim.side
 			end
 			MobFx.bossAct(a, b, c or 1, d)
+			local body = a.PrimaryPart or a:FindFirstChildWhichIsA("BasePart")
+			if body then
+				Sfx.play("growl", body, 1, if b == "swipe" then 0.8 else 0.65)
+			end
 		end
 	elseif kind == "poof" then
+		Sfx.play("crumble", a, 0.8, 1.1 / math.max(b, 0.5))
 		if c == "Bramblehog" then
 			burstAt(a, Color3.fromRGB(150, 126, 96), 12 * b, 1.1 * b)
 			MobFx.leaves(a, 14, 1.4 * b)
+			Sfx.play("boarGrunt", a, 0.8, 0.7)
 		else
 			burstAt(a, Color3.fromRGB(226, 222, 255), 14 * b, 1.2 * b)
 		end
 	elseif kind == "shock" then
 		ringAt(a, b, Color3.fromRGB(255, 140, 90))
 		burstAt(a, Color3.fromRGB(200, 196, 190), 30, 2.5)
+		Sfx.heavy(a)
+		if c == "boss" then
+			Sfx.play("rumble", a)
+		end
 		if c == "boss" then
 			MobFx.wardenSlam(a, b)
 		end
@@ -1676,6 +1855,8 @@ Remotes.Combat.OnClientEvent:Connect(function(kind, a, b, c, d, e)
 		local spike = new("Part", { Anchored = true, CanCollide = false, CanQuery = false, Material = Enum.Material.Neon, Color = Color3.fromRGB(140, 220, 255), Size = Vector3.new(1.4, 7, 1.4), CFrame = CFrame.new(a + Vector3.new(0, 40, 0)) * CFrame.Angles(0, 0, math.rad(45)), Parent = fxFolder })
 		TweenService:Create(spike, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { CFrame = CFrame.new(a + Vector3.new(0, 2.5, 0)) * CFrame.Angles(0, 0, math.rad(45)) }):Play()
 		task.delay(0.2, function()
+			Sfx.play("crit", a, 0.9, 0.7)
+			Sfx.play("gliss", a, 0.7)
 			ringAt(a, b, Color3.fromRGB(140, 220, 255))
 			burstAt(a, Color3.fromRGB(180, 230, 255), 18, 1.4)
 			TweenService:Create(spike, TweenInfo.new(0.6), { Transparency = 1 }):Play()
@@ -1686,6 +1867,8 @@ Remotes.Combat.OnClientEvent:Connect(function(kind, a, b, c, d, e)
 		local at = b or a
 		ringAt(at, 6, Color3.fromRGB(255, 120, 90))
 		MobFx.crescent(at, a, 6, Color3.fromRGB(255, 214, 190))
+		Sfx.play("swing", at, 1, 0.6)
+		Sfx.play("debris", at, 0.7)
 		burstAt(at + Vector3.new(0, 1, 0), Color3.fromRGB(200, 200, 210), 14, 1.6)
 		local root = rootOf(player)
 		if root and (root.Position - at).Magnitude < 14 then
@@ -1824,6 +2007,9 @@ local function attack()
 		end
 	end
 	playPose(player.Character, POSES["slash" .. comboN])
+	if root then
+		Sfx.play("swing", root, nil, if comboN == 3 then 0.92 else nil)
+	end
 	task.spawn(call, "Attack", dir)
 end
 local function eat()
@@ -1862,6 +2048,7 @@ local function dodge()
 	burst(root, dir, safeDistance(root, dir, 11), 0.22)
 	playPose(player.Character, dodgePose(fwd, side))
 	burstAt(root.Position - Vector3.new(0, 2.5, 0), Color3.fromRGB(230, 235, 245), 6, 0.8)
+	Sfx.play("dodge", root)
 	-- a dodge cancels the swing recovery, so you can attack straight out of it
 	nextAttack = math.min(nextAttack, now + 0.2)
 	task.spawn(call, "Dodge")
@@ -2164,12 +2351,27 @@ Remotes.Gather.OnClientEvent:Connect(function(kind, a, b, c, d)
 	elseif kind == "stop" or kind == "done" then
 		if kind == "done" and striking then
 			strikeResult.Text = string.format("Broken! %d / %d perfect", a, b)
+			if striking.pos then
+				Sfx.play(if strikeTitle.Text:find("Tree") then "foliage" else "crumble", striking.pos)
+			end
 			task.delay(0.25, endStrike)
 		else
 			endStrike()
 		end
 	elseif kind == "hit" then
 		burstAt(a + Vector3.new(0, if b == "Tree" then 3 else 1, 0), chipColors[b] or chipColors.Rock, if c == "perfect" then 10 else 5, 0.35)
+		local vol = if d == player then 1 else 0.6
+		if b == "Tree" then
+			Sfx.play("chop", a, vol)
+			if c == "perfect" then
+				Sfx.play("rustle", a + Vector3.new(0, 6, 0), vol)
+			end
+		else
+			Sfx.play("mine", a, vol)
+		end
+		if c == "perfect" then
+			Sfx.play("crit", a, 0.35 * vol, 1.4)
+		end
 		if d ~= player then
 			playSwing(d)
 		end
@@ -2178,8 +2380,10 @@ Remotes.Gather.OnClientEvent:Connect(function(kind, a, b, c, d)
 		burstAt(b + Vector3.new(0, 2, 0), Color3.fromRGB(255, 230, 140), 24, 0.6)
 	elseif kind == "burst" then
 		burstAt(a, b, c, 0.6)
+		Sfx.play("rustle", a, 0.7)
 	elseif kind == "water" then
 		burstAt(a + Vector3.new(0, 1.5, 0), Color3.fromRGB(130, 190, 255), 12, 0.4)
+		Sfx.play("splash", a)
 	end
 end)
 
@@ -2200,6 +2404,19 @@ sideButton("Bag", "items", 4, function()
 end)
 sideButton("Skills", "stats", 5, function()
 	openWindow("Skills")
+end)
+-- sound: all on -> music off -> everything off
+local soundMode = 1
+local soundModes = { "all on", "no music", "muted" }
+local soundBtn
+soundBtn = sideButton("Sound", soundModes[1], 6, function()
+	soundMode = soundMode % 3 + 1
+	Sfx.setMusic(soundMode == 1)
+	Sfx.setEffects(soundMode ~= 3)
+	local hint = soundBtn and soundBtn:FindFirstChild("Hint")
+	if hint then
+		hint.Text = soundModes[soundMode]
+	end
 end)
 
 workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(rescale)

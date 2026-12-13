@@ -499,6 +499,152 @@ local function bone(m: Model, name: string, pivot: CFrame): Model
 	return g
 end
 
+-- Sculpted monster bodies. Detailed textured meshes live in ReplicatedStorage.NimbaraAssets.MobMeshes,
+-- one Model per monster kind whose MeshParts are named after the animation bones (Head, LegFL, ArmL,
+-- ...), facing -Z, with the Model's pivot where the monster's Root goes. meshRig clones one into the
+-- same bone/Motor6D rig the procedural bodies use, so MobFx animates either kind unchanged. When the
+-- assets folder is missing (a fresh place), the procedural body below is built instead.
+local function meshTemplate(kind: string): Model?
+	local RS = game:GetService("ReplicatedStorage")
+	local assets = RS:FindFirstChild("NimbaraAssets")
+	local folder = assets and assets:FindFirstChild("MobMeshes")
+	return folder and folder:FindFirstChild(kind) :: Model?
+end
+
+-- where each bone turns, on its own mesh part: top = shoulder/hip, back = neck behind a head,
+-- front = tail root ahead of a tail, bottom = neck under a head, center = a free-floating part
+local JOINT = {
+	top = Vector3.new(0, 0.42, 0),
+	bottom = Vector3.new(0, -0.42, 0),
+	back = Vector3.new(0, -0.1, 0.4),
+	front = Vector3.new(0, 0.1, -0.42),
+	center = Vector3.zero,
+}
+
+local function meshRig(kind: string, parent: Instance, cf: CFrame, scale: number?, spec): Model?
+	local tpl = meshTemplate(kind)
+	if not tpl then
+		return nil
+	end
+	local m = model(spec.modelName or kind, nil)
+	local root = part(m, { Name = "Root", Size = spec.rootSize, CFrame = cf, Transparency = 1, CanCollide = false })
+	m.PrimaryPart = root
+	local pivot = tpl:GetPivot()
+	for _, src in tpl:GetChildren() do
+		if src:IsA("BasePart") then
+			local c = src:Clone()
+			c.CFrame = cf * pivot:ToObjectSpace(src.CFrame)
+			c.CanCollide = false
+			c.CanTouch = false
+			local how = spec.bones[src.Name]
+			if how then
+				local at = (c.CFrame * CFrame.new(c.Size * JOINT[how])).Position
+				local g = bone(m, src.Name, cf.Rotation + at)
+				c.Parent = g
+			else
+				c.Parent = m
+			end
+		end
+	end
+	-- bones the animations drive but the sculpt has no separate piece for (a crest, a jaw) still get
+	-- a joint, so poses stay in step
+	for name, offset in spec.extraBones or {} do
+		bone(m, name, cf * CFrame.new(offset))
+	end
+	if spec.decorate then
+		spec.decorate(m, root)
+	end
+	weldAll(m, root)
+	if scale and scale ~= 1 then
+		m:ScaleTo(scale)
+	end
+	m.Parent = parent
+	return m
+end
+
+local function emitter(parent: Instance, props)
+	local pe = Instance.new("ParticleEmitter")
+	for k, v in props do
+		pe[k] = v
+	end
+	pe.Parent = parent
+	return pe
+end
+
+local MESH_SPECS = {
+	Bramblehog = {
+		rootSize = Vector3.new(3.4, 3.4, 6),
+		bones = { Head = "back", LegFL = "top", LegFR = "top", LegBL = "top", LegBR = "top", Tail = "front" },
+		extraBones = { Spines = Vector3.new(0, 1.6, 0) },
+		decorate = function(m, root)
+			-- pollen and seed fluff shaken loose from the brambles on its back
+			emitter(root, { Texture = "rbxasset://textures/particles/sparkles_main.dds", Color = ColorSequence.new(Color3.fromRGB(200, 230, 150)), LightEmission = 0.3, Size = NumberSequence.new(0.12, 0), Lifetime = NumberRange.new(1.5, 2.5), Rate = 3, Speed = NumberRange.new(0.2, 0.6), SpreadAngle = Vector2.new(180, 180), Acceleration = Vector3.new(0, 0.3, 0) })
+		end,
+	},
+	Stormhorn = {
+		rootSize = Vector3.new(7, 8, 7),
+		bones = { Head = "back", ArmL = "top", ArmR = "top" },
+		decorate = function(m, root)
+			-- storm vapour curling off its shoulders, and the odd crackle of static
+			emitter(root, { Texture = "rbxasset://textures/particles/smoke_main.dds", Color = ColorSequence.new(Color3.fromRGB(70, 74, 92)), Size = NumberSequence.new(1.5, 3), Transparency = NumberSequence.new(0.7, 1), Lifetime = NumberRange.new(1, 1.8), Rate = 5, Speed = NumberRange.new(0.5, 1.2), Acceleration = Vector3.new(0, 1.2, 0), SpreadAngle = Vector2.new(60, 60) })
+			emitter(root, { Texture = "rbxasset://textures/particles/sparkles_main.dds", Color = ColorSequence.new(Color3.fromRGB(170, 200, 255)), LightEmission = 1, Size = NumberSequence.new(0.4, 0), Lifetime = NumberRange.new(0.08, 0.16), Rate = 3, Speed = NumberRange.new(6, 10), SpreadAngle = Vector2.new(180, 180) })
+		end,
+	},
+	Mistling = {
+		rootSize = Vector3.new(3, 3, 3),
+		bones = { ClawL = "top", ClawR = "top", Tail = "top" },
+		extraBones = { Crown = Vector3.new(0, 1, 0.4), Jaw = Vector3.new(0, -0.3, -0.35) },
+		decorate = function(m, root)
+			emitter(root, { Texture = "rbxasset://textures/particles/smoke_main.dds", Color = ColorSequence.new(Color3.fromRGB(60, 58, 76)), Size = NumberSequence.new(0.9, 0.2), Transparency = NumberSequence.new(0.5, 1), Lifetime = NumberRange.new(0.6, 1.1), Rate = 14, Speed = NumberRange.new(0.6), EmissionDirection = Enum.NormalId.Bottom })
+		end,
+	},
+	Warden = {
+		modelName = "GaleWarden",
+		rootSize = Vector3.new(8, 12, 8),
+		bones = { Head = "bottom", FistL = "center", FistR = "center" },
+		extraBones = { Mantle = Vector3.new(0, 3.5, 0) },
+		decorate = function(m, root)
+			local l = Instance.new("PointLight")
+			l.Color = Color3.fromRGB(150, 200, 255)
+			l.Range = 22
+			l.Brightness = 1.2
+			l.Parent = root
+			emitter(root, { Texture = "rbxasset://textures/particles/smoke_main.dds", Color = ColorSequence.new(Color3.fromRGB(230, 236, 246)), Size = NumberSequence.new(3, 5), Transparency = NumberSequence.new(0.75, 1), Lifetime = NumberRange.new(1.5, 2.5), Rate = 4, Speed = NumberRange.new(0.5, 1), SpreadAngle = Vector2.new(180, 30) })
+		end,
+	},
+}
+Models.meshRig = meshRig
+
+-- A living eye rather than a lamp: a shadowed socket, a wet glassy eyeball, a coloured iris, a pupil
+-- (round, vertical slit, or a goat's horizontal bar) and a small catch-light, under a heavy lid.
+-- c looks along its -Z; r is the eyeball radius. Nothing here glows.
+local function realEye(parent: Instance, c: CFrame, r: number, opts)
+	opts = opts or {}
+	local iris = opts.iris or Color3.fromRGB(120, 72, 28)
+	blob(parent, c * CFrame.new(0, 0, 0.2 * r), Vector3.new(2.7 * r, 2.3 * r, 1.5 * r), { Material = Enum.Material.SmoothPlastic, Color = opts.socket or Color3.fromRGB(20, 14, 12), CanCollide = false })
+	blob(parent, c, Vector3.new(2 * r, 2 * r, 1.7 * r), { Material = Enum.Material.Glass, Color = opts.sclera or Color3.fromRGB(30, 24, 20), Reflectance = 0.18, CanCollide = false })
+	local face = c * CFrame.new(0, 0, -0.8 * r)
+	part(parent, { Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.02, 1.35 * r, 1.35 * r), CFrame = face * CFrame.Angles(0, math.rad(90), 0), Material = Enum.Material.SmoothPlastic, Color = iris, CanCollide = false })
+	-- a darker ring around the iris edge gives it depth
+	part(parent, { Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.015, 1.5 * r, 1.5 * r), CFrame = c * CFrame.new(0, 0, -0.79 * r) * CFrame.Angles(0, math.rad(90), 0), Material = Enum.Material.SmoothPlastic, Color = iris:Lerp(Color3.new(0, 0, 0), 0.6), CanCollide = false })
+	local pupil = Color3.fromRGB(8, 6, 6)
+	local front = c * CFrame.new(0, 0, -0.82 * r)
+	if opts.pupil == "slit" then
+		blob(parent, front, Vector3.new(0.3 * r, 1.25 * r, 0.03), { Material = Enum.Material.SmoothPlastic, Color = pupil, CanCollide = false })
+	elseif opts.pupil == "bar" then
+		blob(parent, front, Vector3.new(1.15 * r, 0.32 * r, 0.03), { Material = Enum.Material.SmoothPlastic, Color = pupil, CanCollide = false })
+	else
+		part(parent, { Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.025, 0.62 * r, 0.62 * r), CFrame = front * CFrame.Angles(0, math.rad(90), 0), Material = Enum.Material.SmoothPlastic, Color = pupil, CanCollide = false })
+	end
+	-- wet catch-light, up and to one side
+	blob(parent, c * CFrame.new(-0.3 * r, 0.34 * r, -0.86 * r), Vector3.one * 0.26 * r, { Material = Enum.Material.SmoothPlastic, Color = Color3.fromRGB(250, 248, 240), CanCollide = false })
+	-- the upper lid slants down towards the snout for a hard, wary stare
+	if opts.lid then
+		blob(parent, c * CFrame.new(0, 0.62 * r, -0.2 * r) * CFrame.Angles(math.rad(-12), 0, math.rad(opts.slant or 0)), Vector3.new(2.6 * r, 0.95 * r, 2 * r), { Material = opts.lidMaterial or Enum.Material.Fabric, Color = opts.lid, CanCollide = false })
+	end
+end
+Models.realEye = realEye
+
 function Models.creature(parent: Instance, kind: string, cf: CFrame)
 	local m = model(kind, nil)
 	local root = part(m, { Name = "Root", Size = Vector3.new(2, 2, 2), CFrame = cf, Transparency = 1, CanCollide = false })
@@ -1114,6 +1260,56 @@ function Models.workbench(parent: Instance, cf: CFrame)
 end
 
 -- A hand-held weapon: Handle (the grip) with welded parts. The blade points along the Handle's +Y.
+local function seq(...)
+	local pts = { ... }
+	local kps = {}
+	for i, v in pts do
+		table.insert(kps, NumberSequenceKeypoint.new((i - 1) / (#pts - 1), v))
+	end
+	return NumberSequence.new(kps)
+end
+local SMOKE = "rbxasset://textures/particles/smoke_main.dds"
+local SPARK = "rbxasset://textures/particles/sparkles_main.dds"
+-- Signature looks for the special blades (see Models.weapon)
+local SIGNATURE = {
+	StormBlade = {
+		-- blue-black: dark void smoke bleeding off the blade, shot through with electric arcs
+		trail = ColorSequence.new({ ColorSequenceKeypoint.new(0, Color3.fromRGB(150, 200, 255)), ColorSequenceKeypoint.new(0.35, Color3.fromRGB(60, 110, 255)), ColorSequenceKeypoint.new(1, Color3.fromRGB(20, 24, 70)) }),
+		shadow = ColorSequence.new(Color3.fromRGB(6, 8, 20), Color3.fromRGB(18, 20, 50)),
+		trailLight = 0.9,
+		trailLife = 0.24,
+		light = Color3.fromRGB(70, 120, 255),
+		emitters = {
+			{ props = { Texture = SMOKE, Color = ColorSequence.new(Color3.fromRGB(16, 18, 44), Color3.fromRGB(4, 4, 10)), LightEmission = 0, LightInfluence = 0.2, Size = seq(0.25, 0.7, 1.0), Transparency = seq(0.6, 0.35, 1), Lifetime = NumberRange.new(0.5, 0.9), Rate = 22, Speed = NumberRange.new(0.2, 0.6), Acceleration = Vector3.new(0, 1.8, 0), RotSpeed = NumberRange.new(-90, 90), Rotation = NumberRange.new(0, 360) } },
+			{ props = { Texture = SPARK, Color = ColorSequence.new(Color3.fromRGB(190, 220, 255), Color3.fromRGB(50, 90, 255)), LightEmission = 1, Size = seq(0.35, 0.1, 0), Lifetime = NumberRange.new(0.08, 0.2), Rate = 10, Speed = NumberRange.new(2, 5), SpreadAngle = Vector2.new(180, 180) } },
+			{ locked = true, props = { Texture = SPARK, Color = ColorSequence.new(Color3.fromRGB(90, 140, 255)), LightEmission = 1, Size = seq(0.18, 0.12, 0), Transparency = seq(0.2, 0.5, 1), Lifetime = NumberRange.new(0.4, 0.7), Rate = 6, Speed = NumberRange.new(0) } },
+		},
+	},
+	GaleBlade = {
+		-- a blade of bottled wind: pale streaks peel off it and curl away
+		trail = ColorSequence.new({ ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)), ColorSequenceKeypoint.new(0.5, Color3.fromRGB(170, 245, 255)), ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 226, 150)) }),
+		trailLight = 0.8,
+		trailLife = 0.26,
+		light = Color3.fromRGB(180, 245, 255),
+		emitters = {
+			{ props = { Texture = SMOKE, Color = ColorSequence.new(Color3.fromRGB(230, 250, 255)), LightEmission = 0.4, Size = seq(0.15, 0.5, 0.8), Transparency = seq(0.75, 0.6, 1), Lifetime = NumberRange.new(0.4, 0.7), Rate = 14, Speed = NumberRange.new(1, 2.5), SpreadAngle = Vector2.new(30, 30), Acceleration = Vector3.new(0, 0.8, 0) } },
+			{ props = { Texture = SPARK, Color = ColorSequence.new(Color3.fromRGB(255, 240, 190)), LightEmission = 1, Size = seq(0.2, 0), Lifetime = NumberRange.new(0.3, 0.6), Rate = 5, Speed = NumberRange.new(0.5, 1.5), SpreadAngle = Vector2.new(180, 180) } },
+		},
+	},
+	GlimmerBlade = {
+		trail = ColorSequence.new(Color3.fromRGB(255, 255, 255), Color3.fromRGB(120, 210, 255)),
+		emitters = {
+			{ props = { Texture = SPARK, Color = ColorSequence.new(Color3.fromRGB(200, 240, 255)), LightEmission = 1, Size = seq(0.22, 0), Lifetime = NumberRange.new(0.4, 0.8), Rate = 4, Speed = NumberRange.new(0.2, 0.6), SpreadAngle = Vector2.new(180, 180) } },
+		},
+	},
+	ThornCleaver = {
+		trail = ColorSequence.new(Color3.fromRGB(220, 255, 180), Color3.fromRGB(70, 120, 40)),
+		emitters = {
+			{ props = { Texture = SPARK, Color = ColorSequence.new(Color3.fromRGB(170, 240, 120)), LightEmission = 0.6, Size = seq(0.14, 0.1, 0), Lifetime = NumberRange.new(1, 1.8), Rate = 5, Speed = NumberRange.new(0.2, 0.5), SpreadAngle = Vector2.new(180, 180), Acceleration = Vector3.new(0, -0.4, 0) } },
+		},
+	},
+}
+
 function Models.weapon(id: string): Model
 	local def = Config.Items[id]
 	local m = model("Weapon", nil)
@@ -1153,8 +1349,9 @@ function Models.weapon(id: string): Model
 		end
 	else
 		local tier = def.tier
-		local bladeColor = ({ [2] = Color3.fromRGB(170, 174, 184), [3] = Color3.fromRGB(150, 214, 245), [4] = Color3.fromRGB(120, 130, 220), [5] = Color3.fromRGB(196, 246, 255) })[tier]
-		local guardColor = ({ [2] = Color3.fromRGB(110, 86, 60), [3] = Color3.fromRGB(200, 170, 90), [4] = Color3.fromRGB(60, 64, 110), [5] = Color3.fromRGB(236, 210, 120) })[tier]
+		-- the Storm Blade is forged dark: a blue-black blade with an electric edge
+		local bladeColor = ({ [2] = Color3.fromRGB(170, 174, 184), [3] = Color3.fromRGB(150, 214, 245), [4] = Color3.fromRGB(26, 28, 48), [5] = Color3.fromRGB(196, 246, 255) })[tier]
+		local guardColor = ({ [2] = Color3.fromRGB(110, 86, 60), [3] = Color3.fromRGB(200, 170, 90), [4] = Color3.fromRGB(34, 36, 62), [5] = Color3.fromRGB(236, 210, 120) })[tier]
 		local len = 2.6 + tier * 0.25
 		part(m, { Shape = Enum.PartType.Ball, Size = Vector3.one * 0.4, CFrame = at(-0.62), Material = Enum.Material.Metal, Color = guardColor })
 		part(m, { Size = Vector3.new(1.5 + tier * 0.1, 0.22, 0.34), CFrame = at(0.62), Material = Enum.Material.Metal, Color = guardColor })
@@ -1165,7 +1362,14 @@ function Models.weapon(id: string): Model
 		part(m, { Size = Vector3.new(0.48, len, 0.1), CFrame = at(0.75 + len / 2), Material = mat, Color = bladeColor, Reflectance = if tier >= 3 then 0.15 else 0 })
 		part(m, { Size = Vector3.new(0.1, 0.7, 0.48), CFrame = at(0.75 + len + 0.35) * CFrame.Angles(0, math.rad(90), 0), Material = mat, Color = bladeColor }, "WedgePart").CFrame = at(0.75 + len + 0.35) * CFrame.Angles(0, math.rad(90), 0)
 		if tier >= 3 then
-			local glow = part(m, { Size = Vector3.new(0.1, len * 0.8, 0.12), CFrame = at(0.75 + len * 0.45), Material = Enum.Material.Neon, Color = def.color })
+			local edge = if id == "StormBlade" then Color3.fromRGB(70, 140, 255) else def.color
+			local glow = part(m, { Size = Vector3.new(0.1, len * 0.8, 0.12), CFrame = at(0.75 + len * 0.45), Material = Enum.Material.Neon, Color = edge })
+			if id == "StormBlade" then
+				-- electric fuller lines on both cutting edges
+				for s = -1, 1, 2 do
+					part(m, { Size = Vector3.new(0.035, len * 0.92, 0.11), CFrame = at(0.75 + len * 0.5, s * 0.22), Material = Enum.Material.Neon, Color = Color3.fromRGB(110, 170, 255) })
+				end
+			end
 			if tier >= 4 then
 				local l = Instance.new("PointLight")
 				l.Color = def.color
@@ -1194,6 +1398,45 @@ function Models.weapon(id: string): Model
 	trail.FaceCamera = true
 	trail.Enabled = false -- the client turns it on only while a swing plays
 	trail.Parent = handle
+	m:SetAttribute("Id", id)
+
+	-- Signature blades carry a living aura: particles stream off an invisible sheath along the blade,
+	-- and their swing leaves a two-tone trail (a dark core under a bright edge for the Storm Blade).
+	local look = SIGNATURE[id]
+	if look then
+		local baseY = a0.Position.Y
+		local sheath = part(m, { Name = "Aura", Size = Vector3.new(0.35, tipY - baseY, 0.16), CFrame = CFrame.new(0, (baseY + tipY) / 2, 0), Transparency = 1 })
+		for _, e in look.emitters do
+			local pe = Instance.new("ParticleEmitter")
+			pe.Shape = Enum.ParticleEmitterShape.Box
+			pe.ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume
+			pe.LockedToPart = e.locked or false
+			for k, v in e.props do
+				pe[k] = v
+			end
+			pe.Parent = sheath
+		end
+		trail.Color = look.trail
+		trail.LightEmission = look.trailLight or 0.6
+		trail.Lifetime = look.trailLife or 0.2
+		trail.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.1), NumberSequenceKeypoint.new(0.6, 0.55), NumberSequenceKeypoint.new(1, 1) })
+		if look.shadow then
+			local s = trail:Clone()
+			s.Name = "ShadowTrail"
+			s.Color = look.shadow
+			s.LightEmission = 0
+			s.Lifetime = (look.trailLife or 0.2) * 1.5
+			s.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.05), NumberSequenceKeypoint.new(1, 1) })
+			s.Parent = handle
+		end
+		if look.light then
+			local l = Instance.new("PointLight")
+			l.Color = look.light
+			l.Range = 7
+			l.Brightness = 0.9
+			l.Parent = sheath
+		end
+	end
 	for _, d in m:GetDescendants() do
 		if d:IsA("BasePart") then
 			d.Anchored = false
@@ -1215,6 +1458,10 @@ end
 -- Mistling: a small, vicious storm wisp. Bruised thundercloud body, a crown of jagged dark spikes,
 -- slit eyes and a fanged maw around a crackling core. scale lets packs mix runts and big ones.
 function Models.mistling(parent: Instance, cf: CFrame, scale: number?)
+	local rig = meshRig("Mistling", parent, cf, scale, MESH_SPECS.Mistling)
+	if rig then
+		return rig
+	end
 	local m = model("Mistling", nil)
 	local rng = Random.new()
 	local root = part(m, { Name = "Root", Size = Vector3.new(3, 3, 3), CFrame = cf, Transparency = 1, CanCollide = false })
@@ -1278,10 +1525,14 @@ function Models.mistling(parent: Instance, cf: CFrame, scale: number?)
 	l.Range = 9
 	l.Brightness = 1.6
 	l.Parent = core
-	-- angry slit eyes under a heavy brow
+	-- a cluster of beady, glossy black eyes like a jumping spider's: two big front eyes and smaller
+	-- ones fanning out above and to the sides, under a heavy brow
+	local eyeSpots = { { 0.33, 0.38, 0.17 }, { 0.68, 0.6, 0.1 }, { 0.2, 0.78, 0.08 }, { 0.85, 0.25, 0.07 } }
 	for s = -1, 1, 2 do
-		part(m, { Size = Vector3.new(0.62, 0.14, 0.12), CFrame = at(0.46 * s, 0.42, -1.2) * CFrame.Angles(0, 0, math.rad(-24 * s)), Material = Enum.Material.Neon, Color = Color3.fromRGB(255, 120, 230) })
-		part(m, { Size = Vector3.new(0.8, 0.22, 0.4), CFrame = at(0.5 * s, 0.66, -1.1) * CFrame.Angles(0, 0, math.rad(-28 * s)), Material = cloudMat, Color = Color3.fromRGB(50, 48, 68) })
+		for i, e in eyeSpots do
+			local x, y, r = e[1] * s, e[2], e[3]
+			realEye(m, at(x, y, -1.18 + math.abs(x) * 0.22) * CFrame.Angles(0, math.rad(-38 * x), 0), r, { iris = Color3.fromRGB(58, 30, 62), sclera = Color3.fromRGB(12, 10, 16), socket = Color3.fromRGB(30, 26, 40), lid = if i == 1 then Color3.fromRGB(50, 48, 68) else nil, lidMaterial = cloudMat, slant = 26 * s })
+		end
 	end
 	-- fanged maw
 	blob(m, at(0, -0.35, -1.18), Vector3.new(1.15, 0.42, 0.3), { Material = Enum.Material.SmoothPlastic, Color = Color3.fromRGB(26, 12, 32) })
@@ -1326,6 +1577,10 @@ end
 -- Stormhorn: a hulking brute of thundercloud and cracked stone with great curved horns, a burning
 -- chest rift and stone-knuckled forearms. Root sits at its chest; it stands about 11 studs tall.
 function Models.stormhorn(parent: Instance, cf: CFrame, scale: number?)
+	local rig = meshRig("Stormhorn", parent, cf, scale, MESH_SPECS.Stormhorn)
+	if rig then
+		return rig
+	end
 	local m = model("Stormhorn", nil)
 	local rng = Random.new(9191)
 	local root = part(m, { Name = "Root", Size = Vector3.new(7, 8, 7), CFrame = cf, Transparency = 1, CanCollide = false })
@@ -1380,13 +1635,9 @@ function Models.stormhorn(parent: Instance, cf: CFrame, scale: number?)
 		local len = if math.abs(i) == 2 then 0.7 else 0.32 + rng:NextNumber(0, 0.12) -- tusks at the corners
 		part(headBone, { Size = Vector3.new(0.08, len, 0.24), CFrame = head * CFrame.new(i * 0.36, -0.2 - len * 0.3, -1.25) * CFrame.Angles(0, math.rad(90), 0), Material = Enum.Material.SmoothPlastic, Color = ivory }, "WedgePart")
 	end
-	local eyeLight = Instance.new("PointLight")
-	eyeLight.Color = fire
-	eyeLight.Range = 7
-	eyeLight.Brightness = 1.5
-	eyeLight.Parent = root
 	for s = -1, 1, 2 do
-		part(headBone, { Size = Vector3.new(0.6, 0.16, 0.15), CFrame = head * CFrame.new(0.52 * s, 0.25, -1.27) * CFrame.Angles(0, 0, math.rad(-24 * s)), Material = Enum.Material.Neon, Color = fire })
+		-- pale goat-like eyes with a horizontal bar pupil, sunk under a slab of stone brow
+		realEye(headBone, head * CFrame.new(0.6 * s, 0.22, -1.12) * CFrame.Angles(0, math.rad(-28 * s), 0), 0.24, { iris = Color3.fromRGB(196, 170, 110), pupil = "bar", sclera = Color3.fromRGB(40, 34, 28), lid = stone, lidMaterial = Enum.Material.Slate, slant = 22 * s })
 		-- great horns: a smooth sweep out from the skull that hooks forward, dark ridged horn
 		-- fading from weathered tan at the root to near black at the point
 		local prev = nil
@@ -1625,6 +1876,10 @@ end
 -- through with moss, a ridge of thorns that bristles before it charges, curling tusks and ember
 -- eyes under a bark brow. Walks on four jointed legs. Root sits in the barrel of its body.
 function Models.bramblehog(parent: Instance, cf: CFrame, scale: number?)
+	local rig = meshRig("Bramblehog", parent, cf, scale, MESH_SPECS.Bramblehog)
+	if rig then
+		return rig
+	end
 	local m = model("Bramblehog", nil)
 	local rng = Random.new(4471)
 	local root = part(m, { Name = "Root", Size = Vector3.new(3.4, 3.4, 6), CFrame = cf, Transparency = 1, CanCollide = false })
@@ -1719,7 +1974,8 @@ function Models.bramblehog(parent: Instance, cf: CFrame, scale: number?)
 		blob(headBone, nose * CFrame.new(0.2 * s, 0, -0.14), Vector3.new(0.2, 0.26, 0.1), { Material = Enum.Material.SmoothPlastic, Color = Color3.fromRGB(30, 22, 20) })
 		-- brow ridge and eyes
 		blob(headBone, at(0.55 * s, 0.75, -3.75) * CFrame.Angles(math.rad(-15), 0, math.rad(-20 * s)), Vector3.new(0.9, 0.35, 0.8), { Material = Enum.Material.Wood, Color = bark })
-		blob(headBone, at(0.6 * s, 0.48, -3.95), Vector3.new(0.34, 0.22, 0.24), { Material = Enum.Material.Neon, Color = ember })
+		-- small, deep-set boar eyes: dark amber iris, wet glint, half-hidden under the bark brow
+		realEye(headBone, at(0.62 * s, 0.47, -3.9) * CFrame.Angles(0, math.rad(-35 * s), 0), 0.14, { iris = Color3.fromRGB(104, 58, 22), lid = Color3.fromRGB(70, 48, 38), slant = 14 * s })
 		-- torn ears swept back
 		local ear = part(headBone, { Size = Vector3.new(0.12, 0.75, 0.9), CFrame = at(0.82 * s, 0.95, -2.75) * CFrame.Angles(math.rad(25), math.rad(-25 * s), math.rad(-40 * s)), Material = Enum.Material.Fabric, Color = Color3.fromRGB(70, 48, 38) }, "WedgePart")
 		ear.CFrame *= CFrame.Angles(0, math.rad(180), 0)
@@ -1737,11 +1993,6 @@ function Models.bramblehog(parent: Instance, cf: CFrame, scale: number?)
 			prev = pt
 		end
 	end
-	local eyeLight = Instance.new("PointLight")
-	eyeLight.Color = ember
-	eyeLight.Range = 6
-	eyeLight.Brightness = 1.2
-	eyeLight.Parent = sap
 	-- legs: thick upper legs, slim shanks, cloven hooves; hind legs bend back at the hock
 	local legs = {
 		{ "LegFL", -1, -1.45, true }, { "LegFR", 1, -1.45, true },
@@ -1794,6 +2045,10 @@ end
 
 -- The Gale Warden: a hovering stone colossus wrapped in a cloud mantle. Root sits at its chest.
 function Models.warden(parent: Instance, cf: CFrame)
+	local rig = meshRig("Warden", parent, cf, nil, MESH_SPECS.Warden)
+	if rig then
+		return rig, rig.PrimaryPart
+	end
 	local m = model("GaleWarden", nil)
 	local root = part(m, { Name = "Root", Size = Vector3.new(8, 12, 8), CFrame = cf, Transparency = 1, CanCollide = false })
 	m.PrimaryPart = root
@@ -1846,7 +2101,8 @@ function Models.warden(parent: Instance, cf: CFrame)
 		part(m, { Size = Vector3.new(5.5, 0.22, 0.22), CFrame = cf * CFrame.new(0, y, -3.1), Material = Enum.Material.Neon, Color = glow })
 	end
 	for s = -1, 1, 2 do
-		part(headBone, { Size = Vector3.new(0.9, 0.3, 0.3), CFrame = cf * CFrame.new(0.65 * s, 5.6, -2.3) * CFrame.Angles(0, 0, math.rad(-12 * s)), Material = Enum.Material.Neon, Color = glow })
+		-- deep stone sockets with cold, pale slit eyes that track you; no glow
+		realEye(headBone, cf * CFrame.new(0.68 * s, 5.6, -2.25) * CFrame.Angles(0, math.rad(-20 * s), 0), 0.34, { iris = Color3.fromRGB(170, 190, 200), pupil = "slit", sclera = Color3.fromRGB(26, 26, 30), socket = Color3.fromRGB(14, 14, 18), lid = Color3.fromRGB(70, 70, 78), lidMaterial = Enum.Material.Slate, slant = 16 * s })
 	end
 	weldAll(m, root)
 	m.Parent = parent

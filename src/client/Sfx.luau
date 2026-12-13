@@ -1,0 +1,234 @@
+-- Nimbara sound: licensed library audio (Pro Sound Effects, APM Music and DistroKid tracks from the
+-- Creator Store) played through the Audio API. One-shots pick a random take and a slight pitch shift
+-- so repeats never sound copy-pasted; ambience beds cross-fade between day and night, and a quiet
+-- music track plays underneath. Players can mute music or effects from the settings row.
+local SoundService = game:GetService("SoundService")
+local ContentProvider = game:GetService("ContentProvider")
+local TweenService = game:GetService("TweenService")
+local RunService = game:GetService("RunService")
+local Players = game:GetService("Players")
+
+local Sfx = {}
+
+-- key = { ids, volume, pitch range, hearing range (3D) }
+local BANK = {
+	-- combat
+	swing = { ids = { 9116398670, 9120734010, 9120734018 }, vol = 0.55, pitch = { 1.05, 1.3 }, range = 60 },
+	hit = { ids = { 9113502506, 9113502495 }, vol = 0.8, pitch = { 0.9, 1.1 }, range = 80 },
+	crit = { ids = { 9116651688, 9116653976 }, vol = 0.6, pitch = { 0.85, 1.0 }, range = 90 },
+	hurt = { ids = { 9113502495 }, vol = 0.7, pitch = { 0.7, 0.8 } },
+	dodge = { ids = { 9120732831, 9120734018 }, vol = 0.45, pitch = { 1.3, 1.5 }, range = 50 },
+	perfect = { ids = { 9119447936 }, vol = 0.5, pitch = { 1.2, 1.3 } },
+	slam = { ids = { 9118607982, 9118627392 }, vol = 0.9, pitch = { 0.6, 0.75 }, range = 140 },
+	rumble = { ids = { 9113169432 }, vol = 0.9, pitch = { 0.9, 1.05 }, range = 220 },
+	thunder = { ids = { 9120015808 }, vol = 0.7, pitch = { 1, 1.1 }, range = 260 },
+	debris = { ids = { 9118690667, 9125884777 }, vol = 0.6, pitch = { 0.9, 1.1 }, range = 90 },
+	-- monsters
+	boarGrunt = { ids = { 9117358258 }, vol = 0.9, pitch = { 0.8, 1.0 }, range = 90 },
+	bullBreath = { ids = { 9113630137, 9113629992, 9113630441, 9113629819 }, vol = 0.9, pitch = { 0.7, 0.85 }, range = 120 },
+	growl = { ids = { 9120038999 }, vol = 0.9, pitch = { 0.6, 0.75 }, range = 160 },
+	screech = { ids = { 9125478014, 9125478202 }, vol = 0.55, pitch = { 1.25, 1.5 }, range = 80 },
+	wings = { ids = { 9125472053 }, vol = 0.5, pitch = { 1.1, 1.3 }, range = 70 },
+	-- gathering
+	chop = { ids = { 9120809783, 9120806888 }, vol = 0.75, pitch = { 0.95, 1.1 }, range = 70 },
+	mine = { ids = { 9117332498, 9118627392 }, vol = 0.7, pitch = { 0.95, 1.15 }, range = 70 },
+	crumble = { ids = { 9118586709, 9118586608 }, vol = 0.7, pitch = { 0.9, 1.05 }, range = 80 },
+	foliage = { ids = { 9114518070, 9114518245 }, vol = 0.6, pitch = { 0.95, 1.1 }, range = 60 },
+	rustle = { ids = { 9114518260 }, vol = 0.55, pitch = { 1.0, 1.2 }, range = 40 },
+	splash = { ids = { 9119293555, 9117942005, 9117941626 }, vol = 0.7, pitch = { 0.9, 1.1 }, range = 70 },
+	-- rewards + ui
+	coins = { ids = { 9113849583 }, vol = 0.45, pitch = { 1.05, 1.2 } },
+	sparkle = { ids = { 9119447936 }, vol = 0.45, pitch = { 1, 1.1 } },
+	level = { ids = { 1842361194 }, vol = 0.55, pitch = { 1, 1 } },
+	chime = { ids = { 1846269541 }, vol = 0.5, pitch = { 1, 1 } },
+	gliss = { ids = { 9114054708 }, vol = 0.45, pitch = { 1, 1.1 }, range = 80 },
+	click = { ids = { 9117028601, 9117029050 }, vol = 0.22, pitch = { 1.35, 1.5 } },
+	open = { ids = { 9113822958 }, vol = 0.35, pitch = { 1.2, 1.3 } },
+	chain = { ids = { 9113760225 }, vol = 0.5, pitch = { 0.9, 1.0 }, range = 50 },
+}
+
+local BEDS = {
+	day = { id = 9113444360, vol = 0.32 }, -- park birds, spring morning
+	wind = { id = 9114057128, vol = 0.18 }, -- light whistling wind, always under everything up here
+	night = { id = 9114894498, vol = 0.3 }, -- close insects, mild breeze
+}
+local MUSIC = { 138404826425077, 139786277679262 } -- "Forest Lullaby", "Nature's Soft Chorus" (DistroKid)
+
+local folder: Folder
+local out: AudioDeviceOutput
+local musicBus: AudioFader
+local sfxBus: AudioFader
+local anchors: Folder
+local rng = Random.new()
+local settings = { music = true, sfx = true }
+local lastPlay: { [string]: number } = {}
+
+local function wire(from: Instance, to: Instance, parent: Instance)
+	local w = Instance.new("Wire")
+	w.SourceInstance = from
+	w.TargetInstance = to
+	w.Parent = parent
+	return w
+end
+
+local function player(id: number, parent: Instance): AudioPlayer
+	local p = Instance.new("AudioPlayer")
+	p.Asset = "rbxassetid://" .. id
+	p.Parent = parent
+	return p
+end
+
+-- plays a one-shot; `at` is a Vector3, a BasePart, or nil for a 2D (UI) sound
+function Sfx.play(key: string, at: (Vector3 | BasePart)?, volume: number?, pitch: number?)
+	local def = BANK[key]
+	if not def or not settings.sfx or not folder then
+		return
+	end
+	-- the same sound within 40 ms is one sound (multi-hit frames, several events at once)
+	local now = os.clock()
+	if lastPlay[key] and now - lastPlay[key] < 0.04 then
+		return
+	end
+	lastPlay[key] = now
+	local p = player(def.ids[rng:NextInteger(1, #def.ids)], folder)
+	p.Volume = def.vol * (volume or 1)
+	p.PlaybackSpeed = pitch or rng:NextNumber(def.pitch[1], def.pitch[2])
+	local trash: { Instance } = { p }
+	if at then
+		local anchor: BasePart
+		if typeof(at) == "Vector3" then
+			anchor = Instance.new("Part")
+			anchor.Anchored, anchor.CanCollide, anchor.CanQuery, anchor.CanTouch = true, false, false, false
+			anchor.Transparency, anchor.Size, anchor.Position = 1, Vector3.one * 0.2, at
+			anchor.Parent = anchors
+			table.insert(trash, anchor)
+		else
+			anchor = at
+		end
+		-- emitters follow their part, so a sound on a moving monster moves with it
+		local em = Instance.new("AudioEmitter")
+		local range = def.range or 60
+		em:SetDistanceAttenuation({ [0] = 1, [range * 0.25] = 0.7, [range * 0.6] = 0.25, [range] = 0 })
+		em.Parent = anchor
+		table.insert(trash, em)
+		wire(p, em, p)
+		-- effects mute: 3D sounds skip the bus, so the mute is the early return above
+	else
+		wire(p, sfxBus, p)
+	end
+	p:Play()
+	task.delay(8, function()
+		for _, x in trash do
+			x:Destroy()
+		end
+	end)
+end
+
+-- a short, deep layered hit for big moments (boss slams, heavy crits)
+function Sfx.heavy(at: Vector3)
+	Sfx.play("slam", at)
+	Sfx.play("debris", at, 0.7)
+end
+
+---------------------------------------------------------------------------------------------------
+-- Ambience beds + music
+local beds: { [string]: AudioPlayer } = {}
+local music: AudioPlayer
+local musicIndex = 1
+local nightFn: (() -> number)?
+
+local function fade(p: AudioPlayer, vol: number, time: number)
+	TweenService:Create(p, TweenInfo.new(time), { Volume = vol }):Play()
+end
+
+local function startMusic()
+	music.Asset = "rbxassetid://" .. MUSIC[musicIndex]
+	music.Volume = 0
+	music:Play()
+	fade(music, 0.22, 6)
+end
+
+function Sfx.setMusic(on: boolean)
+	settings.music = on
+	musicBus.Volume = if on then 1 else 0
+end
+
+function Sfx.setEffects(on: boolean)
+	settings.sfx = on
+	sfxBus.Volume = if on then 1 else 0
+end
+
+function Sfx.settings()
+	return settings
+end
+
+function Sfx.init(opts)
+	nightFn = opts and opts.night
+	pcall(function()
+		SoundService.DefaultListenerLocation = Enum.ListenerLocation.Camera
+	end)
+	folder = Instance.new("Folder")
+	folder.Name = "NimbaraAudio"
+	folder.Parent = SoundService
+	anchors = Instance.new("Folder")
+	anchors.Name = "SfxAnchors"
+	anchors.Parent = workspace.CurrentCamera
+	out = Instance.new("AudioDeviceOutput")
+	out.Parent = folder
+	sfxBus = Instance.new("AudioFader")
+	sfxBus.Name = "Effects"
+	sfxBus.Parent = folder
+	wire(sfxBus, out, sfxBus)
+	musicBus = Instance.new("AudioFader")
+	musicBus.Name = "Music"
+	musicBus.Parent = folder
+	wire(musicBus, out, musicBus)
+
+	for name, def in BEDS do
+		local p = player(def.id, folder)
+		p.Name = "Bed_" .. name
+		p.Looping = true
+		p.Volume = 0
+		wire(p, musicBus, p)
+		beds[name] = p
+	end
+	music = player(MUSIC[1], folder)
+	music.Name = "MusicTrack"
+	wire(music, musicBus, music)
+	music.Ended:Connect(function()
+		musicIndex = musicIndex % #MUSIC + 1
+		task.delay(20, startMusic) -- a quiet gap between tracks, then the next one
+	end)
+
+	task.spawn(function()
+		local preload = {}
+		for _, p in beds do
+			table.insert(preload, p)
+		end
+		pcall(ContentProvider.PreloadAsync, ContentProvider, preload)
+		for _, p in beds do
+			p:Play()
+		end
+		task.wait(4)
+		startMusic()
+	end)
+
+	-- beds follow the clock; wind gets stronger while flying high or near island edges
+	local last = 0
+	RunService.Heartbeat:Connect(function()
+		local now = os.clock()
+		if now - last < 0.5 then
+			return
+		end
+		last = now
+		local n = if nightFn then nightFn() else 0
+		local root = Players.LocalPlayer.Character and Players.LocalPlayer.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		local dampen = 1
+		local high = if root then math.clamp((root.Position.Y - 60) / 120, 0, 1) else 0
+		beds.day.Volume = BEDS.day.vol * (1 - n) * dampen
+		beds.night.Volume = BEDS.night.vol * n * dampen
+		beds.wind.Volume = BEDS.wind.vol * (0.7 + high * 1.2)
+	end)
+end
+
+return Sfx

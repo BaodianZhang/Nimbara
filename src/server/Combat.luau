@@ -253,6 +253,7 @@ local function spawnEnemy(kind: string, pos: Vector3, home: Vector3, opts: any?)
 	m:SetAttribute("HP", hp)
 	m:SetAttribute("MaxHP", hp)
 	m:SetAttribute("Radius", def.radius * scale)
+	m:SetAttribute("Scale", scale)
 	CollectionService:AddTag(m, "Monster") -- clients animate tagged monsters
 	local e = {
 		kind = kind,
