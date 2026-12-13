@@ -2548,180 +2548,182 @@ Remotes.State.OnClientEvent:Connect(refreshCombat)
 -- Hotbar: the axe, the pickaxe and the blade, each shown as its real model turning slowly in its
 -- slot. Pick one to hold it out; pick it again to put it away. Tools are for the islands, the blade
 -- only comes out where there's fighting (in a fight 1-3 are abilities, so the blade is on R there).
-local ToolContext = Inputs:FindFirstChild("ToolContext")
-local hotbar = scaled(new("Frame", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -16), Size = UDim2.fromOffset(3 * 64 + 2 * 8, 64), Parent = gui }, { UI.list(Enum.FillDirection.Horizontal, 8, Enum.HorizontalAlignment.Center) }))
-local hotSlots = {}
-local HOT = {
-	{ id = "axe", label = "Axe", key = "1", pad = "D-L" },
-	{ id = "pick", label = "Pickaxe", key = "2", pad = "D-R" },
-	{ id = "blade", label = "Blade", key = "3", pad = "" },
-}
-local function ownedTool(slot: string): string?
-	if not state then
-		return nil
-	end
-	if slot == "blade" then
-		return currentWeapon()
-	end
-	local id = state.gear and state.gear[slot]
-	if id and id ~= "" and (state.inv[id] or 0) > 0 then
-		return id
-	end
-	return Config.ToolSlots[slot]
-end
--- show a model in a ViewportFrame, tilted along the slot's diagonal and framed to fit
-local function showModel(vf: ViewportFrame, m: Model)
-	for _, c in vf:GetChildren() do
-		if not c:IsA("Camera") then
-			c:Destroy()
+do -- its own scope: the main chunk is near Luau's 200-local limit
+	local ToolContext = Inputs:FindFirstChild("ToolContext")
+	local hotbar = scaled(new("Frame", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -16), Size = UDim2.fromOffset(3 * 64 + 2 * 8, 64), Parent = gui }, { UI.list(Enum.FillDirection.Horizontal, 8, Enum.HorizontalAlignment.Center) }))
+	local hotSlots = {}
+	local HOT = {
+		{ id = "axe", label = "Axe", key = "1", pad = "D-L" },
+		{ id = "pick", label = "Pickaxe", key = "2", pad = "D-R" },
+		{ id = "blade", label = "Blade", key = "3", pad = "" },
+	}
+	local function ownedTool(slot: string): string?
+		if not state then
+			return nil
 		end
-	end
-	for _, d in m:GetDescendants() do
-		if d:IsA("ParticleEmitter") or d:IsA("Trail") or d:IsA("Light") then
-			d:Destroy()
+		if slot == "blade" then
+			return currentWeapon()
 		end
+		local id = state.gear and state.gear[slot]
+		if id and id ~= "" and (state.inv[id] or 0) > 0 then
+			return id
+		end
+		return Config.ToolSlots[slot]
 	end
-	local pose = CFrame.Angles(0, math.rad(20), 0) * CFrame.Angles(0, 0, math.rad(-42))
-	m:PivotTo(pose)
-	m.Parent = vf
-	local cf, size = m:GetBoundingBox()
-	local cam = vf.CurrentCamera
-	local reach = math.max(size.X, size.Y) * 0.5
-	cam.CFrame = CFrame.lookAt(cf.Position + Vector3.new(0, 0, reach / math.tan(math.rad(cam.FieldOfView / 2)) * 1.08 + size.Z), cf.Position)
-	-- the slot spins the model about its own middle, not its handle
-	m:SetAttribute("Center", cf.Position)
-	m:SetAttribute("Pose", pose)
-end
-for i, h in HOT do
-	local b = new("TextButton", { Text = "", AutoButtonColor = false, BackgroundColor3 = C.panel, BackgroundTransparency = 0.15, Size = UDim2.fromOffset(64, 64), LayoutOrder = i, Parent = hotbar }, { UI.corner(12), UI.stroke(0.6, Color3.new(1, 1, 1)) })
-	local vf = new("ViewportFrame", { BackgroundTransparency = 1, Ambient = Color3.fromRGB(150, 150, 160), LightColor = Color3.fromRGB(255, 250, 240), LightDirection = Vector3.new(-1, -1.5, -1), Position = UDim2.fromOffset(4, 2), Size = UDim2.new(1, -8, 1, -14), Parent = b })
-	local cam = Instance.new("Camera")
-	cam.FieldOfView = 30
-	cam.Parent = vf
-	vf.CurrentCamera = cam
-	local key = UI.label({ Text = h.key, FontFace = UI.Bold, TextSize = 13, TextColor3 = C.gold, Position = UDim2.fromOffset(6, 3), Size = UDim2.fromOffset(24, 14), ZIndex = 3, Parent = b })
-	local name = UI.label({ Text = h.label, FontFace = UI.Bold, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Center, TextStrokeTransparency = 0.5, Position = UDim2.new(0, 0, 1, -15), Size = UDim2.new(1, 0, 0, 13), ZIndex = 3, Parent = b })
-	local lock = new("Frame", { Visible = false, BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 0.45, BorderSizePixel = 0, Size = UDim2.fromScale(1, 1), ZIndex = 4, Parent = b }, { UI.corner(12) })
-	hotSlots[h.id] = { button = b, vf = vf, key = key, name = name, lock = lock, stroke = b:FindFirstChildOfClass("UIStroke"), shown = nil }
-end
-
-local function holding(slot: string): boolean
-	if slot == "blade" then
-		return player:GetAttribute("Drawn") == true
-	end
-	return player:GetAttribute("Held") == slot
-end
-local function refreshHotbar()
-	local fight = inRaid()
-	local input = UserInputService.PreferredInput
-	local touch = input == Enum.PreferredInput.Touch
-	local pad = input == Enum.PreferredInput.Gamepad
-	-- in a fight the health bar takes the bottom centre: sit just above it
-	hotbar.Position = UDim2.new(0.5, 0, 1, if fight then -92 else -16)
-	hotbar.Visible = not building and state ~= nil
-	for _, h in HOT do
-		local s = hotSlots[h.id]
-		local id = ownedTool(h.id)
-		if id ~= s.shown then
-			s.shown = id
-			if id then
-				local ok, m = pcall(if h.id == "blade" then Models.weapon else Models.harvestTool, id)
-				if ok and m then
-					showModel(s.vf, m)
-				end
-			else
-				showModel(s.vf, Instance.new("Model"))
+	-- show a model in a ViewportFrame, tilted along the slot's diagonal and framed to fit
+	local function showModel(vf: ViewportFrame, m: Model)
+		for _, c in vf:GetChildren() do
+			if not c:IsA("Camera") then
+				c:Destroy()
 			end
-			s.name.Text = if h.id == "blade" and id then Config.Items[id].name else h.label
 		end
-		local usable = if h.id == "blade" then fight and id ~= nil else not fight
-		s.lock.Visible = not usable
-		s.key.Text = if touch then "" elseif h.id == "blade" and fight then (if pad then "D-L" else "R") elseif pad then h.pad else h.key
-		if not usable then
-			s.key.Text = ""
+		for _, d in m:GetDescendants() do
+			if d:IsA("ParticleEmitter") or d:IsA("Trail") or d:IsA("Light") then
+				d:Destroy()
+			end
 		end
-		local on = holding(h.id)
-		s.stroke.Color = if on then C.gold else Color3.new(1, 1, 1)
-		s.stroke.Thickness = if on then 2.5 else 1
-		s.stroke.Transparency = if on then 0 else 0.6
-		s.button.BackgroundColor3 = if on then C.panel2 else C.panel
+		local pose = CFrame.Angles(0, math.rad(20), 0) * CFrame.Angles(0, 0, math.rad(-42))
+		m:PivotTo(pose)
+		m.Parent = vf
+		local cf, size = m:GetBoundingBox()
+		local cam = vf.CurrentCamera
+		local reach = math.max(size.X, size.Y) * 0.5
+		cam.CFrame = CFrame.lookAt(cf.Position + Vector3.new(0, 0, reach / math.tan(math.rad(cam.FieldOfView / 2)) * 1.08 + size.Z), cf.Position)
+		-- the slot spins the model about its own middle, not its handle
+		m:SetAttribute("Center", cf.Position)
+		m:SetAttribute("Pose", pose)
 	end
-	if ToolContext then
-		ToolContext.Enabled = not fight and not building
+	for i, h in HOT do
+		local b = new("TextButton", { Text = "", AutoButtonColor = false, BackgroundColor3 = C.panel, BackgroundTransparency = 0.15, Size = UDim2.fromOffset(64, 64), LayoutOrder = i, Parent = hotbar }, { UI.corner(12), UI.stroke(0.6, Color3.new(1, 1, 1)) })
+		local vf = new("ViewportFrame", { BackgroundTransparency = 1, Ambient = Color3.fromRGB(150, 150, 160), LightColor = Color3.fromRGB(255, 250, 240), LightDirection = Vector3.new(-1, -1.5, -1), Position = UDim2.fromOffset(4, 2), Size = UDim2.new(1, -8, 1, -14), Parent = b })
+		local cam = Instance.new("Camera")
+		cam.FieldOfView = 30
+		cam.Parent = vf
+		vf.CurrentCamera = cam
+		local key = UI.label({ Text = h.key, FontFace = UI.Bold, TextSize = 13, TextColor3 = C.gold, Position = UDim2.fromOffset(6, 3), Size = UDim2.fromOffset(24, 14), ZIndex = 3, Parent = b })
+		local name = UI.label({ Text = h.label, FontFace = UI.Bold, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Center, TextStrokeTransparency = 0.5, Position = UDim2.new(0, 0, 1, -15), Size = UDim2.new(1, 0, 0, 13), ZIndex = 3, Parent = b })
+		local lock = new("Frame", { Visible = false, BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 0.45, BorderSizePixel = 0, Size = UDim2.fromScale(1, 1), ZIndex = 4, Parent = b }, { UI.corner(12) })
+		hotSlots[h.id] = { button = b, vf = vf, key = key, name = name, lock = lock, stroke = b:FindFirstChildOfClass("UIStroke"), shown = nil }
 	end
-end
 
-local function useHotbar(slot: string)
-	if building then
-		return
+	local function holding(slot: string): boolean
+		if slot == "blade" then
+			return player:GetAttribute("Drawn") == true
+		end
+		return player:GetAttribute("Held") == slot
 	end
-	local root = rootOf(player)
-	if slot == "blade" then
-		if not inRaid() then
-			toast(if currentWeapon() then "Blades come out only where there's fighting: arena, raid, Thornwild or the Practice Yard" else "No blade yet - forge one at the Sky Forge in the plaza", "error")
+	local function refreshHotbar()
+		local fight = inRaid()
+		local input = UserInputService.PreferredInput
+		local touch = input == Enum.PreferredInput.Touch
+		local pad = input == Enum.PreferredInput.Gamepad
+		-- in a fight the health bar takes the bottom centre: sit just above it
+		hotbar.Position = UDim2.new(0.5, 0, 1, if fight then -92 else -16)
+		hotbar.Visible = not building and state ~= nil
+		for _, h in HOT do
+			local s = hotSlots[h.id]
+			local id = ownedTool(h.id)
+			if id ~= s.shown then
+				s.shown = id
+				if id then
+					local ok, m = pcall(if h.id == "blade" then Models.weapon else Models.harvestTool, id)
+					if ok and m then
+						showModel(s.vf, m)
+					end
+				else
+					showModel(s.vf, Instance.new("Model"))
+				end
+				s.name.Text = if h.id == "blade" and id then Config.Items[id].name else h.label
+			end
+			local usable = if h.id == "blade" then fight and id ~= nil else not fight
+			s.lock.Visible = not usable
+			s.key.Text = if touch then "" elseif h.id == "blade" and fight then (if pad then "D-L" else "R") elseif pad then h.pad else h.key
+			if not usable then
+				s.key.Text = ""
+			end
+			local on = holding(h.id)
+			s.stroke.Color = if on then C.gold else Color3.new(1, 1, 1)
+			s.stroke.Thickness = if on then 2.5 else 1
+			s.stroke.Transparency = if on then 0 else 0.6
+			s.button.BackgroundColor3 = if on then C.panel2 else C.panel
+		end
+		if ToolContext then
+			ToolContext.Enabled = not fight and not building
+		end
+	end
+
+	local function useHotbar(slot: string)
+		if building then
 			return
 		end
-		toggleDraw()
-		return
+		local root = rootOf(player)
+		if slot == "blade" then
+			if not inRaid() then
+				toast(if currentWeapon() then "Blades come out only where there's fighting: arena, raid, Thornwild or the Practice Yard" else "No blade yet - forge one at the Sky Forge in the plaza", "error")
+				return
+			end
+			toggleDraw()
+			return
+		end
+		if inRaid() then
+			toast("Tools stay packed in a fight - draw your blade instead", "error")
+			return
+		end
+		if root then
+			Sfx.play("click", nil, 0.8, if holding(slot) then 0.8 else 1.1)
+		end
+		task.spawn(function()
+			local ok, msg = call("Hold", slot)
+			if not ok and type(msg) == "string" then
+				toast(msg, "error")
+			end
+		end)
 	end
-	if inRaid() then
-		toast("Tools stay packed in a fight - draw your blade instead", "error")
-		return
+	for _, h in HOT do
+		hotSlots[h.id].button.Activated:Connect(function()
+			useHotbar(h.id)
+		end)
 	end
-	if root then
-		Sfx.play("click", nil, 0.8, if holding(slot) then 0.8 else 1.1)
+	if ToolContext then
+		ToolContext.Enabled = false
+		for i, h in HOT do
+			local a = ToolContext:FindFirstChild("Tool" .. i)
+			if a then
+				a.Pressed:Connect(function()
+					useHotbar(h.id)
+				end)
+			end
+		end
 	end
-	task.spawn(function()
-		local ok, msg = call("Hold", slot)
-		if not ok and type(msg) == "string" then
-			toast(msg, "error")
+	for _, attr in { "Held", "Drawn", "InRaid" } do
+		player:GetAttributeChangedSignal(attr):Connect(refreshHotbar)
+	end
+	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(refreshHotbar)
+	Remotes.State.OnClientEvent:Connect(function()
+		task.defer(refreshHotbar)
+	end)
+	-- slow turn of the held item's model so the bar feels alive
+	local lastBuilding = nil
+	RunService.RenderStepped:Connect(function()
+		if lastBuilding ~= building then
+			lastBuilding = building
+			refreshHotbar()
+		end
+		if not hotbar.Visible then
+			return
+		end
+		local t = os.clock()
+		for id, s in hotSlots do
+			local m = s.vf:FindFirstChildOfClass("Model")
+			local c, pose = m and m:GetAttribute("Center"), m and m:GetAttribute("Pose")
+			if c and pose then
+				local spin = if holding(id) then t * 1.6 else math.sin(t * 0.8) * 0.25
+				m:PivotTo(CFrame.new(c) * CFrame.Angles(0, spin, 0) * CFrame.new(-c) * pose)
+			end
 		end
 	end)
-end
-for _, h in HOT do
-	hotSlots[h.id].button.Activated:Connect(function()
-		useHotbar(h.id)
-	end)
-end
-if ToolContext then
-	ToolContext.Enabled = false
-	for i, h in HOT do
-		local a = ToolContext:FindFirstChild("Tool" .. i)
-		if a then
-			a.Pressed:Connect(function()
-				useHotbar(h.id)
-			end)
-		end
-	end
-end
-for _, attr in { "Held", "Drawn", "InRaid" } do
-	player:GetAttributeChangedSignal(attr):Connect(refreshHotbar)
-end
-UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(refreshHotbar)
-Remotes.State.OnClientEvent:Connect(function()
 	task.defer(refreshHotbar)
-end)
--- slow turn of the held item's model so the bar feels alive
-local lastBuilding = nil
-RunService.RenderStepped:Connect(function()
-	if lastBuilding ~= building then
-		lastBuilding = building
-		refreshHotbar()
-	end
-	if not hotbar.Visible then
-		return
-	end
-	local t = os.clock()
-	for id, s in hotSlots do
-		local m = s.vf:FindFirstChildOfClass("Model")
-		local c, pose = m and m:GetAttribute("Center"), m and m:GetAttribute("Pose")
-		if c and pose then
-			local spin = if holding(id) then t * 1.6 else math.sin(t * 0.8) * 0.25
-			m:PivotTo(CFrame.new(c) * CFrame.Angles(0, spin, 0) * CFrame.new(-c) * pose)
-		end
-	end
-end)
-task.defer(refreshHotbar)
+end
 
 -- ability bar cooldowns and locks
 RunService.RenderStepped:Connect(function()
@@ -2800,157 +2802,159 @@ end)
 ---------------------------------------------------------------------------------------------------
 -- Strike meter: mining and chopping. A marker sweeps the bar; strike inside the green zone for a
 -- Good hit, inside the gold centre for a Perfect (double damage, builds a combo that raises gem odds).
-local StrikeContext = Inputs:WaitForChild("StrikeContext", 10)
-local strikePanel = scaled(UI.panel({ Visible = false, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -150), Size = UDim2.fromOffset(420, 150), Parent = gui }))
-local strikeTitle = UI.label({ Text = "", FontFace = UI.Bold, TextSize = 18, Position = UDim2.fromOffset(14, 8), Size = UDim2.new(1, -60, 0, 22), Parent = strikePanel })
-local strikeTool = UI.label({ Text = "", TextSize = 13, TextColor3 = C.sub, Position = UDim2.fromOffset(14, 30), Size = UDim2.new(1, -60, 0, 16), Parent = strikePanel })
-UI.button("X", C.panel2, function()
-	act("StopStrike")()
-end, { Size = UDim2.fromOffset(32, 32), Position = UDim2.new(1, -42, 0, 10), TextColor3 = C.text, Parent = strikePanel })
-local nodeHpBack = new("Frame", { BackgroundColor3 = Color3.fromRGB(30, 36, 48), BorderSizePixel = 0, Position = UDim2.fromOffset(14, 52), Size = UDim2.new(1, -28, 0, 8), Parent = strikePanel }, { UI.corner(4) })
-local nodeHpFill = new("Frame", { BackgroundColor3 = Color3.fromRGB(240, 196, 110), BorderSizePixel = 0, Size = UDim2.fromScale(1, 1), Parent = nodeHpBack }, { UI.corner(4) })
-local track = new("Frame", { BackgroundColor3 = Color3.fromRGB(24, 28, 38), BorderSizePixel = 0, Position = UDim2.fromOffset(14, 70), Size = UDim2.new(1, -28, 0, 30), ClipsDescendants = true, Parent = strikePanel }, { UI.corner(8) })
-local goodZone = new("Frame", { BackgroundColor3 = Color3.fromRGB(90, 190, 110), BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0), Size = UDim2.fromScale(0.25, 1), Parent = track })
-local perfectZone = new("Frame", { BackgroundColor3 = Color3.fromRGB(255, 214, 90), BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0), Size = UDim2.fromScale(0.07, 1), Parent = track })
-local marker = new("Frame", { BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.new(0, 5, 1, 8), Position = UDim2.fromScale(0, 0.5), ZIndex = 3, Parent = track }, { UI.corner(2) })
-local strikeResult = UI.label({ Text = "", FontFace = UI.Bold, TextSize = 18, TextXAlignment = Enum.TextXAlignment.Center, Position = UDim2.fromOffset(0, 106), Size = UDim2.new(1, 0, 0, 22), Parent = strikePanel })
-local strikeHint = UI.label({ Text = "", TextSize = 13, TextColor3 = C.sub, TextXAlignment = Enum.TextXAlignment.Center, Position = UDim2.fromOffset(0, 128), Size = UDim2.new(1, 0, 0, 16), Parent = strikePanel })
-local strikeBtn = scaled(UI.button("Strike!", C.gold, nil, { Visible = false, AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -16, 1, -160), Size = UDim2.fromOffset(120, 70), TextSize = 22, Parent = gui }))
-if StrikeContext then
-	StrikeContext.Enabled = false
-	local b = StrikeContext.Strike:FindFirstChild("Touch")
-	if b then
-		b.UIButton = strikeBtn
-	end
-end
-
-local striking = nil
-local strikeRng = Random.new()
-local function newZone()
-	if striking then
-		striking.center = strikeRng:NextNumber(0.18, 0.82)
-		goodZone.Position = UDim2.fromScale(striking.center, 0)
-		perfectZone.Position = UDim2.fromScale(striking.center, 0)
-	end
-end
-local function endStrike()
-	striking = nil
-	strikePanel.Visible = false
-	strikeBtn.Visible = false
+do
+	local StrikeContext = Inputs:WaitForChild("StrikeContext", 10)
+	local strikePanel = scaled(UI.panel({ Visible = false, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -150), Size = UDim2.fromOffset(420, 150), Parent = gui }))
+	local strikeTitle = UI.label({ Text = "", FontFace = UI.Bold, TextSize = 18, Position = UDim2.fromOffset(14, 8), Size = UDim2.new(1, -60, 0, 22), Parent = strikePanel })
+	local strikeTool = UI.label({ Text = "", TextSize = 13, TextColor3 = C.sub, Position = UDim2.fromOffset(14, 30), Size = UDim2.new(1, -60, 0, 16), Parent = strikePanel })
+	UI.button("X", C.panel2, function()
+		act("StopStrike")()
+	end, { Size = UDim2.fromOffset(32, 32), Position = UDim2.new(1, -42, 0, 10), TextColor3 = C.text, Parent = strikePanel })
+	local nodeHpBack = new("Frame", { BackgroundColor3 = Color3.fromRGB(30, 36, 48), BorderSizePixel = 0, Position = UDim2.fromOffset(14, 52), Size = UDim2.new(1, -28, 0, 8), Parent = strikePanel }, { UI.corner(4) })
+	local nodeHpFill = new("Frame", { BackgroundColor3 = Color3.fromRGB(240, 196, 110), BorderSizePixel = 0, Size = UDim2.fromScale(1, 1), Parent = nodeHpBack }, { UI.corner(4) })
+	local track = new("Frame", { BackgroundColor3 = Color3.fromRGB(24, 28, 38), BorderSizePixel = 0, Position = UDim2.fromOffset(14, 70), Size = UDim2.new(1, -28, 0, 30), ClipsDescendants = true, Parent = strikePanel }, { UI.corner(8) })
+	local goodZone = new("Frame", { BackgroundColor3 = Color3.fromRGB(90, 190, 110), BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0), Size = UDim2.fromScale(0.25, 1), Parent = track })
+	local perfectZone = new("Frame", { BackgroundColor3 = Color3.fromRGB(255, 214, 90), BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0), Size = UDim2.fromScale(0.07, 1), Parent = track })
+	local marker = new("Frame", { BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.new(0, 5, 1, 8), Position = UDim2.fromScale(0, 0.5), ZIndex = 3, Parent = track }, { UI.corner(2) })
+	local strikeResult = UI.label({ Text = "", FontFace = UI.Bold, TextSize = 18, TextXAlignment = Enum.TextXAlignment.Center, Position = UDim2.fromOffset(0, 106), Size = UDim2.new(1, 0, 0, 22), Parent = strikePanel })
+	local strikeHint = UI.label({ Text = "", TextSize = 13, TextColor3 = C.sub, TextXAlignment = Enum.TextXAlignment.Center, Position = UDim2.fromOffset(0, 128), Size = UDim2.new(1, 0, 0, 16), Parent = strikePanel })
+	local strikeBtn = scaled(UI.button("Strike!", C.gold, nil, { Visible = false, AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -16, 1, -160), Size = UDim2.fromOffset(120, 70), TextSize = 22, Parent = gui }))
 	if StrikeContext then
 		StrikeContext.Enabled = false
-	end
-end
-local function markerX(): number
-	local u = ((os.clock() - striking.t0) / striking.sweep) % 2
-	return if u < 1 then u else 2 - u
-end
-local function doStrike()
-	local s = striking
-	if not s or building or os.clock() - s.last < 0.3 then
-		return
-	end
-	s.last = os.clock()
-	local d = math.abs(markerX() - s.center)
-	local quality = if d <= s.perfect / 2 then "perfect" elseif d <= s.good / 2 then "good" else "miss"
-	if quality == "perfect" then
-		s.combo += 1
-		strikeResult.Text = if s.combo > 1 then string.format("PERFECT  x%d", s.combo) else "PERFECT!"
-		strikeResult.TextColor3 = C.gold
-	elseif quality == "good" then
-		s.combo = 0
-		strikeResult.Text = "Good"
-		strikeResult.TextColor3 = C.good
-	else
-		s.combo = 0
-		strikeResult.Text = "Glancing blow"
-		strikeResult.TextColor3 = C.sub
-	end
-	playSwing(player)
-	newZone()
-	task.spawn(function()
-		local ok, hp = call("Strike", quality)
-		if ok and striking == s and hp then
-			nodeHpFill.Size = UDim2.fromScale(math.clamp(hp / s.max, 0, 1), 1)
+		local b = StrikeContext.Strike:FindFirstChild("Touch")
+		if b then
+			b.UIButton = strikeBtn
 		end
-	end)
-end
-if StrikeContext then
-	StrikeContext.Strike.Pressed:Connect(function()
-		if UserInputService.PreferredInput ~= Enum.PreferredInput.Touch and isOverGui() then
+	end
+
+	local striking = nil
+	local strikeRng = Random.new()
+	local function newZone()
+		if striking then
+			striking.center = strikeRng:NextNumber(0.18, 0.82)
+			goodZone.Position = UDim2.fromScale(striking.center, 0)
+			perfectZone.Position = UDim2.fromScale(striking.center, 0)
+		end
+	end
+	local function endStrike()
+		striking = nil
+		strikePanel.Visible = false
+		strikeBtn.Visible = false
+		if StrikeContext then
+			StrikeContext.Enabled = false
+		end
+	end
+	local function markerX(): number
+		local u = ((os.clock() - striking.t0) / striking.sweep) % 2
+		return if u < 1 then u else 2 - u
+	end
+	local function doStrike()
+		local s = striking
+		if not s or building or os.clock() - s.last < 0.3 then
 			return
 		end
-		doStrike()
+		s.last = os.clock()
+		local d = math.abs(markerX() - s.center)
+		local quality = if d <= s.perfect / 2 then "perfect" elseif d <= s.good / 2 then "good" else "miss"
+		if quality == "perfect" then
+			s.combo += 1
+			strikeResult.Text = if s.combo > 1 then string.format("PERFECT  x%d", s.combo) else "PERFECT!"
+			strikeResult.TextColor3 = C.gold
+		elseif quality == "good" then
+			s.combo = 0
+			strikeResult.Text = "Good"
+			strikeResult.TextColor3 = C.good
+		else
+			s.combo = 0
+			strikeResult.Text = "Glancing blow"
+			strikeResult.TextColor3 = C.sub
+		end
+		playSwing(player)
+		newZone()
+		task.spawn(function()
+			local ok, hp = call("Strike", quality)
+			if ok and striking == s and hp then
+				nodeHpFill.Size = UDim2.fromScale(math.clamp(hp / s.max, 0, 1), 1)
+			end
+		end)
+	end
+	if StrikeContext then
+		StrikeContext.Strike.Pressed:Connect(function()
+			if UserInputService.PreferredInput ~= Enum.PreferredInput.Touch and isOverGui() then
+				return
+			end
+			doStrike()
+		end)
+	end
+	RunService.RenderStepped:Connect(function()
+		if striking then
+			marker.Position = UDim2.fromScale(markerX(), 0.5)
+			local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+			if not root or (root.Position - striking.pos).Magnitude > 16 then
+				endStrike()
+				act("StopStrike")()
+			end
+		end
+	end)
+
+	local chipColors = { Tree = Color3.fromRGB(176, 130, 84), Rock = Color3.fromRGB(170, 172, 180) }
+	Remotes.Gather.OnClientEvent:Connect(function(kind, a, b, c, d)
+		if kind == "start" then
+			striking = { sweep = a.sweep, good = a.good, perfect = a.perfect, max = a.max, pos = a.pos, t0 = os.clock(), last = 0, combo = 0, center = 0.5 }
+			strikeTitle.Text = (if a.rich then "Rich " else "") .. a.name
+			strikeTitle.TextColor3 = if a.rich then C.gold else C.text
+			strikeTool.Text = "Using " .. a.tool
+			nodeHpFill.Size = UDim2.fromScale(math.clamp(a.hp / a.max, 0, 1), 1)
+			goodZone.Size = UDim2.fromScale(a.good, 1)
+			perfectZone.Size = UDim2.fromScale(a.perfect, 1)
+			strikeResult.Text = ""
+			local input = UserInputService.PreferredInput
+			strikeHint.Text = if input == Enum.PreferredInput.Touch then "Tap Strike when the marker is in the gold" elseif input == Enum.PreferredInput.Gamepad then "Press A when the marker is in the gold" else "Click or press Space when the marker is in the gold"
+			newZone()
+			strikePanel.Visible = true
+			strikeBtn.Visible = input == Enum.PreferredInput.Touch
+			if StrikeContext then
+				StrikeContext.Enabled = true
+			end
+		elseif kind == "stop" or kind == "done" then
+			if kind == "done" and striking then
+				strikeResult.Text = string.format("Broken! %d / %d perfect", a, b)
+				if striking.pos then
+					Sfx.play(if strikeTitle.Text:find("Tree") then "foliage" else "crumble", striking.pos)
+				end
+				task.delay(0.25, endStrike)
+			else
+				endStrike()
+			end
+		elseif kind == "hit" then
+			burstAt(a + Vector3.new(0, if b == "Tree" then 3 else 1, 0), chipColors[b] or chipColors.Rock, if c == "perfect" then 10 else 5, 0.35)
+			local vol = if d == player then 1 else 0.6
+			if b == "Tree" then
+				Sfx.play("chop", a, vol)
+				if c == "perfect" then
+					Sfx.play("rustle", a + Vector3.new(0, 6, 0), vol)
+				end
+			else
+				Sfx.play("mine", a, vol)
+			end
+			if c == "perfect" then
+				Sfx.play("crit", a, 0.35 * vol, 1.4)
+			end
+			if d ~= player then
+				playSwing(d)
+			end
+		elseif kind == "gem" then
+			toast("Rare find: " .. a .. "!", "reward")
+			burstAt(b + Vector3.new(0, 2, 0), Color3.fromRGB(255, 230, 140), 24, 0.6)
+		elseif kind == "burst" then
+			burstAt(a, b, c, 0.6)
+			Sfx.play("rustle", a, 0.7)
+		elseif kind == "water" then
+			burstAt(a + Vector3.new(0, 1.5, 0), Color3.fromRGB(130, 190, 255), 12, 0.4)
+			Sfx.play("splash", a)
+		end
 	end)
 end
-RunService.RenderStepped:Connect(function()
-	if striking then
-		marker.Position = UDim2.fromScale(markerX(), 0.5)
-		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-		if not root or (root.Position - striking.pos).Magnitude > 16 then
-			endStrike()
-			act("StopStrike")()
-		end
-	end
-end)
-
-local chipColors = { Tree = Color3.fromRGB(176, 130, 84), Rock = Color3.fromRGB(170, 172, 180) }
-Remotes.Gather.OnClientEvent:Connect(function(kind, a, b, c, d)
-	if kind == "start" then
-		striking = { sweep = a.sweep, good = a.good, perfect = a.perfect, max = a.max, pos = a.pos, t0 = os.clock(), last = 0, combo = 0, center = 0.5 }
-		strikeTitle.Text = (if a.rich then "Rich " else "") .. a.name
-		strikeTitle.TextColor3 = if a.rich then C.gold else C.text
-		strikeTool.Text = "Using " .. a.tool
-		nodeHpFill.Size = UDim2.fromScale(math.clamp(a.hp / a.max, 0, 1), 1)
-		goodZone.Size = UDim2.fromScale(a.good, 1)
-		perfectZone.Size = UDim2.fromScale(a.perfect, 1)
-		strikeResult.Text = ""
-		local input = UserInputService.PreferredInput
-		strikeHint.Text = if input == Enum.PreferredInput.Touch then "Tap Strike when the marker is in the gold" elseif input == Enum.PreferredInput.Gamepad then "Press A when the marker is in the gold" else "Click or press Space when the marker is in the gold"
-		newZone()
-		strikePanel.Visible = true
-		strikeBtn.Visible = input == Enum.PreferredInput.Touch
-		if StrikeContext then
-			StrikeContext.Enabled = true
-		end
-	elseif kind == "stop" or kind == "done" then
-		if kind == "done" and striking then
-			strikeResult.Text = string.format("Broken! %d / %d perfect", a, b)
-			if striking.pos then
-				Sfx.play(if strikeTitle.Text:find("Tree") then "foliage" else "crumble", striking.pos)
-			end
-			task.delay(0.25, endStrike)
-		else
-			endStrike()
-		end
-	elseif kind == "hit" then
-		burstAt(a + Vector3.new(0, if b == "Tree" then 3 else 1, 0), chipColors[b] or chipColors.Rock, if c == "perfect" then 10 else 5, 0.35)
-		local vol = if d == player then 1 else 0.6
-		if b == "Tree" then
-			Sfx.play("chop", a, vol)
-			if c == "perfect" then
-				Sfx.play("rustle", a + Vector3.new(0, 6, 0), vol)
-			end
-		else
-			Sfx.play("mine", a, vol)
-		end
-		if c == "perfect" then
-			Sfx.play("crit", a, 0.35 * vol, 1.4)
-		end
-		if d ~= player then
-			playSwing(d)
-		end
-	elseif kind == "gem" then
-		toast("Rare find: " .. a .. "!", "reward")
-		burstAt(b + Vector3.new(0, 2, 0), Color3.fromRGB(255, 230, 140), 24, 0.6)
-	elseif kind == "burst" then
-		burstAt(a, b, c, 0.6)
-		Sfx.play("rustle", a, 0.7)
-	elseif kind == "water" then
-		burstAt(a + Vector3.new(0, 1.5, 0), Color3.fromRGB(130, 190, 255), 12, 0.4)
-		Sfx.play("splash", a)
-	end
-end)
 
 ---------------------------------------------------------------------------------------------------
 -- Side buttons and startup
@@ -2987,38 +2991,40 @@ end)
 
 ---------------------------------------------------------------------------------------------------
 -- Clock, bottom-left: time of day with a sun that sets into a moon
-local clockPanel = scaled(UI.panel({ Name = "Clock", AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 12, 1, -12), Size = UDim2.fromOffset(150, 46), BackgroundTransparency = 0.15, Parent = gui }))
-if UserInputService.TouchEnabled then
-	clockPanel.Position = UDim2.new(0, 12, 1, -200) -- clear of the thumbstick
-end
-local sky = new("Frame", { BackgroundColor3 = Color3.fromRGB(120, 170, 230), BorderSizePixel = 0, ClipsDescendants = true, Position = UDim2.fromOffset(8, 7), Size = UDim2.fromOffset(32, 32), Parent = clockPanel }, { UI.corner(16) })
-local sunDisc = new("Frame", { BackgroundColor3 = Color3.fromRGB(255, 214, 110), BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(14, 14), Parent = sky }, { UI.corner(7) })
-local bite = new("Frame", { BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(12, 12), Parent = sunDisc }, { UI.corner(6) })
-local clockText = UI.label({ Text = "12:00", FontFace = UI.Bold, TextSize = 19, Position = UDim2.fromOffset(48, 4), Size = UDim2.new(1, -54, 0, 22), Parent = clockPanel })
-local clockSub = UI.label({ Text = "Day", TextSize = 13, TextColor3 = C.sub, Position = UDim2.fromOffset(48, 24), Size = UDim2.new(1, -54, 0, 16), Parent = clockPanel })
-local daySky, duskSky, nightSky = Color3.fromRGB(120, 170, 230), Color3.fromRGB(236, 142, 108), Color3.fromRGB(28, 36, 74)
-local function updateClock()
-	local t = game:GetService("Lighting").ClockTime
-	local h = math.floor(t)
-	local m = math.floor((t - h) * 60)
-	clockText.Text = string.format("%d:%02d %s", (h - 1) % 12 + 1, m, if h < 12 then "AM" else "PM")
-	local night = t < 5.5 or t >= 18.5
-	clockSub.Text = if t >= 5 and t < 7 then "Dawn" elseif t >= 17 and t < 19 then "Dusk" elseif night then "Night" else "Day"
-	-- the disc arcs across the little sky: the sun by day, the moon by night
-	local arc = if night then ((t - 18.5) % 24) / 11 else (t - 5.5) / 13
-	arc = math.clamp(arc, 0, 1)
-	sunDisc.Position = UDim2.fromOffset(4 + arc * 24, 24 - math.sin(arc * math.pi) * 14)
-	sunDisc.BackgroundColor3 = if night then Color3.fromRGB(226, 232, 250) else Color3.fromRGB(255, 214, 110)
-	local skyC = if night then nightSky elseif clockSub.Text == "Day" then daySky else duskSky
-	sky.BackgroundColor3 = skyC
-	bite.Visible = night -- a crescent: the sky colour eats one side of the moon
-	bite.BackgroundColor3 = skyC
-	bite.Position = UDim2.fromOffset(10, 4)
-end
-game:GetService("Lighting"):GetPropertyChangedSignal("ClockTime"):Connect(updateClock)
-updateClock()
+do
+	local clockPanel = scaled(UI.panel({ Name = "Clock", AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 12, 1, -12), Size = UDim2.fromOffset(150, 46), BackgroundTransparency = 0.15, Parent = gui }))
+	if UserInputService.TouchEnabled then
+		clockPanel.Position = UDim2.new(0, 12, 1, -200) -- clear of the thumbstick
+	end
+	local sky = new("Frame", { BackgroundColor3 = Color3.fromRGB(120, 170, 230), BorderSizePixel = 0, ClipsDescendants = true, Position = UDim2.fromOffset(8, 7), Size = UDim2.fromOffset(32, 32), Parent = clockPanel }, { UI.corner(16) })
+	local sunDisc = new("Frame", { BackgroundColor3 = Color3.fromRGB(255, 214, 110), BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(14, 14), Parent = sky }, { UI.corner(7) })
+	local bite = new("Frame", { BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(12, 12), Parent = sunDisc }, { UI.corner(6) })
+	local clockText = UI.label({ Text = "12:00", FontFace = UI.Bold, TextSize = 19, Position = UDim2.fromOffset(48, 4), Size = UDim2.new(1, -54, 0, 22), Parent = clockPanel })
+	local clockSub = UI.label({ Text = "Day", TextSize = 13, TextColor3 = C.sub, Position = UDim2.fromOffset(48, 24), Size = UDim2.new(1, -54, 0, 16), Parent = clockPanel })
+	local daySky, duskSky, nightSky = Color3.fromRGB(120, 170, 230), Color3.fromRGB(236, 142, 108), Color3.fromRGB(28, 36, 74)
+	local function updateClock()
+		local t = game:GetService("Lighting").ClockTime
+		local h = math.floor(t)
+		local m = math.floor((t - h) * 60)
+		clockText.Text = string.format("%d:%02d %s", (h - 1) % 12 + 1, m, if h < 12 then "AM" else "PM")
+		local night = t < 5.5 or t >= 18.5
+		clockSub.Text = if t >= 5 and t < 7 then "Dawn" elseif t >= 17 and t < 19 then "Dusk" elseif night then "Night" else "Day"
+		-- the disc arcs across the little sky: the sun by day, the moon by night
+		local arc = if night then ((t - 18.5) % 24) / 11 else (t - 5.5) / 13
+		arc = math.clamp(arc, 0, 1)
+		sunDisc.Position = UDim2.fromOffset(4 + arc * 24, 24 - math.sin(arc * math.pi) * 14)
+		sunDisc.BackgroundColor3 = if night then Color3.fromRGB(226, 232, 250) else Color3.fromRGB(255, 214, 110)
+		local skyC = if night then nightSky elseif clockSub.Text == "Day" then daySky else duskSky
+		sky.BackgroundColor3 = skyC
+		bite.Visible = night -- a crescent: the sky colour eats one side of the moon
+		bite.BackgroundColor3 = skyC
+		bite.Position = UDim2.fromOffset(10, 4)
+	end
+	game:GetService("Lighting"):GetPropertyChangedSignal("ClockTime"):Connect(updateClock)
+	updateClock()
 
-workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(rescale)
-rescale()
-hintText()
-toast("Welcome to Nimbara! Chop trees, mine rocks, plant crops and build your sky island.", "level")
+	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(rescale)
+	rescale()
+	hintText()
+	toast("Welcome to Nimbara! Chop trees, mine rocks, plant crops and build your sky island.", "level")
+end
