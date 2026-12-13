@@ -1059,6 +1059,10 @@ end
 
 ---------------------------------------------------------------------------------------------------
 -- Island set pieces.
+-- The fishing pool's centre relative to the dock's start, and its radius (IslandService fills it with water).
+Models.DockPool = Vector3.new(22, -9, 0)
+Models.DockPoolRadius = 9
+
 function Models.dock(parent: Instance, cf: CFrame, length: number)
 	local m = model("Dock", nil)
 	local plank = { Material = Enum.Material.WoodPlanks, Color = Color3.fromRGB(140, 100, 66) }
@@ -1094,6 +1098,23 @@ function Models.dock(parent: Instance, cf: CFrame, length: number)
 	pe.Rotation = NumberRange.new(0, 360)
 	pe.RotSpeed = NumberRange.new(-8, 8)
 	pe.Parent = mist
+	-- billows of cloud cup the pool of cloud water below the dock's end: a rim of puffs half sunk in
+	-- the water and a soft belly underneath, so the pool reads as a cloud holding water
+	local pool = cf * CFrame.new(Models.DockPool)
+	local R = Models.DockPoolRadius
+	local cloud = { Material = Enum.Material.SmoothPlastic, CanCollide = false, CanQuery = false }
+	for k = 0, 17 do
+		local a = k / 18 * math.pi * 2 + rnd(rng, -0.1, 0.1)
+		local rr = R + rnd(rng, 0.2, 1.4)
+		local c = blob(m, pool * CFrame.new(math.cos(a) * rr, rnd(rng, 1.4, 2.4), math.sin(a) * rr), Vector3.new(rnd(rng, 4.5, 7), rnd(rng, 2.6, 3.8), rnd(rng, 4, 6)), cloud)
+		c.Color = Color3.fromRGB(244, 247, 255):Lerp(Color3.fromRGB(214, 226, 246), rng:NextNumber() * 0.6)
+	end
+	for k = 0, 6 do
+		local a = k / 7 * math.pi * 2
+		local d = if k == 0 then 0 else R * 0.55
+		local c = blob(m, pool * CFrame.new(math.cos(a) * d, -3.5 - rnd(rng, 0, 2), math.sin(a) * d), Vector3.new(rnd(rng, 9, 13), rnd(rng, 5, 7), rnd(rng, 9, 13)), cloud)
+		c.Color = Color3.fromRGB(226, 234, 250):Lerp(Color3.fromRGB(190, 204, 232), rng:NextNumber() * 0.5)
+	end
 	local spot = part(m, { Name = "FishSpot", Size = Vector3.new(2, 3, 5), CFrame = cf * CFrame.new(length - 1, 1.5, 0), Transparency = 1, CanCollide = false })
 	m.PrimaryPart = spot
 	m.Parent = parent

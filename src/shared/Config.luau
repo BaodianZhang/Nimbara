@@ -333,6 +333,17 @@ Config.Fishing = {
 	windowPerLevel = 0.02,
 	maxWindow = 2.3,
 	cooldown = 1.0,
+	-- after the hook, a reel bar: { zone width (share of the bar), seconds per sweep }. Rarer catches
+	-- fight harder: a narrower zone and a faster marker. Each rod tier widens the zone a little.
+	reel = {
+		Mistfin = { 0.28, 1.15 },
+		Glowgill = { 0.2, 0.95 },
+		Stormray = { 0.12, 0.72 },
+		Shard = { 0.16, 0.85 },
+		Driftwood = { 0.34, 1.3 },
+	},
+	reelPerRod = 0.03,
+	doubleOnPerfect = 0.25,
 	catches = {
 		{ id = "Mistfin", weight = 60, xp = 10, level = 1 },
 		{ id = "Glowgill", weight = 28, xp = 16, level = 1, weightPerLevel = 0.8 },

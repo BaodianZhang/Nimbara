@@ -48,7 +48,7 @@ local fishing: { [Player]: any } = {}
 local function castLine(player: Player, island)
 	local now = os.clock()
 	local st = fishing[player]
-	if st and (st.active or now < st.cooldownUntil) then
+	if st and (st.active or st.hooked or now < st.cooldownUntil) then
 		return
 	end
 	local lvl = Progress.level(player, "Gathering")
@@ -59,7 +59,9 @@ local function castLine(player: Player, island)
 	-- bobber dangling into the mist below the dock
 	local spot = island.dock.PrimaryPart
 	local tip = spot.Position + Vector3.new(2, 1, 0)
-	local bob = Models.part(island.folder.Features, { Name = "Bobber", Shape = Enum.PartType.Ball, Size = Vector3.one * 0.7, CFrame = CFrame.new(tip + Vector3.new(4, -9, 0)), Color = Color3.fromRGB(230, 60, 60), Material = Enum.Material.SmoothPlastic, CanCollide = false })
+	-- the float rides on the cloud-water pool below the dock
+	local floatAt = if island.pool then island.pool.surface + Vector3.new(-3, 0.25, rng:NextNumber(-2, 2)) else tip + Vector3.new(4, -9, 0)
+	local bob = Models.part(island.folder.Features, { Name = "Bobber", Shape = Enum.PartType.Ball, Size = Vector3.one * 0.7, CFrame = CFrame.new(floatAt), Color = Color3.fromRGB(230, 60, 60), Material = Enum.Material.SmoothPlastic, CanCollide = false })
 	local a0 = Instance.new("Attachment")
 	a0.Parent = bob
 	local anchor = Models.part(bob, { Size = Vector3.one * 0.1, CFrame = CFrame.new(tip), Transparency = 1, CanCollide = false })
@@ -131,32 +133,76 @@ function Gameplay.reel(player: Player)
 		Remotes.Fishing:FireClient(player, "result", "Too slow - it got away!")
 		return true
 	end
+	-- hooked: now the fish fights. The client runs a reel bar and reports how well it was timed.
 	local lvl = Progress.level(player, "Gathering")
 	local _, rod = Harvest.tool(player, "rod")
 	local c = rollCatch(lvl, rod.power)
+	local F = Config.Fishing
+	local R = F.reel[c.id] or { 0.24, 1 }
+	st.hooked = { c = c, at = now }
+	local name = if c.id == "Shard" then "Something glittering" elseif c.id == "Driftwood" then "Something heavy" else "A " .. Config.Items[c.id].name
+	if island and island.pool then
+		burst(island.pool.surface + Vector3.new(-3, 0.5, 0), Color3.fromRGB(220, 236, 255), 14)
+	end
+	Remotes.Fishing:FireClient(player, "hooked", {
+		name = name,
+		zone = math.min(0.5, R[1] + (rod.power - 1) * F.reelPerRod),
+		sweep = R[2],
+		rare = c.id == "Stormray" or c.id == "Shard" or c.id == "Glowgill",
+	})
+	return true
+end
+
+-- The reel bar's result. A miss lets the fish go; a perfect pull can land two.
+function Gameplay.land(player: Player, quality)
+	local st = fishing[player]
+	local h = st and st.hooked
+	if not h then
+		return false, "Nothing on the line"
+	end
+	st.hooked = nil
+	st.cooldownUntil = os.clock() + Config.Fishing.cooldown
+	local age = os.clock() - h.at
+	if age < 0.2 or age > 9 then
+		quality = "miss"
+	end
+	local c = h.c
+	if quality ~= "perfect" and quality ~= "good" then
+		Progress.addXP(player, "Gathering", 2)
+		Remotes.Fishing:FireClient(player, "result", "It slipped the hook!")
+		return true
+	end
+	local island = IslandService.get(player)
+	local perfect = quality == "perfect"
+	local count = if perfect and c.id ~= "Shard" and rng:NextNumber() < Config.Fishing.doubleOnPerfect then 2 else 1
 	local text
 	if c.id == "Shard" then
 		Progress.addShards(player, 1)
 		text = "You fished up a Sky Shard!"
 	elseif c.id == "Driftwood" then
-		Progress.addItem(player, "Wood", 2)
-		text = "Driftwood! +2 Sky Oak Log"
+		Progress.addItem(player, "Wood", 2 * count)
+		text = string.format("Driftwood! +%d Sky Oak Log", 2 * count)
 	else
-		Progress.addItem(player, c.id, 1)
-		text = "Caught a " .. Config.Items[c.id].name .. "!"
+		Progress.addItem(player, c.id, count)
+		text = if count > 1 then string.format("Perfect pull! Two %s!", Config.Items[c.id].name) else "Caught a " .. Config.Items[c.id].name .. "!"
 	end
-	Progress.addXP(player, "Gathering", c.xp)
+	Progress.addXP(player, "Gathering", math.floor(c.xp * (if perfect then 1.5 else 1)))
 	if island then
-		island.data.stats.fished += 1
-		burst(island.dock.PrimaryPart.Position + Vector3.new(6, -6, 0), Color3.fromRGB(200, 230, 255), 20)
+		island.data.stats.fished += count
+		if island.pool then
+			burst(island.pool.surface + Vector3.new(-3, 1, 0), Color3.fromRGB(200, 230, 255), 24)
+		end
 	end
-	Progress.challenge(player, "fish", 1)
+	Progress.challenge(player, "fish", count)
 	Remotes.Fishing:FireClient(player, "result", text, c.id)
 	return true
 end
 
 function Gameplay.cancelFishing(player: Player)
 	endFishing(player)
+	if fishing[player] then
+		fishing[player].hooked = nil
+	end
 	return true
 end
 

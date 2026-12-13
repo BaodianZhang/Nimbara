@@ -37,6 +37,7 @@ Remotes.Request = Request
 remotesFolder.Parent = ReplicatedStorage.Nimbara
 
 World.init()
+task.spawn(IslandService.buildSea)
 Progress.init(Remotes)
 Gameplay.init(Remotes)
 if World.hasPlaza() then
@@ -99,6 +100,9 @@ local handlers = {
 	end,
 	CancelFish = function(p)
 		return Gameplay.cancelFishing(p)
+	end,
+	Land = function(p, quality)
+		return Gameplay.land(p, if quality == "perfect" or quality == "good" then quality else "miss")
 	end,
 	Claim = function(p, idx)
 		return Progress.claim(p, idx)
@@ -383,6 +387,14 @@ task.spawn(function()
 		for _, player in Players:GetPlayers() do
 			local char = player.Character
 			local root = char and char:FindFirstChild("HumanoidRootPart")
+			local hum = char and char:FindFirstChildOfClass("Humanoid")
+			if root and hum and hum:GetState() == Enum.HumanoidStateType.Swimming then
+				local dock = IslandService.poolRescue(root.Position)
+				if dock then
+					char:PivotTo(dock)
+					root.AssemblyLinearVelocity = Vector3.zero
+				end
+			end
 			if root and root.Position.Y < Config.CloudSeaY then
 				local cf = spawnFor(player)
 				if cf then

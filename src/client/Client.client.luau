@@ -1141,14 +1141,21 @@ end)
 
 ---------------------------------------------------------------------------------------------------
 -- Fishing minigame
-local fishPanel = scaled(UI.panel({ Visible = false, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -170), Size = UDim2.fromOffset(340, 120), Parent = gui }))
-local fishText = UI.label({ Text = "", FontFace = UI.Bold, TextSize = 22, TextXAlignment = Enum.TextXAlignment.Center, Position = UDim2.fromOffset(0, 12), Size = UDim2.new(1, 0, 0, 28), Parent = fishPanel })
-local fishBtn = UI.button("Reel in!", C.gold, nil, { Size = UDim2.fromOffset(150, 46), AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, -40, 0, 56), TextSize = 20, Parent = fishPanel })
+-- Wait out the nibbles (reeling on one scares the fish), hook it when it really bites, then time
+-- the reel bar: stop the marker in the zone. Rarer fish fight with a narrower zone and a faster marker.
+local fishPanel = scaled(UI.panel({ Visible = false, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -170), Size = UDim2.fromOffset(360, 150), Parent = gui }))
+local fishText = UI.label({ Text = "", FontFace = UI.Bold, TextSize = 22, TextXAlignment = Enum.TextXAlignment.Center, Position = UDim2.fromOffset(0, 10), Size = UDim2.new(1, 0, 0, 28), Parent = fishPanel })
+local fishSub = UI.label({ Text = "", TextSize = 14, TextColor3 = C.sub, TextXAlignment = Enum.TextXAlignment.Center, Position = UDim2.fromOffset(0, 38), Size = UDim2.new(1, 0, 0, 18), Parent = fishPanel })
+local reelBar = new("Frame", { Visible = false, BackgroundColor3 = Color3.fromRGB(30, 40, 56), BorderSizePixel = 0, Position = UDim2.new(0, 20, 0, 62), Size = UDim2.new(1, -40, 0, 18), Parent = fishPanel }, { UI.corner(9) })
+local reelZone = new("Frame", { BackgroundColor3 = C.good, BackgroundTransparency = 0.25, BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0), Size = UDim2.fromScale(0.25, 1), Parent = reelBar }, { UI.corner(9) })
+local reelSweet = new("Frame", { BackgroundColor3 = C.gold, BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0), Size = UDim2.fromScale(0.4, 1), Parent = reelZone }, { UI.corner(9) })
+local reelMarker = new("Frame", { BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0, 0.5), Size = UDim2.new(0, 6, 1, 10), ZIndex = 3, Parent = reelBar }, { UI.corner(3) })
+local fishBtn = UI.button("Reel in!", C.gold, nil, { Size = UDim2.fromOffset(150, 46), AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, -40, 0, 92), TextSize = 20, Parent = fishPanel })
 UI.button("Stop", C.panel2, function()
 	FishContext.Enabled = false
 	fishPanel.Visible = false
 	act("CancelFish")()
-end, { Size = UDim2.fromOffset(70, 46), AnchorPoint = Vector2.new(0, 0), Position = UDim2.new(0.5, 42, 0, 56), TextColor3 = C.text, Parent = fishPanel })
+end, { Size = UDim2.fromOffset(70, 46), AnchorPoint = Vector2.new(0, 0), Position = UDim2.new(0.5, 42, 0, 92), TextColor3 = C.text, Parent = fishPanel })
 local touchReel = FishContext.Reel:FindFirstChild("Touch")
 if touchReel then
 	touchReel.UIButton = fishBtn
@@ -1156,23 +1163,56 @@ end
 local fishToken = 0
 local fishing = false
 local biteAt = 0
+local nibbleUntil = 0
+local reeling = nil -- { zone, center, sweep, t0 } while the reel bar runs
+
+local function reelX(): number
+	local u = ((os.clock() - reeling.t0) / reeling.sweep) % 2
+	return if u < 1 then u else 2 - u
+end
 
 local function reel()
+	if reeling then
+		-- stop the marker: inside the gold heart is perfect, inside the green is good
+		local d = math.abs(reelX() - reeling.center)
+		local quality = if d <= reeling.zone * 0.2 then "perfect" elseif d <= reeling.zone / 2 then "good" else "miss"
+		reeling = nil
+		FishContext.Enabled = false
+		fishText.Text = if quality == "perfect" then "PERFECT PULL!" elseif quality == "good" then "Landing it..." else "The line goes slack..."
+		fishText.TextColor3 = if quality == "miss" then C.sub else C.gold
+		Sfx.play("swing", nil, 0.6, if quality == "perfect" then 1.3 else 1)
+		act("Land", quality)()
+		return
+	end
 	if not fishing then
 		return
 	end
 	fishing = false
 	FishContext.Enabled = false
-	fishText.Text = "Reeling..."
+	fishText.Text = "Setting the hook..."
 	act("Reel")()
 end
 FishContext.Reel.Pressed:Connect(reel)
+
+RunService.RenderStepped:Connect(function()
+	if reeling and not fishPanel.Visible then
+		reeling = nil -- stopped from the panel
+	end
+	if reeling then
+		reelMarker.Position = UDim2.fromScale(reelX(), 0.5)
+		if os.clock() - reeling.t0 > 6 then
+			reel() -- the fish tires of waiting: a late pull counts where the marker is
+		end
+	end
+end)
 
 Remotes.Fishing.OnClientEvent:Connect(function(kind, a, b)
 	if kind == "cast" then
 		fishToken += 1
 		local token = fishToken
 		fishing = true
+		reeling = nil
+		reelBar.Visible = false
 		biteAt = os.clock() + a
 		FishContext.Enabled = true
 		if building then
@@ -1181,12 +1221,33 @@ Remotes.Fishing.OnClientEvent:Connect(function(kind, a, b)
 		fishPanel.Visible = true
 		fishText.Text = "Waiting for a bite..."
 		fishText.TextColor3 = C.text
+		fishSub.Text = "Nibbles aren't bites - wait for the float to go under"
+		fishBtn.Text = "Hook!"
 		fishBtn.BackgroundColor3 = Color3.fromRGB(70, 78, 92)
 		Sfx.play("swing", nil, 0.5, 0.8)
+		-- a few teasing nibbles before the real bite
+		local rngN = Random.new()
+		for _ = 1, rngN:NextInteger(0, 3) do
+			local at = rngN:NextNumber(0.6, math.max(0.7, a - 0.7))
+			task.delay(at, function()
+				if token == fishToken and fishing and os.clock() < biteAt - 0.4 then
+					nibbleUntil = os.clock() + 0.35
+					fishText.Text = "...a nibble"
+					fishText.TextColor3 = C.sub
+					Sfx.play("splash", nil, 0.25, 1.8)
+					task.delay(0.6, function()
+						if token == fishToken and fishing and os.clock() < biteAt then
+							fishText.Text = "Waiting for a bite..."
+							fishText.TextColor3 = C.text
+						end
+					end)
+				end
+			end)
+		end
 		task.delay(a, function()
 			if token == fishToken and fishing then
 				Sfx.play("splash", nil, 0.8, 1.2)
-				fishText.Text = "BITE! Reel in now!"
+				fishText.Text = "BITE! Hook it now!"
 				fishText.TextColor3 = C.gold
 				fishBtn.BackgroundColor3 = C.gold
 			end
@@ -1196,8 +1257,23 @@ Remotes.Fishing.OnClientEvent:Connect(function(kind, a, b)
 				reel()
 			end
 		end)
+	elseif kind == "hooked" then
+		-- the fight: stop the sweeping marker inside the zone
+		reeling = { zone = a.zone, sweep = a.sweep, center = Random.new():NextNumber(0.2 + a.zone / 2, 0.8 - a.zone / 2), t0 = os.clock() }
+		reelZone.Size = UDim2.fromScale(a.zone, 1)
+		reelZone.Position = UDim2.fromScale(reeling.center, 0)
+		reelBar.Visible = true
+		fishText.Text = a.name .. " is on the line!"
+		fishText.TextColor3 = if a.rare then C.gold else C.text
+		fishSub.Text = "Reel when the marker crosses the zone - gold for a perfect pull"
+		fishBtn.Text = "Reel!"
+		fishBtn.BackgroundColor3 = C.good
+		FishContext.Enabled = true
+		Sfx.play("splash", nil, 0.9, 0.9)
 	elseif kind == "result" then
 		fishing = false
+		reeling = nil
+		reelBar.Visible = false
 		FishContext.Enabled = false
 		fishPanel.Visible = false
 		toast(a, if b then "gain" else "error")
@@ -1241,7 +1317,9 @@ RunService.RenderStepped:Connect(function()
 		elseif p:GetAttribute("Spin") then
 			p.CFrame = CFrame.new(base.Position + Vector3.new(0, math.sin(t * 1.5) * 0.4, 0)) * CFrame.Angles(0, t * 0.8, 0) * CFrame.Angles(math.rad(45), 0, math.rad(45))
 		else
-			local dip = if fishing and t >= biteAt then -0.9 + math.sin(t * 18) * 0.3 else math.sin(t * 2.5) * 0.25
+			local dip = if fishing and t >= biteAt then -0.9 + math.sin(t * 18) * 0.3
+				elseif t < nibbleUntil then -0.3 + math.sin(t * 34) * 0.12
+				else math.sin(t * 2.5) * 0.25
 			p.CFrame = base + Vector3.new(0, dip, 0)
 		end
 	end

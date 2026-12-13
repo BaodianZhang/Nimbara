@@ -257,6 +257,9 @@ local function buildDock(island)
 	if old then
 		old:Destroy()
 	end
+	if island.pool then -- the island grew: drain the old pool before the dock moves out
+		Terrain:FillCylinder(island.pool.cf, 6, island.pool.radius + 2, Enum.Material.Air)
+	end
 	local r = IslandService.radius(island)
 	local start = IslandService.groundAt(world(island, Vector3.new(r - 8, 0, -4)))
 	local cf = CFrame.new(start + Vector3.new(0, 0.5, 0))
@@ -264,6 +267,83 @@ local function buildDock(island)
 	local p = prompt(dock.PrimaryPart, "Cast Line", "Cloud Sea Fishing", 0, "Fish")
 	p.MaxActivationDistance = 9
 	island.dock = dock
+	-- a pool of cloud water hangs below the end of the dock, cupped in billows of cloud (Models.dock)
+	local poolCF = cf * CFrame.new(Models.DockPool.X, Models.DockPool.Y, Models.DockPool.Z)
+	Terrain:FillCylinder(poolCF, 4, Models.DockPoolRadius, Enum.Material.Water)
+	local waterParams = RaycastParams.new()
+	waterParams.FilterType = Enum.RaycastFilterType.Include
+	waterParams.FilterDescendantsInstances = { Terrain }
+	waterParams.IgnoreWater = false
+	local hit = workspace:Raycast(poolCF.Position + Vector3.new(-3, 8, 0), Vector3.new(0, -16, 0), waterParams)
+	island.pool = {
+		cf = poolCF,
+		radius = Models.DockPoolRadius,
+		surface = if hit then hit.Position else poolCF.Position + Vector3.new(0, 2, 0),
+		dockCF = cf * CFrame.new(12, 3.5, 0),
+	}
+end
+
+-- Cloud water: pale sky-blue, mirror-bright, slow rolling waves.
+Terrain.WaterColor = Color3.fromRGB(150, 192, 230)
+Terrain.WaterTransparency = 0.2
+Terrain.WaterReflectance = 0.65
+Terrain.WaterWaveSize = 0.35
+Terrain.WaterWaveSpeed = 8
+
+-- The cloud sea far below every island: an ocean of cloud water, seen through thin drifting mist.
+-- Its surface (y 36) sits under every terrain clear (which reach down to y 40), so islands
+-- being built or removed never cut holes in it. Falling players are rescued long before it.
+local SEA_TOP, SEA_SIZE = 36, 4096
+function IslandService.buildSea()
+	local step = 1024
+	for x = -SEA_SIZE / 2, SEA_SIZE / 2 - step, step do
+		for z = -SEA_SIZE / 2, SEA_SIZE / 2 - step, step do
+			Terrain:FillBlock(CFrame.new(x + step / 2, SEA_TOP - 4, z + step / 2), Vector3.new(step, 8, step), Enum.Material.Water)
+			task.wait()
+		end
+	end
+	-- the old flat cloud sheets are retired (their straight edges showed against the water)
+	local sheets = workspace:FindFirstChild("CloudSea")
+	if sheets then
+		for _, p in sheets:GetDescendants() do
+			if p:IsA("BasePart") then
+				p.CanCollide = false
+				p.Transparency = 1
+			end
+		end
+	end
+	-- banks of cloud drifting low over the water, so the sea reads as made of sky
+	local banks = Instance.new("Folder")
+	banks.Name = "CloudBanks"
+	local rng = Random.new(2024)
+	local puff = { Material = Enum.Material.SmoothPlastic, CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false }
+	for _ = 1, 46 do
+		local a = rng:NextNumber(0, math.pi * 2)
+		local d = rng:NextNumber(120, 1500)
+		local c = Vector3.new(math.cos(a) * d, SEA_TOP + rng:NextNumber(4, 30), math.sin(a) * d)
+		local span = rng:NextNumber(40, 110)
+		for _ = 1, rng:NextInteger(4, 8) do
+			local o = Vector3.new(rng:NextNumber(-0.5, 0.5) * span, rng:NextNumber(-2, 6), rng:NextNumber(-0.3, 0.3) * span)
+			local w = rng:NextNumber(0.3, 0.6) * span
+			local p = Models.blob(banks, CFrame.new(c + o), Vector3.new(w, w * rng:NextNumber(0.28, 0.42), w * rng:NextNumber(0.6, 0.9)), puff)
+			p.Color = Color3.fromRGB(250, 252, 255):Lerp(Color3.fromRGB(206, 218, 240), rng:NextNumber() * 0.7)
+		end
+	end
+	banks.Parent = workspace
+end
+
+-- Someone swimming in a dock pool is lifted back onto the dock.
+function IslandService.poolRescue(pos: Vector3): CFrame?
+	for _, island in slots do
+		local pool = island.pool
+		if pool then
+			local d = pos - pool.cf.Position
+			if Vector3.new(d.X, 0, d.Z).Magnitude < pool.radius + 3 and math.abs(d.Y) < 10 then
+				return pool.dockCF
+			end
+		end
+	end
+	return nil
 end
 
 local function spawnNodes(island)
