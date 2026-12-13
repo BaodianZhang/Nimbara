@@ -125,16 +125,19 @@ local function applyHealth(player: Player)
 	end
 end
 
--- Holds the equipped weapon in the right hand while on the Gale Spire.
+-- In a combat zone the equipped blade is worn: drawn in the right hand, or sheathed across the back
+-- with the hilt over the right shoulder (player attribute "Drawn").
 local function updateHeldWeapon(player: Player)
 	local char = player.Character
 	local hand = char and char:FindFirstChild("RightHand")
-	if not hand then
+	local torso = char and char:FindFirstChild("UpperTorso")
+	if not hand or not torso then
 		return
 	end
 	local want = if player:GetAttribute("InRaid") then weaponOf(player) else nil
+	local drawn = player:GetAttribute("Drawn") == true
 	local current = char:FindFirstChild("Weapon")
-	if current and current:GetAttribute("Id") == want then
+	if current and current:GetAttribute("Id") == want and current:GetAttribute("Drawn") == drawn then
 		return
 	end
 	if current then
@@ -143,18 +146,48 @@ local function updateHeldWeapon(player: Player)
 	if want then
 		local w = Models.weapon(want)
 		w:SetAttribute("Id", want)
-		w:PivotTo(hand.CFrame)
+		w:SetAttribute("Drawn", drawn)
 		local grip = Instance.new("Motor6D")
 		grip.Name = "WeaponGrip"
-		grip.Part0 = hand
 		grip.Part1 = w.PrimaryPart
-		grip.C0 = CFrame.new(0, -0.25, -0.1) * CFrame.Angles(math.rad(-90), 0, 0)
-		grip.Parent = hand
+		if drawn then
+			grip.Part0 = hand
+			grip.C0 = CFrame.new(0, -0.25, -0.1) * CFrame.Angles(math.rad(-90), 0, 0)
+			grip.Parent = hand
+		else
+			grip.Part0 = torso
+			grip.C0 = CFrame.new(0.75, 0.85, 0.62) * CFrame.Angles(0, 0, math.rad(145))
+			grip.Parent = torso
+		end
+		w:PivotTo(grip.Part0.CFrame * grip.C0)
 		w.Parent = char
 		w.Destroying:Connect(function()
 			grip:Destroy()
 		end)
 	end
+end
+
+local function autoDraw(player: Player)
+	if player:GetAttribute("Drawn") ~= true and weaponOf(player) then
+		player:SetAttribute("Drawn", true)
+		updateHeldWeapon(player)
+	end
+end
+
+-- Draw or sheathe the blade. Attacking draws it too.
+function Combat.draw(player: Player, on)
+	if not weaponOf(player) then
+		return false, "No blade equipped - forge one at the Sky Forge in the plaza"
+	end
+	if type(on) ~= "boolean" then
+		on = player:GetAttribute("Drawn") ~= true
+	end
+	if on and not player:GetAttribute("InRaid") then
+		return false, "Blades come out only where there's fighting: the arena, the raid, the Thornwild or the Practice Yard"
+	end
+	player:SetAttribute("Drawn", on)
+	updateHeldWeapon(player)
+	return true, on
 end
 
 function Combat.equip(player: Player, id)
@@ -278,6 +311,9 @@ local function spawnEnemy(kind: string, pos: Vector3, home: Vector3, opts: any?)
 		wanderTo = nil,
 		phase = rng:NextNumber(0, 6),
 		hitters = {},
+		flank = rng:NextNumber(-1, 1), -- which side it closes in from
+		orbit = if rng:NextNumber() < 0.5 then -1 else 1, -- which way it circles while waiting
+		roam = rng:NextNumber(6, 14), -- how far it wanders from home
 	}
 	enemies[m] = e
 	return e
@@ -329,6 +365,18 @@ local function damageEnemy(e, amount: number, player: Player, crit: boolean?)
 		return
 	end
 	amount = math.floor(amount + 0.5)
+	if e.def.dummy then
+		-- practice dummies show the numbers but pay nothing and never fall: they stuff themselves
+		-- back to full when emptied, and mend a few seconds after the last hit
+		e.hp -= amount
+		if e.hp <= 0 then
+			e.hp = e.max
+		end
+		e.lastHit = os.clock()
+		e.model:SetAttribute("HP", e.hp)
+		Remotes.Combat:FireAllClients("hit", e.root.Position + Vector3.new(rng:NextNumber(-0.6, 0.6), 1.5, rng:NextNumber(-0.6, 0.6)), amount, e.model, player, crit)
+		return
+	end
 	e.hp -= amount
 	e.hitters[player] = (e.hitters[player] or 0) + amount
 	e.model:SetAttribute("HP", math.max(0, e.hp))
@@ -415,6 +463,7 @@ function Combat.attack(player: Player, dir)
 	end
 	local now = os.clock()
 	fightAt[player] = now
+	autoDraw(player)
 	local c = combo[player] or { n = 0, at = 0 }
 	local recovery = if c.n == 3 then CC.FinisherRecovery else CC.SwingCooldown
 	if now - (lastSwing[player] or 0) < recovery - 0.08 then
@@ -478,6 +527,7 @@ function Combat.ability(player: Player, id, dir)
 	end
 	ready[id] = now + def.cooldown
 	fightAt[player] = now
+	autoDraw(player)
 	local dmg = weaponDamage(player) * def.mult
 	Remotes.Combat:FireAllClients("ability", player, id)
 	if id == "GaleDash" then
@@ -610,12 +660,28 @@ end
 
 local function stepMob(e, dt: number, now: number)
 	local def = e.def
+	if def.dummy then
+		if e.hp < e.max and os.clock() - (e.lastHit or 0) > 4 then
+			e.hp = e.max
+			e.model:SetAttribute("HP", e.hp)
+		end
+		return
+	end
 	if e.charging then
 		stepCharge(e, now)
 		return
 	end
+	if e.stunUntil and now < e.stunUntil then
+		-- dazed: the wind-up is lost and it stands reeling until it shakes it off
+		if e.lane then
+			e.lane:Destroy()
+			e.lane = nil
+		end
+		e.windup, e.chargeTo, e.slamAt = nil, nil, nil
+		return
+	end
 	local targetRoot = e.target and aliveRoot(e.target)
-	if not targetRoot or not inZone(targetRoot.Position, e.zone) or (targetRoot.Position - e.pos).Magnitude > e.aggro * 1.5 then
+	if not targetRoot or not inZone(targetRoot.Position, e.zone) or (targetRoot.Position - e.pos).Magnitude > e.aggro * (def.leash or 1.5) then
 		e.target = nil
 		targetRoot = nil
 		local p = nearestPlayer(e.pos, e.aggro, e.zone)
@@ -625,10 +691,24 @@ local function stepMob(e, dt: number, now: number)
 		end
 	end
 	local goal
+	e.circling = false
 	if targetRoot then
 		local to = flat(targetRoot.Position - e.pos)
+		local waiting = now < (mobTurn[e.target] or 0) or now < e.nextAttack
+		if rng:NextNumber() < dt * 0.2 then
+			e.orbit = -e.orbit -- now and then it changes direction, so its circling isn't predictable
+		end
 		if to.Magnitude > def.range - 1 then
-			goal = targetRoot.Position - to.Unit * (def.range - 1.5)
+			-- each monster closes in along its own line, so a pack fans out around its prey instead
+			-- of queueing up behind one another
+			local side = if to.Magnitude > def.range + 6 then e.flank * 0.85 else e.flank * 0.4
+			local approach = CFrame.Angles(0, side, 0):VectorToWorldSpace(to.Unit)
+			goal = targetRoot.Position - approach * (def.range - 1.5)
+		elseif waiting and not e.windup and to.Magnitude > 0.1 then
+			-- not its turn yet: circle the prey at the edge of reach, looking for an opening
+			local around = CFrame.Angles(0, e.orbit * 0.5, 0):VectorToWorldSpace(-to.Unit)
+			goal = targetRoot.Position + around * (def.range + 0.5)
+			e.circling = true
 		end
 		-- wind up (flash and rear back), then lunge: a clear tell that can be dodged
 		-- a pack takes turns: attacks on the same player are spaced out, so a crowd stays readable
@@ -684,10 +764,16 @@ local function stepMob(e, dt: number, now: number)
 		end
 	else
 		if not e.wanderTo or flat(e.wanderTo - e.pos).Magnitude < 2 then
-			local a = rng:NextNumber(0, math.pi * 2)
-			e.wanderTo = e.home + Vector3.new(math.cos(a), 0, math.sin(a)) * rng:NextNumber(2, 9)
+			-- roam its own patch: pick a spot, amble there, pause and look around, move on
+			if not e.idleUntil then
+				e.idleUntil = now + rng:NextNumber(0.8, 3.2)
+			elseif now >= e.idleUntil then
+				local a = rng:NextNumber(0, math.pi * 2)
+				e.wanderTo = e.home + Vector3.new(math.cos(a), 0, math.sin(a)) * rng:NextNumber(3, e.roam)
+				e.idleUntil = nil
+			end
 		end
-		goal = e.wanderTo
+		goal = if e.idleUntil then nil else e.wanderTo
 		if e.lane then
 			-- lost its prey mid wind-up: stand down
 			e.lane:Destroy()
@@ -697,11 +783,22 @@ local function stepMob(e, dt: number, now: number)
 	if def.charge and e.windup then
 		goal = nil -- plants its hooves while it paws the ground
 	end
-	local speed = if targetRoot then def.speed else def.speed * 0.35
+	local speed = if not targetRoot then def.speed * 0.35 elseif e.circling then def.speed * 0.5 else def.speed
 	if goal then
 		local to = flat(goal - e.pos)
 		if to.Magnitude > 0.05 then
 			e.pos += to.Unit * math.min(to.Magnitude, speed * dt)
+		end
+	end
+	-- keep a little room between monsters so they never stack inside each other
+	for _, o in enemies do
+		if o ~= e and o.kind ~= "Boss" and o.zone == e.zone then
+			local d = flat(e.pos - o.pos)
+			local room = (e.radius + o.radius) * 0.9 + 1
+			if d.Magnitude < room then
+				local push = if d.Magnitude > 0.01 then d.Unit else Vector3.new(math.cos(e.phase), 0, math.sin(e.phase))
+				e.pos += push * math.min(room - d.Magnitude, 8 * dt)
+			end
 		end
 	end
 	-- stay over the island
@@ -713,7 +810,7 @@ local function stepMob(e, dt: number, now: number)
 	local bob = if def.ground then 0 else math.sin(now * (if def.poise then 1.2 else 2.2) + e.phase) * (if def.poise then 0.25 else 0.5)
 	local y = floatHeight(e.pos, e.hover) + bob
 	e.pos = Vector3.new(e.pos.X, y, e.pos.Z)
-	local face = if e.windup and e.chargeDir then e.chargeDir elseif targetRoot then flat(targetRoot.Position - e.pos) else flat((goal or e.pos + Vector3.zAxis) - e.pos)
+	local face = if e.windup and e.chargeDir then e.chargeDir elseif targetRoot then flat(targetRoot.Position - e.pos) else flat((goal or e.pos + e.root.CFrame.LookVector) - e.pos)
 	if def.ground and face.Magnitude < 0.1 then
 		face = flat(e.root.CFrame.LookVector)
 	end
@@ -747,6 +844,183 @@ local function stepMob(e, dt: number, now: number)
 		cf *= CFrame.new(0, 0, -math.sin((now - e.lunge) / 0.25 * math.pi) * 2.6)
 	end
 	e.root.CFrame = cf
+end
+
+---------------------------------------------------------------------------------------------------
+-- Sword arts: each blade's own special move (Config.Arts). The client sends the monster it is
+-- locked on to; it is used only if it is real and in reach. Hit timings match the client effects.
+local artReady: { [Player]: number } = {}
+
+function Combat.art(player: Player, dir, target)
+	local root = aliveRoot(player)
+	local w = weaponOf(player)
+	local def = w and Config.Arts[w]
+	if not root then
+		return false
+	end
+	if not player:GetAttribute("InRaid") then
+		return false, "Sword arts work in combat zones"
+	end
+	if not def then
+		return false, "Bare hands have no art - forge a blade at the Sky Forge"
+	end
+	local now = os.clock()
+	if now < (artReady[player] or 0) - 0.1 then
+		return false
+	end
+	artReady[player] = now + def.cooldown
+	fightAt[player] = now
+	autoDraw(player)
+	local look = facing(root, dir)
+	local dmg = weaponDamage(player) * def.mult
+	local start = root.Position
+	local te = if typeof(target) == "Instance" then enemies[target] else nil
+	if te and (flat(te.root.Position - start).Magnitude > (def.range or 12) + (te.radius or 1.5) + 4 or math.abs(te.root.Position.Y - start.Y) > 20) then
+		te = nil
+	end
+	if not te then
+		local list = enemiesNear(start, def.range or def.radius or 12, look, 0.2)
+		te = list[1] and list[1].e
+	end
+	local function strike(e, amount: number)
+		if enemies[e.model] then
+			local crit = rollCrit(player)
+			damageEnemy(e, if crit then amount * 1.5 else amount, player, crit)
+		end
+	end
+	local kind = def.kind
+	local at = if te then ground(te.root.Position) else ground(start + look * math.min(8, def.range or 8))
+	if kind == "bonk" then
+		if te and flat(te.root.Position - start).Magnitude > def.range + te.radius then
+			te = nil -- nothing in reach: the smash lands in front anyway
+		end
+		if not te then
+			at = ground(start + look * 4)
+		end
+		Remotes.Combat:FireAllClients("art", player, w, at, te and te.model)
+		task.delay(0.28, function()
+			if te and enemies[te.model] then
+				strike(te, dmg)
+				if te.kind ~= "Boss" then
+					local stun = def.stun * (if te.def.poise then 0.5 else 1)
+					te.stunUntil = os.clock() + stun
+					Remotes.Combat:FireAllClients("stun", te.model, stun)
+				end
+			end
+		end)
+	elseif kind == "line" then
+		-- a fissure tears forward from the blade's point
+		local finish = start + look * def.range
+		Remotes.Combat:FireAllClients("art", player, w, ground(start + look * 2), ground(finish))
+		task.delay(0.3, function()
+			for _, e in enemies do
+				if segDist(e.root.Position, start, finish) <= def.width / 2 + e.radius * 0.6 and math.abs(e.root.Position.Y - start.Y) < 12 then
+					strike(e, dmg)
+				end
+			end
+		end)
+	elseif kind == "ring" then
+		Remotes.Combat:FireAllClients("art", player, w, ground(start), def.radius)
+		task.delay(0.18, function()
+			local r = aliveRoot(player)
+			for _, cand in enemiesNear(if r then r.Position else start, def.radius) do
+				strike(cand.e, dmg)
+			end
+		end)
+	elseif kind == "cone" then
+		Remotes.Combat:FireAllClients("art", player, w, ground(start), look)
+		task.delay(0.22, function()
+			local wounded = {}
+			for _, cand in enemiesNear(start, def.range, look, 0.45) do
+				strike(cand.e, dmg)
+				table.insert(wounded, cand.e)
+			end
+			-- the thorns leave wounds that keep bleeding for a few seconds
+			for _ = 1, def.bleed do
+				task.wait(0.6)
+				for _, e in wounded do
+					if enemies[e.model] then
+						damageEnemy(e, weaponDamage(player) * def.bleedMult, player)
+						Remotes.Combat:FireAllClients("bleed", e.model)
+					end
+				end
+			end
+		end)
+	elseif kind == "chain" then
+		-- the bolt strikes the target, then leaps to the nearest monsters it hasn't struck yet
+		local chain, struck = {}, {}
+		local cur = te
+		if cur then
+			table.insert(chain, cur)
+			struck[cur] = true
+			for _ = 1, def.chains do
+				local best, bestD = nil, def.chainRange
+				for _, o in enemies do
+					if not struck[o] then
+						local d = (o.root.Position - cur.root.Position).Magnitude
+						if d < bestD then
+							best, bestD = o, d
+						end
+					end
+				end
+				if not best then
+					break
+				end
+				struck[best] = true
+				table.insert(chain, best)
+				cur = best
+			end
+		end
+		local points = {}
+		for _, e in chain do
+			table.insert(points, e.root.Position)
+		end
+		Remotes.Combat:FireAllClients("art", player, w, at, points)
+		task.delay(0.35, function()
+			if #chain == 0 then
+				for _, cand in enemiesNear(at, 4) do
+					strike(cand.e, dmg)
+				end
+			end
+			for i, e in chain do
+				strike(e, if i == 1 then dmg else weaponDamage(player) * def.chainMult)
+			end
+		end)
+	elseif kind == "storm" or kind == "void" then
+		Remotes.Combat:FireAllClients("art", player, w, at, def.radius)
+		local gap = if kind == "storm" then 0.32 else 0.2
+		task.spawn(function()
+			task.wait(0.3)
+			for _ = 1, def.ticks do
+				for _, cand in enemiesNear(at, def.radius) do
+					local e = cand.e
+					if kind == "storm" and e.kind ~= "Boss" and not e.def.poise then
+						local pull = flat(at - e.pos)
+						if pull.Magnitude > 2 then
+							e.pos += pull.Unit * math.min(1.6, pull.Magnitude - 2)
+						end
+					end
+					strike(e, dmg)
+				end
+				task.wait(gap)
+			end
+			if kind == "void" then
+				-- the rifts collapse: everything is dragged to the centre and crushed
+				task.wait(0.25)
+				for _, cand in enemiesNear(at, def.radius + 2) do
+					local e = cand.e
+					if e.kind ~= "Boss" and not e.def.poise then
+						local pull = flat(at - e.pos)
+						if pull.Magnitude > 1.5 then
+							e.pos += pull.Unit * (pull.Magnitude - 1.5)
+						end
+					end
+					strike(e, weaponDamage(player) * def.finale)
+				end
+			end
+		end)
+	end
+	return true, def.cooldown
 end
 
 ---------------------------------------------------------------------------------------------------
@@ -1074,7 +1348,7 @@ local function buildRaidIsland()
 	pp.MaxActivationDistance = 12
 	raidSpawn = CFrame.lookAt(rp + Vector3.new(0, 4, -8), Vector3.new(RAID_CENTER.X, rp.Y + 4, RAID_CENTER.Z))
 	-- portal on the plaza edge facing the spire
-	local pz = ground(Vector3.new(0, Config.IslandTopY, -22))
+	local pz = ground(Vector3.new(0, Config.IslandTopY, -62))
 	if workspace:GetAttribute("ServerMode") ~= "island" then -- private island servers have no plaza
 		local plazaPortal = Models.portal(decor, CFrame.lookAt(pz, Vector3.new(0, pz.Y, 0)), Color3.fromRGB(170, 150, 255), "Gale Spire  -  Raid")
 		local p2 = IslandService.prompt(plazaPortal.PrimaryPart, "Travel", "Gale Spire (raid)", 0, "Portal")
@@ -1090,6 +1364,20 @@ end
 -- In a fight: swung, used an ability or got hit in the last few seconds.
 function Combat.inCombat(player: Player): boolean
 	return os.clock() - (fightAt[player] or -100) < Combat.FightLock
+end
+
+-- A monster has this player as its prey and is close: no foraging or digging with a beast on you.
+function Combat.threatened(player: Player): boolean
+	local root = aliveRoot(player)
+	if not root then
+		return false
+	end
+	for _, e in enemies do
+		if e.target == player and e.kind ~= "Boss" and flat(e.pos - root.Position).Magnitude < 22 then
+			return true
+		end
+	end
+	return false
 end
 
 function Combat.fightLockLeft(player: Player): number
@@ -1175,6 +1463,7 @@ function Combat.init(remotes)
 	Players.PlayerRemoving:Connect(function(p)
 		lastSwing[p], lastEat[p], lastHurt[p], fightAt[p] = nil, nil, nil, nil
 		combo[p], invulnUntil[p], dodgeReady[p], critBuffUntil[p], abilityReady[p], mobTurn[p] = nil, nil, nil, nil, nil, nil
+		artReady[p] = nil
 		if boss then
 			boss.hitters[p] = nil
 		end
@@ -1203,6 +1492,16 @@ function Combat.init(remotes)
 				local inside = root ~= nil and inAnyZone(root.Position)
 				if player:GetAttribute("InRaid") ~= inside then
 					player:SetAttribute("InRaid", inside)
+					if not inside then
+						player:SetAttribute("Drawn", false) -- leaving a combat zone puts the blade away
+					else
+						-- and stepping into one packs away the axe or pickaxe
+						player:SetAttribute("Held", nil)
+						local t = player.Character and player.Character:FindFirstChild("HeldTool")
+						if t then
+							t:Destroy()
+						end
+					end
 				end
 				if root then
 					updateHeldWeapon(player)

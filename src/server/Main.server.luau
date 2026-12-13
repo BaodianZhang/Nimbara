@@ -173,6 +173,15 @@ local handlers = {
 	Ability = function(p, id, dir)
 		return Combat.ability(p, id, dir)
 	end,
+	Art = function(p, dir, target)
+		return Combat.art(p, dir, target)
+	end,
+	Draw = function(p, on)
+		return Combat.draw(p, on)
+	end,
+	Hold = function(p, slot)
+		return Harvest.hold(p, slot)
+	end,
 	Strike = function(p, quality)
 		return Harvest.strike(p, if quality == "perfect" or quality == "good" then quality else "miss")
 	end,

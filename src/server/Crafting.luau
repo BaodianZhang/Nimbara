@@ -1,4 +1,4 @@
--- Crafting at the island workbench.
+-- Crafting at the island workbench, and blades at the Sky Forge (Crafting.forgeAt, set by the hub).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Nimbara.Config)
 local DataService = require(script.Parent.DataService)
@@ -21,6 +21,14 @@ function Crafting.craft(player: Player, out, count)
 	if Progress.level(player, "Crafting") < recipe.level then
 		return false, "Requires Crafting level " .. recipe.level
 	end
+	if recipe.cat == "Blades" then
+		-- blades need the Sky Forge's fire: only at the forge in the plaza
+		local char = player.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart")
+		if not Crafting.forgeAt or not root or (root.Position - Crafting.forgeAt).Magnitude > 30 then
+			return false, "Blades are forged at the Sky Forge in the Sky Plaza"
+		end
+	end
 	count = math.clamp(math.floor(tonumber(count) or 1), 1, 10)
 	-- craft as many as the materials allow, up to the requested count
 	local made = 0
@@ -40,8 +48,11 @@ function Crafting.craft(player: Player, out, count)
 	local def = Config.Items[recipe.out]
 	Progress.notify(player, string.format("Crafted %s%s", if got > 1 then got .. "x " else "", def.name), "gain")
 	-- the first weapon or armour you make is equipped automatically; better tools replace worse ones
-	if def.weapon and data.gear.weapon == "" then
+	local held = Config.Items[data.gear.weapon]
+	if def.weapon and (data.gear.weapon == "" or not held or (held.tier or 0) < (def.tier or 0)) then
+		-- a better blade than the one you carry goes straight into your hand
 		data.gear.weapon = recipe.out
+		Progress.notify(player, def.name .. " equipped", "info")
 	elseif def.armor and data.gear.armor == "" then
 		data.gear.armor = recipe.out
 	elseif def.tool then

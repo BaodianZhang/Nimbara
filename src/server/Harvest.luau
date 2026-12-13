@@ -65,6 +65,36 @@ local function holdTool(player: Player, id: string?)
 end
 Harvest.holdTool = holdTool
 
+-- The hotbar: the axe or pickaxe the player chose to hold out (player attribute "Held"). It stays in
+-- hand between strikes; starting to chop or mine switches to the right tool by itself.
+local function heldId(player: Player): string?
+	local slot = player:GetAttribute("Held")
+	if slot == "axe" or slot == "pick" then
+		return (Harvest.tool(player, slot))
+	end
+	return nil
+end
+
+function Harvest.hold(player: Player, slot)
+	if slot ~= "axe" and slot ~= "pick" then
+		return false
+	end
+	if player:GetAttribute("InRaid") then
+		return false, "Tools stay packed in a fight - draw your blade instead"
+	end
+	if sessions[player] then
+		return false
+	end
+	if player:GetAttribute("Held") == slot then
+		player:SetAttribute("Held", nil)
+		holdTool(player, nil)
+		return true, nil
+	end
+	player:SetAttribute("Held", slot)
+	holdTool(player, heldId(player))
+	return true, slot
+end
+
 local function burst(pos: Vector3, color: Color3, count: number)
 	Remotes.Gather:FireAllClients("burst", pos, color, count)
 end
@@ -125,7 +155,7 @@ function Harvest.stop(player: Player)
 	if s then
 		Remotes.Gather:FireClient(player, "stop")
 	end
-	holdTool(player, nil)
+	holdTool(player, heldId(player))
 end
 
 -- Starts striking a node (from its prompt).
@@ -155,6 +185,7 @@ function Harvest.begin(player: Player, island, node)
 		pos = node.model.PrimaryPart.Position,
 	}
 	sessions[player] = s
+	player:SetAttribute("Held", slot) -- the right tool comes out, and stays out afterwards
 	holdTool(player, toolId)
 	local sweep = math.max(0.55, Config.Strike.SweepTime - lvl * 0.006)
 	Remotes.Gather:FireClient(player, "start", {
@@ -210,7 +241,7 @@ function Harvest.strike(player: Player, quality)
 		payout(player, s.island, node, s)
 		task.delay(0.6, function()
 			if not sessions[player] then
-				holdTool(player, nil)
+				holdTool(player, heldId(player))
 			end
 		end)
 		return true, 0
@@ -223,6 +254,16 @@ function Harvest.init(remotes)
 	Players.PlayerRemoving:Connect(function(p)
 		sessions[p] = nil
 	end)
+	-- a fresh character starts empty-handed
+	local function watch(p: Player)
+		p.CharacterAdded:Connect(function()
+			p:SetAttribute("Held", nil)
+		end)
+	end
+	Players.PlayerAdded:Connect(watch)
+	for _, p in Players:GetPlayers() do
+		watch(p)
+	end
 end
 
 return Harvest

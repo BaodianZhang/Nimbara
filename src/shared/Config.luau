@@ -86,6 +86,7 @@ local crafted = {
 	GlimmerBlade = { name = "Glimmer Blade", sell = 60, color = Color3.fromRGB(120, 210, 255), weapon = 18, tier = 3 },
 	StormBlade = { name = "Storm Blade", sell = 120, color = Color3.fromRGB(110, 120, 230), weapon = 26, tier = 4 },
 	GaleBlade = { name = "Gale Blade", sell = 260, color = Color3.fromRGB(150, 240, 255), weapon = 36, tier = 5 },
+	Voidrend = { name = "Voidrend", sell = 420, color = Color3.fromRGB(80, 100, 255), weapon = 44, tier = 6 },
 	WoolVest = { name = "Wool Vest", sell = 40, color = Color3.fromRGB(240, 240, 250), armor = 25 },
 	StoneMail = { name = "Cloudstone Mail", sell = 80, color = Color3.fromRGB(150, 156, 168), armor = 50 },
 	WardenPlate = { name = "Warden Plate", sell = 200, color = Color3.fromRGB(140, 220, 250), armor = 90 },
@@ -100,27 +101,29 @@ Config.ItemOrder = {
 	"Wood", "Stone", "Ore", "Mistfin", "Glowgill", "Stormray", "Skywheat", "Cloudberry", "Sunroot", "Starmelon", "Egg", "Wool",
 	"Thornberry", "Wildroot", "Thornhide",
 	"MistEssence", "WardenCore", "Bread", "FishPie", "GlowCharm", "BerryTart", "SunStew", "RootRoast",
-	"Club", "StoneBlade", "GlimmerBlade", "ThornCleaver", "StormBlade", "GaleBlade", "WoolVest", "StoneMail", "BrambleMail", "WardenPlate",
+	"Club", "StoneBlade", "GlimmerBlade", "ThornCleaver", "StormBlade", "GaleBlade", "Voidrend", "WoolVest", "StoneMail", "BrambleMail", "WardenPlate",
 }
 
 -- Crafting at the island workbench. Goods are worth roughly a third more than their raw inputs.
+-- Blades (cat "Blades") are forged only at the Sky Forge in the plaza.
 Config.Recipes = {
 	{ out = "Bread", cost = { Skywheat = 4 }, level = 1, xp = 8, cat = "Goods" },
-	{ out = "Club", cost = { Wood = 10 }, level = 1, xp = 12, cat = "Gear" },
+	{ out = "Club", cost = { Wood = 10 }, level = 1, xp = 12, cat = "Blades" },
 	{ out = "BerryTart", cost = { Cloudberry = 2, Skywheat = 2, Egg = 1 }, level = 1, xp = 10, cat = "Food" },
-	{ out = "StoneBlade", cost = { Wood = 6, Stone = 18 }, level = 2, xp = 20, cat = "Gear" },
+	{ out = "StoneBlade", cost = { Wood = 6, Stone = 18 }, level = 2, xp = 20, cat = "Blades" },
 	{ out = "WoolVest", cost = { Wool = 2, Wood = 6 }, level = 2, xp = 24, cat = "Gear" },
 	{ out = "FishPie", cost = { Mistfin = 2, Skywheat = 2, Egg = 1 }, level = 3, xp = 14, cat = "Goods" },
 	{ out = "SunStew", cost = { Sunroot = 2, Mistfin = 2 }, level = 4, xp = 18, cat = "Food" },
-	{ out = "GlimmerBlade", cost = { Ore = 10, Wood = 8, Stone = 8, MistEssence = 4 }, level = 5, xp = 45, cat = "Gear" },
+	{ out = "GlimmerBlade", cost = { Ore = 10, Wood = 8, Stone = 8, MistEssence = 4 }, level = 5, xp = 45, cat = "Blades" },
 	{ out = "GlowCharm", cost = { Glowgill = 2, Ore = 2 }, level = 5, xp = 16, cat = "Goods" },
 	{ out = "StoneMail", cost = { Stone = 40, Ore = 6, MistEssence = 6 }, level = 6, xp = 50, cat = "Gear" },
 	{ out = "RootRoast", cost = { Wildroot = 2, Thornberry = 3, Egg = 1 }, level = 4, xp = 16, cat = "Food" },
-	{ out = "ThornCleaver", cost = { Thornhide = 5, Ore = 12, Wood = 8, Wildroot = 3 }, level = 7, xp = 65, cat = "Gear" },
+	{ out = "ThornCleaver", cost = { Thornhide = 5, Ore = 12, Wood = 8, Wildroot = 3 }, level = 7, xp = 65, cat = "Blades" },
 	{ out = "BrambleMail", cost = { Thornhide = 8, Wildroot = 4, Wool = 2, Stone = 20 }, level = 8, xp = 75, cat = "Gear" },
-	{ out = "StormBlade", cost = { Ore = 18, Stormray = 2, Wood = 10, MistEssence = 10 }, level = 9, xp = 80, cat = "Gear" },
+	{ out = "StormBlade", cost = { Ore = 18, Stormray = 2, Wood = 10, MistEssence = 10 }, level = 9, xp = 80, cat = "Blades" },
 	{ out = "WardenPlate", cost = { WardenCore = 1, Stone = 50, Ore = 10 }, level = 11, xp = 120, cat = "Gear" },
-	{ out = "GaleBlade", cost = { WardenCore = 2, Ore = 20, Glowgill = 4 }, level = 12, xp = 150, cat = "Gear" },
+	{ out = "GaleBlade", cost = { WardenCore = 2, Ore = 20, Glowgill = 4 }, level = 12, xp = 150, cat = "Blades" },
+	{ out = "Voidrend", cost = { WardenCore = 3, Stormray = 4, Thornhide = 10, Skyglass = 3, Ore = 30 }, level = 14, xp = 220, cat = "Blades" },
 }
 
 -- Combat. Player health = Base + armour + PerLevel * (Combat level - 1).
@@ -151,14 +154,27 @@ Config.Abilities = {
 	{ id = "Cyclone", name = "Cyclone", level = 4, cooldown = 12, mult = 0.9, ticks = 3, radius = 11, desc = "Spin into a whirlwind that pulls in and hits nearby enemies three times" },
 	{ id = "Skyfall", name = "Skyfall", level = 8, cooldown = 16, mult = 3.0, radius = 10, desc = "Leap up and crash down, striking everything where you land" },
 }
+-- Sword arts: every blade has its own special move, used with 4 / L1 / the Art button. mult scales
+-- the blade's damage per hit. Rarer blades get bigger arts.
+Config.Arts = {
+	Club = { name = "Skull Bonk", kind = "bonk", cooldown = 8, mult = 2.4, range = 7, stun = 1.6, color = Color3.fromRGB(255, 214, 140), desc = "An overhead smash that stuns what it hits" },
+	StoneBlade = { name = "Rockbreaker", kind = "line", cooldown = 9, mult = 1.9, range = 15, width = 4.5, color = Color3.fromRGB(210, 196, 170), desc = "Drive the blade into the ground: a fissure tears forward" },
+	GlimmerBlade = { name = "Prism Arc", kind = "ring", cooldown = 10, mult = 1.7, radius = 10, color = Color3.fromRGB(150, 225, 255), desc = "A full circle of light cuts everything around you" },
+	ThornCleaver = { name = "Bramble Rift", kind = "cone", cooldown = 11, mult = 1.3, range = 12, bleed = 4, bleedMult = 0.35, color = Color3.fromRGB(150, 220, 100), desc = "Thorns burst ahead in a cone and leave wounds that bleed" },
+	StormBlade = { name = "Thunderclap", kind = "chain", cooldown = 12, mult = 2.6, range = 24, chains = 3, chainMult = 0.6, chainRange = 13, color = Color3.fromRGB(90, 140, 255), desc = "Lightning strikes your target and arcs on to three more" },
+	GaleBlade = { name = "Skyrend", kind = "storm", cooldown = 12, mult = 0.7, range = 24, radius = 8, ticks = 5, color = Color3.fromRGB(180, 245, 255), desc = "A tornado of blades at your target, hitting five times" },
+	Voidrend = { name = "Abyss Rend", kind = "void", cooldown = 14, mult = 0.5, range = 22, radius = 9, ticks = 6, finale = 2.0, color = Color3.fromRGB(70, 90, 255), desc = "Six blue-black rifts slash the target area, then collapse inwards" },
+}
 Config.Enemies = {
 	-- small and quick, in packs. Each spawns at a random size: bigger ones have more health and hit harder.
-	Mistling = { hp = 60, damage = 7, range = 5, cooldown = 1.8, speed = 11, xp = 12, coins = 3, essence = { 1, 2 }, aggro = 18, windup = 0.5, radius = 1.5, hover = 3.6, knock = 1, sizes = { 0.8, 1.35 } },
+	Mistling = { hp = 60, damage = 7, range = 5, cooldown = 1.8, speed = 11, xp = 12, coins = 3, essence = { 1, 2 }, aggro = 22, windup = 0.5, radius = 1.5, hover = 3.6, knock = 1, sizes = { 0.8, 1.35 } },
 	-- big and slow: a telegraphed ground slam that hits everyone in the ring. Dodge out or through it.
 	Stormhorn = { hp = 340, damage = 18, range = 7.5, cooldown = 3.6, speed = 6.5, scale = 1.3, xp = 70, coins = 18, essence = { 3, 5 }, aggro = 22, windup = 1.1, radius = 3.8, hover = 5.6, knock = 0.2, poise = true, slamRadius = 7.5 },
 	-- thorn-backed boar of the Thornwild: paws the ground, marks a lane, then charges down it. Step
 	-- sideways out of the lane. Wanders on the ground (hover = standing height); sizes vary a lot.
-	Bramblehog = { hp = 150, damage = 14, range = 16, cooldown = 4.2, speed = 8, xp = 34, coins = 8, essence = { 0, 1 }, drop = { "Thornhide", 1, 2 }, aggro = 24, windup = 1.0, radius = 2.4, hover = 2.1, knock = 0.6, sizes = { 0.75, 1.6 }, ground = true, charge = { length = 22, width = 2.6, time = 0.5 } },
+	-- straw training dummy in the plaza's Practice Yard: never fights back, mends itself, pays nothing
+	Dummy = { hp = 500, damage = 0, range = 0, cooldown = 999, speed = 0, xp = 0, coins = 0, essence = { 0, 0 }, aggro = 0, windup = 1, radius = 1.4, hover = 3, knock = 0, poise = true, ground = true, dummy = true },
+	Bramblehog = { hp = 150, damage = 14, range = 16, cooldown = 3.6, speed = 10.5, leash = 2.4, xp = 34, coins = 8, essence = { 0, 1 }, drop = { "Thornhide", 1, 2 }, aggro = 30, windup = 1.0, radius = 2.4, hover = 2.1, knock = 0.6, sizes = { 0.75, 1.6 }, ground = true, charge = { length = 22, width = 2.6, time = 0.5 } },
 }
 Config.Raid = {
 	Boss = "Gale Warden",
@@ -196,7 +212,7 @@ Config.Arena = {
 -- forage bushes refill per server, one hidden cache per player per day, Bramblehogs roam.
 Config.Wilds = {
 	Radius = 58,
-	Bramblehogs = 5, -- kept alive in the wilds at once
+	Bramblehogs = 7, -- kept alive in the wilds at once
 	RespawnTime = 22,
 	ShrineXP = 120,
 	ShrineCoins = 40,
@@ -414,7 +430,7 @@ Config.ChallengeAllBonusShards = 2
 
 -- Sky Plaza hub: a daily market, a daily gift with a login streak, the Cloudhop Climb and Starfall.
 Config.Hub = {
-	Radius = 60,
+	Radius = 88,
 	-- Each day the market offers MarketOffers deals from this pool, the same for everyone. Prices
 	-- sit well above the sell value, so buying is a shortcut to a goal and never a coin loop.
 	MarketPool = {

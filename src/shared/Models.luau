@@ -1306,6 +1306,20 @@ local SIGNATURE = {
 			{ locked = true, props = { Texture = SPARK, Color = ColorSequence.new(Color3.fromRGB(90, 140, 255)), LightEmission = 1, Size = seq(0.18, 0.12, 0), Transparency = seq(0.2, 0.5, 1), Lifetime = NumberRange.new(0.4, 0.7), Rate = 6, Speed = NumberRange.new(0) } },
 		},
 	},
+	Voidrend = {
+		-- the abyss itself: black smoke pours off the blade and sinks, blue motes orbit it, and every
+		-- swing leaves a black wake under an abyss-blue edge
+		trail = ColorSequence.new({ ColorSequenceKeypoint.new(0, Color3.fromRGB(170, 190, 255)), ColorSequenceKeypoint.new(0.25, Color3.fromRGB(70, 100, 255)), ColorSequenceKeypoint.new(1, Color3.fromRGB(10, 10, 30)) }),
+		shadow = ColorSequence.new(Color3.fromRGB(0, 0, 0), Color3.fromRGB(10, 10, 26)),
+		trailLight = 1,
+		trailLife = 0.3,
+		light = Color3.fromRGB(60, 90, 255),
+		emitters = {
+			{ props = { Texture = SMOKE, Color = ColorSequence.new(Color3.fromRGB(8, 8, 18), Color3.fromRGB(0, 0, 0)), LightEmission = 0, LightInfluence = 0.1, Size = seq(0.3, 0.9, 1.3), Transparency = seq(0.45, 0.3, 1), Lifetime = NumberRange.new(0.7, 1.2), Rate = 30, Speed = NumberRange.new(0.2, 0.5), Acceleration = Vector3.new(0, -1.2, 0), RotSpeed = NumberRange.new(-60, 60), Rotation = NumberRange.new(0, 360) } },
+			{ props = { Texture = SPARK, Color = ColorSequence.new(Color3.fromRGB(150, 180, 255), Color3.fromRGB(40, 60, 220)), LightEmission = 1, Size = seq(0.22, 0.14, 0), Lifetime = NumberRange.new(0.6, 1.1), Rate = 9, Speed = NumberRange.new(0.3, 0.8), SpreadAngle = Vector2.new(180, 180), Acceleration = Vector3.new(0, 0.6, 0) } },
+			{ locked = true, props = { Texture = SPARK, Color = ColorSequence.new(Color3.fromRGB(60, 90, 255)), LightEmission = 1, Size = seq(0.3, 0.18, 0), Transparency = seq(0.3, 0.6, 1), Lifetime = NumberRange.new(0.5, 0.8), Rate = 5, Speed = NumberRange.new(0) } },
+		},
+	},
 	GaleBlade = {
 		-- a blade of bottled wind: pale streaks peel off it and curl away
 		trail = ColorSequence.new({ ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)), ColorSequenceKeypoint.new(0.5, Color3.fromRGB(170, 245, 255)), ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 226, 150)) }),
@@ -1411,6 +1425,7 @@ function Models.weapon(id: string): Model
 	local function at(y, x, z)
 		return CFrame.new(x or 0, y, z or 0)
 	end
+	local tipY: number? = nil
 	if id == "Club" then
 		handle.Material = Enum.Material.Wood
 		handle.Color = Color3.fromRGB(120, 84, 54)
@@ -1442,39 +1457,166 @@ function Models.weapon(id: string): Model
 			part(m, { Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.1, 0.5, 0.5), CFrame = at(y) * CFrame.Angles(0, k, math.rad(90)) * CFrame.Angles(0.25, 0, 0), Material = Enum.Material.Wood, Color = Color3.fromRGB(70, 96, 50) })
 		end
 	else
-		local tier = def.tier
-		-- the Storm Blade is forged dark: a blue-black blade with an electric edge
-		local bladeColor = ({ [2] = Color3.fromRGB(170, 174, 184), [3] = Color3.fromRGB(150, 214, 245), [4] = Color3.fromRGB(26, 28, 48), [5] = Color3.fromRGB(196, 246, 255) })[tier]
-		local guardColor = ({ [2] = Color3.fromRGB(110, 86, 60), [3] = Color3.fromRGB(200, 170, 90), [4] = Color3.fromRGB(34, 36, 62), [5] = Color3.fromRGB(236, 210, 120) })[tier]
-		local len = 2.6 + tier * 0.25
-		part(m, { Shape = Enum.PartType.Ball, Size = Vector3.one * 0.4, CFrame = at(-0.62), Material = Enum.Material.Metal, Color = guardColor })
-		part(m, { Size = Vector3.new(1.5 + tier * 0.1, 0.22, 0.34), CFrame = at(0.62), Material = Enum.Material.Metal, Color = guardColor })
-		for s = -1, 1, 2 do
-			part(m, { Shape = Enum.PartType.Ball, Size = Vector3.one * 0.3, CFrame = at(0.62, s * (0.75 + tier * 0.05)), Material = Enum.Material.Metal, Color = guardColor })
+		-- Forged blades: every tier has its own silhouette. The blade lies in the XY plane (edges on
+		-- +-X, flat faces on +-Z), tapers in segments from the guard to a diamond point, and gets
+		-- fancier the harder it is to forge.
+		local function props(base, extra)
+			local t = table.clone(base)
+			for k, v in extra do
+				t[k] = v
+			end
+			return t
 		end
-		local mat = if tier == 2 then Enum.Material.Slate else Enum.Material.Metal
-		part(m, { Size = Vector3.new(0.48, len, 0.1), CFrame = at(0.75 + len / 2), Material = mat, Color = bladeColor, Reflectance = if tier >= 3 then 0.15 else 0 })
-		part(m, { Size = Vector3.new(0.1, 0.7, 0.48), CFrame = at(0.75 + len + 0.35) * CFrame.Angles(0, math.rad(90), 0), Material = mat, Color = bladeColor }, "WedgePart").CFrame = at(0.75 + len + 0.35) * CFrame.Angles(0, math.rad(90), 0)
-		if tier >= 3 then
-			local edge = if id == "StormBlade" then Color3.fromRGB(70, 140, 255) else def.color
-			local glow = part(m, { Size = Vector3.new(0.1, len * 0.8, 0.12), CFrame = at(0.75 + len * 0.45), Material = Enum.Material.Neon, Color = edge })
-			if id == "StormBlade" then
-				-- electric fuller lines on both cutting edges
-				for s = -1, 1, 2 do
-					part(m, { Size = Vector3.new(0.035, len * 0.92, 0.11), CFrame = at(0.75 + len * 0.5, s * 0.22), Material = Enum.Material.Neon, Color = Color3.fromRGB(110, 170, 255) })
+		-- a tapering blade body; edge = props for a bevelled cutting edge strip on both sides
+		local function blade(y0, len, w0, w1, thick, body, edge, n)
+			n = n or 7
+			for k = 0, n - 1 do
+				local tm = (k + 0.5) / n
+				local w = w0 + (w1 - w0) * tm
+				local y = y0 + len * tm
+				part(m, props(body, { Size = Vector3.new(w, len / n + 0.03, thick), CFrame = at(y) }))
+				if edge then
+					for s = -1, 1, 2 do
+						part(m, props(edge, { Size = Vector3.new(0.06, len / n + 0.03, thick * 0.55), CFrame = at(y, s * (w / 2 + 0.01)) }))
+					end
 				end
 			end
-			if tier >= 4 then
-				local l = Instance.new("PointLight")
-				l.Color = def.color
-				l.Range = 8
-				l.Brightness = 1.2
-				l.Parent = glow
+			local d = w1 / math.sqrt(2)
+			part(m, props(body, { Size = Vector3.new(d, d, thick * 0.9), CFrame = at(y0 + len) * CFrame.Angles(0, 0, math.rad(45)) }))
+			if edge then
+				-- the point's two bevels
+				for s = -1, 1, 2 do
+					local a = Vector3.new(s * w1 / 2, y0 + len, 0)
+					local b = Vector3.new(0, y0 + len + w1 / 2 + 0.02, 0)
+					part(m, props(edge, { Size = Vector3.new(0.06, (b - a).Magnitude, thick * 0.55), CFrame = CFrame.lookAt((a + b) / 2, (a + b) / 2 + Vector3.zAxis, (b - a).Unit) }))
+				end
+			end
+			return y0 + len + w1 / 2
+		end
+		-- a leather-wrapped grip: one sleeve over the handle with slanted ridges where the strap overlaps
+		local function wraps(color, n)
+			handle.Transparency = 1
+			part(m, { Shape = Enum.PartType.Cylinder, Size = Vector3.new(1.12, 0.31, 0.31), CFrame = at(0) * CFrame.Angles(0, 0, math.rad(90)), Material = Enum.Material.Leather, Color = color })
+			local ridge = color:Lerp(Color3.new(0, 0, 0), 0.35)
+			for k = 0, (n or 4) - 1 do
+				part(m, { Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.05, 0.335, 0.335), CFrame = at(-0.4 + k * 0.27) * CFrame.Angles(0.35, 0, 0) * CFrame.Angles(0, 0, math.rad(90)), Material = Enum.Material.Leather, Color = ridge })
+			end
+		end
+		local function light(p, color, range, bright)
+			local l = Instance.new("PointLight")
+			l.Color = color
+			l.Range = range
+			l.Brightness = bright
+			l.Parent = p
+		end
+		if id == "StoneBlade" then
+			-- knapped slate on a leather-bound grip: rough, heavy and honest
+			local slate = { Material = Enum.Material.Slate, Color = Color3.fromRGB(128, 132, 140) }
+			wraps(Color3.fromRGB(96, 66, 42), 4)
+			part(m, { Shape = Enum.PartType.Ball, Size = Vector3.new(0.46, 0.4, 0.46), CFrame = at(-0.66), Material = Enum.Material.Slate, Color = Color3.fromRGB(104, 106, 112) })
+			part(m, { Size = Vector3.new(1.2, 0.26, 0.4), CFrame = at(0.64), Material = Enum.Material.Wood, Color = Color3.fromRGB(104, 76, 50) })
+			for s = -1, 1, 2 do
+				part(m, { Size = Vector3.new(0.3, 0.34, 0.44), CFrame = at(0.64, s * 0.55) * CFrame.Angles(0, 0, s * 0.3), Material = Enum.Material.Slate, Color = Color3.fromRGB(110, 112, 118) })
+			end
+			tipY = blade(0.75, 3.0, 0.6, 0.42, 0.15, slate, { Material = Enum.Material.Slate, Color = Color3.fromRGB(176, 180, 186) }, 6)
+			-- knapping chips along the edges
+			for k, y in { 1.4, 2.1, 2.9, 3.4 } do
+				local s = if k % 2 == 0 then 1 else -1
+				part(m, { Size = Vector3.new(0.16, 0.16, 0.17), CFrame = at(y, s * 0.26) * CFrame.Angles(0, 0, math.rad(45)), Material = Enum.Material.Slate, Color = Color3.fromRGB(96, 98, 106) })
+			end
+		elseif id == "GlimmerBlade" then
+			-- a crystal blade grown from a gilded guard; light runs up its core
+			local gold = { Material = Enum.Material.Metal, Color = Color3.fromRGB(214, 180, 96) }
+			wraps(Color3.fromRGB(70, 90, 140), 4)
+			part(m, props(gold, { Shape = Enum.PartType.Ball, Size = Vector3.one * 0.4, CFrame = at(-0.64) }))
+			part(m, { Shape = Enum.PartType.Ball, Size = Vector3.one * 0.2, CFrame = at(-0.64, 0, 0.14), Material = Enum.Material.Neon, Color = Color3.fromRGB(150, 220, 255) })
+			part(m, props(gold, { Size = Vector3.new(0.6, 0.24, 0.34), CFrame = at(0.64) }))
+			for s = -1, 1, 2 do
+				-- quillons that curl up toward the blade
+				limb(m, Vector3.new(s * 0.25, 0.64, 0), Vector3.new(s * 0.7, 0.72, 0), 0.08, gold)
+				limb(m, Vector3.new(s * 0.7, 0.72, 0), Vector3.new(s * 0.82, 1.02, 0), 0.06, gold)
+				part(m, props(gold, { Shape = Enum.PartType.Ball, Size = Vector3.one * 0.16, CFrame = at(1.04, s * 0.83) }))
+			end
+			part(m, { Shape = Enum.PartType.Ball, Size = Vector3.one * 0.24, CFrame = at(0.64, 0, 0.16), Material = Enum.Material.Neon, Color = Color3.fromRGB(150, 220, 255) })
+			local crystal = { Material = Enum.Material.Glass, Color = Color3.fromRGB(170, 224, 250), Transparency = 0.18, Reflectance = 0.2 }
+			tipY = blade(0.76, 3.2, 0.52, 0.3, 0.13, crystal, { Material = Enum.Material.Glass, Color = Color3.fromRGB(230, 248, 255), Transparency = 0.1 }, 7)
+			local core = part(m, { Size = Vector3.new(0.07, 2.9, 0.05), CFrame = at(0.76 + 1.5), Material = Enum.Material.Neon, Color = Color3.fromRGB(150, 225, 255) })
+			light(core, Color3.fromRGB(150, 220, 255), 6, 0.6)
+		elseif id == "StormBlade" then
+			-- blue-black steel with lightning-notched edges and two charged fullers
+			local dark = { Material = Enum.Material.Metal, Color = Color3.fromRGB(26, 28, 48) }
+			wraps(Color3.fromRGB(30, 32, 50), 4)
+			part(m, props(dark, { Size = Vector3.new(0.34, 0.34, 0.34), CFrame = at(-0.66) * CFrame.Angles(0, 0, math.rad(45)) }))
+			part(m, { Size = Vector3.new(0.12, 0.24, 0.12), CFrame = at(-0.92), Material = Enum.Material.Neon, Color = Color3.fromRGB(90, 150, 255) })
+			part(m, props(dark, { Size = Vector3.new(0.62, 0.26, 0.38), CFrame = at(0.64) }))
+			for s = -1, 1, 2 do
+				-- swept, angular quillons with charged tips
+				limb(m, Vector3.new(s * 0.26, 0.6, 0), Vector3.new(s * 0.86, 0.92, 0), 0.09, dark)
+				limb(m, Vector3.new(s * 0.86, 0.92, 0), Vector3.new(s * 0.98, 1.3, 0), 0.06, dark)
+				part(m, { Size = Vector3.new(0.08, 0.2, 0.08), CFrame = at(1.36, s * 0.99), Material = Enum.Material.Neon, Color = Color3.fromRGB(110, 170, 255) })
+			end
+			tipY = blade(0.76, 3.5, 0.58, 0.32, 0.12, props(dark, { Reflectance = 0.12 }), { Material = Enum.Material.Metal, Color = Color3.fromRGB(70, 80, 120) }, 8)
+			for s = -1, 1, 2 do
+				part(m, { Size = Vector3.new(0.035, 3.0, 0.13), CFrame = at(0.76 + 1.6, s * 0.12), Material = Enum.Material.Neon, Color = Color3.fromRGB(100, 160, 255) })
+			end
+			-- lightning notches bitten out of both edges
+			for k = 0, 3 do
+				local y = 1.35 + k * 0.72
+				local s = if k % 2 == 0 then 1 else -1
+				part(m, props(dark, { Size = Vector3.new(0.18, 0.18, 0.13), CFrame = at(y, s * 0.3) * CFrame.Angles(0, 0, math.rad(45)) }))
+			end
+			local core = part(m, { Size = Vector3.new(0.12, 0.3, 0.14), CFrame = at(0.64, 0, 0.14), Material = Enum.Material.Neon, Color = Color3.fromRGB(110, 170, 255) })
+			light(core, Color3.fromRGB(70, 120, 255), 8, 1.2)
+		elseif id == "GaleBlade" then
+			-- a long pale blade on a guard of golden feathers, light as a gust
+			local gold = { Material = Enum.Material.Metal, Color = Color3.fromRGB(236, 210, 120) }
+			wraps(Color3.fromRGB(240, 236, 222), 4)
+			part(m, props(gold, { Shape = Enum.PartType.Ball, Size = Vector3.one * 0.36, CFrame = at(-0.64) }))
+			part(m, props(gold, { Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.08, 0.5, 0.5), CFrame = at(-0.9) * CFrame.Angles(0, math.rad(90), 0) }))
+			part(m, props(gold, { Size = Vector3.new(0.5, 0.22, 0.32), CFrame = at(0.64) }))
+			for s = -1, 1, 2 do
+				-- three swept feathers per side, longest on top
+				for f = 0, 2 do
+					local a = Vector3.new(s * 0.2, 0.58 + f * 0.05, 0)
+					local b = Vector3.new(s * (0.7 + f * 0.18), 0.5 + f * 0.26, 0)
+					part(m, props(gold, { Size = Vector3.new(0.14, (b - a).Magnitude, 0.06), CFrame = CFrame.lookAt((a + b) / 2, (a + b) / 2 + Vector3.zAxis, (b - a).Unit) }))
+				end
+			end
+			part(m, { Shape = Enum.PartType.Ball, Size = Vector3.one * 0.22, CFrame = at(0.64, 0, 0.15), Material = Enum.Material.Neon, Color = Color3.fromRGB(170, 245, 255) })
+			tipY = blade(0.75, 3.9, 0.5, 0.26, 0.1, { Material = Enum.Material.Metal, Color = Color3.fromRGB(205, 240, 250), Reflectance = 0.22 }, { Material = Enum.Material.Metal, Color = Color3.fromRGB(255, 255, 255), Reflectance = 0.3 }, 8)
+			local core = part(m, { Size = Vector3.new(0.06, 3.3, 0.11), CFrame = at(0.75 + 1.8), Material = Enum.Material.Neon, Color = Color3.fromRGB(190, 245, 255) })
+			light(core, Color3.fromRGB(180, 245, 255), 8, 0.9)
+		else
+			-- Voidrend (and any future top blade): black voidsteel with abyss-blue edges, a guard like
+			-- closing claws, and shards of the void hanging beside the blade
+			local void = { Material = Enum.Material.Metal, Color = Color3.fromRGB(12, 12, 22), Reflectance = 0.1 }
+			local blue = Color3.fromRGB(70, 110, 255)
+			wraps(Color3.fromRGB(16, 16, 28), 4)
+			part(m, props(void, { Shape = Enum.PartType.Ball, Size = Vector3.one * 0.42, CFrame = at(-0.66) }))
+			part(m, { Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.06, 0.5, 0.5), CFrame = at(-0.66) * CFrame.Angles(0, math.rad(90), 0), Material = Enum.Material.Neon, Color = blue })
+			part(m, props(void, { Size = Vector3.new(0.64, 0.28, 0.4), CFrame = at(0.64) }))
+			for s = -1, 1, 2 do
+				-- claws that sweep out, then hook back toward the blade
+				limb(m, Vector3.new(s * 0.26, 0.62, 0), Vector3.new(s * 0.78, 0.7, 0), 0.1, void)
+				limb(m, Vector3.new(s * 0.78, 0.7, 0), Vector3.new(s * 0.92, 1.12, 0), 0.08, void)
+				limb(m, Vector3.new(s * 0.92, 1.12, 0), Vector3.new(s * 0.66, 1.5, 0), 0.05, void)
+				part(m, { Shape = Enum.PartType.Ball, Size = Vector3.one * 0.1, CFrame = at(1.5, s * 0.66), Material = Enum.Material.Neon, Color = blue })
+			end
+			tipY = blade(0.76, 4.1, 0.64, 0.3, 0.14, void, { Material = Enum.Material.Neon, Color = blue }, 9)
+			-- a rift down the middle of the blade
+			part(m, { Size = Vector3.new(0.05, 3.4, 0.15), CFrame = at(0.76 + 1.95), Material = Enum.Material.Neon, Color = Color3.fromRGB(30, 50, 170) })
+			-- the eye in the guard
+			local eye = part(m, { Size = Vector3.new(0.3, 0.3, 0.05), CFrame = at(0.64, 0, 0.2) * CFrame.Angles(0, 0, math.rad(45)), Material = Enum.Material.Neon, Color = blue })
+			light(eye, blue, 9, 1.4)
+			-- void shards hanging beside the blade
+			for k, o in { Vector3.new(0.72, 2.0, 0.1), Vector3.new(-0.8, 2.9, -0.1), Vector3.new(0.66, 3.8, 0) } do
+				local sh = part(m, props(void, { Size = Vector3.new(0.14, 0.38 - k * 0.04, 0.1), CFrame = CFrame.new(o) * CFrame.Angles(0, k, math.rad(20 * k)) }))
+				part(m, { Size = Vector3.new(0.04, sh.Size.Y * 0.8, 0.11), CFrame = sh.CFrame, Material = Enum.Material.Neon, Color = blue })
 			end
 		end
 	end
 	-- swing trail from the base of the blade to its tip
-	local tipY = if id == "Club" then 3.4 elseif id == "ThornCleaver" then 4.2 else 0.75 + (2.6 + (def.tier or 1) * 0.25)
+	tipY = tipY or (if id == "Club" then 3.4 elseif id == "ThornCleaver" then 4.2 else 4.2)
 	local a0 = Instance.new("Attachment")
 	a0.Position = Vector3.new(0, if id == "Club" then 1.2 else 1.0, 0)
 	a0.Parent = handle
@@ -1962,6 +2104,63 @@ function Models.cache(parent: Instance, cf: CFrame)
 	sp.SpreadAngle = Vector2.new(40, 40)
 	sp.Parent = root
 	m.PrimaryPart = root
+	m.Parent = parent
+	return m
+end
+
+-- Training dummy for the Practice Yard: a burlap-and-straw figure lashed to a post on a wooden
+-- cross-stand. Everything above the stand hangs from a "Body" bone pivoting at the base, so the
+-- client can make it rock back when struck. Root sits at hover height (3) above the ground.
+function Models.dummy(parent: Instance, cf: CFrame, scale: number?)
+	local m = model("Dummy", nil)
+	local root = part(m, { Name = "Root", Size = Vector3.new(2.4, 5, 2.4), CFrame = cf, Transparency = 1, CanCollide = false })
+	m.PrimaryPart = root
+	local g = cf * CFrame.new(0, -3, 0) -- ground
+	local wood = { Material = Enum.Material.Wood, Color = Color3.fromRGB(116, 84, 56) }
+	local straw = Color3.fromRGB(214, 182, 104)
+	local burlap = Color3.fromRGB(170, 140, 96)
+	local rope = Color3.fromRGB(128, 100, 66)
+	-- the stand stays put
+	for k = 0, 1 do
+		local r = g * CFrame.Angles(0, k * math.pi / 2 + 0.4, 0)
+		part(m, { Size = Vector3.new(3.4, 0.32, 0.42), CFrame = r * CFrame.new(0, 0.16, 0), Material = Enum.Material.Wood, Color = Color3.fromRGB(98, 72, 48) })
+	end
+	local body = bone(m, "Body", g * CFrame.new(0, 0.3, 0))
+	limb(body, (g * CFrame.new(0, 0.2, 0)).Position, (g * CFrame.new(0, 5.4, 0)).Position, 0.2, wood)
+	-- straw-stuffed torso bound with rope
+	blob(body, g * CFrame.new(0, 3.3, 0), Vector3.new(1.9, 2.5, 1.5), { Material = Enum.Material.Fabric, Color = burlap })
+	for _, y in { 2.4, 3.3, 4.1 } do
+		part(body, { Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.14, 1.85 - math.abs(y - 3.3) * 0.5, 1.6 - math.abs(y - 3.3) * 0.45), CFrame = g * CFrame.new(0, y, 0) * CFrame.Angles(0, 0, math.rad(90)), Material = Enum.Material.Fabric, Color = rope })
+	end
+	-- a painted target on the chest
+	for k, c in { { 0.9, Color3.fromRGB(200, 60, 50) }, { 0.62, Color3.fromRGB(236, 226, 200) }, { 0.32, Color3.fromRGB(200, 60, 50) } } do
+		part(body, { Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.04, c[1], c[1]), CFrame = g * CFrame.new(0, 3.45, -0.74 - k * 0.012) * CFrame.Angles(0, math.rad(90), 0), Material = Enum.Material.SmoothPlastic, Color = c[2] })
+	end
+	-- crossbar arms with straw bursting from the cuffs
+	limb(body, (g * CFrame.new(-1.9, 4.0, 0)).Position, (g * CFrame.new(1.9, 4.0, 0)).Position, 0.13, wood)
+	for s = -1, 1, 2 do
+		blob(body, g * CFrame.new(s * 1.35, 4.0, 0), Vector3.new(1.0, 0.55, 0.55), { Material = Enum.Material.Fabric, Color = burlap })
+		for k = 0, 4 do
+			local a = k / 5 * math.pi * 2
+			limb(body, (g * CFrame.new(s * 1.8, 4.0, 0)).Position, (g * CFrame.new(s * 2.25, 4.0 + math.cos(a) * 0.3, math.sin(a) * 0.3)).Position, 0.04, { Material = Enum.Material.Grass, Color = straw })
+		end
+	end
+	-- burlap head with a stitched face and a straw tuft
+	blob(body, g * CFrame.new(0, 5.25, 0), Vector3.new(1.15, 1.2, 1.1), { Material = Enum.Material.Fabric, Color = burlap })
+	for s = -1, 1, 2 do
+		for d = -1, 1, 2 do
+			part(body, { Size = Vector3.new(0.05, 0.26, 0.04), CFrame = g * CFrame.new(s * 0.22, 5.35, -0.55) * CFrame.Angles(0, 0, d * math.rad(45)), Material = Enum.Material.Fabric, Color = Color3.fromRGB(60, 40, 30) })
+		end
+	end
+	part(body, { Size = Vector3.new(0.4, 0.04, 0.04), CFrame = g * CFrame.new(0, 5.0, -0.56), Material = Enum.Material.Fabric, Color = Color3.fromRGB(60, 40, 30) })
+	for k = 0, 6 do
+		local a = k / 7 * math.pi * 2
+		limb(body, (g * CFrame.new(0, 5.7, 0)).Position, (g * CFrame.new(math.cos(a) * 0.4, 6.15, math.sin(a) * 0.4)).Position, 0.04, { Material = Enum.Material.Grass, Color = straw })
+	end
+	weldAll(m, root)
+	if scale and scale ~= 1 then
+		m:ScaleTo(scale)
+	end
 	m.Parent = parent
 	return m
 end

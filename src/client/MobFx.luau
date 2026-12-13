@@ -52,7 +52,19 @@ local function animateMob(m: Model, now: number)
 	end
 	local sp = if a.strikeAt then (now - a.strikeAt) / (a.strikeDur or 0.4) else 2
 	local striking = sp >= 0 and sp < 1
-	if m.Name == "Mistling" then
+	if m.Name == "Dummy" then
+		-- rocks back on its post when struck, then wobbles to a stop like a sprung pole
+		local hp = m:GetAttribute("HP") or 0
+		if a.lastHP and hp ~= a.lastHP then
+			a.hitAt = now
+			a.hitDir = (a.hitDir or 1) * -1
+		end
+		a.lastHP = hp
+		local since = if a.hitAt then now - a.hitAt else 99
+		local wob = math.exp(-since * 3.2) * math.sin(since * 15) * 0.32
+		setPose(a, "Body", Ang(-math.abs(wob) * 0.6 + wob * 0.4, 0, wob * 0.5 * (a.hitDir or 1) + 0.015 * math.sin(t * 0.9)))
+		return
+	elseif m.Name == "Mistling" then
 		-- jaw gapes and claws rise through the wind-up, then the claws rake down and the jaw snaps shut
 		local raise = if striking then 1 - ease(sp * 1.6) else wind
 		local rake = if striking then math.sin(sp * math.pi) else 0
@@ -594,5 +606,10 @@ MobFx.bossAct = bossActFx
 MobFx.crescent = crescent
 MobFx.leaves = leaves
 MobFx.wardenSlam = wardenSlamFx
+MobFx.bolt = bolt
+MobFx.groundCracks = groundCracks
+MobFx.flingDebris = flingDebris
+MobFx.thornSpike = thornSpike
+MobFx.groundBelow = groundBelow
 
 return MobFx

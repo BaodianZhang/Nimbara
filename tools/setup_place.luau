@@ -54,7 +54,14 @@ local strike = context("StrikeContext", 2050, true)
 strike.Enabled = false
 action(strike, "Strike", { Mouse = Enum.KeyCode.MouseLeftButton, Keyboard = Enum.KeyCode.Space, Gamepad = Enum.KeyCode.ButtonA, Touch = false })
 
--- Combat is only enabled while the player stands on the raid island.
+-- Hotbar: hold out the axe, the pickaxe or the blade (out of fights; in a fight 1-3 are abilities).
+local tools = context("ToolContext", 1600, false)
+tools.Enabled = false
+action(tools, "Tool1", { Keyboard = Enum.KeyCode.One, Gamepad = Enum.KeyCode.DPadLeft })
+action(tools, "Tool2", { Keyboard = Enum.KeyCode.Two, Gamepad = Enum.KeyCode.DPadRight })
+action(tools, "Tool3", { Keyboard = Enum.KeyCode.Three })
+
+-- Combat is only enabled while the player stands on the combat islands.
 local combat = context("CombatContext", 1800, false)
 combat.Enabled = false
 action(combat, "Attack", { Mouse = Enum.KeyCode.MouseLeftButton, Gamepad = Enum.KeyCode.ButtonR2, Touch = false })
@@ -63,6 +70,10 @@ action(combat, "Dodge", { Keyboard = Enum.KeyCode.Q, Gamepad = Enum.KeyCode.Butt
 action(combat, "Ability1", { Keyboard = Enum.KeyCode.One, Gamepad = Enum.KeyCode.ButtonX, Touch = false })
 action(combat, "Ability2", { Keyboard = Enum.KeyCode.Two, Gamepad = Enum.KeyCode.ButtonY, Touch = false })
 action(combat, "Ability3", { Keyboard = Enum.KeyCode.Three, Gamepad = Enum.KeyCode.ButtonR1, Touch = false })
+-- the equipped blade's own sword art, drawing/sheathing the blade, and locking on to a monster
+action(combat, "Art", { Keyboard = Enum.KeyCode.Four, Gamepad = Enum.KeyCode.ButtonL1, Touch = false })
+action(combat, "Draw", { Keyboard = Enum.KeyCode.R, Gamepad = Enum.KeyCode.DPadLeft, Touch = false })
+action(combat, "Lock", { Keyboard = Enum.KeyCode.T, Mouse = Enum.KeyCode.MouseMiddleButton, Gamepad = Enum.KeyCode.ButtonR3, Touch = false })
 
 -- Lighting & sky ----------------------------------------------------------------------------------
 -- Lighting.Technology can't be set from a plugin/MCP context: set it to Future by hand in Properties.

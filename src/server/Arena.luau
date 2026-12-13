@@ -192,7 +192,7 @@ local function build()
 	-- the plaza's gate to the arena
 	local plaza = workspace:FindFirstChild("Plaza")
 	if plaza then
-		local pz = IslandService.groundAt(Vector3.new(20, Config.IslandTopY, 34))
+		local pz = IslandService.groundAt(Vector3.new(22, Config.IslandTopY, 64))
 		local gate = Models.portal(plaza, CFrame.lookAt(pz, Vector3.new(0, pz.Y, 0)), Color3.fromRGB(255, 170, 110), "Sky Arena")
 		gate.Name = "ArenaPortal"
 		local gp = IslandService.prompt(gate.PrimaryPart, "Travel", "Sky Arena (waves)", 0, "Portal")

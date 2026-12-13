@@ -127,7 +127,7 @@ local function build()
 		local face = CFrame.lookAt(base, Vector3.new(CENTER.X, base.Y, CENTER.Z))
 		local m = Models.wayshrine(folder, face, 100 + i)
 		m.Name = "Wayshrine_" .. s.id
-		local p = IslandService.prompt(m.PrimaryPart, "Attune", s.id .. " Wayshrine", 0.6, "Wayshrine")
+		local p = IslandService.prompt(m.PrimaryPart, "Attune", s.id .. " Wayshrine", 1.5, "Wayshrine")
 		p:SetAttribute("Id", s.id)
 		p.MaxActivationDistance = 10
 		p.RequiresLineOfSight = false
@@ -146,7 +146,7 @@ local function build()
 			if not near(v, placed, 7) and not near(v, SHRINES, 7) and not near(v, { POND }, 10) then
 				table.insert(placed, v)
 				local m = Models.forage(folder, kind, ground(v.X, v.Y), fr:NextInteger(1, 1e6))
-				local p = IslandService.prompt(m.PrimaryPart, "Forage", Config.Items[kind].name, 0.35, "Forage")
+				local p = IslandService.prompt(m.PrimaryPart, "Forage", Config.Items[kind].name, 1.0, "Forage")
 				p.MaxActivationDistance = 9
 				forage[p] = { kind = kind, model = m, ready = true }
 				n += 1
@@ -174,7 +174,7 @@ local function build()
 	-- the plaza's gate to the wilds
 	local plaza = workspace:FindFirstChild("Plaza")
 	if plaza then
-		local pz = IslandService.groundAt(Vector3.new(-30, Config.IslandTopY, 10))
+		local pz = IslandService.groundAt(Vector3.new(-64, Config.IslandTopY, 8))
 		local gate = Models.portal(plaza, CFrame.lookAt(pz, Vector3.new(0, pz.Y, 0)), Color3.fromRGB(140, 230, 160), "The Thornwild")
 		gate.Name = "WildsPortal"
 		local gp = IslandService.prompt(gate.PrimaryPart, "Travel", "The Thornwild (explore)", 0, "Portal")
@@ -200,7 +200,7 @@ local function placeCache()
 	local spot = CACHE_SPOTS[day % #CACHE_SPOTS + 1]
 	local base = ground(spot.at.X, spot.at.Y)
 	cacheModel = Models.cache(folder, CFrame.new(base) * CFrame.Angles(0, (day * 1.7) % (math.pi * 2), 0))
-	local p = IslandService.prompt(cacheModel.PrimaryPart, "Dig Up", "Hidden Cache", 1.2, "Cache")
+	local p = IslandService.prompt(cacheModel.PrimaryPart, "Dig Up", "Hidden Cache", 2.5, "Cache")
 	p.MaxActivationDistance = 8
 	if hintSign then
 		for _, l in hintSign:GetDescendants() do
@@ -348,6 +348,11 @@ function Wilds.init(remotes)
 	placeCache()
 	ProximityPromptService.PromptTriggered:Connect(function(prompt, player)
 		local kind = prompt:GetAttribute("Kind")
+		if (kind == "Wayshrine" or kind == "Forage" or kind == "Cache") and Combat.threatened(player) then
+			-- no picking berries with a boar on your heels: drive it off first
+			Progress.notify(player, "A beast is on you - drive it off first!", "error")
+			return
+		end
 		if kind == "Wayshrine" then
 			attune(player, prompt)
 		elseif kind == "Forage" then

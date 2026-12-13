@@ -13,6 +13,9 @@ local Outfit = require(ReplicatedStorage.Nimbara.Outfit)
 local DataService = require(script.Parent.DataService)
 local Progress = require(script.Parent.Progress)
 local IslandService = require(script.Parent.IslandService)
+local Combat = require(script.Parent.Combat)
+local Crafting = require(script.Parent.Crafting)
+local CollectionService = game:GetService("CollectionService")
 
 local Hub = {}
 local Remotes
@@ -202,7 +205,7 @@ local function buildBoard(cf: CFrame)
 	end
 	-- little shingled roof over the board
 	for s = -1, 1, 2 do
-		local w = part(m, { Size = Vector3.new(12.4, 0.3, 1.7), CFrame = cf * CFrame.new(0, 8.0, s * 0.7) * CFrame.Angles(math.rad(-28 * s), 0, 0), Material = Enum.Material.Slate, Color = Color3.fromRGB(122, 74, 60) })
+		local w = part(m, { Size = Vector3.new(12.4, 0.3, 1.7), CFrame = cf * CFrame.new(0, 8.0, s * 0.7) * CFrame.Angles(math.rad(28 * s), 0, 0), Material = Enum.Material.Slate, Color = Color3.fromRGB(122, 74, 60) })
 		w.CanCollide = false
 	end
 	local function panel(x: number, title: string, key: string)
@@ -259,7 +262,7 @@ local function buildWardrobe(cf: CFrame)
 	for i = 0, 7 do
 		local x = -6.3 + i * 1.8
 		for s = -1, 1, 2 do
-			local c = part(m, { Size = Vector3.new(1.8, 0.2, 5.6), CFrame = cf * CFrame.new(x, 9.3, -0.5 + s * 2.6) * CFrame.Angles(math.rad(-20 * s), 0, 0), Material = Enum.Material.Fabric, Color = if i % 2 == 0 then canvas.Color else cream.Color })
+			local c = part(m, { Size = Vector3.new(1.8, 0.2, 5.6), CFrame = cf * CFrame.new(x, 9.3, -0.5 + s * 2.6) * CFrame.Angles(math.rad(20 * s), 0, 0), Material = Enum.Material.Fabric, Color = if i % 2 == 0 then canvas.Color else cream.Color })
 			c.CanCollide = false
 		end
 	end
@@ -312,8 +315,283 @@ local function buildWardrobe(cf: CFrame)
 end
 
 ---------------------------------------------------------------------------------------------------
+-- The Sky Forge: an open smithy under a slate roof. A stone kiln roars, the anvil throws sparks, the
+-- quench trough steams, and a rack shows off a blade from every tier. Blades are forged only here.
+local function emitter(parent: Instance, props)
+	local pe = Instance.new("ParticleEmitter")
+	for k, v in props do
+		pe[k] = v
+	end
+	pe.Parent = parent
+	return pe
+end
+local function nightLight(parent: Instance, color: Color3, range: number, day: number, night: number)
+	local l = Instance.new("PointLight")
+	l.Color = color
+	l.Range = range
+	l.Brightness = day
+	l.Shadows = true
+	l:SetAttribute("Day", day)
+	l:SetAttribute("Night", night)
+	CollectionService:AddTag(l, "NightLight")
+	l.Parent = parent
+	return l
+end
+
+local function buildForge(cf: CFrame)
+	local m = model("SkyForge")
+	local timber = { Material = Enum.Material.Wood, Color = Color3.fromRGB(84, 58, 40) }
+	local iron = { Material = Enum.Material.Metal, Color = Color3.fromRGB(58, 60, 66) }
+	-- flagstone floor, a low back wall
+	limb(m, (cf * CFrame.new(0, -0.35, 0.5)).Position, (cf * CFrame.new(0, 0.2, 0.5)).Position, 10.5, { Material = Enum.Material.Slate, Color = DARK_STONE })
+	for i = 0, 7 do
+		local x = -8 + i * 2.3
+		part(m, { Size = Vector3.new(2.3, 2.4 + (i % 3) * 0.25, 1.1), CFrame = cf * CFrame.new(x, 1.2, 7.2) * CFrame.Angles(0, math.rad(rng:NextNumber(-3, 3)), 0), Material = Enum.Material.Cobblestone, Color = shade(Color3.fromRGB(128, 120, 112), rng, 0.06) })
+	end
+	-- posts with knee braces, tie beams and a two-pitch slate roof with a ridge beam
+	for _, p in { Vector3.new(-8, 0, -6), Vector3.new(8, 0, -6), Vector3.new(-8, 0, 6), Vector3.new(8, 0, 6) } do
+		limb(m, (cf * CFrame.new(p)).Position, (cf * CFrame.new(p + Vector3.new(0, 9.2, 0))).Position, 0.42, timber)
+		local inX = if p.X > 0 then -1 else 1
+		limb(m, (cf * CFrame.new(p + Vector3.new(0, 7, 0))).Position, (cf * CFrame.new(p + Vector3.new(inX * 2, 9, 0))).Position, 0.18, timber)
+	end
+	for _, z in { -6, 6 } do
+		part(m, { Size = Vector3.new(17, 0.6, 0.6), CFrame = cf * CFrame.new(0, 9.2, z), Material = timber.Material, Color = timber.Color })
+	end
+	for s = -1, 1, 2 do
+		for row = 0, 3 do
+			local slab = part(m, { Size = Vector3.new(19, 0.28, 2.4), CFrame = cf * CFrame.new(0, 11.4 - row * 0.86, s * (1.0 + row * 1.95)) * CFrame.Angles(math.rad(24 * s), 0, 0), Material = Enum.Material.Slate, Color = shade(Color3.fromRGB(70, 74, 90), rng, 0.05) })
+			slab.CanCollide = false
+		end
+	end
+	limb(m, (cf * CFrame.new(-9.6, 11.9, 0)).Position, (cf * CFrame.new(9.6, 11.9, 0)).Position, 0.34, timber)
+
+	-- the kiln: stone courses under a dome, a glowing mouth and a brick chimney through the roof
+	local fb = cf * CFrame.new(-4.6, 0, 3.4)
+	for k = 0, 3 do
+		limb(m, (fb * CFrame.new(0, k * 1.1, 0)).Position, (fb * CFrame.new(0, k * 1.1 + 1.15, 0)).Position, 3.1 - k * 0.22, { Material = Enum.Material.Cobblestone, Color = shade(Color3.fromRGB(122, 112, 106), rng, 0.06) })
+	end
+	blob(m, fb * CFrame.new(0, 4.4, 0), Vector3.new(5.4, 3.4, 5.4), { Material = Enum.Material.Cobblestone, Color = Color3.fromRGB(112, 104, 98) })
+	limb(m, (fb * CFrame.new(0.5, 5, 0.8)).Position, (fb * CFrame.new(0.5, 14.6, 0.8)).Position, 1.0, { Material = Enum.Material.Brick, Color = Color3.fromRGB(122, 80, 64) })
+	limb(m, (fb * CFrame.new(0.5, 14.4, 0.8)).Position, (fb * CFrame.new(0.5, 15, 0.8)).Position, 1.25, { Material = Enum.Material.Slate, Color = DARK_STONE })
+	local flue = part(m, { Size = Vector3.one, CFrame = fb * CFrame.new(0.5, 15.2, 0.8), Transparency = 1, CanCollide = false, CanQuery = false })
+	emitter(flue, { Texture = "rbxasset://textures/particles/smoke_main.dds", Color = ColorSequence.new(Color3.fromRGB(90, 88, 92), Color3.fromRGB(160, 160, 166)), Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(1, 4) }), Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.4), NumberSequenceKeypoint.new(1, 1) }), Lifetime = NumberRange.new(3, 5), Rate = 4, Speed = NumberRange.new(2, 4), Acceleration = Vector3.new(1.5, 1, 0), SpreadAngle = Vector2.new(10, 10) })
+	blob(m, fb * CFrame.new(0, 1.7, -2.45), Vector3.new(3, 2.6, 1.3), { Material = Enum.Material.Slate, Color = Color3.fromRGB(46, 40, 38) })
+	local mouth = blob(m, fb * CFrame.new(0, 1.6, -2.75), Vector3.new(2.2, 1.8, 1), { Name = "Coals", Material = Enum.Material.Neon, Color = Color3.fromRGB(255, 118, 40), CanCollide = false })
+	emitter(mouth, { Texture = "rbxasset://textures/particles/fire_main.dds", Color = ColorSequence.new(Color3.fromRGB(255, 200, 90), Color3.fromRGB(255, 80, 30)), LightEmission = 1, Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.9), NumberSequenceKeypoint.new(1, 0.1) }), Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.2), NumberSequenceKeypoint.new(1, 1) }), Lifetime = NumberRange.new(0.4, 0.8), Rate = 26, Speed = NumberRange.new(1.5, 3), SpreadAngle = Vector2.new(20, 20), EmissionDirection = Enum.NormalId.Top })
+	emitter(mouth, { Texture = "rbxasset://textures/particles/sparkles_main.dds", Color = ColorSequence.new(Color3.fromRGB(255, 190, 90)), LightEmission = 1, Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.18), NumberSequenceKeypoint.new(1, 0) }), Lifetime = NumberRange.new(0.8, 1.6), Rate = 5, Speed = NumberRange.new(2, 5), SpreadAngle = Vector2.new(35, 35), Acceleration = Vector3.new(0, 2, 0), EmissionDirection = Enum.NormalId.Top })
+	local fire = Instance.new("PointLight")
+	fire.Color = Color3.fromRGB(255, 140, 60)
+	fire.Range = 20
+	fire.Brightness = 2.2
+	fire.Shadows = true
+	fire.Parent = mouth
+	-- bellows on the kiln's flank
+	blob(m, fb * CFrame.new(3, 1.2, -0.6) * CFrame.Angles(0, 0, math.rad(12)), Vector3.new(1.6, 0.9, 2.2), { Material = Enum.Material.Fabric, Color = Color3.fromRGB(110, 70, 46) })
+	limb(m, (fb * CFrame.new(3.2, 1.3, 0.6)).Position, (fb * CFrame.new(3.6, 1.6, 1.8)).Position, 0.1, timber)
+
+	-- the anvil on its stump, a hammer resting on the face; sparks fly off it now and then
+	local an = cf * CFrame.new(2.6, 0, -0.6)
+	limb(m, an.Position, (an * CFrame.new(0, 1.8, 0)).Position, 1.1, { Material = Enum.Material.Wood, Color = Color3.fromRGB(110, 78, 52) })
+	part(m, { Size = Vector3.new(1.7, 0.4, 1.15), CFrame = an * CFrame.new(0, 2.0, 0), Material = iron.Material, Color = iron.Color })
+	part(m, { Size = Vector3.new(0.9, 0.6, 0.7), CFrame = an * CFrame.new(0, 2.5, 0), Material = iron.Material, Color = iron.Color })
+	local face = part(m, { Name = "AnvilFace", Size = Vector3.new(2.3, 0.5, 1.0), CFrame = an * CFrame.new(-0.2, 3.05, 0), Material = iron.Material, Color = Color3.fromRGB(72, 74, 82), Reflectance = 0.08 })
+	blob(m, an * CFrame.new(1.25, 3.08, 0), Vector3.new(1.6, 0.42, 0.72), { Material = iron.Material, Color = iron.Color })
+	blob(m, an * CFrame.new(2.0, 3.1, 0), Vector3.new(0.5, 0.26, 0.3), { Material = iron.Material, Color = iron.Color })
+	limb(m, (an * CFrame.new(-0.8, 3.36, 0.1)).Position, (an * CFrame.new(0.4, 3.36, 0.7)).Position, 0.09, timber)
+	part(m, { Size = Vector3.new(0.5, 0.42, 0.42), CFrame = an * CFrame.new(-0.85, 3.5, 0.08) * CFrame.Angles(0, math.rad(-27), 0), Material = iron.Material, Color = Color3.fromRGB(90, 92, 98) })
+	emitter(face, { Texture = "rbxasset://textures/particles/sparkles_main.dds", Color = ColorSequence.new(Color3.fromRGB(255, 220, 140), Color3.fromRGB(255, 120, 40)), LightEmission = 1, Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.22), NumberSequenceKeypoint.new(1, 0) }), Lifetime = NumberRange.new(0.3, 0.7), Rate = 3, Speed = NumberRange.new(8, 14), SpreadAngle = Vector2.new(60, 60), Acceleration = Vector3.new(0, -40, 0), EmissionDirection = Enum.NormalId.Top })
+
+	-- quench trough, steaming
+	local q = cf * CFrame.new(6.2, 0, 2)
+	for _, s in { { Vector3.new(0, 0.9, -0.9), Vector3.new(3.2, 1.8, 0.25) }, { Vector3.new(0, 0.9, 0.9), Vector3.new(3.2, 1.8, 0.25) }, { Vector3.new(-1.5, 0.9, 0), Vector3.new(0.25, 1.8, 2) }, { Vector3.new(1.5, 0.9, 0), Vector3.new(0.25, 1.8, 2) } } do
+		part(m, { Size = s[2], CFrame = q * CFrame.new(s[1]), Material = Enum.Material.WoodPlanks, Color = Color3.fromRGB(104, 72, 48) })
+	end
+	local water = part(m, { Size = Vector3.new(2.8, 0.1, 1.6), CFrame = q * CFrame.new(0, 1.55, 0), Material = Enum.Material.Glass, Color = Color3.fromRGB(70, 110, 130), Transparency = 0.2, CanCollide = false })
+	emitter(water, { Texture = "rbxasset://textures/particles/smoke_main.dds", Color = ColorSequence.new(Color3.fromRGB(236, 240, 244)), Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.6), NumberSequenceKeypoint.new(1, 2) }), Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.7), NumberSequenceKeypoint.new(1, 1) }), Lifetime = NumberRange.new(1.5, 2.5), Rate = 3, Speed = NumberRange.new(0.6, 1.4), EmissionDirection = Enum.NormalId.Top })
+
+	-- the rack: one blade from every tier, hanging point down
+	local rackCF = cf * CFrame.new(3.4, 0, 6.1)
+	for _, x in { -4.8, 4.8 } do
+		limb(m, (rackCF * CFrame.new(x, 0, 0)).Position, (rackCF * CFrame.new(x, 6.4, 0)).Position, 0.2, timber)
+	end
+	limb(m, (rackCF * CFrame.new(-5, 6.1, 0)).Position, (rackCF * CFrame.new(5, 6.1, 0)).Position, 0.16, timber)
+	for i, id in { "Club", "StoneBlade", "GlimmerBlade", "ThornCleaver", "StormBlade", "GaleBlade", "Voidrend" } do
+		local ok, w = pcall(Models.weapon, id)
+		if ok and w then
+			for _, d in w:GetDescendants() do
+				if d:IsA("BasePart") then
+					d.Anchored = true
+				end
+			end
+			w:PivotTo(rackCF * CFrame.new(-4.2 + (i - 1) * 1.4, 5.7, -0.2) * CFrame.Angles(0, math.pi, math.pi))
+			w.Name = "Display_" .. id
+			w.Parent = m
+		end
+	end
+	-- sign, lantern, and the prompt at the anvil
+	local sign = part(m, { Size = Vector3.new(6, 1.3, 0.2), CFrame = cf * CFrame.new(0, 7.9, -6.45), Material = Enum.Material.WoodPlanks, Color = Color3.fromRGB(70, 48, 34), CanCollide = false })
+	surfaceText(sign, Enum.NormalId.Front, { Text = "SKY FORGE", TextColor3 = Color3.fromRGB(255, 200, 130) })
+	for _, x in { -3.3, 3.3 } do
+		limb(m, (cf * CFrame.new(x, 8.55, -6.4)).Position, (cf * CFrame.new(x, 9.2, -6.4)).Position, 0.04, iron)
+	end
+	local lamp = blob(m, cf * CFrame.new(-6.5, 8.2, -5.4), Vector3.new(0.7, 0.9, 0.7), { Material = Enum.Material.Neon, Color = Color3.fromRGB(255, 196, 120), CanCollide = false })
+	nightLight(lamp, Color3.fromRGB(255, 190, 120), 18, 0.3, 1.6)
+	m.Parent = folder
+	local pp = IslandService.prompt(face, "Forge", "Sky Forge", 0, "HubForge")
+	pp.MaxActivationDistance = 12
+	Crafting.forgeAt = cf.Position
+end
+
+-- The Practice Yard: a sanded ring fenced with logs and four straw dummies that never fight back,
+-- for trying out a new blade, its art and lock-on. Hits here give no XP or loot.
+local function buildYard(center: Vector3)
+	local m = model("PracticeYard")
+	local g = groundAt(center.X, center.Z)
+	workspace.Terrain:FillCylinder(CFrame.new(g - Vector3.new(0, 0.9, 0)), 1.8, 11.5, Enum.Material.Sand)
+	local toPlaza = (Vector3.new(0, g.Y, 0) - g).Unit
+	local log = { Material = Enum.Material.Wood, Color = Color3.fromRGB(116, 84, 58) }
+	local n = 22
+	local prev
+	for k = 0, n do
+		local a = k / n * math.pi * 2
+		local dir = Vector3.new(math.cos(a), 0, math.sin(a))
+		local gate = dir:Dot(toPlaza) > 0.93
+		local p = groundAt(center.X + dir.X * 12.5, center.Z + dir.Z * 12.5)
+		if not gate then
+			limb(m, p - Vector3.new(0, 0.5, 0), p + Vector3.new(0, 2.6, 0), 0.24, log)
+			if prev then
+				limb(m, prev + Vector3.new(0, 1.2, 0), p + Vector3.new(0, 1.2, 0), 0.13, log)
+				limb(m, prev + Vector3.new(0, 2.3, 0), p + Vector3.new(0, 2.3, 0), 0.13, log)
+			end
+			prev = p
+		else
+			prev = nil
+		end
+	end
+	-- signboard by the opening
+	local sp = groundAt(center.X + toPlaza.X * 14 + toPlaza.Z * 3, center.Z + toPlaza.Z * 14 - toPlaza.X * 3)
+	limb(m, sp, sp + Vector3.new(0, 5, 0), 0.2, log)
+	local board = part(m, { Size = Vector3.new(5.2, 1.3, 0.2), CFrame = CFrame.lookAt(sp + Vector3.new(0, 4.3, 0), sp + Vector3.new(0, 4.3, 0) + toPlaza), Material = Enum.Material.WoodPlanks, Color = Color3.fromRGB(150, 106, 68) })
+	surfaceText(board, Enum.NormalId.Front, { Text = "PRACTICE YARD" })
+	m.Parent = folder
+	local zone = { center = g, radius = 11 }
+	Combat.Zones.Yard = zone
+	local slots = {}
+	for k = 1, 4 do
+		local a = k / 4 * math.pi * 2 + 0.4
+		local p = g + Vector3.new(math.cos(a) * 6, 0, math.sin(a) * 6)
+		slots[k] = { pos = p }
+	end
+	task.spawn(function()
+		while true do
+			for _, s in slots do
+				if not Combat.isAlive(s.e) then
+					s.e = Combat.spawnEnemy("Dummy", s.pos, s.pos, { zone = zone })
+				end
+			end
+			task.wait(3)
+		end
+	end)
+end
+
+-- A lamp post: an iron pole with a glass lantern that glows after dusk.
+local function lampPost(base: Vector3)
+	local m = model("LampPost")
+	local iron = { Material = Enum.Material.Metal, Color = Color3.fromRGB(46, 48, 54) }
+	limb(m, base - Vector3.new(0, 0.4, 0), base + Vector3.new(0, 0.5, 0), 0.45, iron)
+	limb(m, base, base + Vector3.new(0, 7.2, 0), 0.14, iron)
+	limb(m, base + Vector3.new(0, 7.1, 0), base + Vector3.new(0, 7.4, 0), 0.4, iron)
+	local glass = part(m, { Size = Vector3.new(0.9, 1.2, 0.9), CFrame = CFrame.new(base + Vector3.new(0, 8.05, 0)), Material = Enum.Material.Glass, Color = Color3.fromRGB(255, 236, 200), Transparency = 0.45, CanCollide = false })
+	local core = blob(m, CFrame.new(base + Vector3.new(0, 8.0, 0)), Vector3.new(0.45, 0.6, 0.45), { Material = Enum.Material.SmoothPlastic, Color = Color3.fromRGB(240, 220, 180), CanCollide = false })
+	core:SetAttribute("GlowColor", Color3.fromRGB(255, 200, 120))
+	CollectionService:AddTag(core, "NightGlow")
+	local capTop = part(m, { Size = Vector3.new(1.3, 0.25, 1.3), CFrame = CFrame.new(base + Vector3.new(0, 8.75, 0)), Material = iron.Material, Color = iron.Color })
+	part(m, { Size = Vector3.new(0.7, 0.4, 0.7), CFrame = CFrame.new(base + Vector3.new(0, 9.05, 0)) * CFrame.Angles(0, math.rad(45), 0), Material = iron.Material, Color = iron.Color })
+	local l = nightLight(glass, Color3.fromRGB(255, 196, 130), 22, 0, 1.7)
+	l.Shadows = false
+	m.Parent = folder
+	return capTop
+end
+
+-- A park bench: two iron sides and slatted wood.
+local function bench(cf: CFrame)
+	local m = model("Bench")
+	local iron = { Material = Enum.Material.Metal, Color = Color3.fromRGB(46, 48, 54) }
+	for _, x in { -2.1, 2.1 } do
+		part(m, { Size = Vector3.new(0.25, 1.6, 1.6), CFrame = cf * CFrame.new(x, 0.8, 0), Material = iron.Material, Color = iron.Color })
+		part(m, { Size = Vector3.new(0.25, 1.6, 0.25), CFrame = cf * CFrame.new(x, 2.1, 0.75) * CFrame.Angles(math.rad(-12), 0, 0), Material = iron.Material, Color = iron.Color })
+	end
+	for k = 0, 2 do
+		part(m, { Size = Vector3.new(4.8, 0.16, 0.42), CFrame = cf * CFrame.new(0, 1.62, -0.55 + k * 0.5), Material = Enum.Material.WoodPlanks, Color = Color3.fromRGB(150, 104, 66) })
+	end
+	for k = 0, 1 do
+		part(m, { Size = Vector3.new(4.8, 0.36, 0.14), CFrame = cf * CFrame.new(0, 2.15 + k * 0.55, 0.82 + k * 0.12) * CFrame.Angles(math.rad(-12), 0, 0), Material = Enum.Material.WoodPlanks, Color = Color3.fromRGB(150, 104, 66) })
+	end
+	m.Parent = folder
+end
+
+-- Gardens: big trees out towards the rim, flower beds and bushes between the paths, never on a path
+-- or an attraction.
+local function buildGardens(paths: { Vector3 }, keepClear: { Vector3 })
+	local grng = Random.new(77)
+	local function clear(p: Vector3, room: number): boolean
+		local flatP = Vector3.new(p.X, 0, p.Z)
+		for _, t in paths do
+			local dir = Vector3.new(t.X, 0, t.Z)
+			local along = flatP:Dot(dir.Unit)
+			if along > 8 and along < dir.Magnitude + 4 and (flatP - dir.Unit * along).Magnitude < room then
+				return false
+			end
+		end
+		for _, k in keepClear do
+			if (flatP - Vector3.new(k.X, 0, k.Z)).Magnitude < room + 10 then
+				return false
+			end
+		end
+		return flatP.Magnitude > 16 and flatP.Magnitude < H.Radius - 6
+	end
+	local placed = {}
+	local function spaced(p: Vector3, d: number): boolean
+		for _, q in placed do
+			if (q - p).Magnitude < d then
+				return false
+			end
+		end
+		return true
+	end
+	local trees = 0
+	for _ = 1, 400 do
+		if trees >= 16 then
+			break
+		end
+		local a = grng:NextNumber(0, math.pi * 2)
+		local d = grng:NextNumber(H.Radius * 0.62, H.Radius - 9)
+		local p = Vector3.new(math.cos(a) * d, 0, math.sin(a) * d)
+		if clear(p, 7) and spaced(p, 13) then
+			table.insert(placed, p)
+			Models.tree(folder, groundAt(p.X, p.Z), grng)
+			trees += 1
+		end
+	end
+	local beds = 0
+	for _ = 1, 600 do
+		if beds >= 34 then
+			break
+		end
+		local a = grng:NextNumber(0, math.pi * 2)
+		local d = grng:NextNumber(18, H.Radius - 8)
+		local p = Vector3.new(math.cos(a) * d, 0, math.sin(a) * d)
+		if clear(p, 4.5) and spaced(p, 6) then
+			table.insert(placed, p)
+			Models.scenery(folder, if grng:NextNumber() < 0.55 then "Flowers" else "Bush", groundAt(p.X, p.Z), grng)
+			beds += 1
+		end
+	end
+end
+
+---------------------------------------------------------------------------------------------------
 -- Cloudhop Climb: stone stepping discs on puffs of cloud, spiralling up around a crystal spire.
-local CLIMB_CENTER = Vector3.new(-22, 0, 22)
+local CLIMB_CENTER = Vector3.new(-46, 0, 42)
 local climbing: { [Player]: number } = {}
 
 local function buildClimb()
@@ -713,6 +991,8 @@ function Hub.onPrompt(prompt: ProximityPrompt, player: Player)
 		Remotes.OpenMenu:FireClient(player, "Wardrobe")
 	elseif kind == "HubStore" then
 		Remotes.OpenMenu:FireClient(player, "Store")
+	elseif kind == "HubForge" then
+		Remotes.OpenMenu:FireClient(player, "Forge")
 	end
 end
 
@@ -720,18 +1000,57 @@ function Hub.init(remotes)
 	Remotes = remotes
 	folder = workspace:WaitForChild("Plaza")
 	buildSkywell(groundAt(0, 0) - Vector3.new(0, 0.4, 0))
-	buildPaving({ Vector3.new(27, 0, -8), Vector3.new(18, 0, 20), Vector3.new(-25, 0, -12), Vector3.new(-14, 0, 22), Vector3.new(0, 0, -22), Vector3.new(0, 0, 18), Vector3.new(20, 0, 34), Vector3.new(-30, 0, 10), Vector3.new(36, 0, 14), Vector3.new(24, 0, -32) })
+	-- where everything stands; paths of cobbles run out from the fountain to each
+	local SPOTS = {
+		market = Vector3.new(36, 0, -14),
+		gift = Vector3.new(22, 0, 28),
+		board = Vector3.new(-30, 0, -14),
+		wardrobe = Vector3.new(54, 0, 22),
+		islandGate = Vector3.new(40, 0, -50),
+		forge = Vector3.new(-22, 0, -60),
+		yard = Vector3.new(-52, 0, -47),
+		climb = CLIMB_CENTER,
+		raidGate = Vector3.new(0, 0, -62),
+		arenaGate = Vector3.new(22, 0, 64),
+		wildsGate = Vector3.new(-64, 0, 8),
+	}
+	local paths = {}
+	for _, p in SPOTS do
+		table.insert(paths, p)
+	end
+	table.insert(paths, Vector3.new(0, 0, 18)) -- the spawn
+	buildPaving(paths)
 	local function facing(x: number, z: number): CFrame
 		local p = groundAt(x, z)
 		return CFrame.lookAt(p, Vector3.new(0, p.Y, 0))
 	end
-	buildMarket(facing(27, -8))
-	buildGift(facing(18, 20))
-	buildBoard(facing(-25, -12))
-	buildWardrobe(facing(40, 15))
+	buildMarket(facing(SPOTS.market.X, SPOTS.market.Z))
+	buildGift(facing(SPOTS.gift.X, SPOTS.gift.Z))
+	buildBoard(facing(SPOTS.board.X, SPOTS.board.Z))
+	buildWardrobe(facing(SPOTS.wardrobe.X, SPOTS.wardrobe.Z))
+	buildForge(facing(SPOTS.forge.X, SPOTS.forge.Z))
+	buildYard(SPOTS.yard)
 	buildClimb()
+	-- lamp posts along every path, alternating sides, and benches round the fountain
+	for _, t in paths do
+		local flatT = Vector3.new(t.X, 0, t.Z)
+		local dir = flatT.Unit
+		local side = Vector3.new(-dir.Z, 0, dir.X)
+		local k = 0
+		for d = 22, flatT.Magnitude - 9, 15 do
+			local p = dir * d + side * (if k % 2 == 0 then 3.6 else -3.6)
+			lampPost(groundAt(p.X, p.Z))
+			k += 1
+		end
+	end
+	for _, deg in { 0, 114, 189, 290 } do -- the gaps between the paths
+		local a = math.rad(deg)
+		local p = groundAt(math.cos(a) * 12.5, math.sin(a) * 12.5)
+		bench(CFrame.lookAt(p, Vector3.new(0, p.Y, 0))) -- facing the fountain, backrest outwards
+	end
+	buildGardens(paths, { SPOTS.market, SPOTS.gift, SPOTS.board, SPOTS.wardrobe, SPOTS.forge, SPOTS.yard, SPOTS.climb, SPOTS.islandGate, SPOTS.raidGate, SPOTS.arenaGate, SPOTS.wildsGate })
 	-- the Island Gate: fly home to your private island, or join a friend's
-	local gate = Models.portal(folder, facing(24, -32), Color3.fromRGB(255, 214, 140), "Home Islands")
+	local gate = Models.portal(folder, facing(SPOTS.islandGate.X, SPOTS.islandGate.Z), Color3.fromRGB(255, 214, 140), "Home Islands")
 	gate.Name = "IslandGate"
 	local gp = IslandService.prompt(gate.PrimaryPart, "Travel", "Home Islands", 0, "IslandGate")
 	gp.MaxActivationDistance = 12

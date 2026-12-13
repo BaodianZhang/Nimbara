@@ -759,6 +759,32 @@ menus.Craft = function()
 		rowText(rr, def.name .. "  (" .. info .. ")", if locked then "Unlocks at Crafting " .. r.level else costText(r.cost), if locked then C.sub elseif can then def.color else C.text)
 		rowButtons(rr, { { "Craft", act("Craft", r.out, 1), C.good, 70, can }, { "x5", act("Craft", r.out, 5), C.panel2, 48, can } })
 	end
+	note("Blades are forged at the Sky Forge in the Sky Plaza.")
+end
+
+menus.Forge = function()
+	windowTitle.Text = "Sky Forge"
+	local lvl = state.skills.Crafting.level
+	windowSub.Text = string.format("Crafting level %d. Every blade carries its own sword art - the rarer the steel, the bigger the art.", lvl)
+	for _, r in Config.Recipes do
+		if r.cat == "Blades" then
+			local def = Config.Items[r.out]
+			local art = Config.Arts[r.out]
+			local locked = lvl < r.level
+			local can = not locked
+			for item, n in r.cost do
+				if (state.inv[item] or 0) < n then
+					can = false
+				end
+			end
+			local owned = (state.inv[r.out] or 0) > 0
+			local rr = row(88)
+			rowText(rr, string.format("%s  (%d dmg)%s", def.name, def.weapon, if owned then "  -  owned" else ""), if art then art.name .. ": " .. art.desc else "", if locked then C.sub elseif can then def.color else C.text)
+			UI.label({ Text = if locked then "Unlocks at Crafting " .. r.level else costText(r.cost), TextSize = 13, TextColor3 = if can then C.good else C.sub, TextWrapped = true, Position = UDim2.fromOffset(12, 58), Size = UDim2.new(0.62, 0, 0, 24), TextYAlignment = Enum.TextYAlignment.Top, Parent = rr })
+			rowButtons(rr, { { "Forge", act("Craft", r.out, 1), C.good, 84, can } })
+		end
+	end
+	note("A new blade that beats the one you carry is equipped straight away. In a fight: R draws or sheathes it, T locks on to a monster, 4 unleashes its art.")
 end
 
 menus.Raid = function()
@@ -1334,9 +1360,14 @@ local hpBack = UI.panel({ Size = UDim2.new(1, 0, 0, 30), Position = UDim2.fromOf
 local hpFill = new("Frame", { BackgroundColor3 = Color3.fromRGB(110, 220, 120), BorderSizePixel = 0, Position = UDim2.fromOffset(4, 4), Size = UDim2.new(1, -8, 1, -8), Parent = hpBack }, { UI.corner(8) })
 local hpText = UI.label({ Text = "", FontFace = UI.Bold, TextSize = 16, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromScale(1, 1), ZIndex = 3, Parent = hpBack })
 local combatHint = UI.label({ Text = "", TextSize = 14, TextColor3 = Color3.fromRGB(235, 240, 250), TextStrokeTransparency = 0.45, TextXAlignment = Enum.TextXAlignment.Center, Position = UDim2.fromOffset(0, 36), Size = UDim2.new(1, 0, 0, 20), Parent = combatPanel })
-local combatTouch = scaled(new("Frame", { Visible = false, BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -16, 1, -150), Size = UDim2.fromOffset(120, 140), Parent = gui }, { UI.list(nil, 10, Enum.HorizontalAlignment.Right) }))
+local combatTouch = scaled(new("Frame", { Visible = false, BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -16, 1, -150), Size = UDim2.fromOffset(120, 206), Parent = gui }, { UI.list(nil, 8, Enum.HorizontalAlignment.Right) }))
+local lockBtn = UI.button("Lock On", Color3.fromRGB(200, 90, 80), nil, { Size = UDim2.fromOffset(110, 36), TextSize = 15, LayoutOrder = -2, Parent = combatTouch })
+local drawBtn = UI.button("Draw", C.panel2, nil, { Size = UDim2.fromOffset(110, 36), TextSize = 15, LayoutOrder = -1, Parent = combatTouch })
 local attackBtn = UI.button("Attack", C.bad, nil, { Size = UDim2.fromOffset(110, 64), TextSize = 20, LayoutOrder = 1, Parent = combatTouch })
 local eatBtn = UI.button("Eat", C.good, nil, { Size = UDim2.fromOffset(110, 44), LayoutOrder = 2, Parent = combatTouch })
+player:GetAttributeChangedSignal("Drawn"):Connect(function()
+	drawBtn.Text = if player:GetAttribute("Drawn") then "Sheathe" else "Draw"
+end)
 if CombatContext then
 	CombatContext.Enabled = false
 	for btn, name in { [attackBtn] = "Attack", [eatBtn] = "Eat" } do
@@ -1373,17 +1404,17 @@ end
 local Abilities = Config.Abilities
 local CC = Config.Combat
 -- sits at the bottom right, where the thumb rests on touch and away from the health bar
-local abilityBar = scaled(new("Frame", { Visible = false, BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -24, 1, -24), Size = UDim2.fromOffset(4 * 70 + 3 * 10, 70), Parent = gui }, { UI.list(Enum.FillDirection.Horizontal, 10, Enum.HorizontalAlignment.Right) }))
+local abilityBar = scaled(new("Frame", { Visible = false, BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -24, 1, -24), Size = UDim2.fromOffset(5 * 70 + 4 * 10, 70), Parent = gui }, { UI.list(Enum.FillDirection.Horizontal, 10, Enum.HorizontalAlignment.Right) }))
 local slots = {}
 local function makeSlot(id: string, label: string, color: Color3, order: number)
 	local b = new("TextButton", { Text = "", AutoButtonColor = false, BackgroundColor3 = C.panel, BackgroundTransparency = 0.1, Size = UDim2.fromOffset(70, 70), LayoutOrder = order, Parent = abilityBar }, { UI.corner(12), UI.stroke(0.5, color) })
 	new("Frame", { BackgroundColor3 = color, BackgroundTransparency = 0.55, BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.42), Size = UDim2.fromOffset(26, 26), Rotation = 45, Parent = b }, { UI.corner(6) })
-	UI.label({ Text = label, FontFace = UI.Bold, TextSize = 13, TextXAlignment = Enum.TextXAlignment.Center, TextWrapped = true, Position = UDim2.new(0, 2, 1, -26), Size = UDim2.new(1, -4, 0, 24), ZIndex = 2, Parent = b })
+	local name = UI.label({ Text = label, FontFace = UI.Bold, TextSize = 13, TextXAlignment = Enum.TextXAlignment.Center, TextWrapped = true, Position = UDim2.new(0, 2, 1, -26), Size = UDim2.new(1, -4, 0, 24), ZIndex = 2, Parent = b })
 	local key = UI.label({ Text = "", FontFace = UI.Bold, TextSize = 13, TextColor3 = C.gold, Position = UDim2.fromOffset(6, 3), Size = UDim2.fromOffset(30, 16), ZIndex = 4, Parent = b })
 	local shade = new("Frame", { BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 0.35, BorderSizePixel = 0, AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.fromScale(1, 0), ZIndex = 3, Parent = b }, { UI.corner(12) })
 	local cd = UI.label({ Text = "", FontFace = UI.Bold, TextSize = 22, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.new(1, 0, 1, -18), ZIndex = 5, Parent = b })
 	local lock = UI.label({ Visible = false, Text = "", FontFace = UI.Bold, TextSize = 13, TextColor3 = C.sub, TextXAlignment = Enum.TextXAlignment.Center, BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 6, Parent = b })
-	slots[id] = { button = b, key = key, shade = shade, cd = cd, lock = lock, stroke = b:FindFirstChildOfClass("UIStroke") }
+	slots[id] = { button = b, key = key, shade = shade, cd = cd, lock = lock, name = name, stroke = b:FindFirstChildOfClass("UIStroke") }
 	return b
 end
 makeSlot("Dodge", "Dodge", Color3.fromRGB(150, 220, 255), 0)
@@ -1391,6 +1422,8 @@ local abilityColors = { GaleDash = Color3.fromRGB(140, 230, 255), Cyclone = Colo
 for i, a in Abilities do
 	makeSlot(a.id, a.name, abilityColors[a.id] or C.accent, i)
 end
+-- the fifth slot is the art of whatever blade you carry
+makeSlot("Art", "Sword Art", Color3.fromRGB(255, 200, 120), 10)
 local dodgeBtn = UI.button("Dodge", C.accent, nil, { Size = UDim2.fromOffset(110, 44), LayoutOrder = 3, Parent = combatTouch })
 dodgeBtn.Visible = false -- the abilityBar slot doubles as the touch button
 if CombatContext then
@@ -1405,10 +1438,13 @@ if CombatContext then
 	for i, a in Abilities do
 		bindTouch("Ability" .. i, slots[a.id].button)
 	end
+	bindTouch("Art", slots.Art.button)
+	bindTouch("Draw", drawBtn)
+	bindTouch("Lock", lockBtn)
 end
 
 local cdUntil: { [string]: number } = {}
-local cdLength: { [string]: number } = { Dodge = CC.DodgeCooldown }
+local cdLength: { [string]: number } = { Dodge = CC.DodgeCooldown, Art = 10 }
 for _, a in Abilities do
 	cdLength[a.id] = a.cooldown
 end
@@ -1475,7 +1511,48 @@ local POSES = {
 		{ 0.85, { ry = 0.15, rp = 1.5, rt = -0.3, xa = -0.9, lp = 0.5, wx = -0.45, bx = -0.25, bd = 0.6 } },
 		{ 1, {} },
 	} },
+	-- sword arts: a two-handed overhead smash
+	bonk = { dur = 0.62, keys = {
+		{ 0, {} },
+		{ 0.35, { rp = 2.9, lp = 2.7, wx = 0.35, bx = 0.12, bd = -0.1 } },
+		{ 0.48, { ry = 0.1, rp = 1.3, rt = -0.3, xa = -1, lp = 1.1, wx = -0.55, bx = -0.32, bd = 0.75 } },
+		{ 0.8, { ry = 0.1, rp = 1.25, rt = -0.3, xa = -0.9, lp = 1.0, wx = -0.5, bx = -0.28, bd = 0.65 } },
+		{ 1, {} },
+	} },
+	-- the blade raised high, then driven point-first into the ground
+	plunge = { dur = 0.7, keys = {
+		{ 0, {} },
+		{ 0.3, { rp = 2.6, rt = 0.4, xa = 1.2, lp = 2.2, wx = 0.25, bd = -0.15 } },
+		{ 0.45, { rp = 0.9, rt = 0.4, xa = 1.6, lp = 0.9, wx = -0.6, bx = -0.35, bd = 1.0 } },
+		{ 0.85, { rp = 0.85, rt = 0.4, xa = 1.6, lp = 0.85, wx = -0.55, bx = -0.32, bd = 0.9 } },
+		{ 1, {} },
+	} },
+	-- one fast full turn with the blade held out flat
+	prism = { dur = 0.55, spin = 2 * math.pi, keys = {
+		{ 0, {} },
+		{ 0.15, { ry = -1.5, rp = 1.5, rt = 0.3, xa = -1, lp = 1.2, ly = 1.3, bd = 0.35 } },
+		{ 0.85, { ry = -1.5, rp = 1.5, rt = 0.3, xa = -1, lp = 1.2, ly = 1.3, bd = 0.35 } },
+		{ 1, {} },
+	} },
+	-- a low crouch, then a rising diagonal rip
+	rift = { dur = 0.6, keys = {
+		{ 0, {} },
+		{ 0.3, { ry = 0.6, rp = 0.5, rt = -0.4, xa = -1, wy = 0.6, bd = 0.5, bx = 0.15 } },
+		{ 0.5, { ry = -0.9, rp = 2.5, rt = -0.9, xa = -1, wy = -0.6, lp = 0.4, bd = 0.1, bx = -0.2 } },
+		{ 0.8, { ry = -0.9, rp = 2.4, rt = -0.9, xa = -0.9, wy = -0.5, bd = 0.1 } },
+		{ 1, {} },
+	} },
+	-- the blade raised to the sky, then levelled at the target
+	invoke = { dur = 0.9, keys = {
+		{ 0, {} },
+		{ 0.3, { rp = 3.0, lp = 0.6, wx = 0.25, bx = 0.1 } },
+		{ 0.5, { rp = 3.05, lp = 0.6, wx = 0.3, bx = 0.12 } },
+		{ 0.62, { ry = 0.05, rp = 1.6, rt = -0.2, xa = -0.2, lp = 0.3, wx = -0.2, bd = 0.25 } },
+		{ 0.88, { ry = 0.05, rp = 1.55, rt = -0.2, xa = -0.2, lp = 0.3, wx = -0.15, bd = 0.2 } },
+		{ 1, {} },
+	} },
 }
+local artPose = { bonk = "bonk", line = "plunge", ring = "prism", cone = "rift", chain = "invoke", storm = "invoke", void = "invoke" }
 local FIELDS = { "ry", "rp", "rt", "rr", "xa", "xb", "ly", "lp", "lr", "wy", "wx", "by", "bx", "bz", "bd" }
 local function dodgePose(fwd: number, side: number)
 	return { dur = 0.42, keys = {
@@ -1839,6 +1916,23 @@ end)
 local MobFx = require(script.Parent.MobFx)
 MobFxRef = MobFx
 MobFx.init({ fxFolder = fxFolder, burstAt = burstAt, sparksAt = sparksAt, streak = streak })
+local SwordArts = require(script.Parent.SwordArts)
+SwordArts.init({
+	fxFolder = fxFolder,
+	burstAt = burstAt,
+	sparksAt = sparksAt,
+	ringAt = ringAt,
+	streak = streak,
+	arc = arc,
+	addShake = addShake,
+	Sfx = Sfx,
+	MobFx = MobFx,
+	toast = toast,
+	Config = Config,
+	onLockChanged = function(m)
+		lockBtn.Text = if m then "Unlock" else "Lock On"
+	end,
+})
 local Ambience = require(script.Parent.Ambience)
 Ambience.init()
 Sfx.init({ night = Ambience.night })
@@ -1958,6 +2052,17 @@ Remotes.Combat.OnClientEvent:Connect(function(kind, a, b, c, d, e)
 			playPose(a.Character, POSES[abilityPose[b] or "dash"])
 			abilityFx(a, b)
 		end
+	elseif kind == "art" then
+		-- a = player, b = blade id, c = where, d = extra (end point, radius, chain points, target)
+		local def = Config.Arts[b]
+		if a ~= player and def then
+			playPose(a.Character, POSES[artPose[def.kind]])
+		end
+		SwordArts.fx(a, b, c, d)
+	elseif kind == "stun" then
+		SwordArts.stun(a, b)
+	elseif kind == "bleed" then
+		SwordArts.bleed(a)
 	elseif kind == "windup" then
 		-- an enemy is about to strike: glow red for the wind-up so it can be dodged
 		if typeof(a) == "Instance" and a.Parent then
@@ -2184,7 +2289,9 @@ local function attack()
 	local root = rootOf(player)
 	local dir = root and root.CFrame.LookVector
 	if root then
-		local target = softTarget(root, CC.Reach + 6)
+		-- a locked-on monster takes priority when it is close enough to swing at
+		local lockedOn = SwordArts.target()
+		local target = if lockedOn and (lockedOn.PrimaryPart.Position - root.Position).Magnitude < CC.Reach + 10 then lockedOn.PrimaryPart else softTarget(root, CC.Reach + 6)
 		if target then
 			local to = (target.Position - root.Position) * Vector3.new(1, 0, 1)
 			if to.Magnitude > 0.5 then
@@ -2265,7 +2372,8 @@ local function useAbility(i: number)
 	end
 	cdUntil[def.id] = now + def.cooldown
 	local dir = (root.CFrame.LookVector * Vector3.new(1, 0, 1)).Unit
-	local target = softTarget(root, def.range or def.radius or 12)
+	local lockedOn = SwordArts.target()
+	local target = if lockedOn then lockedOn.PrimaryPart else softTarget(root, def.range or def.radius or 12)
 	if target then
 		local to = (target.Position - root.Position) * Vector3.new(1, 0, 1)
 		if to.Magnitude > 0.5 then
@@ -2300,9 +2408,84 @@ local function useAbility(i: number)
 	end)
 end
 
+-- Sword arts, drawing the blade and lock-on
+local function currentWeapon(): string?
+	local w = state and state.gear and state.gear.weapon
+	return if w and w ~= "" and (state.inv[w] or 0) > 0 then w else nil
+end
+local function useArt()
+	if not combatReady() then
+		return
+	end
+	local w = currentWeapon()
+	local def = w and Config.Arts[w]
+	if not def then
+		toast("Forge a blade at the Sky Forge to use a sword art", "error")
+		return
+	end
+	local now = os.clock()
+	if now < (cdUntil.Art or 0) then
+		return
+	end
+	local root = rootOf(player)
+	if not root then
+		return
+	end
+	cdUntil.Art = now + def.cooldown
+	cdLength.Art = def.cooldown
+	local lockedOn = SwordArts.target()
+	local tp = if lockedOn then lockedOn.PrimaryPart else softTarget(root, def.range or def.radius or 12)
+	local dir = (root.CFrame.LookVector * Vector3.new(1, 0, 1)).Unit
+	if tp then
+		local to = (tp.Position - root.Position) * Vector3.new(1, 0, 1)
+		if to.Magnitude > 0.5 then
+			dir = to.Unit
+			face(root, dir)
+		end
+	end
+	playPose(player.Character, POSES[artPose[def.kind]])
+	Sfx.play("swing", root, 1, 0.8)
+	nextAttack = math.max(nextAttack, now + 0.45)
+	local targetModel = if tp then tp.Parent else nil
+	task.spawn(function()
+		local ok, msg = call("Art", dir, targetModel)
+		if not ok then
+			cdUntil.Art = 0
+			if type(msg) == "string" then
+				toast(msg, "error")
+			end
+		end
+	end)
+end
+local function toggleDraw()
+	if not combatReady() then
+		return
+	end
+	if not currentWeapon() then
+		toast("No blade equipped - forge one at the Sky Forge in the plaza", "error")
+		return
+	end
+	local root = rootOf(player)
+	if root then
+		Sfx.play(if player:GetAttribute("Drawn") then "chain" else "swing", root, 0.6, 1.4)
+	end
+	task.spawn(call, "Draw")
+end
+local function toggleLock()
+	if combatReady() then
+		SwordArts.toggleLock()
+	end
+end
+
 if CombatContext then
 	CombatContext.Attack.Pressed:Connect(attack)
 	CombatContext.Eat.Pressed:Connect(eat)
+	for name, fn in { Art = useArt, Draw = toggleDraw, Lock = toggleLock } do
+		local a = CombatContext:FindFirstChild(name)
+		if a then
+			a.Pressed:Connect(fn)
+		end
+	end
 	local d = CombatContext:FindFirstChild("Dodge")
 	if d then
 		d.Pressed:Connect(dodge)
@@ -2339,20 +2522,206 @@ local function refreshCombat()
 	combatTouch.Visible = on and touch
 	-- on touch the Attack/Eat buttons sit above the ability row
 	combatTouch.Position = UDim2.new(1, -24, 1, -110)
-	local keys = if pad then { "B", "X", "Y", "R1" } elseif touch then { "", "", "", "" } else { "Q", "1", "2", "3" }
+	local keys = if pad then { "B", "X", "Y", "R1", "L1" } elseif touch then { "", "", "", "", "" } else { "Q", "1", "2", "3", "4" }
 	slots.Dodge.key.Text = keys[1]
 	for i, a in Abilities do
 		slots[a.id].key.Text = keys[i + 1] or ""
 	end
+	slots.Art.key.Text = keys[5]
+	local w = currentWeapon()
+	local art = w and Config.Arts[w]
+	slots.Art.name.Text = if art then art.name else "Sword Art"
+	if art then
+		slots.Art.stroke.Color = art.color
+	end
 	combatHint.Text = if touch
-		then string.format("Tap Attack for a 3-hit combo  -  Eat (%d food)", foodCount())
-		elseif pad then string.format("R2 attack (3-hit combo)  -  B dodge  -  D-pad down to eat (%d food)", foodCount())
-		else string.format("Click to attack (3-hit combo)  -  Q dodge  -  F to eat (%d food)", foodCount())
+		then string.format("Tap Attack for a 3-hit combo  -  Lock On to stay on one monster  -  Eat (%d food)", foodCount())
+		elseif pad then string.format("R2 attack  -  B dodge  -  L1 sword art  -  R3 lock on  -  D-pad left draw  -  D-pad down eat (%d)", foodCount())
+		else string.format("Click attack  -  Q dodge  -  4 sword art  -  T lock on  -  R draw/sheathe  -  F eat (%d food)", foodCount())
 	eatBtn.Text = string.format("Eat (%d)", foodCount())
 end
 player:GetAttributeChangedSignal("InRaid"):Connect(refreshCombat)
 UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(refreshCombat)
 Remotes.State.OnClientEvent:Connect(refreshCombat)
+
+---------------------------------------------------------------------------------------------------
+-- Hotbar: the axe, the pickaxe and the blade, each shown as its real model turning slowly in its
+-- slot. Pick one to hold it out; pick it again to put it away. Tools are for the islands, the blade
+-- only comes out where there's fighting (in a fight 1-3 are abilities, so the blade is on R there).
+local ToolContext = Inputs:FindFirstChild("ToolContext")
+local hotbar = scaled(new("Frame", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -16), Size = UDim2.fromOffset(3 * 64 + 2 * 8, 64), Parent = gui }, { UI.list(Enum.FillDirection.Horizontal, 8, Enum.HorizontalAlignment.Center) }))
+local hotSlots = {}
+local HOT = {
+	{ id = "axe", label = "Axe", key = "1", pad = "D-L" },
+	{ id = "pick", label = "Pickaxe", key = "2", pad = "D-R" },
+	{ id = "blade", label = "Blade", key = "3", pad = "" },
+}
+local function ownedTool(slot: string): string?
+	if not state then
+		return nil
+	end
+	if slot == "blade" then
+		return currentWeapon()
+	end
+	local id = state.gear and state.gear[slot]
+	if id and id ~= "" and (state.inv[id] or 0) > 0 then
+		return id
+	end
+	return Config.ToolSlots[slot]
+end
+-- show a model in a ViewportFrame, tilted along the slot's diagonal and framed to fit
+local function showModel(vf: ViewportFrame, m: Model)
+	for _, c in vf:GetChildren() do
+		if not c:IsA("Camera") then
+			c:Destroy()
+		end
+	end
+	for _, d in m:GetDescendants() do
+		if d:IsA("ParticleEmitter") or d:IsA("Trail") or d:IsA("Light") then
+			d:Destroy()
+		end
+	end
+	local pose = CFrame.Angles(0, math.rad(20), 0) * CFrame.Angles(0, 0, math.rad(-42))
+	m:PivotTo(pose)
+	m.Parent = vf
+	local cf, size = m:GetBoundingBox()
+	local cam = vf.CurrentCamera
+	local reach = math.max(size.X, size.Y) * 0.5
+	cam.CFrame = CFrame.lookAt(cf.Position + Vector3.new(0, 0, reach / math.tan(math.rad(cam.FieldOfView / 2)) * 1.08 + size.Z), cf.Position)
+	-- the slot spins the model about its own middle, not its handle
+	m:SetAttribute("Center", cf.Position)
+	m:SetAttribute("Pose", pose)
+end
+for i, h in HOT do
+	local b = new("TextButton", { Text = "", AutoButtonColor = false, BackgroundColor3 = C.panel, BackgroundTransparency = 0.15, Size = UDim2.fromOffset(64, 64), LayoutOrder = i, Parent = hotbar }, { UI.corner(12), UI.stroke(0.6, Color3.new(1, 1, 1)) })
+	local vf = new("ViewportFrame", { BackgroundTransparency = 1, Ambient = Color3.fromRGB(150, 150, 160), LightColor = Color3.fromRGB(255, 250, 240), LightDirection = Vector3.new(-1, -1.5, -1), Position = UDim2.fromOffset(4, 2), Size = UDim2.new(1, -8, 1, -14), Parent = b })
+	local cam = Instance.new("Camera")
+	cam.FieldOfView = 30
+	cam.Parent = vf
+	vf.CurrentCamera = cam
+	local key = UI.label({ Text = h.key, FontFace = UI.Bold, TextSize = 13, TextColor3 = C.gold, Position = UDim2.fromOffset(6, 3), Size = UDim2.fromOffset(24, 14), ZIndex = 3, Parent = b })
+	local name = UI.label({ Text = h.label, FontFace = UI.Bold, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Center, TextStrokeTransparency = 0.5, Position = UDim2.new(0, 0, 1, -15), Size = UDim2.new(1, 0, 0, 13), ZIndex = 3, Parent = b })
+	local lock = new("Frame", { Visible = false, BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 0.45, BorderSizePixel = 0, Size = UDim2.fromScale(1, 1), ZIndex = 4, Parent = b }, { UI.corner(12) })
+	hotSlots[h.id] = { button = b, vf = vf, key = key, name = name, lock = lock, stroke = b:FindFirstChildOfClass("UIStroke"), shown = nil }
+end
+
+local function holding(slot: string): boolean
+	if slot == "blade" then
+		return player:GetAttribute("Drawn") == true
+	end
+	return player:GetAttribute("Held") == slot
+end
+local function refreshHotbar()
+	local fight = inRaid()
+	local input = UserInputService.PreferredInput
+	local touch = input == Enum.PreferredInput.Touch
+	local pad = input == Enum.PreferredInput.Gamepad
+	-- in a fight the health bar takes the bottom centre: sit just above it
+	hotbar.Position = UDim2.new(0.5, 0, 1, if fight then -92 else -16)
+	hotbar.Visible = not building and state ~= nil
+	for _, h in HOT do
+		local s = hotSlots[h.id]
+		local id = ownedTool(h.id)
+		if id ~= s.shown then
+			s.shown = id
+			if id then
+				local ok, m = pcall(if h.id == "blade" then Models.weapon else Models.harvestTool, id)
+				if ok and m then
+					showModel(s.vf, m)
+				end
+			else
+				showModel(s.vf, Instance.new("Model"))
+			end
+			s.name.Text = if h.id == "blade" and id then Config.Items[id].name else h.label
+		end
+		local usable = if h.id == "blade" then fight and id ~= nil else not fight
+		s.lock.Visible = not usable
+		s.key.Text = if touch then "" elseif h.id == "blade" and fight then (if pad then "D-L" else "R") elseif pad then h.pad else h.key
+		if not usable then
+			s.key.Text = ""
+		end
+		local on = holding(h.id)
+		s.stroke.Color = if on then C.gold else Color3.new(1, 1, 1)
+		s.stroke.Thickness = if on then 2.5 else 1
+		s.stroke.Transparency = if on then 0 else 0.6
+		s.button.BackgroundColor3 = if on then C.panel2 else C.panel
+	end
+	if ToolContext then
+		ToolContext.Enabled = not fight and not building
+	end
+end
+
+local function useHotbar(slot: string)
+	if building then
+		return
+	end
+	local root = rootOf(player)
+	if slot == "blade" then
+		if not inRaid() then
+			toast(if currentWeapon() then "Blades come out only where there's fighting: arena, raid, Thornwild or the Practice Yard" else "No blade yet - forge one at the Sky Forge in the plaza", "error")
+			return
+		end
+		toggleDraw()
+		return
+	end
+	if inRaid() then
+		toast("Tools stay packed in a fight - draw your blade instead", "error")
+		return
+	end
+	if root then
+		Sfx.play("click", nil, 0.8, if holding(slot) then 0.8 else 1.1)
+	end
+	task.spawn(function()
+		local ok, msg = call("Hold", slot)
+		if not ok and type(msg) == "string" then
+			toast(msg, "error")
+		end
+	end)
+end
+for _, h in HOT do
+	hotSlots[h.id].button.Activated:Connect(function()
+		useHotbar(h.id)
+	end)
+end
+if ToolContext then
+	ToolContext.Enabled = false
+	for i, h in HOT do
+		local a = ToolContext:FindFirstChild("Tool" .. i)
+		if a then
+			a.Pressed:Connect(function()
+				useHotbar(h.id)
+			end)
+		end
+	end
+end
+for _, attr in { "Held", "Drawn", "InRaid" } do
+	player:GetAttributeChangedSignal(attr):Connect(refreshHotbar)
+end
+UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(refreshHotbar)
+Remotes.State.OnClientEvent:Connect(function()
+	task.defer(refreshHotbar)
+end)
+-- slow turn of the held item's model so the bar feels alive
+local lastBuilding = nil
+RunService.RenderStepped:Connect(function()
+	if lastBuilding ~= building then
+		lastBuilding = building
+		refreshHotbar()
+	end
+	if not hotbar.Visible then
+		return
+	end
+	local t = os.clock()
+	for id, s in hotSlots do
+		local m = s.vf:FindFirstChildOfClass("Model")
+		local c, pose = m and m:GetAttribute("Center"), m and m:GetAttribute("Pose")
+		if c and pose then
+			local spin = if holding(id) then t * 1.6 else math.sin(t * 0.8) * 0.25
+			m:PivotTo(CFrame.new(c) * CFrame.Angles(0, spin, 0) * CFrame.new(-c) * pose)
+		end
+	end
+end)
+task.defer(refreshHotbar)
 
 -- ability bar cooldowns and locks
 RunService.RenderStepped:Connect(function()
@@ -2369,9 +2738,13 @@ RunService.RenderStepped:Connect(function()
 			end
 		end
 		local locked = def ~= nil and lvl < def.level
+		if id == "Art" then
+			local w = currentWeapon()
+			locked = not (w and Config.Arts[w])
+		end
 		s.lock.Visible = locked
 		if locked then
-			s.lock.Text = "Lv " .. def.level
+			s.lock.Text = if id == "Art" then "No blade" else "Lv " .. def.level
 			s.shade.Size = UDim2.fromScale(1, 1)
 			s.cd.Text = ""
 		else
