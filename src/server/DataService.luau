@@ -57,6 +57,8 @@ function DataService.template()
 		arena = { best = 0, day = -1, claimed = {} }, -- claimed: milestone waves paid today
 		home = { code = "" }, -- access code of the player's reserved island server
 		explore = { found = {}, count = 0, cacheDay = -1 }, -- wayshrines found (by id), daily cache
+		look = {}, -- Wardrobe choices (see shared Outfit); empty = the default look
+		longGrow = false, -- set each join from the Grow Lamp pass
 		lastSeen = os.time(),
 	}
 end

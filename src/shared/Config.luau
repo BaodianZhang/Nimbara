@@ -5,6 +5,21 @@ Config.SaveVersion = 1
 Config.OfflineCapSeconds = 2 * 60 * 60 -- offline growth/production is capped at two hours
 Config.AutosaveSeconds = 120
 Config.StartingCoins = 60
+
+-- Robux game passes: looks and convenience only, never power, and nothing random. gamePassId 0
+-- means the pass hasn't been created on Roblox yet; its Buy button then explains that. In Studio,
+-- the workspace attribute TestPasses = true grants every pass for testing.
+Config.Passes = {
+	{ id = "SkyPatron", gamePassId = 0, robux = 249, name = "Sky Patron", perks = { "Golden Sky Patron title over your head", "The shimmering Aurora cape in the Wardrobe" } },
+	{ id = "WardrobePlus", gamePassId = 0, robux = 99, name = "Wardrobe Plus", perks = { "Gilded, Starlit and Ember cloth", "Midnight, Rose and Frost hair" } },
+	{ id = "GrowLamp", gamePassId = 0, robux = 149, name = "Grow Lamp", perks = { "Crops and creatures keep growing offline for 4 hours instead of 2" } },
+}
+Config.GrowLampCapSeconds = 4 * 60 * 60
+
+-- How long offline growth counts for this save (the Grow Lamp pass doubles it).
+function Config.offlineCap(data): number
+	return if data and data.longGrow then Config.GrowLampCapSeconds else Config.OfflineCapSeconds
+end
 Config.MaxLevel = 50
 
 Config.IslandTopY = 200 -- world height of every island's grass surface
@@ -388,7 +403,7 @@ Config.ChallengeAllBonusShards = 2
 
 -- Sky Plaza hub: a daily market, a daily gift with a login streak, the Cloudhop Climb and Starfall.
 Config.Hub = {
-	Radius = 48,
+	Radius = 60,
 	-- Each day the market offers MarketOffers deals from this pool, the same for everyone. Prices
 	-- sit well above the sell value, so buying is a shortcut to a goal and never a coin loop.
 	MarketPool = {

@@ -9,6 +9,7 @@ local Lighting = game:GetService("Lighting")
 
 local Config = require(ReplicatedStorage.Nimbara.Config)
 local Models = require(ReplicatedStorage.Nimbara.Models)
+local Outfit = require(ReplicatedStorage.Nimbara.Outfit)
 local DataService = require(script.Parent.DataService)
 local Progress = require(script.Parent.Progress)
 local IslandService = require(script.Parent.IslandService)
@@ -212,6 +213,102 @@ local function buildBoard(cf: CFrame)
 	panel(-2.7, "STARFALL", "Starfall")
 	panel(2.7, "TOP ISLANDERS", "Top")
 	m.Parent = folder
+end
+
+-- The Wardrobe: an open-fronted tailor's pavilion with a long mirror, a rack of cloth, two dressed
+-- mannequins and a counter. Its prompt opens the Wardrobe menu; the till beside it opens the Store.
+local function mannequin(parent: Instance, cf: CFrame, look)
+	local ok, rig = pcall(function()
+		return Players:CreateHumanoidModelFromDescription(Instance.new("HumanoidDescription"), Enum.HumanoidRigType.R15)
+	end)
+	if not ok or not rig then
+		return
+	end
+	rig.Name = "Mannequin"
+	local anim = rig:FindFirstChild("Animate")
+	if anim then
+		anim:Destroy()
+	end
+	local hum = rig:FindFirstChildOfClass("Humanoid")
+	if hum then
+		hum.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+	end
+	rig:PivotTo(cf)
+	for _, d in rig:GetDescendants() do
+		if d:IsA("BasePart") then
+			d.Anchored = true
+		end
+	end
+	Outfit.apply(rig, look, { premium = true, patron = true })
+	rig.Parent = parent
+	-- a stand under its feet
+	limb(parent, (cf * CFrame.new(0, -3.05, 0)).Position, (cf * CFrame.new(0, -2.85, 0)).Position, 1.3, { Material = Enum.Material.Wood, Color = Color3.fromRGB(92, 64, 44) })
+end
+
+local function buildWardrobe(cf: CFrame)
+	local m = model("Wardrobe")
+	local wood = { Material = Enum.Material.Wood, Color = Color3.fromRGB(110, 76, 50) }
+	local canvas = { Material = Enum.Material.Fabric, Color = Color3.fromRGB(176, 64, 72) }
+	local cream = { Material = Enum.Material.Fabric, Color = Color3.fromRGB(236, 226, 204) }
+	-- stone floor and the four posts
+	limb(m, (cf * CFrame.new(0, -0.3, -1)).Position, (cf * CFrame.new(0, 0.25, -1)).Position, 8.5, { Material = Enum.Material.Slate, Color = STONE })
+	for _, p in { Vector3.new(-6.5, 0, -5), Vector3.new(6.5, 0, -5), Vector3.new(-6.5, 0, 4), Vector3.new(6.5, 0, 4) } do
+		limb(m, (cf * CFrame.new(p)).Position, (cf * CFrame.new(p + Vector3.new(0, 8.4, 0))).Position, 0.35, wood)
+	end
+	-- striped canvas roof in two sloping halves
+	for i = 0, 7 do
+		local x = -6.3 + i * 1.8
+		for s = -1, 1, 2 do
+			local c = part(m, { Size = Vector3.new(1.8, 0.2, 5.6), CFrame = cf * CFrame.new(x, 9.3, -0.5 + s * 2.6) * CFrame.Angles(math.rad(-20 * s), 0, 0), Material = Enum.Material.Fabric, Color = if i % 2 == 0 then canvas.Color else cream.Color })
+			c.CanCollide = false
+		end
+	end
+	-- scalloped valance along the front edge
+	for i = 0, 13 do
+		blob(m, cf * CFrame.new(-6.5 + i, 8.15, -5.7), Vector3.new(1, 0.7, 0.2), { Material = Enum.Material.Fabric, Color = if i % 2 == 0 then canvas.Color else cream.Color, CanCollide = false })
+	end
+	-- back wall with the long mirror
+	part(m, { Size = Vector3.new(13, 8, 0.4), CFrame = cf * CFrame.new(0, 4.2, 4.2), Material = Enum.Material.WoodPlanks, Color = Color3.fromRGB(150, 110, 76) })
+	part(m, { Size = Vector3.new(3.6, 6.2, 0.3), CFrame = cf * CFrame.new(0, 3.9, 3.9), Material = Enum.Material.Wood, Color = Color3.fromRGB(196, 160, 92) })
+	part(m, { Size = Vector3.new(3.1, 5.7, 0.2), CFrame = cf * CFrame.new(0, 3.9, 3.78), Material = Enum.Material.Glass, Color = Color3.fromRGB(210, 226, 236), Reflectance = 0.55 })
+	-- rack of cloth on the left
+	limb(m, (cf * CFrame.new(-5.6, 0.2, 1)).Position, (cf * CFrame.new(-5.6, 5.4, 1)).Position, 0.15, wood)
+	limb(m, (cf * CFrame.new(-2.4, 0.2, 1)).Position, (cf * CFrame.new(-2.4, 5.4, 1)).Position, 0.15, wood)
+	limb(m, (cf * CFrame.new(-5.7, 5.3, 1)).Position, (cf * CFrame.new(-2.3, 5.3, 1)).Position, 0.1, { Material = Enum.Material.Metal, Color = Color3.fromRGB(180, 170, 150) })
+	for i, entry in Outfit.Cloth do
+		if i > 9 then
+			break
+		end
+		local x = -5.3 + (i - 1) * 0.36
+		part(m, { Size = Vector3.new(0.12, 2.6, 1.3), CFrame = cf * CFrame.new(x, 3.95, 1) * CFrame.Angles(0, 0, math.rad(rng:NextNumber(-4, 4))), Material = Enum.Material.Fabric, Color = entry.c, CanCollide = false })
+	end
+	-- folded stacks and the counter with its till on the right
+	part(m, { Size = Vector3.new(3.2, 3, 1.6), CFrame = cf * CFrame.new(4.4, 1.7, 1.4), Material = Enum.Material.WoodPlanks, Color = Color3.fromRGB(132, 92, 60) })
+	for i = 0, 2 do
+		local e = Outfit.Cloth[2 + i * 3]
+		part(m, { Size = Vector3.new(0.9, 0.3, 0.8), CFrame = cf * CFrame.new(3.4 + i * 1, 3.35, 1.4), Material = Enum.Material.Fabric, Color = e.c })
+		part(m, { Size = Vector3.new(0.86, 0.26, 0.76), CFrame = cf * CFrame.new(3.4 + i * 1, 3.63, 1.4), Material = Enum.Material.Fabric, Color = Outfit.Cloth[3 + i * 3].c })
+	end
+	local till = part(m, { Name = "Till", Size = Vector3.new(1, 0.7, 0.8), CFrame = cf * CFrame.new(5.5, 3.55, 1.4), Material = Enum.Material.Metal, Color = Color3.fromRGB(200, 168, 96) })
+	-- two mannequins showing off outfits
+	local front = cf * CFrame.new(0, 3.3, -2.5)
+	mannequin(m, front * CFrame.new(3.6, 0, 0), { skin = 2, eyes = "Wide", eyeColor = 4, hair = "Side", hairColor = 5, top = "Jacket", topColor = 4, trim = 2, pants = "Trousers", pantsColor = 10, shoes = "Boots", shoeColor = 13, cape = "Cape", capeColor = 5 })
+	mannequin(m, front * CFrame.new(-3.6, 0, 0), { skin = 6, eyes = "Round", eyeColor = 3, mouth = "Grin", hair = "Long", hairColor = 1, hat = "Straw", hatColor = 5, top = "Tee", topColor = 9, trim = 1, pants = "Shorts", pantsColor = 13, shoes = "Sneakers", shoeColor = 2 })
+	-- hanging sign
+	local sign = part(m, { Size = Vector3.new(5.6, 1.3, 0.2), CFrame = cf * CFrame.new(0, 7.3, -5.8), Material = Enum.Material.WoodPlanks, Color = Color3.fromRGB(96, 66, 44), CanCollide = false })
+	surfaceText(sign, Enum.NormalId.Front, { Text = "WARDROBE" })
+	local lamp = blob(m, cf * CFrame.new(0, 8.4, -1), Vector3.new(0.8, 0.8, 0.8), { Material = Enum.Material.Neon, Color = Color3.fromRGB(255, 214, 150), CanCollide = false })
+	local l = Instance.new("PointLight")
+	l.Color = Color3.fromRGB(255, 210, 150)
+	l.Range = 16
+	l.Brightness = 1.1
+	l.Parent = lamp
+	m.Parent = folder
+	local spot = part(m, { Name = "PromptSpot", Size = Vector3.one, CFrame = cf * CFrame.new(0, 3, 1), Transparency = 1, CanCollide = false, CanQuery = false })
+	local pp = IslandService.prompt(spot, "Change look", "Wardrobe", 0, "HubWardrobe")
+	pp.MaxActivationDistance = 12
+	local sp = IslandService.prompt(till, "Browse", "Patron Store", 0, "HubStore")
+	sp.MaxActivationDistance = 10
 end
 
 ---------------------------------------------------------------------------------------------------
@@ -559,6 +656,10 @@ function Hub.onPrompt(prompt: ProximityPrompt, player: Player)
 		Hub.claimGift(player)
 	elseif kind == "HubClimbEnd" then
 		finishClimb(player)
+	elseif kind == "HubWardrobe" then
+		Remotes.OpenMenu:FireClient(player, "Wardrobe")
+	elseif kind == "HubStore" then
+		Remotes.OpenMenu:FireClient(player, "Store")
 	end
 end
 
@@ -566,7 +667,7 @@ function Hub.init(remotes)
 	Remotes = remotes
 	folder = workspace:WaitForChild("Plaza")
 	buildSkywell(groundAt(0, 0) - Vector3.new(0, 0.4, 0))
-	buildPaving({ Vector3.new(27, 0, -8), Vector3.new(18, 0, 20), Vector3.new(-25, 0, -12), Vector3.new(-14, 0, 22), Vector3.new(0, 0, -22), Vector3.new(0, 0, 18), Vector3.new(20, 0, 34), Vector3.new(-30, 0, 10) })
+	buildPaving({ Vector3.new(27, 0, -8), Vector3.new(18, 0, 20), Vector3.new(-25, 0, -12), Vector3.new(-14, 0, 22), Vector3.new(0, 0, -22), Vector3.new(0, 0, 18), Vector3.new(20, 0, 34), Vector3.new(-30, 0, 10), Vector3.new(36, 0, 14) })
 	local function facing(x: number, z: number): CFrame
 		local p = groundAt(x, z)
 		return CFrame.lookAt(p, Vector3.new(0, p.Y, 0))
@@ -574,6 +675,7 @@ function Hub.init(remotes)
 	buildMarket(facing(27, -8))
 	buildGift(facing(18, 20))
 	buildBoard(facing(-25, -12))
+	buildWardrobe(facing(40, 15))
 	buildClimb()
 	game:GetService("ProximityPromptService").PromptTriggered:Connect(function(prompt, player)
 		if prompt:IsDescendantOf(folder) then

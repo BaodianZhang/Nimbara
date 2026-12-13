@@ -14,6 +14,7 @@ local Hub = require(script.Parent.Hub)
 local World = require(script.Parent.World)
 local Arena = require(script.Parent.Arena)
 local Wilds = require(script.Parent.Wilds)
+local Wardrobe = require(script.Parent.Wardrobe)
 
 -- Remotes ------------------------------------------------------------------------------------------
 local remotesFolder = ReplicatedStorage.Nimbara:FindFirstChild("Remotes")
@@ -43,6 +44,7 @@ if World.hasPlaza() then
 end
 Combat.init(Remotes)
 Harvest.init(Remotes)
+Wardrobe.init()
 if World.hasPlaza() then
 	Hub.init(Remotes)
 	Arena.init(Remotes)
@@ -166,6 +168,12 @@ local handlers = {
 	HubBuy = function(p, slot)
 		return Hub.buy(p, slot)
 	end,
+	SetLook = function(p, look)
+		return Wardrobe.setLook(p, look)
+	end,
+	Passes = function(p)
+		return Wardrobe.passes(p)
+	end,
 	UpgradeBag = function(p)
 		return Gameplay.upgradeBag(p)
 	end,
@@ -221,6 +229,7 @@ local function onCharacter(player: Player, char: Model)
 	if cf then
 		char:PivotTo(cf)
 	end
+	Wardrobe.onCharacter(player, char)
 end
 
 local function onPlayerAdded(player: Player)
@@ -239,6 +248,7 @@ local function onPlayerAdded(player: Player)
 		DataService.release(player)
 		return
 	end
+	Wardrobe.load(player) -- pass perks first: the Grow Lamp lengthens offline growth
 	Gameplay.applyOfflineCap(data, away)
 	Progress.refreshDaily(player)
 	World.waitForOwner()
@@ -280,7 +290,7 @@ local function onPlayerAdded(player: Player)
 		Progress.notify(player, "Saving is unavailable right now - progress this session won't be kept.", "error")
 	end
 	if away > 60 and #data.island.creatures + (next(data.island.plots) and 1 or 0) > 0 then
-		Progress.notify(player, string.format("Welcome back! Your farm kept growing for %d min while you were away.", math.floor(math.min(away, Config.OfflineCapSeconds) / 60)), "level")
+		Progress.notify(player, string.format("Welcome back! Your farm kept growing for %d min while you were away.", math.floor(math.min(away, Config.offlineCap(data)) / 60)), "level")
 	end
 end
 
@@ -315,7 +325,7 @@ end)
 --   "call", module, fn, ...  -> module[fn](firstPlayer, ...)
 --   "get", "a.b.c" / "set", "a.b.c", value -> read/write the first player's save data
 if game:GetService("RunService"):IsStudio() then
-	local modules = { Gameplay = Gameplay, IslandService = IslandService, Progress = Progress, DataService = DataService, Combat = Combat, Crafting = Crafting, Harvest = Harvest, Hub = Hub, Arena = Arena, Wilds = Wilds }
+	local modules = { Wardrobe = Wardrobe, Gameplay = Gameplay, IslandService = IslandService, Progress = Progress, DataService = DataService, Combat = Combat, Crafting = Crafting, Harvest = Harvest, Hub = Hub, Arena = Arena, Wilds = Wilds }
 	local hook = Instance.new("BindableFunction")
 	hook.Name = "NimbaraDebug"
 	hook.OnInvoke = function(op, a, b, ...)

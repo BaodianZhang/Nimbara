@@ -367,9 +367,9 @@ end
 
 ---------------------------------------------------------------------------------------------------
 -- Farming: creatures
-local function creatureReady(entry)
+local function creatureReady(entry, data)
 	local def = Config.Creatures[entry.k]
-	local cap = math.floor(Config.OfflineCapSeconds / def.interval)
+	local cap = math.floor(Config.offlineCap(data) / def.interval)
 	local n = math.min(cap, math.floor((os.time() - entry.t) / def.interval))
 	return n, cap, def
 end
@@ -426,7 +426,7 @@ local function collect(player: Player, island, index: number)
 	if not c then
 		return
 	end
-	local n, cap, def = creatureReady(c.entry)
+	local n, cap, def = creatureReady(c.entry, island.data)
 	if n <= 0 then
 		local left = def.interval - (os.time() - c.entry.t)
 		Progress.notify(player, string.format("%s needs %s more", c.entry.k, fmtTime(left)), "info")
@@ -549,9 +549,9 @@ function Gameplay.onPrompt(prompt: ProximityPrompt, player: Player)
 	end
 end
 
--- Offline progress counts for at most Config.OfflineCapSeconds.
+-- Offline progress counts for at most Config.offlineCap(data) (longer with the Grow Lamp pass).
 function Gameplay.applyOfflineCap(data, away: number)
-	local excess = away - Config.OfflineCapSeconds
+	local excess = away - Config.offlineCap(data)
 	if excess <= 0 then
 		return
 	end
@@ -586,7 +586,7 @@ function Gameplay.init(remotes)
 					end
 				end
 				for _, c in island.creatures or {} do
-					local n, cap = creatureReady(c.entry)
+					local n, cap = creatureReady(c.entry, island.data)
 					c.prompt.ObjectText = if n > 0 then string.format("%s  (%d ready%s)", c.entry.k, n, if n >= cap then ", full" else "") else c.entry.k
 					c.prompt.ActionText = if n > 0 then "Collect" else "Pet"
 					if rng:NextNumber() < 0.35 and c.model.PrimaryPart then

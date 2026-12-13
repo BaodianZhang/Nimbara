@@ -21,6 +21,7 @@ end
 local function snapshot(data)
 	local island = data.island
 	return {
+		look = data.look,
 		coins = data.coins,
 		shards = data.shards,
 		inv = data.inv,

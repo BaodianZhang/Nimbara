@@ -10,6 +10,8 @@ local player = Players.LocalPlayer
 local Nimbara = ReplicatedStorage:WaitForChild("Nimbara")
 local Config = require(Nimbara:WaitForChild("Config"))
 local Models = require(Nimbara:WaitForChild("Models"))
+local Outfit = require(Nimbara:WaitForChild("Outfit"))
+local MarketplaceService = game:GetService("MarketplaceService")
 local UI = require(script.Parent:WaitForChild("UI"))
 local Sfx = require(script.Parent:WaitForChild("Sfx"))
 local Remotes = Nimbara:WaitForChild("Remotes")
@@ -621,6 +623,114 @@ menus.DailyMarket = function()
 	note("The market restocks every day. Open the gift chest by the fountain daily to build your streak, and ring the bell atop the Cloudhop Climb once a day for a reward.")
 end
 
+-- Wardrobe at the Sky Plaza: every style and colour of Nimbara's own look, worn live as you pick.
+-- The camera swings round to face you while it's open, and the window slides left out of the way.
+local wardrobeCam: RBXScriptConnection? = nil
+local function endWardrobeCam()
+	if wardrobeCam then
+		wardrobeCam:Disconnect()
+		wardrobeCam = nil
+		workspace.CurrentCamera.CameraType = Enum.CameraType.Custom
+		window.Position = UDim2.fromScale(0.5, 0.52)
+	end
+end
+local function startWardrobeCam()
+	if wardrobeCam then
+		return
+	end
+	window.Position = UDim2.fromScale(0.32, 0.52)
+	local cam = workspace.CurrentCamera
+	cam.CameraType = Enum.CameraType.Scriptable
+	local t = 0
+	wardrobeCam = RunService.RenderStepped:Connect(function(dt)
+		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+		if currentMenu ~= "Wardrobe" or not window.Visible or not root then
+			endWardrobeCam()
+			return
+		end
+		t = math.min(1, t + dt * 3)
+		local look = root.CFrame.LookVector * Vector3.new(1, 0, 1)
+		local right = root.CFrame.RightVector
+		local target = root.Position + Vector3.new(0, 0.6, 0) + right * 2.2
+		local goal = CFrame.lookAt(target + look.Unit * 9 + Vector3.new(0, 1.2, 0), target)
+		cam.CFrame = cam.CFrame:Lerp(goal, t)
+	end)
+end
+
+local wardrobeDraft = nil
+menus.Wardrobe = function()
+	windowTitle.Text = "Wardrobe"
+	windowSub.Text = "Pick a style or colour and you'll wear it straight away. Gold marks need a pass from the Store."
+	startWardrobeCam()
+	wardrobeDraft = Outfit.sanitize(state.look, { premium = true, patron = true })
+	local perks = { premium = player:GetAttribute("Pass_WardrobePlus") == true, patron = player:GetAttribute("Pass_SkyPatron") == true }
+	for i, field in Outfit.Order do
+		UI.label({ Text = field.label, FontFace = UI.Bold, TextSize = 16, Size = UDim2.new(1, -8, 0, 20), LayoutOrder = i * 2, Parent = content })
+		local isColor = field.list ~= nil
+		local grid = new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, -8, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = i * 2 + 1, Parent = content }, {
+			new("UIGridLayout", { CellSize = if isColor then UDim2.fromOffset(34, 34) else UDim2.fromOffset(88, 32), CellPadding = UDim2.fromOffset(6, 6), SortOrder = Enum.SortOrder.LayoutOrder }),
+		})
+		local count = if isColor then #field.list else #field.names
+		for v = 1, count do
+			local value = if isColor then v else field.names[v]
+			local lock = Outfit.lock(field, value)
+			local unlocked = lock == nil or perks[lock]
+			local selected = wardrobeDraft[field.key] == value
+			local color = if isColor then (if typeof(field.list[v]) == "Color3" then field.list[v] else field.list[v].c) else C.panel2
+			local b = new("TextButton", { Text = if isColor then "" else value, FontFace = UI.Bold, TextSize = 14, TextColor3 = if unlocked then C.text else C.sub, BackgroundColor3 = color, AutoButtonColor = true, LayoutOrder = v, Parent = grid }, { UI.corner(if isColor then 17 else 8) })
+			new("UIStroke", { Color = if selected then C.gold elseif lock then Color3.fromRGB(200, 160, 70) else Color3.new(1, 1, 1), Thickness = if selected then 3 else 1, Transparency = if selected then 0 elseif lock then 0.2 else 0.85, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = b })
+			if lock and not unlocked then
+				new("Frame", { BackgroundColor3 = C.gold, BorderSizePixel = 0, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -2, 0, 2), Size = UDim2.fromOffset(9, 9), Parent = b }, { new("UICorner", { CornerRadius = UDim.new(1, 0) }) })
+			end
+			b.Activated:Connect(function()
+				if not unlocked then
+					local def = if lock == "patron" then "Sky Patron" else "Wardrobe Plus"
+					toast("That needs the " .. def .. " pass - see the Store.", "info")
+					return
+				end
+				wardrobeDraft[field.key] = value
+				state.look = wardrobeDraft
+				renderWindow()
+				task.spawn(call, "SetLook", wardrobeDraft)
+			end)
+		end
+	end
+	local resetRow = row(48)
+	resetRow.LayoutOrder = 999
+	rowText(resetRow, "Start over", "Back to the default look")
+	rowButtons(resetRow, { { "Reset", function()
+		wardrobeDraft = table.clone(Outfit.Default)
+		state.look = wardrobeDraft
+		renderWindow()
+		task.spawn(call, "SetLook", wardrobeDraft)
+	end, C.panel2, 84 } })
+end
+
+-- Store: Robux passes. Looks and convenience only - nothing that wins fights, nothing random.
+menus.Store = function()
+	windowTitle.Text = "Patron Store"
+	windowSub.Text = "Support Nimbara. Passes change how you look or save you time - never your power, and nothing is random."
+	for _, def in Config.Passes do
+		local owned = player:GetAttribute("Pass_" .. def.id) == true
+		local r = row(30 + #def.perks * 20 + 20)
+		UI.label({ Text = def.name, FontFace = UI.Bold, TextSize = 18, TextColor3 = C.gold, Position = UDim2.fromOffset(12, 8), Size = UDim2.new(0.62, 0, 0, 22), Parent = r })
+		for k, perk in def.perks do
+			UI.label({ Text = "• " .. perk, TextSize = 14, TextColor3 = C.sub, TextWrapped = true, Position = UDim2.fromOffset(12, 12 + k * 20), Size = UDim2.new(0.66, 0, 0, 18), Parent = r })
+		end
+		rowButtons(r, { { if owned then "Owned" else "R$ " .. def.robux, function()
+			if owned then
+				return
+			end
+			if def.gamePassId <= 0 then
+				toast("Passes open when Nimbara launches - thanks for the support!", "info")
+				return
+			end
+			MarketplaceService:PromptGamePassPurchase(player, def.gamePassId)
+		end, if owned then C.good else C.gold, 96, not owned } })
+	end
+	note("Wardrobe changes are free in the Sky Plaza. Every skill, weapon and island upgrade is earned by playing.")
+end
+
 menus.Craft = function()
 	windowTitle.Text = "Workbench"
 	local lvl = state.skills.Crafting.level
@@ -705,9 +815,16 @@ local function refreshHUD()
 	end
 end
 
+local lookHinted = false
 Remotes.State.OnClientEvent:Connect(function(s)
 	state = s
 	refreshHUD()
+	if not lookHinted then
+		lookHinted = true
+		if type(s.look) == "table" and next(s.look) == nil then
+			task.delay(6, toast, "Make this look your own: visit the Wardrobe in the Sky Plaza.", "info")
+		end
+	end
 	if window.Visible and currentMenu ~= "Islands" then
 		renderWindow()
 	end
@@ -2417,6 +2534,10 @@ soundBtn = sideButton("Sound", soundModes[1], 6, function()
 	if hint then
 		hint.Text = soundModes[soundMode]
 	end
+end)
+
+sideButton("Store", "passes", 7, function()
+	openWindow("Store")
 end)
 
 workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(rescale)
