@@ -149,6 +149,35 @@ Config.Raid = {
 	PracticeMistlings = 4,
 }
 
+-- Sky Arena: co-op wave survival in the hub. Monsters grow tougher each wave; clearing a wave pays
+-- everyone standing in the arena. Milestone shards pay once per day each.
+Config.Arena = {
+	Radius = 30,
+	Countdown = 4,
+	Break = 7, -- seconds between waves
+	MaxWaves = 20,
+	HpPerWave = 0.12,
+	DmgPerWave = 0.05,
+	CoinsPerWave = 10, -- coins for clearing wave n: CoinsPerWave * n
+	XPPerWave = 8,
+	Milestones = { [5] = 1, [10] = 2, [15] = 3, [20] = 5 }, -- wave = shards, once per day
+}
+
+-- Monsters for one arena wave: a growing Mistling pack, Stormhorns from wave 3, a Champion every 5th.
+function Config.arenaWave(wave: number)
+	local list = {}
+	for _ = 1, math.min(2 + wave, 9) do
+		table.insert(list, { kind = "Mistling" })
+	end
+	for _ = 1, math.min(math.floor(wave / 3), 3) do
+		table.insert(list, { kind = "Stormhorn" })
+	end
+	if wave % 5 == 0 then
+		table.insert(list, { kind = "Stormhorn", champion = true })
+	end
+	return list
+end
+
 -- Weekly reset (Monday 00:00 UTC).
 function Config.weekIndex(t: number?): number
 	return math.floor(((t or os.time()) - 4 * 86400) / (7 * 86400))

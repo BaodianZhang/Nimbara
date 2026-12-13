@@ -12,6 +12,7 @@ local Crafting = require(script.Parent.Crafting)
 local Harvest = require(script.Parent.Harvest)
 local Hub = require(script.Parent.Hub)
 local World = require(script.Parent.World)
+local Arena = require(script.Parent.Arena)
 
 -- Remotes ------------------------------------------------------------------------------------------
 local remotesFolder = ReplicatedStorage.Nimbara:FindFirstChild("Remotes")
@@ -21,7 +22,7 @@ end
 remotesFolder = Instance.new("Folder")
 remotesFolder.Name = "Remotes"
 local Remotes = {}
-for _, n in { "State", "Notify", "XP", "Fishing", "OpenMenu", "Combat", "Gather", "Hub" } do
+for _, n in { "State", "Notify", "XP", "Fishing", "OpenMenu", "Combat", "Gather", "Hub", "Arena" } do
 	local r = Instance.new("RemoteEvent")
 	r.Name = n
 	r.Parent = remotesFolder
@@ -43,6 +44,7 @@ Combat.init(Remotes)
 Harvest.init(Remotes)
 if World.hasPlaza() then
 	Hub.init(Remotes)
+	Arena.init(Remotes)
 end
 
 local function plazaSpawn(): CFrame
@@ -138,7 +140,7 @@ local handlers = {
 		if not World.hasPlaza() then
 			return World.goPlaza(p) -- the raid portal stands in the Sky Plaza
 		end
-		return Combat.travel(p, if dest == "Raid" then "Raid" else "Plaza")
+		return Combat.travel(p, if dest == "Raid" or dest == "Arena" then dest else "Plaza")
 	end,
 	Summon = function(p)
 		return Combat.summon(p)
@@ -311,7 +313,7 @@ end)
 --   "call", module, fn, ...  -> module[fn](firstPlayer, ...)
 --   "get", "a.b.c" / "set", "a.b.c", value -> read/write the first player's save data
 if game:GetService("RunService"):IsStudio() then
-	local modules = { Gameplay = Gameplay, IslandService = IslandService, Progress = Progress, DataService = DataService, Combat = Combat, Crafting = Crafting, Harvest = Harvest, Hub = Hub }
+	local modules = { Gameplay = Gameplay, IslandService = IslandService, Progress = Progress, DataService = DataService, Combat = Combat, Crafting = Crafting, Harvest = Harvest, Hub = Hub, Arena = Arena }
 	local hook = Instance.new("BindableFunction")
 	hook.Name = "NimbaraDebug"
 	hook.OnInvoke = function(op, a, b, ...)

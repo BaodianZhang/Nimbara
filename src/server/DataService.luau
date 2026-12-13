@@ -54,6 +54,7 @@ function DataService.template()
 		bag = 1,
 		raid = { week = -1, cleared = false },
 		hub = { giftDay = -1, streak = 0, climbDay = -1, climbBest = 0, marketDay = -1, bought = {} },
+		arena = { best = 0, day = -1, claimed = {} }, -- claimed: milestone waves paid today
 		home = { code = "" }, -- access code of the player's reserved island server
 		lastSeen = os.time(),
 	}

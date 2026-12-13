@@ -15,6 +15,7 @@ local Progress = require(script.Parent.Progress)
 local IslandService = require(script.Parent.IslandService)
 
 local Combat = {}
+Combat.destinations = {} -- extra portal destinations: [name] = { cf = CFrame, text = string? }
 local Remotes
 local CC = Config.Combat
 local RAID_CENTER = Vector3.new(0, Config.IslandTopY, -190)
@@ -52,8 +53,27 @@ local function flat(v: Vector3): Vector3
 	return Vector3.new(v.X, 0, v.Z)
 end
 
+-- Fight zones: monsters stay inside their zone and only chase players standing in it.
+local ZONES = {
+	Raid = { center = RAID_CENTER, radius = RAID_RADIUS },
+}
+Combat.Zones = ZONES
+
+local function inZone(pos: Vector3, zone): boolean
+	return flat(pos - zone.center).Magnitude < zone.radius + 6 and math.abs(pos.Y - zone.center.Y) < 60
+end
+
 local function inRaidZone(pos: Vector3): boolean
-	return flat(pos - RAID_CENTER).Magnitude < RAID_RADIUS + 6 and math.abs(pos.Y - RAID_CENTER.Y) < 60
+	return inZone(pos, ZONES.Raid)
+end
+
+local function inAnyZone(pos: Vector3): boolean
+	for _, z in ZONES do
+		if inZone(pos, z) then
+			return true
+		end
+	end
+	return false
 end
 
 local function aliveRoot(player: Player)
@@ -220,14 +240,16 @@ local function floatHeight(pos: Vector3, hover: number?): number
 end
 
 -- Spawns a regular monster. Mistlings roll a size: a bigger one has more health and hits harder.
-local function spawnEnemy(kind: string, pos: Vector3, home: Vector3)
+-- opts: zone (default the raid island), hp / damage multipliers, scale override, aggro override.
+local function spawnEnemy(kind: string, pos: Vector3, home: Vector3, opts: any?)
+	opts = opts or {}
 	local def = Config.Enemies[kind]
-	local scale = if def.sizes then rng:NextNumber(def.sizes[1], def.sizes[2]) else def.scale or 1
+	local scale = opts.scale or (if def.sizes then rng:NextNumber(def.sizes[1], def.sizes[2]) else def.scale or 1)
 	local hover = def.hover * (0.5 + scale * 0.5)
 	local cf = CFrame.new(Vector3.new(pos.X, floatHeight(pos, hover), pos.Z))
 	local m = if kind == "Stormhorn" then Models.stormhorn(enemyFolder, cf, scale) else Models.mistling(enemyFolder, cf, scale)
-	local sizeMult = if def.sizes then scale else 1 -- only random sizes change health and damage
-	local hp = math.floor(def.hp * sizeMult + 0.5)
+	local sizeMult = if def.sizes or opts.scale then scale else 1 -- only rolled sizes change health and damage
+	local hp = math.floor(def.hp * sizeMult * (opts.hp or 1) + 0.5)
 	m:SetAttribute("HP", hp)
 	m:SetAttribute("MaxHP", hp)
 	m:SetAttribute("Radius", def.radius * scale)
@@ -238,7 +260,9 @@ local function spawnEnemy(kind: string, pos: Vector3, home: Vector3)
 		scale = scale,
 		hover = hover,
 		radius = def.radius * scale,
-		damage = math.floor(def.damage * (0.6 + sizeMult * 0.4) + 0.5),
+		damage = math.floor(def.damage * (0.6 + sizeMult * 0.4) * (opts.damage or 1) + 0.5),
+		zone = opts.zone or ZONES.Raid,
+		aggro = opts.aggro or def.aggro,
 		model = m,
 		root = m.PrimaryPart,
 		hp = hp,
@@ -482,11 +506,11 @@ function Combat.ability(player: Player, id, dir)
 	return true, def.cooldown
 end
 
-local function nearestPlayer(pos: Vector3, maxDist: number)
+local function nearestPlayer(pos: Vector3, maxDist: number, zone)
 	local best, bestD = nil, maxDist
 	for _, p in Players:GetPlayers() do
 		local root = aliveRoot(p)
-		if root and inRaidZone(root.Position) then
+		if root and inZone(root.Position, zone or ZONES.Raid) then
 			local d = (root.Position - pos).Magnitude
 			if d < bestD then
 				best, bestD = p, d
@@ -499,10 +523,10 @@ end
 local function stepMob(e, dt: number, now: number)
 	local def = e.def
 	local targetRoot = e.target and aliveRoot(e.target)
-	if not targetRoot or not inRaidZone(targetRoot.Position) or (targetRoot.Position - e.pos).Magnitude > def.aggro * 1.5 then
+	if not targetRoot or not inZone(targetRoot.Position, e.zone) or (targetRoot.Position - e.pos).Magnitude > e.aggro * 1.5 then
 		e.target = nil
 		targetRoot = nil
-		local p = nearestPlayer(e.pos, def.aggro)
+		local p = nearestPlayer(e.pos, e.aggro, e.zone)
 		if p then
 			e.target = p
 			targetRoot = aliveRoot(p)
@@ -559,9 +583,10 @@ local function stepMob(e, dt: number, now: number)
 		end
 	end
 	-- stay over the island
-	local fromCenter = flat(e.pos - RAID_CENTER)
-	if fromCenter.Magnitude > RAID_RADIUS - 4 then
-		e.pos = RAID_CENTER + fromCenter.Unit * (RAID_RADIUS - 4) + Vector3.new(0, e.pos.Y - RAID_CENTER.Y, 0)
+	local zc, zr = e.zone.center, e.zone.radius
+	local fromCenter = flat(e.pos - zc)
+	if fromCenter.Magnitude > zr - 4 then
+		e.pos = zc + fromCenter.Unit * (zr - 4) + Vector3.new(0, e.pos.Y - zc.Y, 0)
 	end
 	local y = floatHeight(e.pos, e.hover) + math.sin(now * (if def.poise then 1.2 else 2.2) + e.phase) * (if def.poise then 0.25 else 0.5)
 	e.pos = Vector3.new(e.pos.X, y, e.pos.Z)
@@ -875,9 +900,11 @@ local function buildRaidIsland()
 	IslandService.sculpt(RAID_CENTER, RAID_RADIUS, 4242)
 	local topY = RAID_CENTER.Y + Config.GroundOffset
 	-- flagstone arena with a cobbled inner ring, framed by grass
-	T:FillCylinder(CFrame.new(RAID_CENTER + Vector3.new(0, 0.5, 0)), 3, 26, Enum.Material.Slate)
-	T:FillCylinder(CFrame.new(RAID_CENTER + Vector3.new(0, 0.5, 0)), 3, 9, Enum.Material.Cobblestone)
-	T:FillCylinder(CFrame.new(RAID_CENTER + Vector3.new(0, 0.5, 30)), 3, 5, Enum.Material.Cobblestone)
+	-- (fills reach just above the lawn surface so they replace the grass voxels)
+	local floorY = Config.GroundOffset - 0.8
+	T:FillCylinder(CFrame.new(RAID_CENTER + Vector3.new(0, floorY, 0)), 2.4, 26, Enum.Material.Slate)
+	T:FillCylinder(CFrame.new(RAID_CENTER + Vector3.new(0, floorY, 0)), 2.4, 9, Enum.Material.Cobblestone)
+	T:FillCylinder(CFrame.new(RAID_CENTER + Vector3.new(0, floorY, 30)), 2.4, 5, Enum.Material.Cobblestone)
 	local decor = Instance.new("Folder")
 	decor.Name = "Decor"
 	decor.Parent = raidFolder
@@ -927,6 +954,12 @@ function Combat.travel(player: Player, dest)
 	if dest == "Raid" then
 		char:PivotTo(raidSpawn)
 		Progress.notify(player, "Welcome to the Gale Spire. Fight Mistlings, then use the Storm Altar to summon the Gale Warden.", "info")
+	elseif Combat.destinations[dest] then
+		local d = Combat.destinations[dest]
+		char:PivotTo(d.cf)
+		if d.text then
+			Progress.notify(player, d.text, "info")
+		end
 	else
 		char:PivotTo(plazaArrival)
 	end
@@ -1004,7 +1037,7 @@ function Combat.init(remotes)
 			local now = os.clock()
 			for _, player in Players:GetPlayers() do
 				local root, hum = aliveRoot(player)
-				local inside = root ~= nil and inRaidZone(root.Position)
+				local inside = root ~= nil and inAnyZone(root.Position)
 				if player:GetAttribute("InRaid") ~= inside then
 					player:SetAttribute("InRaid", inside)
 				end
@@ -1042,4 +1075,21 @@ function Combat.init(remotes)
 end
 
 Combat.RaidCenter = RAID_CENTER
+-- shared with the Sky Arena
+Combat.spawnEnemy = spawnEnemy
+Combat.inZone = inZone
+Combat.aliveRoot = aliveRoot
+Combat.telegraphAt = function(pos: Vector3, radius: number, duration: number)
+	return telegraphAt(pos, radius, duration)
+end
+function Combat.isAlive(e): boolean
+	return e ~= nil and enemies[e.model] ~= nil
+end
+function Combat.clearZone(zone)
+	for _, e in enemies do
+		if e.zone == zone and e.kind ~= "Boss" then
+			killEnemy(e)
+		end
+	end
+end
 return Combat
