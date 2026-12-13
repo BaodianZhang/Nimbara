@@ -292,8 +292,8 @@ local function buildWardrobe(cf: CFrame)
 	local till = part(m, { Name = "Till", Size = Vector3.new(1, 0.7, 0.8), CFrame = cf * CFrame.new(5.5, 3.55, 1.4), Material = Enum.Material.Metal, Color = Color3.fromRGB(200, 168, 96) })
 	-- two mannequins showing off outfits
 	local front = cf * CFrame.new(0, 3.3, -2.5)
-	mannequin(m, front * CFrame.new(3.6, 0, 0), { skin = 2, eyes = "Wide", eyeColor = 4, hair = "Side", hairColor = 5, top = "Jacket", topColor = 4, trim = 2, pants = "Trousers", pantsColor = 10, shoes = "Boots", shoeColor = 13, cape = "Cape", capeColor = 5 })
-	mannequin(m, front * CFrame.new(-3.6, 0, 0), { skin = 6, eyes = "Round", eyeColor = 3, mouth = "Grin", hair = "Long", hairColor = 1, hat = "Straw", hatColor = 5, top = "Tee", topColor = 9, trim = 1, pants = "Shorts", pantsColor = 13, shoes = "Sneakers", shoeColor = 2 })
+	mannequin(m, front * CFrame.new(3.6, 0, 0), { skin = 2, face = "Happy", hair = "Side", hairColor = 5, top = "Hoodie", topColor = 4, pants = "Trousers", pantsColor = 10 })
+	mannequin(m, front * CFrame.new(-3.6, 0, 0), { skin = 6, face = "Cool", hair = "Long", hairColor = 1, top = "Tee", topColor = 9, pants = "Shorts", pantsColor = 13 })
 	-- hanging sign
 	local sign = part(m, { Size = Vector3.new(5.6, 1.3, 0.2), CFrame = cf * CFrame.new(0, 7.3, -5.8), Material = Enum.Material.WoodPlanks, Color = Color3.fromRGB(96, 66, 44), CanCollide = false })
 	surfaceText(sign, Enum.NormalId.Front, { Text = "WARDROBE" })
