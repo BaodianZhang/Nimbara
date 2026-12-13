@@ -2534,6 +2534,39 @@ sideButton("Store", "passes", 7, function()
 	openWindow("Store")
 end)
 
+---------------------------------------------------------------------------------------------------
+-- Clock, bottom-left: time of day with a sun that sets into a moon
+local clockPanel = scaled(UI.panel({ Name = "Clock", AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 12, 1, -12), Size = UDim2.fromOffset(150, 46), BackgroundTransparency = 0.15, Parent = gui }))
+if UserInputService.TouchEnabled then
+	clockPanel.Position = UDim2.new(0, 12, 1, -200) -- clear of the thumbstick
+end
+local sky = new("Frame", { BackgroundColor3 = Color3.fromRGB(120, 170, 230), BorderSizePixel = 0, ClipsDescendants = true, Position = UDim2.fromOffset(8, 7), Size = UDim2.fromOffset(32, 32), Parent = clockPanel }, { UI.corner(16) })
+local sunDisc = new("Frame", { BackgroundColor3 = Color3.fromRGB(255, 214, 110), BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(14, 14), Parent = sky }, { UI.corner(7) })
+local bite = new("Frame", { BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(12, 12), Parent = sunDisc }, { UI.corner(6) })
+local clockText = UI.label({ Text = "12:00", FontFace = UI.Bold, TextSize = 19, Position = UDim2.fromOffset(48, 4), Size = UDim2.new(1, -54, 0, 22), Parent = clockPanel })
+local clockSub = UI.label({ Text = "Day", TextSize = 13, TextColor3 = C.sub, Position = UDim2.fromOffset(48, 24), Size = UDim2.new(1, -54, 0, 16), Parent = clockPanel })
+local daySky, duskSky, nightSky = Color3.fromRGB(120, 170, 230), Color3.fromRGB(236, 142, 108), Color3.fromRGB(28, 36, 74)
+local function updateClock()
+	local t = game:GetService("Lighting").ClockTime
+	local h = math.floor(t)
+	local m = math.floor((t - h) * 60)
+	clockText.Text = string.format("%d:%02d %s", (h - 1) % 12 + 1, m, if h < 12 then "AM" else "PM")
+	local night = t < 5.5 or t >= 18.5
+	clockSub.Text = if t >= 5 and t < 7 then "Dawn" elseif t >= 17 and t < 19 then "Dusk" elseif night then "Night" else "Day"
+	-- the disc arcs across the little sky: the sun by day, the moon by night
+	local arc = if night then ((t - 18.5) % 24) / 11 else (t - 5.5) / 13
+	arc = math.clamp(arc, 0, 1)
+	sunDisc.Position = UDim2.fromOffset(4 + arc * 24, 24 - math.sin(arc * math.pi) * 14)
+	sunDisc.BackgroundColor3 = if night then Color3.fromRGB(226, 232, 250) else Color3.fromRGB(255, 214, 110)
+	local skyC = if night then nightSky elseif clockSub.Text == "Day" then daySky else duskSky
+	sky.BackgroundColor3 = skyC
+	bite.Visible = night -- a crescent: the sky colour eats one side of the moon
+	bite.BackgroundColor3 = skyC
+	bite.Position = UDim2.fromOffset(10, 4)
+end
+game:GetService("Lighting"):GetPropertyChangedSignal("ClockTime"):Connect(updateClock)
+updateClock()
+
 workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(rescale)
 rescale()
 hintText()

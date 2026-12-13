@@ -692,7 +692,16 @@ function Hub.init(remotes)
 	end)
 	task.spawn(starfallLoop)
 	task.spawn(leaderboardLoop)
-	task.spawn(skyLoop)
+	Hub.startSky()
+end
+
+-- The day and night cycle runs on every server, private islands included.
+local skyStarted = false
+function Hub.startSky()
+	if not skyStarted then
+		skyStarted = true
+		task.spawn(skyLoop)
+	end
 end
 
 return Hub

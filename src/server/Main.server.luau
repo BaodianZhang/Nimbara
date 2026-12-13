@@ -49,6 +49,8 @@ if World.hasPlaza() then
 	Hub.init(Remotes)
 	Arena.init(Remotes)
 	Wilds.init(Remotes)
+else
+	Hub.startSky()
 end
 
 local function plazaSpawn(): CFrame
