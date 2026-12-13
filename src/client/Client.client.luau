@@ -1936,6 +1936,7 @@ SwordArts.init({
 local Ambience = require(script.Parent.Ambience)
 Ambience.init()
 Sfx.init({ night = Ambience.night })
+require(script.Parent.Moves).init({ Sfx = Sfx, fxFolder = fxFolder, addShake = addShake })
 -- sound cues for region and arena events (their visual effects live in WildsFx / ArenaFx)
 task.spawn(function()
 Remotes:WaitForChild("Wilds").OnClientEvent:Connect(function(kind, a)

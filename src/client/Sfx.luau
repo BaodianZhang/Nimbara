@@ -23,6 +23,8 @@ local BANK = {
 	rumble = { ids = { 9113169432 }, vol = 0.9, pitch = { 0.9, 1.05 }, range = 220 },
 	thunder = { ids = { 9120015808 }, vol = 0.7, pitch = { 1, 1.1 }, range = 260 },
 	debris = { ids = { 9118690667, 9125884777 }, vol = 0.6, pitch = { 0.9, 1.1 }, range = 90 },
+	-- movement
+	land = { ids = { 9113524237, 9113525643 }, vol = 0.35, pitch = { 1.25, 1.45 }, range = 40 },
 	-- monsters
 	boarGrunt = { ids = { 9117358258 }, vol = 0.9, pitch = { 0.8, 1.0 }, range = 90 },
 	bullBreath = { ids = { 9113630137, 9113629992, 9113630441, 9113629819 }, vol = 0.9, pitch = { 0.7, 0.85 }, range = 120 },

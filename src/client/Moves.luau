@@ -1,0 +1,215 @@
+-- Movement feel (client, own character only). The run/jump/fall clips themselves are Roblox's Rthro
+-- set (swapped in by the server's Wardrobe); this layers the weight on top of them:
+--   * the body leans into speed and banks into turns, the chest settles back when stopping
+--   * landings dip the knees and hips in proportion to the drop, with a thud and a dust ring
+--     tinted by the ground underfoot; big drops shake the camera a little
+--   * running feet kick up small puffs of whatever the ground is made of
+--   * a soft cloth whoosh on take-off
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local Debris = game:GetService("Debris")
+
+local Moves = {}
+
+local player = Players.LocalPlayer
+local ctx
+
+local params = RaycastParams.new()
+params.FilterType = Enum.RaycastFilterType.Exclude
+params.IgnoreWater = true
+
+-- colour and position of the ground under a point, or nil in the air
+local function ground(char: Model, at: Vector3, depth: number): (Vector3?, Color3?)
+	params.FilterDescendantsInstances = { char, ctx.fxFolder }
+	local hit = workspace:Raycast(at, Vector3.new(0, -depth, 0), params)
+	if not hit then
+		return nil, nil
+	end
+	local color = Color3.fromRGB(190, 180, 160)
+	if hit.Instance == workspace.Terrain then
+		local ok, c = pcall(function()
+			return workspace.Terrain:GetMaterialColor(hit.Material)
+		end)
+		if ok then
+			color = c
+		end
+	elseif hit.Instance:IsA("BasePart") then
+		color = hit.Instance.Color
+	end
+	-- dust is the ground's colour, lifted and greyed a little the way loose dirt reads in light
+	local h, s, v = color:ToHSV()
+	return hit.Position, Color3.fromHSV(h, s * 0.55, math.clamp(v * 1.1 + 0.12, 0, 1))
+end
+
+local function dust(pos: Vector3, color: Color3, count: number, spread: number, speed: number, size: number)
+	local p = Instance.new("Part")
+	p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch = true, false, false, false
+	p.Transparency = 1
+	p.Size = Vector3.new(spread, 0.2, spread)
+	p.CFrame = CFrame.new(pos + Vector3.new(0, 0.15, 0))
+	local pe = Instance.new("ParticleEmitter")
+	pe.Texture = "rbxasset://textures/particles/smoke_main.dds"
+	pe.Color = ColorSequence.new(color)
+	pe.LightEmission = 0
+	pe.LightInfluence = 1
+	pe.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, size * 0.5),
+		NumberSequenceKeypoint.new(0.4, size),
+		NumberSequenceKeypoint.new(1, size * 1.4),
+	})
+	pe.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.55),
+		NumberSequenceKeypoint.new(0.3, 0.7),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	pe.Lifetime = NumberRange.new(0.5, 0.9)
+	pe.Speed = NumberRange.new(speed * 0.6, speed)
+	pe.SpreadAngle = Vector2.new(80, 8)
+	pe.EmissionDirection = Enum.NormalId.Top
+	pe.Acceleration = Vector3.new(0, -2, 0)
+	pe.Drag = 4
+	pe.Rotation = NumberRange.new(0, 360)
+	pe.RotSpeed = NumberRange.new(-40, 40)
+	pe.Shape = Enum.ParticleEmitterShape.Disc
+	pe.ShapeStyle = Enum.ParticleEmitterShapeStyle.Surface
+	pe.ShapeInOut = Enum.ParticleEmitterShapeInOut.Outward
+	pe.Rate = 0
+	pe.Parent = p
+	p.Parent = ctx.fxFolder
+	pe:Emit(count)
+	Debris:AddItem(p, 1.2)
+end
+
+local function bind(char: Model)
+	local hum = char:WaitForChild("Humanoid", 10) :: Humanoid
+	local root = char:WaitForChild("HumanoidRootPart", 10) :: BasePart
+	local lower = char:WaitForChild("LowerTorso", 10)
+	local upper = char:WaitForChild("UpperTorso", 10)
+	if not (hum and root and lower and upper) then
+		return
+	end
+	local rootJoint = lower:WaitForChild("Root", 5) :: Motor6D
+	local waist = upper:WaitForChild("Waist", 5) :: Motor6D
+	if not (rootJoint and waist) then
+		return
+	end
+
+	local minVy = 0
+	local dip = 0 -- landing squash, studs, springs back to 0
+	local dipVel = 0
+	local lean, bank = 0, 0
+	local lastYaw = 0
+	local stepClock = 0
+	local baseRoot, baseWaist = CFrame.identity, CFrame.identity
+	local wroteRoot, wroteWaist = CFrame.identity, CFrame.identity
+	local conns = {}
+
+	table.insert(conns, hum.StateChanged:Connect(function(_, new)
+		if new == Enum.HumanoidStateType.Jumping then
+			ctx.Sfx.play("dodge", root, 0.3, 1.6)
+			local at, color = ground(char, root.Position, 4)
+			if at and color then
+				dust(at, color, 5, 2, 5, 1.2)
+			end
+		elseif new == Enum.HumanoidStateType.Landed then
+			local drop = -minVy
+			minVy = 0
+			if drop < 22 then
+				return
+			end
+			local k = math.clamp((drop - 22) / 60, 0, 1)
+			dipVel = -(4 + k * 10) -- push down; the spring below brings it back
+			ctx.Sfx.play("land", root, 0.5 + k * 1.1)
+			local at, color = ground(char, root.Position, 5)
+			if at and color then
+				dust(at, color, math.floor(8 + k * 22), 2 + k * 3, 7 + k * 12, 1.6 + k * 1.6)
+			end
+			if k > 0.45 then
+				ctx.addShake(0.12 + (k - 0.45) * 0.5)
+			end
+		end
+	end))
+
+	table.insert(conns, RunService.PreSimulation:Connect(function(dt)
+		if not char.Parent or hum.Health <= 0 then
+			return
+		end
+		local vel = root.AssemblyLinearVelocity
+		local state = hum:GetState()
+		if state == Enum.HumanoidStateType.Freefall then
+			minVy = math.min(minVy, vel.Y)
+		end
+		local flat = Vector3.new(vel.X, 0, vel.Z)
+		local speed = flat.Magnitude
+		local grounded = hum.FloorMaterial ~= Enum.Material.Air
+
+		-- lean forward with speed (relative to the way the body faces), bank into turns
+		local look = root.CFrame.LookVector
+		local fwd = if speed > 0.1 then flat:Dot(Vector3.new(look.X, 0, look.Z).Unit) / math.max(hum.WalkSpeed, 1) else 0
+		local yaw = math.atan2(-look.X, -look.Z)
+		local dYaw = (yaw - lastYaw + math.pi) % (2 * math.pi) - math.pi
+		lastYaw = yaw
+		local turnRate = if dt > 0 then dYaw / dt else 0
+		local wantLean = if grounded then math.clamp(fwd, -0.5, 1.2) * math.rad(7) else math.rad(-2)
+		local wantBank = if grounded and speed > 4 then math.clamp(turnRate * 0.06, -1, 1) * math.rad(9) else 0
+		local a = 1 - math.exp(-dt * 8)
+		lean += (wantLean - lean) * a
+		bank += (wantBank - bank) * a
+
+		-- landing spring (critically damped-ish)
+		dipVel += (-dip * 120 - dipVel * 16) * dt
+		dip += dipVel * dt
+		dip = math.clamp(dip, -0.9, 0.2)
+
+		-- layer on top of this frame's animated pose; if the animator left a joint alone this
+		-- frame, start from last frame's pose so the offset never stacks up
+		local rt, wt = rootJoint.Transform, waist.Transform
+		if rt ~= wroteRoot then
+			baseRoot = rt
+		end
+		if wt ~= wroteWaist then
+			baseWaist = wt
+		end
+		wroteRoot = CFrame.new(0, dip, 0) * CFrame.Angles(0, 0, bank) * baseRoot
+		wroteWaist = CFrame.Angles(-lean + dip * 0.6, 0, 0) * baseWaist
+		rootJoint.Transform = wroteRoot
+		waist.Transform = wroteWaist
+
+		-- running dust at each footfall's rhythm
+		if grounded and speed > 13 then
+			stepClock += dt * speed / 14
+			if stepClock > 0.34 then
+				stepClock = 0
+				local at, color = ground(char, root.Position, 4)
+				if at and color then
+					dust(at - flat.Unit * 0.6, color, 2, 1, 2.5, 0.9)
+				end
+			end
+		end
+	end))
+
+	hum.Died:Once(function()
+		for _, c in conns do
+			c:Disconnect()
+		end
+	end)
+	char.AncestryChanged:Connect(function(_, parent)
+		if not parent then
+			for _, c in conns do
+				c:Disconnect()
+			end
+		end
+	end)
+end
+
+function Moves.init(c)
+	ctx = c
+	player.CharacterAdded:Connect(function(char)
+		task.spawn(bind, char)
+	end)
+	if player.Character then
+		task.spawn(bind, player.Character)
+	end
+end
+
+return Moves

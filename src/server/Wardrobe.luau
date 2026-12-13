@@ -114,10 +114,43 @@ function Wardrobe.load(player: Player)
 	refresh(player)
 end
 
+-- Movement set: Roblox's own Rthro animation pack (free, made by Roblox for any game) in place of
+-- the stiff classic one - a long-stride run with arm pump, a crouch-and-spring jump, a flailing
+-- fall and a breathing idle. The Animate script reloads a set whenever its AnimationId changes.
+local MOVES = {
+	idle = { Animation1 = 2510196951, Animation2 = 2510197257 },
+	walk = { WalkAnim = 2510202577 },
+	run = { RunAnim = 2510198475 },
+	jump = { JumpAnim = 2510197830 },
+	fall = { FallAnim = 2510195892 },
+	climb = { ClimbAnim = 2510192778 },
+	swim = { Swim = 2510199791 },
+	swimidle = { SwimIdle = 2510201162 },
+}
+
+local function moveSet(char: Model)
+	local animate = char:WaitForChild("Animate", 10)
+	if not animate then
+		return
+	end
+	for set, anims in MOVES do
+		local holder = animate:FindFirstChild(set)
+		if holder then
+			for name, id in anims do
+				local a = holder:FindFirstChild(name)
+				if a and a:IsA("Animation") then
+					a.AnimationId = "rbxassetid://" .. id
+				end
+			end
+		end
+	end
+end
+
 function Wardrobe.onCharacter(player: Player, char: Model)
 	char:WaitForChild("UpperTorso", 10)
 	char:WaitForChild("Head", 10)
 	Wardrobe.applyTo(player, char)
+	moveSet(char)
 end
 
 function Wardrobe.init()
