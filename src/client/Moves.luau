@@ -1,7 +1,7 @@
 -- Movement feel (client, own character only). The run/jump/fall clips themselves are Roblox's Rthro
 -- set (swapped in by the server's Wardrobe); this layers the weight on top of them:
 --   * the body leans into speed and banks into turns, the chest settles back when stopping
---   * landings dip the knees and hips in proportion to the drop, with a thud and a dust ring
+--   * landings drop the hips and hunch the chest in proportion to the drop, with a thud and a dust ring
 --     tinted by the ground underfoot; big drops shake the camera a little
 --   * running feet kick up small puffs of whatever the ground is made of
 --   * a soft cloth whoosh on take-off
@@ -114,18 +114,19 @@ local function bind(char: Model)
 		elseif new == Enum.HumanoidStateType.Landed then
 			local drop = -minVy
 			minVy = 0
-			if drop < 22 then
+			if drop < 20 then
 				return
 			end
-			local k = math.clamp((drop - 22) / 60, 0, 1)
-			dipVel = -(4 + k * 10) -- push down; the spring below brings it back
-			ctx.Sfx.play("land", root, 0.5 + k * 1.1)
+			-- an ordinary jump lands at about 50 studs/s: k is 0 there and grows with real drops
+			local k = math.clamp((drop - 50) / 80, 0, 1)
+			dipVel = -(1.4 + k * 4.5) -- push down; the spring below brings it back
+			ctx.Sfx.play("land", root, 0.35 + k * 1.2)
 			local at, color = ground(char, root.Position, 5)
 			if at and color then
-				dust(at, color, math.floor(8 + k * 22), 2 + k * 3, 7 + k * 12, 1.6 + k * 1.6)
+				dust(at, color, math.floor(4 + k * 26), 1.6 + k * 3.4, 5 + k * 14, 1.3 + k * 1.9)
 			end
-			if k > 0.45 then
-				ctx.addShake(0.12 + (k - 0.45) * 0.5)
+			if k > 0.35 then
+				ctx.addShake(0.1 + (k - 0.35) * 0.5)
 			end
 		end
 	end))
@@ -150,7 +151,7 @@ local function bind(char: Model)
 		local dYaw = (yaw - lastYaw + math.pi) % (2 * math.pi) - math.pi
 		lastYaw = yaw
 		local turnRate = if dt > 0 then dYaw / dt else 0
-		local wantLean = if grounded then math.clamp(fwd, -0.5, 1.2) * math.rad(7) else math.rad(-2)
+		local wantLean = if grounded then math.clamp(fwd, -0.5, 1.2) * math.rad(5) else math.rad(-2)
 		local wantBank = if grounded and speed > 4 then math.clamp(turnRate * 0.06, -1, 1) * math.rad(9) else 0
 		local a = 1 - math.exp(-dt * 8)
 		lean += (wantLean - lean) * a
@@ -159,7 +160,7 @@ local function bind(char: Model)
 		-- landing spring (critically damped-ish)
 		dipVel += (-dip * 120 - dipVel * 16) * dt
 		dip += dipVel * dt
-		dip = math.clamp(dip, -0.9, 0.2)
+		dip = math.clamp(dip, -0.3, 0.08)
 
 		-- layer on top of this frame's animated pose; if the animator left a joint alone this
 		-- frame, start from last frame's pose so the offset never stacks up
@@ -171,7 +172,7 @@ local function bind(char: Model)
 			baseWaist = wt
 		end
 		wroteRoot = CFrame.new(0, dip, 0) * CFrame.Angles(0, 0, bank) * baseRoot
-		wroteWaist = CFrame.Angles(-lean + dip * 0.6, 0, 0) * baseWaist
+		wroteWaist = CFrame.Angles(-lean + dip * 1.2, 0, 0) * baseWaist
 		rootJoint.Transform = wroteRoot
 		waist.Transform = wroteWaist
 
