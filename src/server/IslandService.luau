@@ -682,6 +682,9 @@ end
 
 function IslandService.expand(player: Player)
 	local island = byPlayer[player]
+	if not island then
+		return false, "Expand your island from its Island Heart, at home"
+	end
 	local data = island.data
 	local nextTier = Config.Tiers[data.island.tier + 1]
 	if not nextTier then

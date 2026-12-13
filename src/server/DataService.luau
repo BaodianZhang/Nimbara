@@ -54,6 +54,7 @@ function DataService.template()
 		bag = 1,
 		raid = { week = -1, cleared = false },
 		hub = { giftDay = -1, streak = 0, climbDay = -1, climbBest = 0, marketDay = -1, bought = {} },
+		home = { code = "" }, -- access code of the player's reserved island server
 		lastSeen = os.time(),
 	}
 end
@@ -78,10 +79,22 @@ function DataService.load(player: Player)
 	local data
 	local ok = false
 	if store then
-		for attempt = 1, 3 do
+		local waited = 0
+		local attempt = 0
+		while attempt < 3 do
+			attempt += 1
 			local success, result = pcall(function()
 				return store:GetAsync(DataService.key(player))
 			end)
+			-- another server (the one the player just teleported from) may still hold the profile:
+			-- wait for it to write its final save, up to 20 seconds, unless its lock has gone stale
+			local s = success and type(result) == "table" and result.session
+			if s and s.open and s.job ~= game.JobId and os.time() - (s.t or 0) < Config.AutosaveSeconds + 60 and waited < 20 and player.Parent then
+				task.wait(1)
+				waited += 1
+				attempt = 0
+				continue
+			end
 			if success then
 				ok = true
 				data = result
@@ -117,12 +130,13 @@ function DataService.canSave(player: Player): boolean
 	return canSave[player] == true
 end
 
-function DataService.save(player: Player): boolean
+function DataService.save(player: Player, final: boolean?): boolean
 	local data = profiles[player]
 	if not data or not store or not canSave[player] then
 		return false
 	end
 	data.lastSeen = os.time()
+	data.session = { job = game.JobId, t = os.time(), open = not final }
 	local ok, err = pcall(function()
 		store:UpdateAsync(DataService.key(player), function()
 			return data, { player.UserId }
@@ -135,7 +149,7 @@ function DataService.save(player: Player): boolean
 end
 
 function DataService.release(player: Player)
-	DataService.save(player)
+	DataService.save(player, true)
 	profiles[player] = nil
 	canSave[player] = nil
 end

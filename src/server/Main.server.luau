@@ -11,6 +11,7 @@ local Combat = require(script.Parent.Combat)
 local Crafting = require(script.Parent.Crafting)
 local Harvest = require(script.Parent.Harvest)
 local Hub = require(script.Parent.Hub)
+local World = require(script.Parent.World)
 
 -- Remotes ------------------------------------------------------------------------------------------
 local remotesFolder = ReplicatedStorage.Nimbara:FindFirstChild("Remotes")
@@ -32,12 +33,35 @@ Request.Parent = remotesFolder
 Remotes.Request = Request
 remotesFolder.Parent = ReplicatedStorage.Nimbara
 
+World.init()
 Progress.init(Remotes)
 Gameplay.init(Remotes)
-IslandService.buildPlaza()
+if World.hasPlaza() then
+	IslandService.buildPlaza()
+end
 Combat.init(Remotes)
 Harvest.init(Remotes)
-Hub.init(Remotes)
+if World.hasPlaza() then
+	Hub.init(Remotes)
+end
+
+local function plazaSpawn(): CFrame
+	return CFrame.new(IslandService.groundAt(Vector3.new(0, Config.IslandTopY, 18)) + Vector3.new(0, 4, 0))
+end
+
+-- Where a player belongs on this server: their own island, the island they're visiting, or the plaza.
+local function spawnFor(player: Player): CFrame?
+	local island = IslandService.get(player)
+	if island then
+		return IslandService.spawnCFrame(island)
+	end
+	if World.mode == "island" then
+		local owner = Players:GetPlayerByUserId(World.ownerId)
+		local home = owner and IslandService.get(owner)
+		return if home then IslandService.spawnCFrame(home) else nil
+	end
+	return plazaSpawn()
+end
 
 -- Requests -----------------------------------------------------------------------------------------
 local handlers = {
@@ -72,9 +96,18 @@ local handlers = {
 		return Progress.claim(p, idx)
 	end,
 	Visit = function(p, userId)
-		return Gameplay.visit(p, userId)
+		userId = tonumber(userId) or 0
+		-- same server (Studio, or the island you're on): walk over; otherwise fly to their server
+		if Players:GetPlayerByUserId(userId) and (World.mode == "combined" or userId == World.ownerId) then
+			return Gameplay.visit(p, userId)
+		end
+		return World.visit(p, userId)
 	end,
 	Home = function(p)
+		local ok, err = World.goHome(p)
+		if ok ~= nil then
+			return ok, err
+		end
 		local island = IslandService.get(p)
 		if island then
 			Gameplay.teleport(p, IslandService.spawnCFrame(island))
@@ -82,7 +115,11 @@ local handlers = {
 		return true
 	end,
 	Plaza = function(p)
-		Gameplay.teleport(p, CFrame.new(IslandService.groundAt(Vector3.new(0, Config.IslandTopY, 18)) + Vector3.new(0, 4, 0)))
+		local ok, err = World.goPlaza(p)
+		if ok ~= nil then
+			return ok, err
+		end
+		Gameplay.teleport(p, plazaSpawn())
 		return true
 	end,
 	Craft = function(p, out, count)
@@ -98,6 +135,9 @@ local handlers = {
 		return Combat.attack(p, dir)
 	end,
 	Travel = function(p, dest)
+		if not World.hasPlaza() then
+			return World.goPlaza(p) -- the raid portal stands in the Sky Plaza
+		end
 		return Combat.travel(p, if dest == "Raid" then "Raid" else "Plaza")
 	end,
 	Summon = function(p)
@@ -126,11 +166,19 @@ local handlers = {
 		return Gameplay.upgradeBag(p)
 	end,
 	Islands = function(p)
-		local list = {}
+		local list, seen = {}, {}
 		for owner, island in IslandService.all() do
-			table.insert(list, { userId = owner.UserId, name = owner.DisplayName, tier = island.data.island.tier, pieces = #island.data.island.blocks, self = owner == p })
+			seen[owner.UserId] = true
+			table.insert(list, { userId = owner.UserId, name = owner.DisplayName, tier = island.data.island.tier, pieces = #island.data.island.blocks, self = owner == p, here = true })
 		end
-		return true, list
+		if World.mode ~= "combined" then
+			for _, info in World.openIslands(p) do
+				if not seen[info.userId] then
+					table.insert(list, info)
+				end
+			end
+		end
+		return true, list, World.mode
 	end,
 }
 
@@ -139,7 +187,7 @@ Request.OnServerInvoke = function(player: Player, action, ...)
 	if type(action) ~= "string" or not handlers[action] then
 		return false, "Unknown action"
 	end
-	if not DataService.get(player) or not IslandService.get(player) then
+	if not DataService.get(player) or not player:GetAttribute("Loaded") then
 		return false, "Still loading"
 	end
 	-- simple rate limit: 20 requests per second burst
@@ -153,21 +201,21 @@ Request.OnServerInvoke = function(player: Player, action, ...)
 		return false, "Slow down"
 	end
 	table.insert(q, now)
-	local ok, a, b = pcall(handlers[action], player, ...)
+	local ok, a, b, c = pcall(handlers[action], player, ...)
 	if not ok then
 		warn("[Nimbara] " .. action .. " failed: " .. tostring(a))
 		return false, "Something went wrong"
 	end
-	return a, b
+	return a, b, c
 end
 
 -- Player lifecycle ---------------------------------------------------------------------------------
 local function onCharacter(player: Player, char: Model)
-	local island = IslandService.get(player)
-	if island then
-		char:WaitForChild("HumanoidRootPart", 10)
-		task.wait()
-		char:PivotTo(IslandService.spawnCFrame(island))
+	char:WaitForChild("HumanoidRootPart", 10)
+	task.wait()
+	local cf = spawnFor(player)
+	if cf then
+		char:PivotTo(cf)
 	end
 end
 
@@ -189,11 +237,34 @@ local function onPlayerAdded(player: Player)
 	end
 	Gameplay.applyOfflineCap(data, away)
 	Progress.refreshDaily(player)
-	local island = IslandService.create(player, data)
-	if not island then
-		player:Kick("This server is full of islands - please join another server.")
-		return
+	World.waitForOwner()
+	if World.ownsIslandHere(player) then
+		local island = IslandService.create(player, data)
+		if not island then
+			player:Kick("This server is full of islands - please join another server.")
+			return
+		end
+	elseif World.mode == "island" then
+		-- visitors wait (briefly) for the host's island to finish building
+		for _ = 1, 30 do
+			local owner = Players:GetPlayerByUserId(World.ownerId)
+			if owner and IslandService.get(owner) then
+				break
+			end
+			task.wait(0.5)
+		end
+		local owner = Players:GetPlayerByUserId(World.ownerId)
+		if not owner then
+			Progress.notify(player, "That island has closed - heading back to the Sky Plaza.", "info")
+			task.spawn(World.goPlaza, player)
+		elseif owner ~= player then
+			data.stats.visits += 1
+			Progress.challenge(player, "visit", 1)
+			Progress.notify(owner, player.DisplayName .. " is visiting your island!", "info")
+		end
 	end
+	player:SetAttribute("Loaded", true)
+	World.onPlayerAdded(player)
 	player.CharacterAdded:Connect(function(char)
 		onCharacter(player, char)
 	end)
@@ -216,6 +287,7 @@ end
 
 Players.PlayerRemoving:Connect(function(player)
 	lastRequest[player] = nil
+	World.onPlayerRemoving(player)
 	DataService.release(player)
 	IslandService.destroy(player)
 end)
@@ -225,7 +297,7 @@ game:BindToClose(function()
 	for player in DataService.all() do
 		pending += 1
 		task.spawn(function()
-			DataService.save(player)
+			DataService.save(player, true)
 			pending -= 1
 		end)
 	end
@@ -284,11 +356,11 @@ task.spawn(function()
 			local char = player.Character
 			local root = char and char:FindFirstChild("HumanoidRootPart")
 			if root and root.Position.Y < Config.CloudSeaY then
-				local island = IslandService.get(player)
-				if island then
-					char:PivotTo(IslandService.spawnCFrame(island))
+				local cf = spawnFor(player)
+				if cf then
+					char:PivotTo(cf)
 					root.AssemblyLinearVelocity = Vector3.zero
-					Progress.notify(player, "The winds carried you back home.", "info")
+					Progress.notify(player, "The winds carried you back to solid ground.", "info")
 				end
 			end
 		end

@@ -908,10 +908,12 @@ local function buildRaidIsland()
 	raidSpawn = CFrame.lookAt(rp + Vector3.new(0, 4, -8), Vector3.new(RAID_CENTER.X, rp.Y + 4, RAID_CENTER.Z))
 	-- portal on the plaza edge facing the spire
 	local pz = ground(Vector3.new(0, Config.IslandTopY, -22))
-	local plazaPortal = Models.portal(decor, CFrame.lookAt(pz, Vector3.new(0, pz.Y, 0)), Color3.fromRGB(170, 150, 255))
-	local p2 = IslandService.prompt(plazaPortal.PrimaryPart, "Travel", "Gale Spire (raid)", 0, "Portal")
-	p2:SetAttribute("Dest", "Raid")
-	p2.MaxActivationDistance = 12
+	if workspace:GetAttribute("ServerMode") ~= "island" then -- private island servers have no plaza
+		local plazaPortal = Models.portal(decor, CFrame.lookAt(pz, Vector3.new(0, pz.Y, 0)), Color3.fromRGB(170, 150, 255))
+		local p2 = IslandService.prompt(plazaPortal.PrimaryPart, "Travel", "Gale Spire (raid)", 0, "Portal")
+		p2:SetAttribute("Dest", "Raid")
+		p2.MaxActivationDistance = 12
+	end
 	plazaArrival = CFrame.lookAt(pz + Vector3.new(0, 4, 8), Vector3.new(0, pz.Y + 4, 0))
 	raidFolder.Parent = workspace
 	return topY

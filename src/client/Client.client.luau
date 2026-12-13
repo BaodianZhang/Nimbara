@@ -349,11 +349,36 @@ menus.Daily = function()
 end
 
 menus.Islands = function()
+	local mode = workspace:GetAttribute("ServerMode")
+	local hostId = workspace:GetAttribute("IslandOwner")
 	windowTitle.Text = "Sky Islands"
-	windowSub.Text = "Visit the other islands in this server, or head to the Sky Plaza."
+	windowSub.Text = if mode == "hub"
+		then "You're in the Sky Plaza. Fly home to your private island, or join a friend's."
+		elseif mode == "island" and hostId ~= player.UserId then "You're visiting a friend's private island."
+		elseif mode == "island" then "Your private island. Invite friends over, or fly to the Sky Plaza."
+		else "Visit the other islands in this server, or head to the Sky Plaza."
 	local r = row(50)
 	r.BackgroundTransparency = 1
-	rowButtons(r, { { "Go Home", act("Home"), C.good, 74 }, { "Sky Plaza", act("Plaza"), C.panel2, 80 }, { "Gale Spire", act("Travel", "Raid"), Color3.fromRGB(150, 120, 230), 86 } })
+	local function invite()
+		local SocialService = game:GetService("SocialService")
+		local okCan, can = pcall(SocialService.CanSendGameInviteAsync, SocialService, player)
+		if not okCan or not can then
+			toast("Invites aren't available on this account right now.", "error")
+			return
+		end
+		local opts = Instance.new("ExperienceInviteOptions")
+		opts.PromptMessage = if mode == "island" then "Come visit my sky island!" else "Come meet me in the Sky Plaza!"
+		if mode == "island" and hostId then
+			opts.LaunchData = tostring(hostId) -- arrivals are sent on from the plaza to this island
+		end
+		pcall(SocialService.PromptGameInvite, SocialService, player, opts)
+	end
+	rowButtons(r, {
+		{ "Go Home", act("Home"), C.good, 66 },
+		{ "Sky Plaza", act("Plaza"), C.panel2, 72 },
+		{ "Gale Spire", act("Travel", "Raid"), Color3.fromRGB(150, 120, 230), 78 },
+		{ "Invite", invite, C.gold, 62 },
+	})
 	local loading = UI.label({ Text = "Looking for islands...", TextColor3 = C.sub, Size = UDim2.new(1, 0, 0, 24), Parent = content })
 	task.spawn(function()
 		local ok, list = call("Islands")
@@ -369,12 +394,17 @@ menus.Islands = function()
 			if not info.self then
 				others += 1
 				local rr = row()
-				rowText(rr, info.name .. "'s Island", string.format("Tier %d  -  %d build pieces", info.tier, info.pieces))
-				rowButtons(rr, { { "Visit", act("Visit", info.userId), C.accent } })
+				local where = if info.friend then "Friend  -  island open now" elseif mode == "island" then "Here on this island" else "In this server"
+				rowText(rr, info.name .. "'s Island", string.format("Tier %d  -  %d build pieces  -  %s", info.tier, info.pieces, where))
+				if info.friend then
+					rowButtons(rr, { { "Join", act("Visit", info.userId), C.accent } })
+				elseif mode == "combined" then
+					rowButtons(rr, { { "Visit", act("Visit", info.userId), C.accent } })
+				end
 			end
 		end
 		if others == 0 then
-			note("No one else is here yet. Invite friends to join your server to visit each other's islands!")
+			note("No friends' islands are open right now. Invite friends to visit yours - islands are private to you and your friends.")
 		end
 	end)
 end
@@ -790,6 +820,10 @@ local function makeGhost(id: string)
 end
 
 local function setBuilding(on: boolean)
+	if on and not myIsland() then
+		toast("You can build on your own island. Open Islands and choose Go Home.", "info")
+		on = false
+	end
 	building = on
 	BuildContext.Enabled = on
 	buildBar.Visible = on
