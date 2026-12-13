@@ -930,15 +930,53 @@ end
 
 ---------------------------------------------------------------------------------------------------
 -- Day and night: the server turns the clock; colours follow the sun so dusk and night read clearly.
-local function lerpColor(a: Color3, b: Color3, t: number): Color3
-	return a:Lerp(b, math.clamp(t, 0, 1))
+-- Nimbara's sky: a painted palette per hour instead of one tint lerped day-to-night. Lilac-and-rose
+-- dawns, a clear turquoise day with a bright haze along the cloud sea, amber-to-magenta sunsets with
+-- strong sun glare, and an indigo-teal night under a big moon. The cloud deck takes the colour of
+-- the hour and its cover drifts slowly with a weather noise, so no two evenings look the same.
+local rgb = Color3.fromRGB
+local SKY_KEYS = {
+	-- clock, horizon (Atmosphere.Color), far sky (Decay), haze, glare, density, cloud colour, outdoor ambient, sun tint (ColorShift_Top)
+	{ 0, rgb(46, 58, 104), rgb(18, 26, 58), 1.2, 0, 0.36, rgb(92, 104, 148), rgb(66, 76, 118), rgb(0, 0, 0) },
+	{ 4.6, rgb(58, 66, 116), rgb(26, 30, 70), 1.3, 0, 0.36, rgb(110, 114, 160), rgb(74, 80, 124), rgb(0, 0, 0) },
+	{ 5.8, rgb(214, 160, 196), rgb(112, 104, 176), 1.9, 0.5, 0.38, rgb(255, 190, 214), rgb(140, 120, 150), rgb(255, 170, 170) },
+	{ 7, rgb(255, 214, 190), rgb(150, 176, 226), 1.7, 0.6, 0.34, rgb(255, 236, 228), rgb(150, 146, 160), rgb(255, 212, 180) },
+	{ 9, rgb(196, 236, 244), rgb(104, 170, 230), 1.4, 0.35, 0.3, rgb(255, 255, 255), rgb(132, 144, 164), rgb(255, 244, 226) },
+	{ 15, rgb(190, 234, 246), rgb(96, 164, 228), 1.4, 0.35, 0.3, rgb(255, 255, 255), rgb(132, 144, 164), rgb(255, 244, 226) },
+	{ 16.8, rgb(255, 222, 168), rgb(128, 160, 216), 1.7, 0.7, 0.33, rgb(255, 238, 210), rgb(150, 140, 140), rgb(255, 204, 150) },
+	{ 17.9, rgb(255, 150, 110), rgb(150, 100, 170), 2.2, 1.1, 0.38, rgb(255, 168, 150), rgb(150, 112, 126), rgb(255, 140, 96) },
+	{ 18.8, rgb(196, 98, 140), rgb(70, 54, 120), 2.0, 0.6, 0.38, rgb(210, 128, 170), rgb(110, 88, 128), rgb(200, 90, 120) },
+	{ 20, rgb(54, 62, 112), rgb(22, 28, 64), 1.3, 0, 0.36, rgb(100, 108, 156), rgb(68, 78, 120), rgb(0, 0, 0) },
+	{ 24, rgb(46, 58, 104), rgb(18, 26, 58), 1.2, 0, 0.36, rgb(92, 104, 148), rgb(66, 76, 118), rgb(0, 0, 0) },
+}
+
+local function skyAt(clock: number)
+	for i = 1, #SKY_KEYS - 1 do
+		local a, b = SKY_KEYS[i], SKY_KEYS[i + 1]
+		if clock >= a[1] and clock <= b[1] then
+			local t = (clock - a[1]) / (b[1] - a[1])
+			t = t * t * (3 - 2 * t) -- smoothstep so hours blend without visible seams
+			local out = {}
+			for k = 2, #a do
+				local x, y = a[k], b[k]
+				out[k] = if typeof(x) == "Color3" then x:Lerp(y, t) else x + (y - x) * t
+			end
+			return out
+		end
+	end
+	return SKY_KEYS[1]
 end
+
 local function skyLoop()
 	local S = Config.Sky
 	local atm = Lighting:FindFirstChildOfClass("Atmosphere")
-	local dayAmbient, nightAmbient = Color3.fromRGB(130, 140, 160), Color3.fromRGB(64, 74, 112)
-	local dayAtm, duskAtm, nightAtm = Color3.fromRGB(198, 222, 255), Color3.fromRGB(255, 186, 150), Color3.fromRGB(52, 62, 104)
-	local dayDecay, duskDecay, nightDecay = Color3.fromRGB(120, 150, 200), Color3.fromRGB(240, 130, 110), Color3.fromRGB(30, 36, 70)
+	local sky = Lighting:FindFirstChildOfClass("Sky")
+	local clouds = workspace.Terrain:FindFirstChildOfClass("Clouds")
+	if sky then
+		sky.MoonAngularSize = 15
+		sky.SunAngularSize = 14
+		sky.StarCount = 5000
+	end
 	while true do
 		local phase = (workspace:GetServerTimeNow() % S.DayLength) / S.DayLength
 		local clock
@@ -963,16 +1001,23 @@ local function skyLoop()
 		else
 			sun = 0
 		end
-		local dusk = 1 - math.abs(sun - 0.5) * 2 -- peaks halfway through dawn and dusk
-		if sun >= 1 then
-			dusk = 0
-		end
-		Lighting.OutdoorAmbient = lerpColor(nightAmbient, dayAmbient, sun)
+		local k = skyAt(clock)
+		Lighting.OutdoorAmbient = k[8]
+		Lighting.ColorShift_Top = k[9]
 		Lighting.Brightness = 1 + 1.6 * sun
 		if atm then
-			local base = lerpColor(nightAtm, dayAtm, sun)
-			atm.Color = lerpColor(base, duskAtm, dusk * 0.8)
-			atm.Decay = lerpColor(lerpColor(nightDecay, dayDecay, sun), duskDecay, dusk * 0.8)
+			atm.Color = k[2]
+			atm.Decay = k[3]
+			atm.Haze = k[4]
+			atm.Glare = k[5]
+			atm.Density = k[6]
+		end
+		if clouds then
+			-- slow weather: cover wanders between a clear sky and a full deck over a few in-game days
+			local w = math.noise(workspace:GetServerTimeNow() / 900, 3.7)
+			clouds.Cover = 0.5 + w * 0.35
+			clouds.Density = 0.5 + w * 0.2
+			clouds.Color = k[7]
 		end
 		task.wait(0.25)
 	end
