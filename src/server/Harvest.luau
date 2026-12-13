@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Players = game:GetService("Players")
 
 local Config = require(ReplicatedStorage.Nimbara.Config)
+local Models = require(ReplicatedStorage.Nimbara.Models)
 local DataService = require(script.Parent.DataService)
 local Progress = require(script.Parent.Progress)
 local IslandService = require(script.Parent.IslandService)
@@ -29,6 +30,40 @@ function Harvest.tool(player: Player, slot: string)
 	local default = Config.ToolSlots[slot]
 	return default, Config.Items[default]
 end
+
+-- The axe or pickaxe appears in the right hand while striking, and is put away after.
+local function holdTool(player: Player, id: string?)
+	local char = player.Character
+	local hand = char and char:FindFirstChild("RightHand")
+	local current = char and char:FindFirstChild("HeldTool")
+	if current and current:GetAttribute("Id") == id then
+		return
+	end
+	if current then
+		current:Destroy()
+	end
+	if not id or not hand then
+		return
+	end
+	local t = Models.harvestTool(id)
+	t:PivotTo(hand.CFrame)
+	local grip = Instance.new("Motor6D")
+	grip.Name = "ToolGrip"
+	grip.Part0 = hand
+	grip.Part1 = t.PrimaryPart
+	grip.C0 = CFrame.new(0, -0.25, -0.1) * CFrame.Angles(math.rad(-90), 0, 0)
+	grip.Parent = hand
+	t.Parent = char
+	t.Destroying:Connect(function()
+		grip:Destroy()
+	end)
+	-- a drawn weapon is sheathed while working
+	local w = char:FindFirstChild("Weapon")
+	if w then
+		w:Destroy()
+	end
+end
+Harvest.holdTool = holdTool
 
 local function burst(pos: Vector3, color: Color3, count: number)
 	Remotes.Gather:FireAllClients("burst", pos, color, count)
@@ -90,6 +125,7 @@ function Harvest.stop(player: Player)
 	if s then
 		Remotes.Gather:FireClient(player, "stop")
 	end
+	holdTool(player, nil)
 end
 
 -- Starts striking a node (from its prompt).
@@ -119,6 +155,7 @@ function Harvest.begin(player: Player, island, node)
 		pos = node.model.PrimaryPart.Position,
 	}
 	sessions[player] = s
+	holdTool(player, toolId)
 	local sweep = math.max(0.55, Config.Strike.SweepTime - lvl * 0.006)
 	Remotes.Gather:FireClient(player, "start", {
 		kind = node.kind,
@@ -171,6 +208,11 @@ function Harvest.strike(player: Player, quality)
 		sessions[player] = nil
 		Remotes.Gather:FireClient(player, "done", s.perfects, s.strikes)
 		payout(player, s.island, node, s)
+		task.delay(0.6, function()
+			if not sessions[player] then
+				holdTool(player, nil)
+			end
+		end)
 		return true, 0
 	end
 	return true, s.hp, s.combo

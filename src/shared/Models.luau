@@ -1310,6 +1310,79 @@ local SIGNATURE = {
 	},
 }
 
+-- A gathering tool held in the hand: a wooden haft with a leather grip and a tiered head. The
+-- handle runs along +Y like the weapons, so the same grip holds both.
+local TOOL_LOOK = {
+	[1] = { head = Color3.fromRGB(122, 104, 92), mat = Enum.Material.CorrodedMetal, haft = Color3.fromRGB(118, 88, 60) },
+	[2] = { head = Color3.fromRGB(162, 166, 176), mat = Enum.Material.Slate, haft = Color3.fromRGB(128, 94, 62) },
+	[3] = { head = Color3.fromRGB(150, 214, 245), mat = Enum.Material.Metal, haft = Color3.fromRGB(96, 70, 50), edge = Color3.fromRGB(150, 230, 255) },
+	[4] = { head = Color3.fromRGB(34, 36, 60), mat = Enum.Material.Metal, haft = Color3.fromRGB(44, 40, 52), edge = Color3.fromRGB(90, 150, 255), light = true },
+}
+function Models.harvestTool(id: string): Model
+	local def = Config.Items[id]
+	local look = TOOL_LOOK[def.tier] or TOOL_LOOK[1]
+	local m = model("HeldTool", nil)
+	local handle = part(m, { Name = "Handle", Size = Vector3.new(0.3, 1.1, 0.3), CFrame = CFrame.new(), Material = Enum.Material.Fabric, Color = Color3.fromRGB(70, 46, 34) })
+	limb(m, Vector3.new(0, -0.7, 0), Vector3.new(0, 3.3, 0), 0.12, { Material = Enum.Material.Wood, Color = look.haft })
+	part(m, { Shape = Enum.PartType.Ball, Size = Vector3.one * 0.32, CFrame = CFrame.new(0, -0.72, 0), Material = Enum.Material.Wood, Color = look.haft:Lerp(Color3.new(0, 0, 0), 0.2) })
+	-- leather wraps on the grip
+	for k = 0, 2 do
+		part(m, { Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.16, 0.3, 0.3), CFrame = CFrame.new(0, -0.3 + k * 0.32, 0) * CFrame.Angles(0, 0, math.rad(90)), Material = Enum.Material.Fabric, Color = Color3.fromRGB(64, 42, 30) })
+	end
+	local headY = 3.05
+	local metal = { Material = look.mat, Color = look.head }
+	-- a collar where the head is fitted to the haft
+	part(m, { Size = Vector3.new(0.4, 0.5, 0.36), CFrame = CFrame.new(0, headY, 0), Material = look.mat, Color = look.head:Lerp(Color3.new(0, 0, 0), 0.15) })
+	if def.tool == "pick" then
+		-- two curved, tapering picks swept down from the collar
+		for s = -1, 1, 2 do
+			local a = Vector3.new(0.15 * s, headY + 0.05, 0)
+			local b = Vector3.new(0.85 * s, headY + 0.12, 0)
+			local c = Vector3.new(1.45 * s, headY - 0.22, 0)
+			limb(m, a, b, 0.13, metal)
+			limb(m, b, c, 0.08, metal)
+			part(m, { Shape = Enum.PartType.Ball, Size = Vector3.one * 0.2, CFrame = CFrame.new(b), Material = look.mat, Color = look.head })
+			if look.edge then
+				limb(m, b + Vector3.new(0, 0.07, 0), c + Vector3.new(0, 0.04, 0), 0.035, { Material = Enum.Material.Neon, Color = look.edge })
+			end
+		end
+	else
+		-- a flared bit on one side, a squat poll on the other
+		part(m, { Size = Vector3.new(0.75, 0.5, 0.16), CFrame = CFrame.new(0.5, headY, 0), Material = look.mat, Color = look.head })
+		part(m, { Size = Vector3.new(0.16, 0.55, 0.5), CFrame = CFrame.new(0.95, headY + 0.3, 0) * CFrame.Angles(0, math.rad(90), 0), Material = look.mat, Color = look.head }, "WedgePart")
+		part(m, { Size = Vector3.new(0.16, 0.55, 0.5), CFrame = CFrame.new(0.95, headY - 0.3, 0) * CFrame.Angles(math.rad(180), math.rad(90), 0), Material = look.mat, Color = look.head }, "WedgePart")
+		part(m, { Size = Vector3.new(0.2, 1.15, 0.1), CFrame = CFrame.new(1.28, headY, 0), Material = look.mat, Color = look.head:Lerp(Color3.new(1, 1, 1), 0.25) })
+		part(m, { Size = Vector3.new(0.36, 0.42, 0.3), CFrame = CFrame.new(-0.36, headY, 0), Material = look.mat, Color = look.head:Lerp(Color3.new(0, 0, 0), 0.1) })
+		if look.edge then
+			part(m, { Size = Vector3.new(0.05, 1.12, 0.12), CFrame = CFrame.new(1.4, headY, 0), Material = Enum.Material.Neon, Color = look.edge })
+		end
+	end
+	if look.light then
+		local l = Instance.new("PointLight")
+		l.Color = look.edge
+		l.Range = 6
+		l.Brightness = 0.8
+		l.Parent = handle
+	end
+	for _, d in m:GetDescendants() do
+		if d:IsA("BasePart") then
+			d.Anchored = false
+			d.CanCollide = false
+			d.CanQuery = false
+			d.Massless = true
+			if d ~= handle then
+				local w = Instance.new("WeldConstraint")
+				w.Part0 = handle
+				w.Part1 = d
+				w.Parent = d
+			end
+		end
+	end
+	m.PrimaryPart = handle
+	m:SetAttribute("Id", id)
+	return m
+end
+
 function Models.weapon(id: string): Model
 	local def = Config.Items[id]
 	local m = model("Weapon", nil)
