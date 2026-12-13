@@ -2127,7 +2127,7 @@ function Models.telegraph(parent: Instance, pos: Vector3, radius: number): BaseP
 end
 
 -- Stone archway with a swirling cloud gate.
-function Models.portal(parent: Instance, cf: CFrame, color: Color3)
+function Models.portal(parent: Instance, cf: CFrame, color: Color3, label: string?)
 	local m = model("Portal", nil)
 	local rng = Random.new(77)
 	local stone = Color3.fromRGB(150, 152, 160)
@@ -2173,6 +2173,26 @@ function Models.portal(parent: Instance, cf: CFrame, color: Color3)
 	end
 	local root = part(m, { Name = "Root", Size = Vector3.new(8, 8, 3), CFrame = cf * CFrame.new(0, 4, 0), Transparency = 1, CanCollide = false })
 	m.PrimaryPart = root
+	-- the destination's name, floating over the arch so it reads from across the plaza
+	if label then
+		local bb = Instance.new("BillboardGui")
+		bb.Name = "PortalName"
+		bb.Size = UDim2.fromScale(12, 2.2)
+		bb.StudsOffsetWorldSpace = Vector3.new(0, 11.6, 0)
+		bb.MaxDistance = 110
+		bb.LightInfluence = 0
+		local t = Instance.new("TextLabel")
+		t.BackgroundTransparency = 1
+		t.Size = UDim2.fromScale(1, 1)
+		t.Text = label
+		t.TextScaled = true
+		t.FontFace = Font.new("rbxasset://fonts/families/Merriweather.json", Enum.FontWeight.Bold)
+		t.TextColor3 = Color3.new(1, 1, 1):Lerp(color, 0.35)
+		t.TextStrokeColor3 = Color3.fromRGB(20, 22, 30)
+		t.TextStrokeTransparency = 0.25
+		t.Parent = bb
+		bb.Parent = root
+	end
 	m.Parent = parent
 	return m
 end

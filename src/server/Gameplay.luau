@@ -518,6 +518,9 @@ function Gameplay.onPrompt(prompt: ProximityPrompt, player: Player)
 		IslandService.toggleDoor(prompt)
 		return
 	end
+	if kind == "IslandGate" then
+		return -- anyone may use the Sky Gate; Combat opens the travel menu
+	end
 	if folder:GetAttribute("OwnerId") ~= player.UserId then
 		Progress.notify(player, "Only the island's owner can do that.", "error")
 		return

@@ -667,7 +667,7 @@ function Hub.init(remotes)
 	Remotes = remotes
 	folder = workspace:WaitForChild("Plaza")
 	buildSkywell(groundAt(0, 0) - Vector3.new(0, 0.4, 0))
-	buildPaving({ Vector3.new(27, 0, -8), Vector3.new(18, 0, 20), Vector3.new(-25, 0, -12), Vector3.new(-14, 0, 22), Vector3.new(0, 0, -22), Vector3.new(0, 0, 18), Vector3.new(20, 0, 34), Vector3.new(-30, 0, 10), Vector3.new(36, 0, 14) })
+	buildPaving({ Vector3.new(27, 0, -8), Vector3.new(18, 0, 20), Vector3.new(-25, 0, -12), Vector3.new(-14, 0, 22), Vector3.new(0, 0, -22), Vector3.new(0, 0, 18), Vector3.new(20, 0, 34), Vector3.new(-30, 0, 10), Vector3.new(36, 0, 14), Vector3.new(24, 0, -32) })
 	local function facing(x: number, z: number): CFrame
 		local p = groundAt(x, z)
 		return CFrame.lookAt(p, Vector3.new(0, p.Y, 0))
@@ -677,6 +677,11 @@ function Hub.init(remotes)
 	buildBoard(facing(-25, -12))
 	buildWardrobe(facing(40, 15))
 	buildClimb()
+	-- the Island Gate: fly home to your private island, or join a friend's
+	local gate = Models.portal(folder, facing(24, -32), Color3.fromRGB(255, 214, 140), "Home Islands")
+	gate.Name = "IslandGate"
+	local gp = IslandService.prompt(gate.PrimaryPart, "Travel", "Home Islands", 0, "IslandGate")
+	gp.MaxActivationDistance = 12
 	game:GetService("ProximityPromptService").PromptTriggered:Connect(function(prompt, player)
 		if prompt:IsDescendantOf(folder) then
 			Hub.onPrompt(prompt, player)

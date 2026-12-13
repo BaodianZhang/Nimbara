@@ -157,9 +157,10 @@ local function build()
 	addForage("Wildroot", 6)
 	-- the portal home, and a signpost with today's cache hint beside it
 	local rp = ground(0, -(W.Radius - 3))
-	local portal = Models.portal(folder, CFrame.lookAt(rp, Vector3.new(CENTER.X, rp.Y, CENTER.Z)), Color3.fromRGB(140, 230, 160))
+	local portal = Models.portal(folder, CFrame.lookAt(rp, Vector3.new(CENTER.X, rp.Y, CENTER.Z)), Color3.fromRGB(140, 230, 160), "Sky Plaza")
 	local pp = IslandService.prompt(portal.PrimaryPart, "Travel", "Back to the Sky Plaza", 0, "Portal")
 	pp:SetAttribute("Dest", "Plaza")
+	pp:SetAttribute("From", "Wilds")
 	pp.MaxActivationDistance = 12
 	local sp = ground(-6, -(W.Radius - 10))
 	Models.signpost(folder, CFrame.lookAt(sp, Vector3.new(CENTER.X - 6, sp.Y, CENTER.Z - 100)), "The Thornwild")
@@ -174,11 +175,14 @@ local function build()
 	local plaza = workspace:FindFirstChild("Plaza")
 	if plaza then
 		local pz = IslandService.groundAt(Vector3.new(-30, Config.IslandTopY, 10))
-		local gate = Models.portal(plaza, CFrame.lookAt(pz, Vector3.new(0, pz.Y, 0)), Color3.fromRGB(140, 230, 160))
+		local gate = Models.portal(plaza, CFrame.lookAt(pz, Vector3.new(0, pz.Y, 0)), Color3.fromRGB(140, 230, 160), "The Thornwild")
 		gate.Name = "WildsPortal"
 		local gp = IslandService.prompt(gate.PrimaryPart, "Travel", "The Thornwild (explore)", 0, "Portal")
 		gp:SetAttribute("Dest", "Wilds")
 		gp.MaxActivationDistance = 12
+		-- coming home from the wilds puts you back in front of this gate
+		local out = (Vector3.new(0, pz.Y, 0) - pz).Unit
+		Combat.destinations.Wilds.gate = CFrame.lookAt(pz + out * 8 + Vector3.new(0, 4, 0), Vector3.new(0, pz.Y + 4, 0))
 	end
 end
 

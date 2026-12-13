@@ -358,12 +358,13 @@ end
 menus.Islands = function()
 	local mode = workspace:GetAttribute("ServerMode")
 	local hostId = workspace:GetAttribute("IslandOwner")
-	windowTitle.Text = "Sky Islands"
+	windowTitle.Text = "Sky Gate"
 	windowSub.Text = if mode == "hub"
-		then "You're in the Sky Plaza. Fly home to your private island, or join a friend's."
+		then "Fly home to your private island, or join a friend's."
 		elseif mode == "island" and hostId ~= player.UserId then "You're visiting a friend's private island."
 		elseif mode == "island" then "Your private island. Invite friends over, or fly to the Sky Plaza."
-		else "Visit the other islands in this server, or head to the Sky Plaza."
+		else "Fly home, visit an island in this server, or head to the Sky Plaza."
+	local onOwn = mode == "island" and hostId == player.UserId
 	local r = row(50)
 	r.BackgroundTransparency = 1
 	local function invite()
@@ -380,19 +381,15 @@ menus.Islands = function()
 		end
 		pcall(SocialService.PromptGameInvite, SocialService, player, opts)
 	end
-	rowButtons(r, {
-		{ "Go Home", act("Home"), C.good, 66 },
-		{ "Sky Plaza", act("Plaza"), C.panel2, 72 },
-		{ "Gale Spire", act("Travel", "Raid"), Color3.fromRGB(150, 120, 230), 78 },
-		{ "Invite", invite, C.gold, 62 },
-	})
-	local r2 = row(50)
-	r2.BackgroundTransparency = 1
-	UI.label({ Text = "Regions", FontFace = UI.Bold, TextSize = 15, TextColor3 = C.sub, Size = UDim2.new(0.3, 0, 1, 0), Position = UDim2.fromOffset(12, 0), Parent = r2 })
-	rowButtons(r2, {
-		{ "Thornwild", act("Travel", "Wilds"), Color3.fromRGB(96, 170, 110), 84 },
-		{ "Sky Arena", act("Travel", "Arena"), Color3.fromRGB(220, 120, 80), 80 },
-	})
+	local travelButtons = {}
+	if not onOwn then
+		table.insert(travelButtons, { "Go Home", act("Home"), C.good, 66 })
+	end
+	if mode ~= "hub" then
+		table.insert(travelButtons, { "Sky Plaza", act("Plaza"), C.panel2, 72 })
+	end
+	table.insert(travelButtons, { "Invite", invite, C.gold, 62 })
+	rowButtons(r, travelButtons)
 	local loading = UI.label({ Text = "Looking for islands...", TextColor3 = C.sub, Size = UDim2.new(1, 0, 0, 24), Parent = content })
 	task.spawn(function()
 		local ok, list = call("Islands")
@@ -958,7 +955,7 @@ end
 
 local function setBuilding(on: boolean)
 	if on and not myIsland() then
-		toast("You can build on your own island. Open Islands and choose Go Home.", "info")
+		toast("You can build on your own island. Walk through the Home Islands gate in the plaza.", "info")
 		on = false
 	end
 	building = on
@@ -2513,9 +2510,6 @@ local _, _, badge = sideButton("Daily", "tasks", 2, function()
 	openWindow("Daily")
 end)
 dailyBadge = badge
-sideButton("Islands", "visit", 3, function()
-	openWindow("Islands")
-end)
 sideButton("Bag", "items", 4, function()
 	openWindow("Bag")
 end)

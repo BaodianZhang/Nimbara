@@ -15,7 +15,9 @@ local Progress = require(script.Parent.Progress)
 local IslandService = require(script.Parent.IslandService)
 
 local Combat = {}
-Combat.destinations = {} -- extra portal destinations: [name] = { cf = CFrame, text = string? }
+Combat.destinations = {} -- extra portal destinations: [name] = { cf = CFrame, text = string?, gate = CFrame? }
+-- seconds after your last swing or hit before portals and island travel open again
+Combat.FightLock = 8
 local Remotes
 local CC = Config.Combat
 local RAID_CENTER = Vector3.new(0, Config.IslandTopY, -190)
@@ -38,6 +40,7 @@ local dodgeReady: { [Player]: number } = {}
 local critBuffUntil: { [Player]: number } = {}
 local abilityReady: { [Player]: { [string]: number } } = {}
 local mobTurn: { [Player]: number } = {}
+local fightAt: { [Player]: number } = {} -- last swing, ability or hit taken
 local AbilityById = {}
 for _, a in Config.Abilities do
 	AbilityById[a.id] = a
@@ -225,6 +228,7 @@ local function hurtPlayer(player: Player, amount: number, from: Vector3?)
 		return
 	end
 	lastHurt[player] = now
+	fightAt[player] = now
 	hum:TakeDamage(amount)
 	-- the client owns its character's physics, so it applies the knock-back itself
 	Remotes.Combat:FireClient(player, "hurt", amount, from)
@@ -410,6 +414,7 @@ function Combat.attack(player: Player, dir)
 		return false
 	end
 	local now = os.clock()
+	fightAt[player] = now
 	local c = combo[player] or { n = 0, at = 0 }
 	local recovery = if c.n == 3 then CC.FinisherRecovery else CC.SwingCooldown
 	if now - (lastSwing[player] or 0) < recovery - 0.08 then
@@ -472,6 +477,7 @@ function Combat.ability(player: Player, id, dir)
 		return false
 	end
 	ready[id] = now + def.cooldown
+	fightAt[player] = now
 	local dmg = weaponDamage(player) * def.mult
 	Remotes.Combat:FireAllClients("ability", player, id)
 	if id == "GaleDash" then
@@ -1061,28 +1067,45 @@ local function buildRaidIsland()
 	ap.MaxActivationDistance = 12
 	-- return portal on the south edge
 	local rp = ground(RAID_CENTER + Vector3.new(0, 0, 36))
-	local portal = Models.portal(decor, CFrame.lookAt(rp, Vector3.new(RAID_CENTER.X, rp.Y, RAID_CENTER.Z)), Color3.fromRGB(150, 220, 255))
+	local portal = Models.portal(decor, CFrame.lookAt(rp, Vector3.new(RAID_CENTER.X, rp.Y, RAID_CENTER.Z)), Color3.fromRGB(150, 220, 255), "Sky Plaza")
 	local pp = IslandService.prompt(portal.PrimaryPart, "Travel", "Back to the Sky Plaza", 0, "Portal")
 	pp:SetAttribute("Dest", "Plaza")
+	pp:SetAttribute("From", "Raid")
 	pp.MaxActivationDistance = 12
 	raidSpawn = CFrame.lookAt(rp + Vector3.new(0, 4, -8), Vector3.new(RAID_CENTER.X, rp.Y + 4, RAID_CENTER.Z))
 	-- portal on the plaza edge facing the spire
 	local pz = ground(Vector3.new(0, Config.IslandTopY, -22))
 	if workspace:GetAttribute("ServerMode") ~= "island" then -- private island servers have no plaza
-		local plazaPortal = Models.portal(decor, CFrame.lookAt(pz, Vector3.new(0, pz.Y, 0)), Color3.fromRGB(170, 150, 255))
+		local plazaPortal = Models.portal(decor, CFrame.lookAt(pz, Vector3.new(0, pz.Y, 0)), Color3.fromRGB(170, 150, 255), "Gale Spire  -  Raid")
 		local p2 = IslandService.prompt(plazaPortal.PrimaryPart, "Travel", "Gale Spire (raid)", 0, "Portal")
 		p2:SetAttribute("Dest", "Raid")
 		p2.MaxActivationDistance = 12
 	end
 	plazaArrival = CFrame.lookAt(pz + Vector3.new(0, 4, 8), Vector3.new(0, pz.Y + 4, 0))
+	Combat.destinations.Raid = { cf = raidSpawn, gate = plazaArrival }
 	raidFolder.Parent = workspace
 	return topY
 end
 
-function Combat.travel(player: Player, dest)
+-- In a fight: swung, used an ability or got hit in the last few seconds.
+function Combat.inCombat(player: Player): boolean
+	return os.clock() - (fightAt[player] or -100) < Combat.FightLock
+end
+
+function Combat.fightLockLeft(player: Player): number
+	return math.max(0, math.ceil(Combat.FightLock - (os.clock() - (fightAt[player] or -100))))
+end
+
+-- from: the region a return portal stands in, so you come out of that region's gate in the plaza
+function Combat.travel(player: Player, dest, from)
 	local char = player.Character
 	if not char or not char.PrimaryPart then
 		return false, "No character"
+	end
+	if Combat.inCombat(player) then
+		local msg = string.format("You're in a fight - portals open %ds after your last blow.", Combat.fightLockLeft(player))
+		Progress.notify(player, msg, "error")
+		return false, msg
 	end
 	if dest == "Raid" then
 		char:PivotTo(raidSpawn)
@@ -1094,7 +1117,8 @@ function Combat.travel(player: Player, dest)
 			Progress.notify(player, d.text, "info")
 		end
 	else
-		char:PivotTo(plazaArrival)
+		local d = type(from) == "string" and Combat.destinations[from]
+		char:PivotTo(if d and d.gate then d.gate else plazaArrival)
 	end
 	return true
 end
@@ -1114,7 +1138,13 @@ function Combat.init(remotes)
 	ProximityPromptService.PromptTriggered:Connect(function(prompt, player)
 		local kind = prompt:GetAttribute("Kind")
 		if kind == "Portal" then
-			Combat.travel(player, prompt:GetAttribute("Dest"))
+			Combat.travel(player, prompt:GetAttribute("Dest"), prompt:GetAttribute("From"))
+		elseif kind == "IslandGate" then
+			if Combat.inCombat(player) then
+				Progress.notify(player, string.format("You're in a fight - the gate opens %ds after your last blow.", Combat.fightLockLeft(player)), "error")
+			else
+				Remotes.OpenMenu:FireClient(player, "Islands")
+			end
 		elseif kind == "Altar" then
 			Remotes.OpenMenu:FireClient(player, "Raid")
 		end
@@ -1143,7 +1173,7 @@ function Combat.init(remotes)
 		task.spawn(onPlayer, p)
 	end
 	Players.PlayerRemoving:Connect(function(p)
-		lastSwing[p], lastEat[p], lastHurt[p] = nil, nil, nil
+		lastSwing[p], lastEat[p], lastHurt[p], fightAt[p] = nil, nil, nil, nil
 		combo[p], invulnUntil[p], dodgeReady[p], critBuffUntil[p], abilityReady[p], mobTurn[p] = nil, nil, nil, nil, nil, nil
 		if boss then
 			boss.hitters[p] = nil

@@ -179,9 +179,10 @@ local function build()
 	m.Parent = folder
 	-- portal home on the north rim
 	local rp = ground(0, -(A.Radius + 5))
-	local portal = Models.portal(folder, CFrame.lookAt(rp, Vector3.new(CENTER.X, rp.Y, CENTER.Z)), Color3.fromRGB(255, 170, 110))
+	local portal = Models.portal(folder, CFrame.lookAt(rp, Vector3.new(CENTER.X, rp.Y, CENTER.Z)), Color3.fromRGB(255, 170, 110), "Sky Plaza")
 	local pp = IslandService.prompt(portal.PrimaryPart, "Travel", "Back to the Sky Plaza", 0, "Portal")
 	pp:SetAttribute("Dest", "Plaza")
+	pp:SetAttribute("From", "Arena")
 	pp.MaxActivationDistance = 12
 	Combat.destinations.Arena = {
 		cf = CFrame.lookAt(rp + Vector3.new(0, 4, 8), Vector3.new(CENTER.X, rp.Y + 4, CENTER.Z)),
@@ -192,11 +193,13 @@ local function build()
 	local plaza = workspace:FindFirstChild("Plaza")
 	if plaza then
 		local pz = IslandService.groundAt(Vector3.new(20, Config.IslandTopY, 34))
-		local gate = Models.portal(plaza, CFrame.lookAt(pz, Vector3.new(0, pz.Y, 0)), Color3.fromRGB(255, 170, 110))
+		local gate = Models.portal(plaza, CFrame.lookAt(pz, Vector3.new(0, pz.Y, 0)), Color3.fromRGB(255, 170, 110), "Sky Arena")
 		gate.Name = "ArenaPortal"
 		local gp = IslandService.prompt(gate.PrimaryPart, "Travel", "Sky Arena (waves)", 0, "Portal")
 		gp:SetAttribute("Dest", "Arena")
 		gp.MaxActivationDistance = 12
+		local out = (Vector3.new(0, pz.Y, 0) - pz).Unit
+		Combat.destinations.Arena.gate = CFrame.lookAt(pz + out * 8 + Vector3.new(0, 4, 0), Vector3.new(0, pz.Y + 4, 0))
 	end
 end
 

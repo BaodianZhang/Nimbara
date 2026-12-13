@@ -102,6 +102,9 @@ local handlers = {
 		return Progress.claim(p, idx)
 	end,
 	Visit = function(p, userId)
+		if Combat.inCombat(p) then
+			return false, "You're in a fight - catch your breath first"
+		end
 		userId = tonumber(userId) or 0
 		-- same server (Studio, or the island you're on): walk over; otherwise fly to their server
 		if Players:GetPlayerByUserId(userId) and (World.mode == "combined" or userId == World.ownerId) then
@@ -110,6 +113,9 @@ local handlers = {
 		return World.visit(p, userId)
 	end,
 	Home = function(p)
+		if Combat.inCombat(p) then
+			return false, "You're in a fight - catch your breath first"
+		end
 		local ok, err = World.goHome(p)
 		if ok ~= nil then
 			return ok, err
@@ -121,6 +127,9 @@ local handlers = {
 		return true
 	end,
 	Plaza = function(p)
+		if Combat.inCombat(p) then
+			return false, "You're in a fight - catch your breath first"
+		end
 		local ok, err = World.goPlaza(p)
 		if ok ~= nil then
 			return ok, err
@@ -141,6 +150,9 @@ local handlers = {
 		return Combat.attack(p, dir)
 	end,
 	Travel = function(p, dest)
+		if Combat.inCombat(p) then
+			return false, "You're in a fight - catch your breath first"
+		end
 		if not World.hasPlaza() then
 			return World.goPlaza(p) -- the raid portal stands in the Sky Plaza
 		end

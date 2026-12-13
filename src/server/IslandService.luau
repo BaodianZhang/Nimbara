@@ -32,6 +32,7 @@ local LAYOUT = {
 	pen = Vector3.new(-17, 0, -19),
 	penRadius = 8,
 	workbench = Vector3.new(13, 0, -13),
+	gate = Vector3.new(14, 0, 24),
 }
 local PLOT_POSITIONS = {}
 for c = 0, 3 do
@@ -180,6 +181,7 @@ local function inExclusion(p: Vector3, radius: number, tree: boolean?): boolean
 		{ LAYOUT.sign, 5 },
 		{ LAYOUT.pen, LAYOUT.penRadius + 4 },
 		{ LAYOUT.workbench, 9 },
+		{ LAYOUT.gate, 9 },
 	}
 	for _, c in checks do
 		if (p - c[1]).Magnitude < c[2] then
@@ -422,6 +424,12 @@ local function buildFeatures(island)
 	local wPos = IslandService.groundAt(world(island, LAYOUT.workbench))
 	local bench = Models.workbench(f, CFrame.lookAt(wPos, Vector3.new(island.center.X, wPos.Y, island.center.Z)) * CFrame.Angles(0, math.pi, 0))
 	prompt(bench.PrimaryPart, "Craft", "Workbench", 0, "Workbench")
+	-- the Sky Gate: the way off the island, to the Sky Plaza or a friend's island
+	local gPos = IslandService.groundAt(world(island, LAYOUT.gate))
+	local gate = Models.portal(f, CFrame.lookAt(gPos, Vector3.new(island.center.X, gPos.Y, island.center.Z)), Color3.fromRGB(255, 214, 140), "Sky Gate")
+	gate.Name = "SkyGate"
+	local gp = prompt(gate.PrimaryPart, "Travel", "Sky Gate", 0, "IslandGate")
+	gp.MaxActivationDistance = 12
 	-- a lantern post beside each landmark so the island reads at night
 	for _, at in { heartPos, mPos, wPos, penPos + (island.center - penPos) * Vector3.new(1, 0, 1).Unit * (LAYOUT.penRadius - 5) } do
 		local inward = ((island.center - at) * Vector3.new(1, 0, 1)).Unit
