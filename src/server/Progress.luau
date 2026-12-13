@@ -36,6 +36,9 @@ local function snapshot(data)
 		nextWeek = (Config.weekIndex() + 1) * 7 * 86400 + 4 * 86400,
 		hub = data.hub,
 		day = Config.dayIndex(),
+		shrines = data.explore and data.explore.count or 0,
+		found = data.explore and data.explore.found or {},
+		cacheDay = data.explore and data.explore.cacheDay or -1,
 	}
 end
 

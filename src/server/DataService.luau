@@ -49,13 +49,14 @@ function DataService.template()
 		skills = skills,
 		island = { tier = 1, blocks = {}, plots = {}, creatures = {} },
 		daily = { day = -1, list = {}, bonus = false },
-		stats = { mined = 0, chopped = 0, fished = 0, harvested = 0, placed = 0, visits = 0, crafted = 0, defeated = 0, raids = 0 },
+		stats = { mined = 0, chopped = 0, fished = 0, harvested = 0, placed = 0, visits = 0, crafted = 0, defeated = 0, raids = 0, foraged = 0, caches = 0 },
 		gear = { weapon = "", armor = "", pick = "", axe = "", rod = "" },
 		bag = 1,
 		raid = { week = -1, cleared = false },
 		hub = { giftDay = -1, streak = 0, climbDay = -1, climbBest = 0, marketDay = -1, bought = {} },
 		arena = { best = 0, day = -1, claimed = {} }, -- claimed: milestone waves paid today
 		home = { code = "" }, -- access code of the player's reserved island server
+		explore = { found = {}, count = 0, cacheDay = -1 }, -- wayshrines found (by id), daily cache
 		lastSeen = os.time(),
 	}
 end

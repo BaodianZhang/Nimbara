@@ -1130,6 +1130,27 @@ function Models.weapon(id: string): Model
 		for _, o in { Vector3.new(0.3, 2.7, 0.1), Vector3.new(-0.25, 3.0, -0.2) } do
 			part(m, { Shape = Enum.PartType.Ball, Size = Vector3.one * 0.3, CFrame = CFrame.new(o), Material = Enum.Material.Wood, Color = Color3.fromRGB(100, 72, 48) })
 		end
+	elseif id == "ThornCleaver" then
+		-- a broad, bone-pale cleaver lashed to a dark haft with bramble, thorns down its spine and a
+		-- seam of green sap glowing along the edge
+		handle.Material = Enum.Material.Wood
+		handle.Color = Color3.fromRGB(56, 40, 30)
+		limb(m, Vector3.new(0, -0.6, 0), Vector3.new(0, 1.2, 0), 0.17, { Material = Enum.Material.Wood, Color = Color3.fromRGB(60, 44, 32) })
+		part(m, { Shape = Enum.PartType.Ball, Size = Vector3.one * 0.42, CFrame = at(-0.65), Material = Enum.Material.Wood, Color = Color3.fromRGB(80, 58, 40) })
+		local bone = Color3.fromRGB(206, 196, 168)
+		part(m, { Size = Vector3.new(0.95, 2.7, 0.14), CFrame = at(2.35, 0.18), Material = Enum.Material.SmoothPlastic, Color = bone })
+		part(m, { Size = Vector3.new(0.14, 0.95, 0.95), CFrame = at(3.7, 0.18) * CFrame.Angles(0, math.rad(90), 0), Material = Enum.Material.SmoothPlastic, Color = bone }, "WedgePart").CFrame = at(4.17, 0.18) * CFrame.Angles(0, math.rad(90), 0)
+		part(m, { Size = Vector3.new(0.08, 2.6, 0.16), CFrame = at(2.4, 0.66), Material = Enum.Material.Neon, Color = Color3.fromRGB(150, 230, 110) })
+		-- thorns down the back of the blade
+		for k = 0, 4 do
+			local y = 1.3 + k * 0.55
+			limb(m, Vector3.new(-0.3, y, 0), Vector3.new(-0.62, y + 0.32, 0), 0.06, { Material = Enum.Material.Wood, Color = Color3.fromRGB(150, 126, 92) })
+		end
+		-- bramble lashing at the collar
+		for k = 0, 3 do
+			local y = 0.75 + k * 0.14
+			part(m, { Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.1, 0.5, 0.5), CFrame = at(y) * CFrame.Angles(0, k, math.rad(90)) * CFrame.Angles(0.25, 0, 0), Material = Enum.Material.Wood, Color = Color3.fromRGB(70, 96, 50) })
+		end
 	else
 		local tier = def.tier
 		local bladeColor = ({ [2] = Color3.fromRGB(170, 174, 184), [3] = Color3.fromRGB(150, 214, 245), [4] = Color3.fromRGB(120, 130, 220), [5] = Color3.fromRGB(196, 246, 255) })[tier]
@@ -1155,7 +1176,7 @@ function Models.weapon(id: string): Model
 		end
 	end
 	-- swing trail from the base of the blade to its tip
-	local tipY = if id == "Club" then 3.4 else 0.75 + (2.6 + (def.tier or 1) * 0.25)
+	local tipY = if id == "Club" then 3.4 elseif id == "ThornCleaver" then 4.2 else 0.75 + (2.6 + (def.tier or 1) * 0.25)
 	local a0 = Instance.new("Attachment")
 	a0.Position = Vector3.new(0, if id == "Club" then 1.2 else 1.0, 0)
 	a0.Parent = handle
@@ -1439,6 +1460,330 @@ function Models.stormhorn(parent: Instance, cf: CFrame, scale: number?)
 	embers.SpreadAngle = Vector2.new(40, 40)
 	embers.EmissionDirection = Enum.NormalId.Top
 	embers.Parent = rift
+	weldAll(m, root)
+	if scale and scale ~= 1 then
+		m:ScaleTo(scale)
+	end
+	m.Parent = parent
+	return m
+end
+
+---------------------------------------------------------------------------------------------------
+-- The Thornwild props.
+-- Wayshrine: a weathered stone arch over a glowing basin. The keystone runes ("Rune") stay dark
+-- until the viewer has found this shrine; the client lights them from its own progress.
+function Models.wayshrine(parent: Instance, cf: CFrame, seed: number)
+	local m = model("Wayshrine", nil)
+	local rng = Random.new(seed)
+	local stone = Color3.fromRGB(122, 118, 108)
+	local function at(x, y, z)
+		return cf * CFrame.new(x, y, z)
+	end
+	-- base: two worn steps
+	for i, r in { 3.6, 2.8 } do
+		part(m, { Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.6, r * 2, r * 2), CFrame = at(0, i * 0.6 - 0.3, 0) * CFrame.Angles(0, 0, math.rad(90)), Material = Enum.Material.Cobblestone, Color = shade(stone, rng, 0.05) })
+	end
+	-- arch: two leaning posts of stacked stones, bridged by a curved lintel of five blocks
+	local posts = {}
+	for s = -1, 1, 2 do
+		local prev = at(1.9 * s, 1.2, 0).Position
+		for k = 1, 4 do
+			local p = at(1.9 * s - s * 0.06 * k * k, 1.2 + k * 1.15, 0).Position
+			part(m, { Size = Vector3.new(1.05 - k * 0.05, 1.12, 1.05 - k * 0.05), CFrame = CFrame.new((prev + p) / 2) * cf.Rotation * CFrame.Angles(0, rng:NextNumber(-0.2, 0.2), math.rad(rng:NextNumber(-3, 3))), Material = Enum.Material.Slate, Color = shade(stone, rng, 0.07) })
+			prev = p
+		end
+		posts[s] = prev
+	end
+	for k = 0, 4 do
+		local a = (k / 4 - 0.5) * math.pi * 0.7
+		local p = at(math.sin(a) * 1.95, 5.9 + math.cos(a) * 0.9, 0)
+		local blk = part(m, { Size = Vector3.new(0.95, 0.8, 1.0), CFrame = p * CFrame.Angles(0, 0, -a), Material = Enum.Material.Slate, Color = shade(stone, rng, 0.06) })
+		if k == 2 then
+			blk.Size = Vector3.new(1.1, 1.05, 1.15)
+			local rune = part(m, { Name = "Rune", Size = Vector3.new(0.55, 0.55, 0.06), CFrame = p * CFrame.new(0, 0, -0.6) * CFrame.Angles(0, 0, math.rad(45)), Material = Enum.Material.Neon, Color = Color3.fromRGB(70, 90, 80) })
+			part(m, { Name = "Rune", Size = Vector3.new(0.55, 0.55, 0.06), CFrame = p * CFrame.new(0, 0, 0.6) * CFrame.Angles(0, 0, math.rad(45)), Material = Enum.Material.Neon, Color = Color3.fromRGB(70, 90, 80) })
+			local l = Instance.new("PointLight")
+			l.Name = "RuneLight"
+			l.Color = Color3.fromRGB(120, 255, 190)
+			l.Range = 14
+			l.Brightness = 0
+			l.Parent = rune
+		end
+	end
+	-- moss and ivy hanging off the lintel, grass tufts at the base
+	for _ = 1, 6 do
+		local x = rng:NextNumber(-2.2, 2.2)
+		local len = rng:NextNumber(0.8, 2.2)
+		limb(m, at(x, 6.2, rng:NextNumber(-0.3, 0.3)).Position, at(x + rng:NextNumber(-0.2, 0.2), 6.2 - len, rng:NextNumber(-0.4, 0.4)).Position, 0.12, { Material = Enum.Material.Grass, Color = shade(Color3.fromRGB(74, 112, 52), rng, 0.08), CanCollide = false })
+	end
+	for s = -1, 1, 2 do
+		blob(m, at(1.9 * s, 5.2, 0), Vector3.new(1.3, 0.4, 1.3), { Material = Enum.Material.Grass, Color = Color3.fromRGB(86, 122, 60), CanCollide = false })
+	end
+	-- offering basin with still, glowing water
+	limb(m, at(0, 1.2, 0).Position, at(0, 2.0, 0).Position, 0.35, { Material = Enum.Material.Slate, Color = stone })
+	part(m, { Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.5, 1.9, 1.9), CFrame = at(0, 2.2, 0) * CFrame.Angles(0, 0, math.rad(90)), Material = Enum.Material.Slate, Color = shade(stone, rng, 0.05) })
+	part(m, { Name = "Pool", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.1, 1.55, 1.55), CFrame = at(0, 2.46, 0) * CFrame.Angles(0, 0, math.rad(90)), Material = Enum.Material.Glass, Color = Color3.fromRGB(110, 200, 190), Transparency = 0.25, CanCollide = false })
+	local root = part(m, { Name = "Root", Size = Vector3.new(1, 1, 1), CFrame = at(0, 3, 0), Transparency = 1, CanCollide = false, CanQuery = false })
+	m.PrimaryPart = root
+	m.Parent = parent
+	return m
+end
+
+-- Forage plants. "Thornberry": a thorny bramble bush heavy with dark red berries. "Wildroot": a
+-- leafy tuft over a thick knobbly root showing above the soil. Parts named "Fruit" hide once picked.
+function Models.forage(parent: Instance, kind: string, base: Vector3, seed: number)
+	local m = model(kind, nil)
+	local rng = Random.new(seed)
+	local noCol = { CanCollide = false, CanQuery = false }
+	if kind == "Thornberry" then
+		local s = rnd(rng, 0.9, 1.2)
+		for _ = 1, 6 do
+			local off = Vector3.new(rnd(rng, -1.1, 1.1), rnd(rng, 0.5, 1.4), rnd(rng, -1.1, 1.1)) * s
+			local b = blob(m, CFrame.new(base + off) * CFrame.Angles(0, rnd(rng, 0, 6), 0), Vector3.new(rnd(rng, 1.6, 2.3), rnd(rng, 1.2, 1.7), rnd(rng, 1.6, 2.3)) * s, noCol)
+			b.Material = Enum.Material.Grass
+			b.Color = shade(Color3.fromRGB(54, 92, 46), rng, 0.08)
+		end
+		-- arching thorny canes poking out of the bush
+		for _ = 1, 7 do
+			local a = rnd(rng, 0, math.pi * 2)
+			local p0 = base + Vector3.new(math.cos(a) * 0.5, 0.3, math.sin(a) * 0.5)
+			local p1 = base + Vector3.new(math.cos(a) * 1.6 * s, rnd(rng, 1.8, 2.6) * s, math.sin(a) * 1.6 * s)
+			local p2 = base + Vector3.new(math.cos(a) * 2.3 * s, rnd(rng, 1.0, 1.6) * s, math.sin(a) * 2.3 * s)
+			limb(m, p0, p1, 0.07, { CanCollide = false, CanQuery = false, Material = Enum.Material.Wood, Color = Color3.fromRGB(86, 50, 44) })
+			limb(m, p1, p2, 0.05, { CanCollide = false, CanQuery = false, Material = Enum.Material.Wood, Color = Color3.fromRGB(96, 56, 48) })
+		end
+		for _ = 1, 14 do
+			local a = rnd(rng, 0, math.pi * 2)
+			local r = rnd(rng, 1.1, 1.8) * s
+			local p = base + Vector3.new(math.cos(a) * r, rnd(rng, 0.9, 2.1) * s, math.sin(a) * r)
+			for k = 0, 2 do -- clusters of three
+				local f = blob(m, CFrame.new(p + Vector3.new(rnd(rng, -0.15, 0.15), -k * 0.16, rnd(rng, -0.15, 0.15))), Vector3.one * 0.3, { CanCollide = false, CanQuery = false, Material = Enum.Material.SmoothPlastic, Color = shade(Color3.fromRGB(150, 28, 56), rng, 0.08), Reflectance = 0.08 })
+				f.Name = "Fruit"
+			end
+		end
+	else -- Wildroot
+		for _ = 1, 9 do
+			local a = rnd(rng, 0, math.pi * 2)
+			local lean = Vector3.new(math.cos(a) * rnd(rng, 0.4, 0.9), 1, math.sin(a) * rnd(rng, 0.4, 0.9))
+			local h = rnd(rng, 1.2, 2)
+			local top = base + Vector3.new(0, 0.4, 0) + lean.Unit * h
+			limb(m, base + Vector3.new(0, 0.4, 0), top, 0.05, { CanCollide = false, CanQuery = false, Material = Enum.Material.SmoothPlastic, Color = Color3.fromRGB(96, 140, 60) })
+			blob(m, CFrame.lookAt(top, top + lean) * CFrame.new(0, 0, -0.2), Vector3.new(0.5, 0.08, 1.1), { CanCollide = false, CanQuery = false, Material = Enum.Material.Grass, Color = shade(Color3.fromRGB(110, 160, 70), rng, 0.08) })
+		end
+		-- the knobbly root crown, half out of the soil
+		local f = blob(m, CFrame.new(base + Vector3.new(0, 0.25, 0)) * CFrame.Angles(0, 0, 0.3), Vector3.new(1.1, 0.8, 0.95), { CanCollide = false, CanQuery = false, Material = Enum.Material.Wood, Color = Color3.fromRGB(176, 128, 82) })
+		f.Name = "Fruit"
+		for k = 1, 3 do
+			local a = k * 2.1
+			local g = blob(m, CFrame.new(base + Vector3.new(math.cos(a) * 0.45, 0.15, math.sin(a) * 0.45)), Vector3.new(0.5, 0.45, 0.5), { CanCollide = false, CanQuery = false, Material = Enum.Material.Wood, Color = Color3.fromRGB(160, 116, 74) })
+			g.Name = "Fruit"
+		end
+		blob(m, CFrame.new(base + Vector3.new(0, 0.02, 0)), Vector3.new(2, 0.2, 2), { CanCollide = false, CanQuery = false, Material = Enum.Material.Ground, Color = Color3.fromRGB(92, 70, 50) })
+	end
+	local root = part(m, { Name = "Root", Size = Vector3.new(2.5, 2, 2.5), CFrame = CFrame.new(base + Vector3.new(0, 1, 0)), Transparency = 1, CanCollide = false })
+	m.PrimaryPart = root
+	m.Parent = parent
+	return m
+end
+
+-- A hidden cache: an old iron-banded chest half sunk in the earth under moss, with a faint glint.
+function Models.cache(parent: Instance, cf: CFrame)
+	local m = model("Cache", nil)
+	local wood = Color3.fromRGB(96, 66, 44)
+	local iron = Color3.fromRGB(64, 62, 60)
+	local body = cf * CFrame.new(0, 0.1, 0) * CFrame.Angles(math.rad(8), 0, math.rad(-6))
+	part(m, { Size = Vector3.new(2.6, 1.3, 1.6), CFrame = body, Material = Enum.Material.WoodPlanks, Color = wood })
+	part(m, { Shape = Enum.PartType.Cylinder, Size = Vector3.new(2.6, 1.6, 1.6), CFrame = body * CFrame.new(0, 0.65, 0), Material = Enum.Material.WoodPlanks, Color = wood })
+	for x = -1, 1, 2 do
+		part(m, { Size = Vector3.new(0.18, 1.35, 1.66), CFrame = body * CFrame.new(x * 0.9, 0, 0), Material = Enum.Material.Metal, Color = iron })
+		part(m, { Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.18, 1.66, 1.66), CFrame = body * CFrame.new(x * 0.9, 0.65, 0), Material = Enum.Material.Metal, Color = iron })
+	end
+	part(m, { Size = Vector3.new(0.35, 0.45, 0.12), CFrame = body * CFrame.new(0, 0.35, -0.84), Material = Enum.Material.Metal, Color = Color3.fromRGB(180, 150, 80) })
+	-- moss over the lid and earth piled round it
+	blob(m, body * CFrame.new(0.3, 1.35, 0.1), Vector3.new(1.6, 0.3, 1.1), { Material = Enum.Material.Grass, Color = Color3.fromRGB(86, 122, 60), CanCollide = false })
+	for k = 0, 5 do
+		local a = k / 6 * math.pi * 2
+		blob(m, cf * CFrame.new(math.cos(a) * 1.5, -0.3, math.sin(a) * 1.1), Vector3.new(1.6, 0.8, 1.3), { Material = Enum.Material.Ground, Color = Color3.fromRGB(96, 74, 52), CanCollide = false })
+	end
+	local root = part(m, { Name = "Root", Size = Vector3.new(3, 2, 2.4), CFrame = cf * CFrame.new(0, 0.6, 0), Transparency = 1, CanCollide = false })
+	local sp = Instance.new("ParticleEmitter")
+	sp.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	sp.Color = ColorSequence.new(Color3.fromRGB(255, 230, 150))
+	sp.LightEmission = 1
+	sp.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.35), NumberSequenceKeypoint.new(1, 0) })
+	sp.Lifetime = NumberRange.new(0.6, 1)
+	sp.Rate = 3
+	sp.Speed = NumberRange.new(0.5, 1.5)
+	sp.SpreadAngle = Vector2.new(40, 40)
+	sp.Parent = root
+	m.PrimaryPart = root
+	m.Parent = parent
+	return m
+end
+
+-- Bramblehog: a thorn-backed boar of the Thornwild. A heavy shoulder hump under bark armour grown
+-- through with moss, a ridge of thorns that bristles before it charges, curling tusks and ember
+-- eyes under a bark brow. Walks on four jointed legs. Root sits in the barrel of its body.
+function Models.bramblehog(parent: Instance, cf: CFrame, scale: number?)
+	local m = model("Bramblehog", nil)
+	local rng = Random.new(4471)
+	local root = part(m, { Name = "Root", Size = Vector3.new(3.4, 3.4, 6), CFrame = cf, Transparency = 1, CanCollide = false })
+	m.PrimaryPart = root
+	local function at(x, y, z)
+		return cf * CFrame.new(x, y, z)
+	end
+	local function P(x, y, z)
+		return at(x, y, z).Position
+	end
+	local hide = { Material = Enum.Material.Fabric, Color = Color3.fromRGB(78, 56, 42) }
+	local bellyC = Color3.fromRGB(104, 80, 60)
+	local bark = Color3.fromRGB(60, 46, 36)
+	local moss = Color3.fromRGB(82, 108, 54)
+	local ivory = Color3.fromRGB(214, 200, 170)
+	local ember = Color3.fromRGB(255, 104, 36)
+	-- body: a deep chest and high shoulder hump tapering to lean haunches
+	blob(m, at(0, 0.15, 0.1), Vector3.new(3.1, 2.7, 5.2), hide)
+	blob(m, at(0, 0.6, -1.05), Vector3.new(3.3, 2.6, 3.2), hide)
+	blob(m, at(0, 0.1, 1.8), Vector3.new(2.7, 2.4, 2.3), hide)
+	blob(m, at(0, -0.65, -0.1), Vector3.new(2.5, 1.5, 4.2), { Material = Enum.Material.Fabric, Color = bellyC })
+	-- coarse bristles: a dark crest down the neck and shoulders, combed back
+	for i = 0, 26 do
+		local u = i / 26
+		local z = -2.6 + u * 2.4
+		local side = (i % 3 - 1) * 0.45 + rng:NextNumber(-0.15, 0.15)
+		local surf = 1.95 - (z + 1.15) ^ 2 * 0.18 - side * side * 0.5
+		local root0 = P(side, surf, z)
+		local len = rng:NextNumber(0.7, 1.25) * (1 - math.abs(u - 0.45) * 0.6)
+		local tip = root0 + cf.UpVector * len * 0.7 - cf.LookVector * len * 0.75 + cf.RightVector * side * 0.5
+		limb(m, root0, tip, rng:NextNumber(0.05, 0.08), { Material = Enum.Material.Fabric, Color = shade(Color3.fromRGB(40, 30, 24), rng, 0.04) })
+	end
+	-- bark armour grown into the hide over the back: rough, overlapping slabs set at odd angles,
+	-- with moss in the seams
+	local classes = { "Part", "WedgePart" }
+	for k = 0, 5 do
+		local z = -1.4 + k * 0.7
+		local lift = 1.85 - math.abs(z + 0.5) * 0.3
+		for s = -1, 1, 2 do
+			local slab = part(m, { Size = Vector3.new(1.3, 0.5, 0.95) * rng:NextNumber(0.85, 1.1), CFrame = at(0.6 * s, lift - 0.1, z) * CFrame.Angles(math.rad(-14 + rng:NextNumber(-8, 8)), rng:NextNumber(-0.3, 0.3), math.rad(-28 * s + rng:NextNumber(-6, 6))), Material = Enum.Material.Wood, Color = shade(bark, rng, 0.07) }, classes[(k + (if s > 0 then 1 else 0)) % 2 + 1])
+			if slab:IsA("WedgePart") then
+				slab.CFrame *= CFrame.Angles(0, math.rad(180), 0)
+			end
+		end
+		if k % 2 == 1 then
+			blob(m, at(rng:NextNumber(-0.6, 0.6), lift + 0.1, z + 0.3), Vector3.new(0.8, 0.25, 0.7), { Material = Enum.Material.Grass, Color = shade(moss, rng, 0.06) })
+		end
+	end
+	-- ridge of thorns (bristles on the wind-up): a crooked double row, darker at the root, pale tips,
+	-- a seam of glowing sap between the rows
+	local spines = bone(m, "Spines", at(0, 1.9, 0.2))
+	for k = 0, 6 do
+		local z = -1.9 + k * 0.62
+		local lift = 2.05 - math.abs(z + 0.6) * 0.32
+		for s = -1, 1, 2 do
+			if (k + (if s > 0 then 1 else 0)) % 2 == 0 or k < 2 then
+				-- each thorn: a swollen dark root, then three ever-thinner segments that hook backward,
+				-- fading to a pale point
+				local base = P(0.38 * s, lift - 0.05, z)
+				local h = (1.5 - math.abs(k - 2) * 0.16) * rng:NextNumber(0.85, 1.15)
+				local up, back, out = cf.UpVector, -cf.LookVector, cf.RightVector * s
+				local pts = {
+					base,
+					base + up * h * 0.4 + back * h * 0.08 + out * h * 0.12,
+					base + up * h * 0.72 + back * h * 0.3 + out * h * 0.22,
+					base + up * h * 0.95 + back * h * 0.52 + out * h * 0.26,
+					base + up * h * 1.05 + back * h * 0.78 + out * h * 0.28,
+				}
+				blob(spines, CFrame.new(base + up * 0.1), Vector3.new(0.6, 0.4, 0.6), { Material = Enum.Material.Wood, Color = Color3.fromRGB(52, 38, 30) })
+				local radii = { 0.22, 0.15, 0.095, 0.045 }
+				local cols = { Color3.fromRGB(58, 42, 32), Color3.fromRGB(78, 60, 46), Color3.fromRGB(116, 96, 72), Color3.fromRGB(170, 150, 114) }
+				for i = 1, 4 do
+					limb(spines, pts[i], pts[i + 1], radii[i], { Material = Enum.Material.Wood, Color = cols[i] })
+					if i < 4 then
+						blob(spines, CFrame.new(pts[i + 1]), Vector3.one * radii[i] * 1.9, { Material = Enum.Material.Wood, Color = cols[i] })
+					end
+				end
+			end
+		end
+	end
+	-- hidden anchor along the spine for its glow and drifting spores
+	local sap = part(spines, { Size = Vector3.new(0.1, 0.1, 3.2), CFrame = at(0, 2.0, -0.3), Transparency = 1 })
+	-- head: long wedge skull, bark brow, ember eyes, flat snout, curling tusks
+	local headBone = bone(m, "Head", at(0, 0.55, -2.4))
+	local skull = at(0, 0.2, -3.25)
+	blob(headBone, skull, Vector3.new(1.95, 1.85, 2.3), hide)
+	limb(headBone, P(0, 0.05, -3.6), P(0, -0.3, -4.75), 0.55, hide)
+	blob(headBone, at(0, -0.62, -3.9), Vector3.new(1.3, 0.75, 1.8), { Material = Enum.Material.Fabric, Color = bellyC }) -- jaw
+	local nose = at(0, -0.32, -4.95)
+	part(headBone, { Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.3, 1.05, 0.95), CFrame = nose * CFrame.Angles(0, math.rad(90), 0), Material = Enum.Material.SmoothPlastic, Color = Color3.fromRGB(88, 60, 54) })
+	for s = -1, 1, 2 do
+		blob(headBone, nose * CFrame.new(0.2 * s, 0, -0.14), Vector3.new(0.2, 0.26, 0.1), { Material = Enum.Material.SmoothPlastic, Color = Color3.fromRGB(30, 22, 20) })
+		-- brow ridge and eyes
+		blob(headBone, at(0.55 * s, 0.75, -3.75) * CFrame.Angles(math.rad(-15), 0, math.rad(-20 * s)), Vector3.new(0.9, 0.35, 0.8), { Material = Enum.Material.Wood, Color = bark })
+		blob(headBone, at(0.6 * s, 0.48, -3.95), Vector3.new(0.34, 0.22, 0.24), { Material = Enum.Material.Neon, Color = ember })
+		-- torn ears swept back
+		local ear = part(headBone, { Size = Vector3.new(0.12, 0.75, 0.9), CFrame = at(0.82 * s, 0.95, -2.75) * CFrame.Angles(math.rad(25), math.rad(-25 * s), math.rad(-40 * s)), Material = Enum.Material.Fabric, Color = Color3.fromRGB(70, 48, 38) }, "WedgePart")
+		ear.CFrame *= CFrame.Angles(0, math.rad(180), 0)
+		-- tusks: out of the jaw, sweeping out, up and back in a smooth curl
+		local prev
+		local SEG = 8
+		for k = 0, SEG do
+			local t = k / SEG
+			local pt = P(s * (0.42 + 0.55 * math.sin(t * math.pi * 0.6)), -0.45 + 1.3 * t ^ 1.3, -4.25 - 0.55 * math.sin(t * math.pi) + 0.5 * t * t)
+			if prev then
+				local r = 0.14 * (1 - t) + 0.035
+				limb(headBone, prev, pt, r, { Material = Enum.Material.SmoothPlastic, Color = ivory:Lerp(Color3.fromRGB(150, 132, 104), (1 - t) * 0.5) })
+				blob(headBone, CFrame.new(pt), Vector3.one * r * 2, { Material = Enum.Material.SmoothPlastic, Color = ivory })
+			end
+			prev = pt
+		end
+	end
+	local eyeLight = Instance.new("PointLight")
+	eyeLight.Color = ember
+	eyeLight.Range = 6
+	eyeLight.Brightness = 1.2
+	eyeLight.Parent = sap
+	-- legs: thick upper legs, slim shanks, cloven hooves; hind legs bend back at the hock
+	local legs = {
+		{ "LegFL", -1, -1.45, true }, { "LegFR", 1, -1.45, true },
+		{ "LegBL", -1, 1.7, false }, { "LegBR", 1, 1.7, false },
+	}
+	for _, L in legs do
+		local s, z, front = L[2], L[3], L[4]
+		local hip = P(1.05 * s, -0.2, z)
+		local knee = if front then P(1.12 * s, -1.2, z + 0.12) else P(1.1 * s, -1.05, z + 0.45)
+		local ankle = if front then P(1.12 * s, -1.8, z - 0.02) else P(1.1 * s, -1.8, z + 0.15)
+		local g = bone(m, L[1], CFrame.new(hip) * cf.Rotation)
+		blob(g, CFrame.new(hip:Lerp(knee, 0.35)) * cf.Rotation, Vector3.new(1.05, 1.7, 1.3), hide)
+		limb(g, hip, knee, 0.42, hide)
+		limb(g, knee, ankle, 0.24, { Material = Enum.Material.Fabric, Color = Color3.fromRGB(60, 42, 32) })
+		blob(g, CFrame.new(knee), Vector3.one * 0.55, { Material = Enum.Material.Fabric, Color = Color3.fromRGB(64, 46, 34) })
+		for h = -1, 1, 2 do
+			blob(g, CFrame.new(ankle + cf.RightVector * 0.11 * h + Vector3.new(0, -0.18, 0)) * cf.Rotation * CFrame.new(0, 0, -0.08), Vector3.new(0.24, 0.34, 0.5), { Material = Enum.Material.Slate, Color = Color3.fromRGB(34, 28, 26) })
+		end
+		-- a thorn spur on each foreleg
+		if front then
+			limb(g, knee + cf.LookVector * 0.15, knee + cf.LookVector * 0.15 + (cf.UpVector * 0.3 - cf.LookVector * 0.45 + cf.RightVector * s * 0.25), 0.08, { Material = Enum.Material.Wood, Color = Color3.fromRGB(140, 120, 90) })
+		end
+	end
+	-- stub tail with a thorn tuft
+	local tail = bone(m, "Tail", at(0, 0.6, 2.85))
+	limb(tail, P(0, 0.6, 2.85), P(0, 0.2, 3.45), 0.14, hide)
+	for i = -1, 1 do
+		limb(tail, P(0, 0.2, 3.45), P(i * 0.25, -0.05, 3.85), 0.06, { Material = Enum.Material.Wood, Color = Color3.fromRGB(120, 100, 76) })
+	end
+	-- drifting spores and torn leaves around it
+	local pe = Instance.new("ParticleEmitter")
+	pe.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	pe.Color = ColorSequence.new(Color3.fromRGB(255, 200, 110), Color3.fromRGB(170, 220, 120))
+	pe.LightEmission = 0.6
+	pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.18), NumberSequenceKeypoint.new(1, 0) })
+	pe.Transparency = NumberSequence.new(0.3)
+	pe.Lifetime = NumberRange.new(1, 2)
+	pe.Rate = 4
+	pe.Speed = NumberRange.new(0.4, 1)
+	pe.SpreadAngle = Vector2.new(60, 60)
+	pe.EmissionDirection = Enum.NormalId.Top
+	pe.Parent = sap
 	weldAll(m, root)
 	if scale and scale ~= 1 then
 		m:ScaleTo(scale)

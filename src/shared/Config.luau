@@ -19,13 +19,14 @@ function Config.xpToNext(level: number): number
 	return math.floor(30 * level ^ 1.5 + 20)
 end
 
-Config.Skills = { "Building", "Gathering", "Farming", "Crafting", "Combat" }
+Config.Skills = { "Building", "Gathering", "Farming", "Crafting", "Combat", "Exploring" }
 Config.SkillInfo = {
 	Building = { color = Color3.fromRGB(240, 176, 92), desc = "Place blocks and furniture" },
 	Gathering = { color = Color3.fromRGB(122, 196, 255), desc = "Mine, chop and fish" },
 	Farming = { color = Color3.fromRGB(140, 214, 110), desc = "Grow crops and raise creatures" },
 	Crafting = { color = Color3.fromRGB(214, 150, 240), desc = "Turn materials into gear, food and goods" },
 	Combat = { color = Color3.fromRGB(250, 110, 100), desc = "Fight Mistlings and raid bosses" },
+	Exploring = { color = Color3.fromRGB(120, 220, 170), desc = "Find wayshrines, forage the wilds and dig up hidden caches" },
 }
 -- Every 5 levels in a skill grants 1 Sky Shard; every level grants coins = level * 8.
 Config.LevelCoinReward = 8
@@ -52,6 +53,9 @@ Config.Items = {
 	Starmelon = { name = "Starmelon", sell = 62, color = Color3.fromRGB(120, 200, 120) },
 	Egg = { name = "Glimmer Egg", sell = 7, color = Color3.fromRGB(255, 236, 180) },
 	Wool = { name = "Cloud Wool", sell = 22, color = Color3.fromRGB(245, 245, 255) },
+	Thornberry = { name = "Thornberry", sell = 5, color = Color3.fromRGB(200, 60, 90), heal = 12 },
+	Wildroot = { name = "Wildroot", sell = 9, color = Color3.fromRGB(196, 150, 96) },
+	Thornhide = { name = "Thornhide", sell = 12, color = Color3.fromRGB(110, 84, 60) },
 }
 -- Crafted and combat items. weapon = damage per hit, armor = bonus max health, heal = health restored.
 local crafted = {
@@ -70,14 +74,18 @@ local crafted = {
 	WoolVest = { name = "Wool Vest", sell = 40, color = Color3.fromRGB(240, 240, 250), armor = 25 },
 	StoneMail = { name = "Cloudstone Mail", sell = 80, color = Color3.fromRGB(150, 156, 168), armor = 50 },
 	WardenPlate = { name = "Warden Plate", sell = 200, color = Color3.fromRGB(140, 220, 250), armor = 90 },
+	RootRoast = { name = "Wildroot Roast", sell = 34, color = Color3.fromRGB(200, 130, 70), heal = 50 },
+	ThornCleaver = { name = "Thorn Cleaver", sell = 90, color = Color3.fromRGB(150, 200, 110), weapon = 22, tier = 4 },
+	BrambleMail = { name = "Bramble Mail", sell = 110, color = Color3.fromRGB(120, 150, 80), armor = 70 },
 }
 for id, def in crafted do
 	Config.Items[id] = def
 end
 Config.ItemOrder = {
 	"Wood", "Stone", "Ore", "Mistfin", "Glowgill", "Stormray", "Skywheat", "Cloudberry", "Sunroot", "Starmelon", "Egg", "Wool",
-	"MistEssence", "WardenCore", "Bread", "FishPie", "GlowCharm", "BerryTart", "SunStew",
-	"Club", "StoneBlade", "GlimmerBlade", "StormBlade", "GaleBlade", "WoolVest", "StoneMail", "WardenPlate",
+	"Thornberry", "Wildroot", "Thornhide",
+	"MistEssence", "WardenCore", "Bread", "FishPie", "GlowCharm", "BerryTart", "SunStew", "RootRoast",
+	"Club", "StoneBlade", "GlimmerBlade", "ThornCleaver", "StormBlade", "GaleBlade", "WoolVest", "StoneMail", "BrambleMail", "WardenPlate",
 }
 
 -- Crafting at the island workbench. Goods are worth roughly a third more than their raw inputs.
@@ -92,6 +100,9 @@ Config.Recipes = {
 	{ out = "GlimmerBlade", cost = { Ore = 10, Wood = 8, Stone = 8, MistEssence = 4 }, level = 5, xp = 45, cat = "Gear" },
 	{ out = "GlowCharm", cost = { Glowgill = 2, Ore = 2 }, level = 5, xp = 16, cat = "Goods" },
 	{ out = "StoneMail", cost = { Stone = 40, Ore = 6, MistEssence = 6 }, level = 6, xp = 50, cat = "Gear" },
+	{ out = "RootRoast", cost = { Wildroot = 2, Thornberry = 3, Egg = 1 }, level = 4, xp = 16, cat = "Food" },
+	{ out = "ThornCleaver", cost = { Thornhide = 5, Ore = 12, Wood = 8, Wildroot = 3 }, level = 7, xp = 65, cat = "Gear" },
+	{ out = "BrambleMail", cost = { Thornhide = 8, Wildroot = 4, Wool = 2, Stone = 20 }, level = 8, xp = 75, cat = "Gear" },
 	{ out = "StormBlade", cost = { Ore = 18, Stormray = 2, Wood = 10, MistEssence = 10 }, level = 9, xp = 80, cat = "Gear" },
 	{ out = "WardenPlate", cost = { WardenCore = 1, Stone = 50, Ore = 10 }, level = 11, xp = 120, cat = "Gear" },
 	{ out = "GaleBlade", cost = { WardenCore = 2, Ore = 20, Glowgill = 4 }, level = 12, xp = 150, cat = "Gear" },
@@ -130,6 +141,9 @@ Config.Enemies = {
 	Mistling = { hp = 60, damage = 7, range = 5, cooldown = 1.8, speed = 11, xp = 12, coins = 3, essence = { 1, 2 }, aggro = 18, windup = 0.5, radius = 1.5, hover = 3.6, knock = 1, sizes = { 0.8, 1.35 } },
 	-- big and slow: a telegraphed ground slam that hits everyone in the ring. Dodge out or through it.
 	Stormhorn = { hp = 340, damage = 18, range = 7.5, cooldown = 3.6, speed = 6.5, scale = 1.3, xp = 70, coins = 18, essence = { 3, 5 }, aggro = 22, windup = 1.1, radius = 3.8, hover = 5.6, knock = 0.2, poise = true, slamRadius = 7.5 },
+	-- thorn-backed boar of the Thornwild: paws the ground, marks a lane, then charges down it. Step
+	-- sideways out of the lane. Wanders on the ground (hover = standing height); sizes vary a lot.
+	Bramblehog = { hp = 150, damage = 14, range = 16, cooldown = 4.2, speed = 8, xp = 34, coins = 8, essence = { 0, 1 }, drop = { "Thornhide", 1, 2 }, aggro = 24, windup = 1.0, radius = 2.4, hover = 2.1, knock = 0.6, sizes = { 0.75, 1.6 }, ground = true, charge = { length = 22, width = 2.6, time = 0.5 } },
 }
 Config.Raid = {
 	Boss = "Gale Warden",
@@ -161,6 +175,24 @@ Config.Arena = {
 	CoinsPerWave = 10, -- coins for clearing wave n: CoinsPerWave * n
 	XPPerWave = 8,
 	Milestones = { [5] = 1, [10] = 2, [15] = 3, [20] = 5 }, -- wave = shards, once per day
+}
+
+-- The Thornwild: a wild, overgrown island off the plaza. Wayshrines pay once each when first found,
+-- forage bushes refill per server, one hidden cache per player per day, Bramblehogs roam.
+Config.Wilds = {
+	Radius = 58,
+	Bramblehogs = 5, -- kept alive in the wilds at once
+	RespawnTime = 22,
+	ShrineXP = 120,
+	ShrineCoins = 40,
+	ForageXP = 9,
+	ForageRespawn = 75,
+	ForageYield = { Thornberry = { 2, 4 }, Wildroot = { 1, 2 } },
+	DoublePerLevel = 0.02, -- Exploring level x 2% chance to forage double
+	CacheXP = 90,
+	CacheCoins = { 60, 140 },
+	CacheShardChance = 0.35,
+	KillXP = 10, -- Exploring XP for defeating a Bramblehog (on top of Combat XP)
 }
 
 -- Monsters for one arena wave: a growing Mistling pack, Stormhorns from wave 3, a Champion every 5th.

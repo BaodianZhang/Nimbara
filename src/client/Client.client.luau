@@ -379,6 +379,13 @@ menus.Islands = function()
 		{ "Gale Spire", act("Travel", "Raid"), Color3.fromRGB(150, 120, 230), 78 },
 		{ "Invite", invite, C.gold, 62 },
 	})
+	local r2 = row(50)
+	r2.BackgroundTransparency = 1
+	UI.label({ Text = "Regions", FontFace = UI.Bold, TextSize = 15, TextColor3 = C.sub, Size = UDim2.new(0.3, 0, 1, 0), Position = UDim2.fromOffset(12, 0), Parent = r2 })
+	rowButtons(r2, {
+		{ "Thornwild", act("Travel", "Wilds"), Color3.fromRGB(96, 170, 110), 84 },
+		{ "Sky Arena", act("Travel", "Arena"), Color3.fromRGB(220, 120, 80), 80 },
+	})
 	local loading = UI.label({ Text = "Looking for islands...", TextColor3 = C.sub, Size = UDim2.new(1, 0, 0, 24), Parent = content })
 	task.spawn(function()
 		local ok, list = call("Islands")
@@ -505,6 +512,10 @@ local function skillUnlocks(skill: string)
 		for _, a in Config.Abilities do
 			add(a.level, a.name)
 		end
+	elseif skill == "Exploring" then
+		for lv = 5, 25, 5 do
+			add(lv, string.format("%d%% double forage", math.floor(Config.Wilds.DoublePerLevel * lv * 100 + 0.5)))
+		end
 	end
 	table.sort(list, function(a, b)
 		return a.level < b.level
@@ -528,6 +539,9 @@ local function skillPerk(skill: string, lv: number): string
 			end
 		end
 		return string.format("%d of %d recipes known", known, #Config.Recipes)
+	elseif skill == "Exploring" then
+		local W = Config.Wilds
+		return string.format("%d%% double forage  -  wayshrines found: %d", math.floor(W.DoublePerLevel * lv * 100 + 0.5), state.shrines or 0)
 	else
 		local CCfg = Config.Combat
 		return string.format("+%d%% damage  -  %d max health", math.floor(CCfg.DamagePerLevel * (lv - 1) * 100 + 0.5), CCfg.BaseHealth + CCfg.HealthPerLevel * (lv - 1))
@@ -575,6 +589,7 @@ menus.Skills = function()
 		{ "Rocks mined", st.mined }, { "Trees chopped", st.chopped }, { "Fish caught", st.fished },
 		{ "Harvests", st.harvested }, { "Pieces built", st.placed }, { "Items crafted", st.crafted },
 		{ "Monsters beaten", st.defeated }, { "Raids won", st.raids }, { "Islands visited", st.visits },
+		{ "Wild finds", st.foraged }, { "Caches dug", st.caches }, { "Wayshrines", state.shrines },
 	}
 	for i, c in cards do
 		local card = new("Frame", { BackgroundColor3 = C.panel2, BackgroundTransparency = 0.15, LayoutOrder = i, Parent = grid }, { UI.corner(10) })
@@ -1552,6 +1567,9 @@ local MobFx = require(script.Parent.MobFx)
 MobFx.init({ fxFolder = fxFolder, burstAt = burstAt, sparksAt = sparksAt, streak = streak })
 require(script.Parent.Ambience).init()
 require(script.Parent.ArenaFx).init({ UI = UI, Remotes = Remotes, fxFolder = fxFolder, burstAt = burstAt, sparksAt = sparksAt })
+require(script.Parent.WildsFx).init({ Remotes = Remotes, fxFolder = fxFolder, burstAt = burstAt, sparksAt = sparksAt, MobFx = MobFx, getState = function()
+	return state
+end })
 
 Remotes.Combat.OnClientEvent:Connect(function(kind, a, b, c, d, e)
 	if kind == "hit" then
@@ -1624,7 +1642,7 @@ Remotes.Combat.OnClientEvent:Connect(function(kind, a, b, c, d, e)
 		-- a = monster, b = where the blow lands
 		if typeof(a) == "Instance" and a.Parent then
 			local anim = MobFx.anim(a)
-			anim.strikeAt, anim.strikeDur = os.clock(), if a.Name == "Stormhorn" then 0.9 else 0.4
+			anim.strikeAt, anim.strikeDur = os.clock(), if a.Name == "Stormhorn" then 0.9 elseif a.Name == "Bramblehog" then 0.7 else 0.4
 			MobFx.strike(a, b)
 		end
 	elseif kind == "bossAct" then
@@ -1638,7 +1656,12 @@ Remotes.Combat.OnClientEvent:Connect(function(kind, a, b, c, d, e)
 			MobFx.bossAct(a, b, c or 1, d)
 		end
 	elseif kind == "poof" then
-		burstAt(a, Color3.fromRGB(226, 222, 255), 14 * b, 1.2 * b)
+		if c == "Bramblehog" then
+			burstAt(a, Color3.fromRGB(150, 126, 96), 12 * b, 1.1 * b)
+			MobFx.leaves(a, 14, 1.4 * b)
+		else
+			burstAt(a, Color3.fromRGB(226, 222, 255), 14 * b, 1.2 * b)
+		end
 	elseif kind == "shock" then
 		ringAt(a, b, Color3.fromRGB(255, 140, 90))
 		burstAt(a, Color3.fromRGB(200, 196, 190), 30, 2.5)
@@ -1999,7 +2022,8 @@ RunService.Heartbeat:Connect(function()
 	end
 	local raid = workspace:FindFirstChild("Raid")
 	local bossModel = raid and raid:FindFirstChild("Enemies") and raid.Enemies:FindFirstChild("Boss")
-	local show = bossModel ~= nil and inRaid() and (bossModel:GetAttribute("HP") or 0) > 0
+	local myRoot = rootOf(player)
+	local show = bossModel ~= nil and inRaid() and (bossModel:GetAttribute("HP") or 0) > 0 and bossModel.PrimaryPart ~= nil and myRoot ~= nil and (bossModel.PrimaryPart.Position - myRoot.Position).Magnitude < 140
 	bossBar.Visible = show
 	toastHolder.Position = UDim2.new(0.5, 0, 0, if show then 72 else 12)
 	if show then

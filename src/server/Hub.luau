@@ -519,6 +519,10 @@ local function skyLoop()
 		else
 			clock = (18 + 12 * ((phase - S.DayShare) / (1 - S.DayShare))) % 24
 		end
+		local frozen = game:GetService("RunService"):IsStudio() and workspace:GetAttribute("FreezeClock")
+		if type(frozen) == "number" then
+			clock = frozen -- Studio testing: hold a time of day for screenshots
+		end
 		Lighting.ClockTime = clock
 		-- sunlight: 1 at noon, 0 at night, easing through dawn (5-7) and dusk (17-19)
 		local sun
@@ -562,7 +566,7 @@ function Hub.init(remotes)
 	Remotes = remotes
 	folder = workspace:WaitForChild("Plaza")
 	buildSkywell(groundAt(0, 0) - Vector3.new(0, 0.4, 0))
-	buildPaving({ Vector3.new(27, 0, -8), Vector3.new(18, 0, 20), Vector3.new(-25, 0, -12), Vector3.new(-14, 0, 22), Vector3.new(0, 0, -22), Vector3.new(0, 0, 18), Vector3.new(20, 0, 34) })
+	buildPaving({ Vector3.new(27, 0, -8), Vector3.new(18, 0, 20), Vector3.new(-25, 0, -12), Vector3.new(-14, 0, 22), Vector3.new(0, 0, -22), Vector3.new(0, 0, 18), Vector3.new(20, 0, 34), Vector3.new(-30, 0, 10) })
 	local function facing(x: number, z: number): CFrame
 		local p = groundAt(x, z)
 		return CFrame.lookAt(p, Vector3.new(0, p.Y, 0))

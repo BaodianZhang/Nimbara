@@ -245,9 +245,9 @@ local function spawnEnemy(kind: string, pos: Vector3, home: Vector3, opts: any?)
 	opts = opts or {}
 	local def = Config.Enemies[kind]
 	local scale = opts.scale or (if def.sizes then rng:NextNumber(def.sizes[1], def.sizes[2]) else def.scale or 1)
-	local hover = def.hover * (0.5 + scale * 0.5)
+	local hover = if def.ground then def.hover * scale else def.hover * (0.5 + scale * 0.5) -- walkers stand on their legs
 	local cf = CFrame.new(Vector3.new(pos.X, floatHeight(pos, hover), pos.Z))
-	local m = if kind == "Stormhorn" then Models.stormhorn(enemyFolder, cf, scale) else Models.mistling(enemyFolder, cf, scale)
+	local m = (Models[string.lower(kind)] or Models.mistling)(enemyFolder, cf, scale)
 	local sizeMult = if def.sizes or opts.scale then scale else 1 -- only rolled sizes change health and damage
 	local hp = math.floor(def.hp * sizeMult * (opts.hp or 1) + 0.5)
 	m:SetAttribute("HP", hp)
@@ -285,7 +285,18 @@ local function rewardKill(e, killer: Player?)
 			if player.Parent then
 				Progress.addXP(player, "Combat", def.xp)
 				Progress.addCoins(player, def.coins)
-				Progress.addItem(player, "MistEssence", rng:NextInteger(def.essence[1], def.essence[2]))
+				local essence = rng:NextInteger(def.essence[1], def.essence[2])
+				if essence > 0 then
+					Progress.addItem(player, "MistEssence", essence)
+				end
+				if def.drop then
+					-- bigger beasts drop a little more
+					local n = rng:NextInteger(def.drop[2], def.drop[3]) + (if e.scale >= 1.3 then 1 else 0)
+					Progress.addItem(player, def.drop[1], n)
+				end
+				if e.kind == "Bramblehog" then
+					Progress.addXP(player, "Exploring", Config.Wilds.KillXP)
+				end
 				Progress.challenge(player, "defeat", 1)
 				local data = DataService.get(player)
 				if data then
@@ -298,7 +309,11 @@ end
 
 local function killEnemy(e)
 	enemies[e.model] = nil
-	Remotes.Combat:FireAllClients("poof", e.root.Position, if e.kind == "Boss" then 3 elseif e.kind == "Stormhorn" then 2.4 else e.scale)
+	if e.lane then
+		e.lane:Destroy()
+		e.lane = nil
+	end
+	Remotes.Combat:FireAllClients("poof", e.root.Position, if e.kind == "Boss" then 3 elseif e.kind == "Stormhorn" then 2.4 elseif e.kind == "Bramblehog" then 1.4 * e.scale else e.scale, e.kind)
 	e.model:Destroy()
 end
 
@@ -323,8 +338,12 @@ local function damageEnemy(e, amount: number, player: Player, crit: boolean?)
 		if away and away.Magnitude > 0.1 then
 			e.pos += away.Unit * (if crit then 4 else 1.5) * e.def.knock
 		end
-		if crit and not e.def.poise then
+		if crit and not e.def.poise and not e.charging then
 			e.windup = nil
+			if e.lane then
+				e.lane:Destroy()
+				e.lane = nil
+			end
 		end
 	end
 	if e.hp <= 0 then
@@ -520,8 +539,74 @@ local function nearestPlayer(pos: Vector3, maxDist: number, zone)
 	return best, bestD
 end
 
+-- a flat warning lane on the ground that stretches out to its full length over the wind-up
+local function laneAt(from: Vector3, to: Vector3, width: number, duration: number): BasePart
+	local a, b = ground(from), ground(to)
+	local mid = ground((from + to) / 2)
+	local y = math.max(a.Y, b.Y, mid.Y) + 0.12
+	local fa, fb = Vector3.new(a.X, y, a.Z), Vector3.new(b.X, y, b.Z)
+	local len = (fb - fa).Magnitude
+	local dirCF = CFrame.lookAt(fa, fb)
+	local lane = Instance.new("Part")
+	lane.Name = "Lane"
+	lane.Anchored = true
+	lane.CanCollide = false
+	lane.CanQuery = false
+	lane.CanTouch = false
+	lane.CastShadow = false
+	lane.Material = Enum.Material.Neon
+	lane.Color = Color3.fromRGB(255, 90, 60)
+	lane.Transparency = 0.75
+	lane.Size = Vector3.new(width * 2, 0.12, 0.2)
+	lane.CFrame = dirCF * CFrame.new(0, 0, -0.1)
+	lane.Parent = raidFolder
+	TweenService:Create(lane, TweenInfo.new(duration * 0.6, Enum.EasingStyle.Quad), { Size = Vector3.new(width * 2, 0.12, len), CFrame = dirCF * CFrame.new(0, 0, -len / 2) }):Play()
+	TweenService:Create(lane, TweenInfo.new(duration, Enum.EasingStyle.Linear), { Transparency = 0.45 }):Play()
+	return lane
+end
+
+-- distance from a point to the segment a-b on the ground plane
+local function segDist(p: Vector3, a: Vector3, b: Vector3): number
+	local ab = flat(b - a)
+	local ap = flat(p - a)
+	local l2 = ab:Dot(ab)
+	local t = if l2 > 0 then math.clamp(ap:Dot(ab) / l2, 0, 1) else 0
+	return (ap - ab * t).Magnitude
+end
+
+-- a charging beast runs down its lane; everyone it passes through is gored once
+local function stepCharge(e, now: number)
+	local c = e.charging
+	local t = math.clamp((now - c.t0) / c.dur, 0, 1)
+	local k = 1 - (1 - t) ^ 2
+	local p = c.from:Lerp(c.to, k)
+	for _, pl in Players:GetPlayers() do
+		if not c.hit[pl] then
+			local r = aliveRoot(pl)
+			if r and segDist(r.Position, c.from, p) <= c.width + 1 and math.abs(r.Position.Y - p.Y) < 8 then
+				c.hit[pl] = true
+				hurtPlayer(pl, e.damage, p - c.dir * 2)
+			end
+		end
+	end
+	e.pos = Vector3.new(p.X, floatHeight(p, e.hover), p.Z)
+	e.root.CFrame = CFrame.lookAt(e.pos, e.pos + c.dir) * CFrame.Angles(-0.12, 0, 0)
+	if t >= 1 then
+		e.charging = nil
+		e.lunge = now
+		if e.lane then
+			e.lane:Destroy()
+			e.lane = nil
+		end
+	end
+end
+
 local function stepMob(e, dt: number, now: number)
 	local def = e.def
+	if e.charging then
+		stepCharge(e, now)
+		return
+	end
 	local targetRoot = e.target and aliveRoot(e.target)
 	if not targetRoot or not inZone(targetRoot.Position, e.zone) or (targetRoot.Position - e.pos).Magnitude > e.aggro * 1.5 then
 		e.target = nil
@@ -545,7 +630,23 @@ local function stepMob(e, dt: number, now: number)
 			e.nextAttack = now + def.cooldown
 			mobTurn[e.target] = now + CC.PackSpacing
 			Remotes.Combat:FireAllClients("windup", e.model, def.windup)
-			if def.slamRadius then
+			if def.charge then
+				-- the beast lowers its head and marks the lane it will run, through and past its prey
+				local dir = to.Unit
+				local len = def.charge.length * (0.8 + e.scale * 0.2)
+				local zc, zr = e.zone.center, e.zone.radius - 4
+				local endAt = e.pos + dir * len
+				for _ = 1, 12 do
+					if flat(endAt - zc).Magnitude <= zr then
+						break
+					end
+					len *= 0.85
+					endAt = e.pos + dir * len
+				end
+				e.chargeDir = dir
+				e.chargeTo = Vector3.new(endAt.X, e.pos.Y, endAt.Z)
+				e.lane = laneAt(e.pos, endAt, def.charge.width * (0.7 + e.scale * 0.3), def.windup)
+			elseif def.slamRadius then
 				-- the brute marks where its fists will land, just in front of it
 				e.slamAt = e.pos + to.Unit * math.min(to.Magnitude, def.range - 2)
 				telegraphAt(e.slamAt, def.slamRadius, def.windup)
@@ -553,6 +654,12 @@ local function stepMob(e, dt: number, now: number)
 		elseif e.windup and now - e.windup >= def.windup then
 			e.windup = nil
 			e.lunge = now
+			if def.charge and e.chargeTo then
+				Remotes.Combat:FireAllClients("strike", e.model, ground(e.chargeTo))
+				e.charging = { from = e.pos, to = e.chargeTo, dir = e.chargeDir, t0 = now, dur = def.charge.time * (0.85 + e.scale * 0.15), hit = {}, width = def.charge.width * (0.7 + e.scale * 0.3) }
+				e.chargeTo = nil
+				return
+			end
 			Remotes.Combat:FireAllClients("strike", e.model, if e.slamAt then ground(e.slamAt) else targetRoot.Position)
 			if def.slamRadius and e.slamAt then
 				local at = ground(e.slamAt)
@@ -574,6 +681,14 @@ local function stepMob(e, dt: number, now: number)
 			e.wanderTo = e.home + Vector3.new(math.cos(a), 0, math.sin(a)) * rng:NextNumber(2, 9)
 		end
 		goal = e.wanderTo
+		if e.lane then
+			-- lost its prey mid wind-up: stand down
+			e.lane:Destroy()
+			e.lane, e.windup, e.chargeTo = nil, nil, nil
+		end
+	end
+	if def.charge and e.windup then
+		goal = nil -- plants its hooves while it paws the ground
 	end
 	local speed = if targetRoot then def.speed else def.speed * 0.35
 	if goal then
@@ -588,11 +703,28 @@ local function stepMob(e, dt: number, now: number)
 	if fromCenter.Magnitude > zr - 4 then
 		e.pos = zc + fromCenter.Unit * (zr - 4) + Vector3.new(0, e.pos.Y - zc.Y, 0)
 	end
-	local y = floatHeight(e.pos, e.hover) + math.sin(now * (if def.poise then 1.2 else 2.2) + e.phase) * (if def.poise then 0.25 else 0.5)
+	local bob = if def.ground then 0 else math.sin(now * (if def.poise then 1.2 else 2.2) + e.phase) * (if def.poise then 0.25 else 0.5)
+	local y = floatHeight(e.pos, e.hover) + bob
 	e.pos = Vector3.new(e.pos.X, y, e.pos.Z)
-	local face = if targetRoot then flat(targetRoot.Position - e.pos) else flat((goal or e.pos + Vector3.zAxis) - e.pos)
+	local face = if e.windup and e.chargeDir then e.chargeDir elseif targetRoot then flat(targetRoot.Position - e.pos) else flat((goal or e.pos + Vector3.zAxis) - e.pos)
+	if def.ground and face.Magnitude < 0.1 then
+		face = flat(e.root.CFrame.LookVector)
+	end
 	local cf = if face.Magnitude > 0.1 then CFrame.lookAt(e.pos, e.pos + face) else CFrame.new(e.pos) * (e.root.CFrame - e.root.Position)
-	if def.poise then
+	if def.ground then
+		-- walkers follow the slope of the ground under them, and turn smoothly rather than snapping
+		local f = face.Unit * 2.2 * e.scale
+		local dy = ground(e.pos + f).Y - ground(e.pos - f).Y
+		local pitch = math.clamp(math.atan2(dy, 4.4 * e.scale), -0.5, 0.5)
+		local want = CFrame.lookAt(e.pos, e.pos + face) * CFrame.Angles(pitch, 0, 0)
+		local cur = e.root.CFrame
+		cf = CFrame.new(e.pos) * (cur - cur.Position):Lerp(want - want.Position, math.clamp(dt * 8, 0, 1))
+		if e.lunge and now - e.lunge < 0.5 then
+			-- skids to a halt at the end of the charge, haunches dropping
+			local t = (now - e.lunge) / 0.5
+			cf *= CFrame.Angles(0.18 * math.sin(t * math.pi), 0, 0)
+		end
+	elseif def.poise then
 		-- brute: rear up high, then crash down onto the marked ring
 		if e.windup then
 			local t = math.clamp((now - e.windup) / def.windup, 0, 1)

@@ -64,6 +64,44 @@ local function animateMob(m: Model, now: number)
 			local idle = math.sin(t * 2.2 + side) * 0.15
 			setPose(a, "Claw" .. s[2], Ang(idle + raise * 1.6 - rake * 1.1, 0, side * (0.08 * math.sin(t * 1.7) + raise * 0.5)))
 		end
+	elseif m.Name == "Bramblehog" then
+		-- gait from how fast it is really moving: a plod, a trot, and a flat-out gallop on the charge
+		local root = m.PrimaryPart
+		local pos = root.Position
+		local dt = if a.lastT then math.clamp(now - a.lastT, 0, 0.1) else 0
+		local speed = if a.lastPos and dt > 0 then ((pos - a.lastPos) * Vector3.new(1, 0, 1)).Magnitude / dt else 0
+		a.lastPos, a.lastT = pos, now
+		a.speed = (a.speed or 0) + (speed - (a.speed or 0)) * math.clamp(dt * 10, 0, 1)
+		local sc = m:GetScale()
+		local v = a.speed / sc
+		a.gait = (a.gait or 0) + v * dt * 0.75
+		local g = a.gait
+		local amp = math.clamp(v / 9, 0, 1) * 0.55 + math.clamp((v - 14) / 30, 0, 1) * 0.35
+		local gallop = math.clamp((v - 14) / 20, 0, 1)
+		local legs = { { "LegFL", 0 }, { "LegBR", 0.15 * gallop }, { "LegFR", math.pi - 0.6 * gallop }, { "LegBL", math.pi - 0.45 * gallop } }
+		for i, L in legs do
+			local ph = g + L[2]
+			local swing = math.sin(ph) * amp
+			local lift = math.max(0, math.cos(ph)) * amp * 0.5 -- knee tucks as the leg comes forward
+			local front = i == 1 or i == 3
+			setPose(a, L[1], CFrame.new(0, lift * 0.25 * sc, 0) * Ang(swing + (if front then -lift * 0.3 else lift * 0.3), 0, 0))
+		end
+		local headX = 0.05 * math.sin(t * 1.3) + 0.08 * math.sin(g * 2) * math.clamp(v / 9, 0, 1)
+		local headY = 0.18 * math.sin(t * 0.45) * (1 - wind) * math.clamp(1 - v / 6, 0, 1)
+		local headZ = 0
+		local bristle = wind
+		if wind > 0 and not striking then
+			-- head down, tossing the tusks, one forehoof raking the dirt
+			headX = -0.38 * wind + 0.05 * math.sin(t * 9)
+			headZ = 0.14 * math.sin(t * 7) * wind
+			setPose(a, "LegFR", Ang(-0.15 + math.sin(t * 13) * 0.55 * wind, 0, 0))
+		elseif striking then
+			headX = -0.3 * (1 - sp) + headX * sp
+			bristle = 1 - ease(sp)
+		end
+		setPose(a, "Head", Ang(headX, headY, headZ))
+		setPose(a, "Spines", CFrame.new(0, 0.35 * bristle * sc, 0) * Ang(-0.22 * bristle + 0.03 * math.sin(t * 31) * bristle, 0, 0))
+		setPose(a, "Tail", Ang(0.25 * bristle + 0.1 * math.sin(t * 2), math.sin(t * (3 + v * 0.3)) * 0.45, 0))
 	elseif m.Name == "Stormhorn" then
 		-- fists rise overhead with a roar, crash down on the strike, then the brute settles
 		local armX, squeeze, headX
@@ -259,6 +297,46 @@ local function brighten(m: Model, mult: number, dur: number)
 	end
 end
 
+-- leaves shaken loose: small flat blades that flutter down, spinning
+local LEAF = { Color3.fromRGB(96, 130, 60), Color3.fromRGB(130, 150, 70), Color3.fromRGB(160, 120, 60) }
+local function leaves(at: Vector3, count: number, spread: number)
+	for _ = 1, count do
+		local p = at + Vector3.new(fxRng:NextNumber(-1, 1) * spread, fxRng:NextNumber(0, 1) * spread * 0.5, fxRng:NextNumber(-1, 1) * spread)
+		local leaf = fxPart({ Material = Enum.Material.Grass, Color = LEAF[fxRng:NextInteger(1, #LEAF)], Size = Vector3.new(0.32, 0.05, 0.5), CFrame = CFrame.new(p) * Ang(fxRng:NextNumber(0, 6), fxRng:NextNumber(0, 6), fxRng:NextNumber(0, 6)) })
+		local fall = fxRng:NextNumber(1.2, 2)
+		local drift = Vector3.new(fxRng:NextNumber(-2, 2), -fxRng:NextNumber(2.5, 4), fxRng:NextNumber(-2, 2))
+		TweenService:Create(leaf, TweenInfo.new(fall, Enum.EasingStyle.Sine), { CFrame = CFrame.new(p + drift) * Ang(fxRng:NextNumber(0, 12), fxRng:NextNumber(0, 12), fxRng:NextNumber(0, 12)) }):Play()
+		TweenService:Create(leaf, TweenInfo.new(0.4, Enum.EasingStyle.Linear, Enum.EasingDirection.In, 0, false, fall - 0.4), { Transparency = 1 }):Play()
+		Debris:AddItem(leaf, fall + 0.05)
+	end
+end
+-- a bramble thorn bursting out of the ground at an angle, then sinking back
+local function thornSpike(base: Vector3, out: Vector3, h: number)
+	local tilt = CFrame.lookAt(base, base + out * 0.6 + Vector3.new(0, 1, 0))
+	local spike = fxPart({ Material = Enum.Material.Wood, Color = Color3.fromRGB(58, 42, 32), Size = Vector3.new(0.45, 0.45, h) }, "Part")
+	local tip = fxPart({ Material = Enum.Material.Wood, Color = Color3.fromRGB(160, 136, 100), Size = Vector3.new(0.22, 0.22, h * 0.45) })
+	local hidden = tilt * CFrame.new(0, 0, h * 0.6)
+	local shown = tilt * CFrame.new(0, 0, -h * 0.35)
+	spike.CFrame = hidden
+	tip.CFrame = hidden * CFrame.new(0, 0, -h * 0.65)
+	TweenService:Create(spike, TweenInfo.new(0.12, Enum.EasingStyle.Back), { CFrame = shown }):Play()
+	TweenService:Create(tip, TweenInfo.new(0.12, Enum.EasingStyle.Back), { CFrame = shown * CFrame.new(0, 0, -h * 0.65) }):Play()
+	for _, p in { spike, tip } do
+		TweenService:Create(p, TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.In, 0, false, 0.9), { CFrame = (if p == tip then hidden * CFrame.new(0, 0, -h * 0.65) else hidden), Transparency = 1 }):Play()
+		Debris:AddItem(p, 1.45)
+	end
+end
+-- a churned furrow of dark earth
+local function furrow(a: Vector3, b: Vector3, width: number)
+	local len = (b - a).Magnitude
+	if len < 0.3 then
+		return
+	end
+	local scar = fxPart({ Material = Enum.Material.Ground, Color = Color3.fromRGB(70, 52, 38), Size = Vector3.new(width, 0.1, len), CFrame = CFrame.lookAt((a + b) / 2 + Vector3.new(0, 0.05, 0), b + Vector3.new(0, 0.05, 0)) })
+	TweenService:Create(scar, TweenInfo.new(1.2, Enum.EasingStyle.Quad, Enum.EasingDirection.In, 0, false, 2.2), { Transparency = 1 }):Play()
+	Debris:AddItem(scar, 3.5)
+end
+
 local VIOLET = Color3.fromRGB(214, 92, 255)
 local EMBER = Color3.fromRGB(255, 110, 40)
 local GALE = Color3.fromRGB(140, 225, 255)
@@ -283,6 +361,38 @@ local function windupFx(m: Model, dur: number)
 				local c = root.Position
 				bolt(c + fxRng:NextUnitVector() * 0.9 * scale, c + fxRng:NextUnitVector() * 1.9 * scale, Color3.fromRGB(236, 170, 255), 0.08 * scale, 0.08)
 				task.wait(0.05)
+			end
+		end)
+	elseif m.Name == "Bramblehog" then
+		-- sap glows hot, it snorts steam and rakes up clods of earth; leaves shake off its thorns
+		brighten(m, 3, dur)
+		leaves(root.Position + Vector3.new(0, 1.8 * scale, 0), 8, 1.2 * scale)
+		task.spawn(function()
+			local t0 = os.clock()
+			local n = 0
+			while os.clock() - t0 < dur and root.Parent do
+				n += 1
+				local cf = root.CFrame
+				local hoof = groundBelow((cf * CFrame.new(1.1 * scale, 0, -1.5 * scale)).Position)
+				if hoof then
+					burstAt(hoof + Vector3.new(0, 0.3, 0) + cf.LookVector * 0.6, Color3.fromRGB(120, 96, 72), 4, 0.6 * scale)
+					if n % 2 == 0 then
+						local clod = fxPart({ Material = Enum.Material.Ground, Color = Color3.fromRGB(84, 62, 44), Size = Vector3.one * 0.35 * scale, CFrame = CFrame.new(hoof + Vector3.new(0, 0.4, 0)) })
+						clod.Anchored = false
+						clod.AssemblyLinearVelocity = -cf.LookVector * fxRng:NextNumber(10, 16) + Vector3.new(fxRng:NextNumber(-3, 3), fxRng:NextNumber(8, 13), 0)
+						Debris:AddItem(clod, 0.9)
+					end
+				end
+				if n % 3 == 1 then
+					-- snorts: two jets of steam from the snout
+					for s = -1, 1, 2 do
+						local nose = (cf * CFrame.new(0.2 * s * scale, -0.4 * scale, -5 * scale)).Position
+						local puff = fxPart({ Shape = Enum.PartType.Ball, Material = Enum.Material.SmoothPlastic, Color = Color3.fromRGB(236, 236, 236), Transparency = 0.5, Size = Vector3.one * 0.3 * scale, CFrame = CFrame.new(nose) })
+						TweenService:Create(puff, TweenInfo.new(0.5, Enum.EasingStyle.Quad), { Size = Vector3.one * 1.3 * scale, Transparency = 1, CFrame = CFrame.new(nose + cf.LookVector * 1.4 * scale + Vector3.new(0, -0.5, 0) + cf.RightVector * s * 0.5) }):Play()
+						Debris:AddItem(puff, 0.55)
+					end
+				end
+				task.wait(0.14)
 			end
 		end)
 	elseif m.Name == "Stormhorn" then
@@ -330,6 +440,46 @@ local function strikeFx(m: Model, at: Vector3?)
 			TweenService:Create(scorch, TweenInfo.new(1.2, Enum.EasingStyle.Quad), { Transparency = 1, Color = Color3.fromRGB(30, 20, 40) }):Play()
 			Debris:AddItem(scorch, 1.3)
 		end
+	elseif m.Name == "Bramblehog" then
+		-- the charge: it tears a furrow down the lane, kicking up earth, and brambles burst out of the
+		-- ground in its wake; it skids to a stop in a spray of dirt at the far end
+		local start = groundBelow(root.Position)
+		if not start then
+			return
+		end
+		local dir = (at - start) * Vector3.new(1, 0, 1)
+		local len = dir.Magnitude
+		if len < 1 then
+			return
+		end
+		dir = dir.Unit
+		local side = Vector3.new(-dir.Z, 0, dir.X)
+		local steps = math.max(3, math.floor(len / 2.4))
+		local dur = 0.5 * (0.85 + scale * 0.15)
+		task.spawn(function()
+			local prev = start
+			for i = 1, steps do
+				local k = i / steps
+				local p = groundBelow(start + dir * len * (1 - (1 - k) ^ 2)) or prev
+				furrow(prev, p, 1.6 * scale)
+				burstAt(p + Vector3.new(0, 0.5, 0), Color3.fromRGB(130, 104, 78), 5, 1.1 * scale)
+				if i % 2 == 0 then
+					for s = -1, 1, 2 do
+						thornSpike(p + side * s * fxRng:NextNumber(1.4, 2.2) * scale, side * s, fxRng:NextNumber(1.6, 2.6) * scale)
+					end
+				end
+				if i % 3 == 0 then
+					streak(p + side * 1.6 * scale + Vector3.new(0, 1.2 * scale, 0) - dir * 3, p + side * 1.6 * scale + Vector3.new(0, 1.2 * scale, 0) - dir * 8, Color3.fromRGB(230, 220, 200))
+					streak(p - side * 1.6 * scale + Vector3.new(0, 1.2 * scale, 0) - dir * 3, p - side * 1.6 * scale + Vector3.new(0, 1.2 * scale, 0) - dir * 8, Color3.fromRGB(230, 220, 200))
+				end
+				prev = p
+				task.wait(dur / steps)
+			end
+			-- skid: a fan of dirt thrown forward and a ring of dust
+			flingDebris(prev, 7, Color3.fromRGB(96, 74, 54), 18, 0.7 * scale)
+			burstAt(prev + Vector3.new(0, 0.6, 0), Color3.fromRGB(150, 126, 100), 14, 2 * scale)
+			leaves(prev + Vector3.new(0, 2, 0), 6, 1.5)
+		end)
 	elseif m.Name == "Stormhorn" then
 		-- fists split the ground: burning fissures, thrown rubble and the hovering stones flung out
 		groundCracks(at, 6.8, EMBER, 8)
@@ -442,6 +592,7 @@ MobFx.windup = windupFx
 MobFx.strike = strikeFx
 MobFx.bossAct = bossActFx
 MobFx.crescent = crescent
+MobFx.leaves = leaves
 MobFx.wardenSlam = wardenSlamFx
 
 return MobFx
