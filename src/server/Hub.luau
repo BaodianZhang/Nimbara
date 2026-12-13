@@ -335,20 +335,73 @@ local function buildClimb()
 			cr.CanCollide = false
 		end
 	end
-	-- stepping discs
+	-- stepping discs: small, unevenly spaced, and every few steps a crumbling one that gives way
+	-- a moment after you land. Gaps are kept within a normal jump (about 7 studs at this rise).
+	local layout = Random.new(4242)
+	local ang, prevTop, prevR = 0, nil, 0
+	local y = 0
 	for i = 1, c.steps do
-		local t = i / c.steps
-		local ang = i * 0.62
-		local r = 11.5
-		local top = g + Vector3.new(math.cos(ang) * r, c.height * t, math.sin(ang) * r)
-		local radius = if i == c.steps then 4.2 else 2.5
-		limb(m, top - Vector3.new(0, 0.9, 0), top, radius, { Material = Enum.Material.Slate, Color = shade(STONE, rng, 0.05) })
+		local last = i == c.steps
+		local radius = if last then 4.2 else layout:NextNumber(1.6, 2.1)
+		local crumble = not last and i > 2 and i % 4 == 0
+		local rise = if i == 1 then 3 else layout:NextNumber(3.4, 4.6)
+		y += rise
+		local r = layout:NextNumber(10, 13.5)
+		local step = layout:NextNumber(0.55, 0.85)
+		local top
+		for _ = 1, 12 do
+			top = g + Vector3.new(math.cos(ang + step) * r, y, math.sin(ang + step) * r)
+			if not prevTop then
+				break
+			end
+			local gap = ((top - prevTop) * Vector3.new(1, 0, 1)).Magnitude - radius - prevR
+			local most = if crumble then 4.6 else 5.4 -- a shorter hop onto discs that give way
+			if gap <= most and gap >= 2.8 then
+				break
+			end
+			step *= if gap > most then 0.88 else 1.12
+		end
+		ang += step
+		prevTop, prevR = top, radius
+		local disc = limb(m, top - Vector3.new(0, 0.9, 0), top, radius, { Material = if crumble then Enum.Material.Sandstone else Enum.Material.Slate, Color = if crumble then Color3.fromRGB(214, 200, 176) else shade(STONE, rng, 0.05) })
+		local puffs = {}
 		for k = 0, 3 do
 			local a = k / 4 * math.pi * 2 + i
 			local puff = blob(m, CFrame.new(top + Vector3.new(math.cos(a) * radius * 0.7, -1.4, math.sin(a) * radius * 0.7)), Vector3.new(radius * 1.2, 1.5, radius * 1.2), { Material = Enum.Material.SmoothPlastic, Color = Color3.fromRGB(246, 248, 255) })
 			puff.CanCollide = false
+			table.insert(puffs, puff)
 		end
-		if i == c.steps then
+		if crumble then
+			disc.Name = "CrumbleDisc"
+			local busy = false
+			disc.Touched:Connect(function(hit)
+				if busy or not Players:GetPlayerFromCharacter(hit.Parent) then
+					return
+				end
+				busy = true
+				-- shudder, then drop away and drift back a few seconds later
+				local home = disc.CFrame
+				for s = 1, 8 do
+					disc.CFrame = home * CFrame.new(math.sin(s * 2.3) * 0.12, 0, math.cos(s * 1.7) * 0.12)
+					task.wait(0.1)
+				end
+				disc.CFrame = home
+				disc.CanCollide = false
+				TweenService:Create(disc, TweenInfo.new(0.35), { Transparency = 1 }):Play()
+				for _, p in puffs do
+					TweenService:Create(p, TweenInfo.new(0.35), { Transparency = 1 }):Play()
+				end
+				task.wait(2.6)
+				TweenService:Create(disc, TweenInfo.new(0.5), { Transparency = 0 }):Play()
+				for _, p in puffs do
+					TweenService:Create(p, TweenInfo.new(0.5), { Transparency = 0 }):Play()
+				end
+				task.wait(0.5)
+				disc.CanCollide = true
+				busy = false
+			end)
+		end
+		if last then
 			-- the summit bell under a little stone arch
 			local post = { Material = Enum.Material.Slate, Color = STONE }
 			limb(m, top + Vector3.new(-2, 0, 0), top + Vector3.new(-2, 5, 0), 0.35, post)
@@ -389,7 +442,7 @@ local function finishClimb(player: Player)
 	end
 	climbing[player] = nil
 	local t = os.clock() - started
-	if t < 8 then
+	if t < 14 then
 		return -- too fast to be a real climb
 	end
 	local hub = data.hub

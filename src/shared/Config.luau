@@ -423,7 +423,7 @@ Config.Hub = {
 	-- Daily gift: coins grow with the streak of consecutive days (capped), Sky Shards on every 7th day.
 	Gift = { base = 40, perDay = 20, maxDay = 7, shardsEvery = 7, shards = 3 },
 	-- Cloudhop Climb: a floating parkour course; the first finish each day pays out.
-	Climb = { coins = 60, shards = 1, steps = 16, height = 64 },
+	Climb = { coins = 80, shards = 1, steps = 22, height = 90 },
 	-- Starfall: every few minutes stars rain over the plaza for everyone to catch.
 	Starfall = { every = 10 * 60, duration = 50, interval = 1.1, coins = { 4, 9 }, shardChance = 0.04 },
 }
