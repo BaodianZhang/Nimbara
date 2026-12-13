@@ -64,8 +64,8 @@ local function model(name: string, parent: Instance?): Model
 end
 
 ---------------------------------------------------------------------------------------------------
--- Trees: tapered, slightly leaning trunk with root flares and branches. Returns canopy blobs that the
--- island service fills with LeafyGrass terrain so the foliage is soft and irregular.
+-- Trees: tapered, slightly leaning trunk with root flares and branches, crowned with clustered leaf
+-- ellipsoids. (Returns an empty list where it once returned terrain canopy balls.)
 function Models.tree(parent: Instance, base: Vector3, rng: Random)
 	local m = model("Tree", nil)
 	local bark = { Material = Enum.Material.Wood, Color = shade(Color3.fromRGB(96, 68, 48), rng, 0.08) }
@@ -111,6 +111,25 @@ function Models.tree(parent: Instance, base: Vector3, rng: Random)
 		limb(m, from, tip, 0.45, bark)
 		table.insert(blobs, { tip + Vector3.new(0, 1, 0), rnd(rng, 4, 5) })
 	end
+	-- foliage: each crown clump is a cluster of overlapping leaf ellipsoids, darker underneath and
+	-- sunlit on top, so the canopy reads soft and rounded instead of as one hard shape
+	local leafBase = shade(Color3.fromRGB(78, 132, 58), rng, 0.1)
+	local leaf = { CanCollide = false, CanQuery = false, CanTouch = false, Material = Enum.Material.Grass }
+	for _, b in blobs do
+		local c, r = b[1], b[2]
+		for _ = 1, 6 do
+			local u = rnd(rng, -0.35, 1) -- bias upward: clumps pile on top
+			local ang = rnd(rng, 0, math.pi * 2)
+			local h = math.sqrt(1 - u * u)
+			local off = Vector3.new(math.cos(ang) * h, u * 0.8, math.sin(ang) * h) * r * rnd(rng, 0.3, 0.55)
+			local s = r * rnd(rng, 1.2, 1.5)
+			local tone = 0.78 + 0.32 * (u + 0.35) / 1.35
+			local col = Color3.new(math.min(1, leafBase.R * tone), math.min(1, leafBase.G * tone), math.min(1, leafBase.B * tone))
+			local p = blob(m, CFrame.new(c + off) * CFrame.Angles(rnd(rng, -0.4, 0.4), rnd(rng, 0, 6.28), rnd(rng, -0.4, 0.4)), Vector3.new(s * 1.15, s * 0.85, s * 1.15), leaf)
+			p.Color = shade(col, rng, 0.04)
+			p.Name = "Leaves"
+		end
+	end
 	local hit = part(m, {
 		Name = "Hitbox",
 		Size = Vector3.new(4, 7, 4),
@@ -120,7 +139,7 @@ function Models.tree(parent: Instance, base: Vector3, rng: Random)
 	})
 	m.PrimaryPart = hit
 	m.Parent = parent
-	return m, blobs
+	return m, {}
 end
 
 function Models.stump(parent: Instance, base: Vector3)
