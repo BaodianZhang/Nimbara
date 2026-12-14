@@ -574,6 +574,17 @@ local function bench(cf: CFrame)
 		part(m, { Size = Vector3.new(4.8, 0.36, 0.14), CFrame = cf * CFrame.new(0, 2.15 + k * 0.55, 0.82 + k * 0.12) * CFrame.Angles(math.rad(-12), 0, 0), Material = Enum.Material.WoodPlanks, Color = Color3.fromRGB(150, 104, 66) })
 	end
 	m.Parent = folder
+	-- freshly laid paving isn't solid to raycasts straight away, so settle the bench onto the stone
+	-- once it is (otherwise it sits sunk in the cobbles)
+	task.delay(2, function()
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Include
+		params.FilterDescendantsInstances = { workspace.Terrain }
+		local hit = workspace:Raycast(cf.Position + Vector3.new(0, 12, 0), Vector3.new(0, -30, 0), params)
+		if hit and m.Parent then
+			m:PivotTo(m:GetPivot() + Vector3.new(0, hit.Position.Y - cf.Position.Y, 0))
+		end
+	end)
 end
 
 -- Gardens: big trees out towards the rim, flower beds and bushes between the paths, never on a path
@@ -1143,7 +1154,11 @@ function Hub.init(remotes)
 	-- lamp posts along every path, alternating sides, and benches round the fountain; Christmas
 	-- lights zig-zag between the lamps down every path, and strands fan out from the Skywell's
 	-- crystal to the first lamp of each path like a maypole
-	local crown = Hub.Skywell + Vector3.new(0, 12.6, 0)
+	local crown = Hub.Skywell + Vector3.new(0, 16, 0)
+	-- a gold star hangs where the strands meet, high over the crystal
+	for k = 0, 1 do
+		blob(folder, CFrame.new(crown + Vector3.new(0, 0.6, 0)) * CFrame.Angles(0, k * math.rad(90), math.rad(45)), Vector3.new(1.3, 1.3, 0.3), { Name = "XmasStar", Material = Enum.Material.Neon, Color = Color3.fromRGB(255, 210, 90), CanCollide = false, CanQuery = false })
+	end
 	for _, t in paths do
 		local flatT = Vector3.new(t.X, 0, t.Z)
 		local dir = flatT.Unit
@@ -1154,8 +1169,11 @@ function Hub.init(remotes)
 			local p = dir * d + side * (if k % 2 == 0 then 3.6 else -3.6)
 			local g = groundAt(p.X, p.Z)
 			lampPost(g)
-			local top = g + Vector3.new(0, 7.3, 0)
-			stringLights(prevTop or crown, top, if prevTop then 1.3 else 2.2)
+			-- a slim mast above each lamp carries the strands well over everyone's heads
+			local top = g + Vector3.new(0, 12, 0)
+			limb(folder, g + Vector3.new(0, 7.2, 0), top, 0.09, { Material = Enum.Material.Metal, Color = Color3.fromRGB(40, 42, 48), CanCollide = false })
+			blob(folder, CFrame.new(top + Vector3.new(0, 0.25, 0)) * CFrame.Angles(0, 0, math.rad(45)), Vector3.new(0.5, 0.5, 0.18), { Material = Enum.Material.Neon, Color = Color3.fromRGB(255, 214, 110), CanCollide = false, CanQuery = false })
+			stringLights(prevTop or crown, top, if prevTop then 0.9 else 1.2)
 			prevTop = top
 			k += 1
 		end

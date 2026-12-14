@@ -1563,14 +1563,16 @@ end
 local function sparksAt(pos: Vector3, color: Color3, count: number)
 	local p = new("Part", { Anchored = true, CanCollide = false, CanQuery = false, Transparency = 1, Size = Vector3.one, Position = pos, Parent = fxFolder })
 	local pe = new("ParticleEmitter", {
+		-- hot metal sparks: small, white-orange, thrown out and dropping under their own weight
 		Texture = "rbxasset://textures/particles/sparkles_main.dds",
-		Color = ColorSequence.new(color),
-		LightEmission = 1,
-		Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.5), NumberSequenceKeypoint.new(1, 0) }),
-		Lifetime = NumberRange.new(0.2, 0.4),
-		Speed = NumberRange.new(18, 30),
-		SpreadAngle = Vector2.new(180, 180),
-		Drag = 6,
+		Color = ColorSequence.new(Color3.fromRGB(255, 244, 220), color:Lerp(Color3.fromRGB(255, 150, 60), 0.6)),
+		LightEmission = 0.6,
+		Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.22), NumberSequenceKeypoint.new(1, 0) }),
+		Lifetime = NumberRange.new(0.25, 0.5),
+		Speed = NumberRange.new(14, 26),
+		SpreadAngle = Vector2.new(70, 70),
+		Acceleration = Vector3.new(0, -60, 0),
+		Drag = 3,
 		Enabled = false,
 		Parent = p,
 	})
@@ -2001,6 +2003,10 @@ Remotes.Combat.OnClientEvent:Connect(function(kind, a, b, c, d, e)
 				end
 			end
 		end
+	elseif kind == "tele" then
+		MobFx.telegraph(a, b, c, d)
+	elseif kind == "lane" then
+		MobFx.lane(a, b, c, d, e)
 	elseif kind == "bossAct" then
 		-- a = boss, b = move, c = wind-up time, d = target spot
 		if typeof(a) == "Instance" and a.Parent then
@@ -2208,10 +2214,11 @@ local GROUND_DUST = Color3.fromRGB(222, 214, 196)
 local function impactRing(pos: Vector3, radius: number, color: Color3)
 	local ring = new("Part", {
 		Shape = Enum.PartType.Cylinder, Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false,
-		Material = Enum.Material.Neon, Color = color, Transparency = 0.25,
+		-- a ring of dust kicked out along the ground, not a glowing halo
+		Material = Enum.Material.SmoothPlastic, Color = color:Lerp(GROUND_DUST, 0.7), Transparency = 0.45,
 		Size = Vector3.new(0.08, 0.6, 0.6), CFrame = CFrame.new(pos) * CFrame.Angles(0, 0, math.rad(90)), Parent = fxFolder,
 	})
-	TweenService:Create(ring, TweenInfo.new(0.35, Enum.EasingStyle.Quad), { Size = Vector3.new(0.04, radius * 2, radius * 2), Transparency = 1 }):Play()
+	TweenService:Create(ring, TweenInfo.new(0.45, Enum.EasingStyle.Quart), { Size = Vector3.new(0.04, radius * 2, radius * 2), Transparency = 1 }):Play()
 	Debris:AddItem(ring, 0.4)
 end
 -- the moment a swing's blade lands: the whoosh, the step-in, and for the finisher a ground impact
@@ -2260,6 +2267,7 @@ Poses.onHit = function(char: Model, pose)
 		addShake(0.3)
 		Moves.kick(4)
 		Sfx.play("slam", root, 0.45, 1.3)
+		Sfx.play("smash", root, 0.7)
 	end
 end
 local queuedAttack = 0

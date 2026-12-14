@@ -89,6 +89,7 @@ function FX.bonk(_, at: Vector3, def)
 		deps.MobFx.groundCracks(at, 4, Color3.fromRGB(255, 190, 110), 5)
 		deps.MobFx.flingDebris(at, 6, Color3.fromRGB(150, 110, 70), 10, 0.5)
 		deps.Sfx.play("slam", at, 0.9, 1.15)
+		deps.Sfx.play("smash", at)
 		deps.Sfx.play("hit", at)
 		if near(at, 40) then
 			deps.addShake(0.4)
@@ -110,6 +111,7 @@ function FX.line(_, a: Vector3, def, b: Vector3)
 	task.delay(0.28, function()
 		deps.Sfx.play("crumble", a, 1, 0.8)
 		deps.Sfx.play("slam", a, 0.8, 0.9)
+		deps.Sfx.play("smash", a, 1, 0.8)
 		if near(a, 50) then
 			deps.addShake(0.45)
 		end

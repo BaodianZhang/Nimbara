@@ -162,7 +162,7 @@ function WildsFx.init(d)
 	local base = atm and { Density = atm.Density, Haze = atm.Haze, Color = atm.Color, Offset = atm.Offset }
 	local wrote = {}
 	local fog = 0
-	local FOG = { Density = 0.6, Haze = 2.8, Color = Color3.fromRGB(176, 204, 186), Offset = 0.08 }
+	local FOG = { Density = 0.72, Haze = 3.2, Color = Color3.fromRGB(172, 196, 182), Offset = 0.14 }
 	game:GetService("RunService").RenderStepped:Connect(function(dt)
 		local wild = workspace:FindFirstChild("Thornwild")
 		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")

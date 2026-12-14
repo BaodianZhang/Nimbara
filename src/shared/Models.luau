@@ -1626,11 +1626,14 @@ function Models.weapon(id: string): Model
 	local trail = Instance.new("Trail")
 	trail.Attachment0 = a0
 	trail.Attachment1 = a1
-	trail.Lifetime = 0.16
+	-- a plain blade leaves only a faint smear of disturbed air, brightest at the tip, gone in a blink
+	trail.Lifetime = 0.11
 	trail.MinLength = 0.05
-	trail.LightEmission = 0.5
-	trail.Color = ColorSequence.new(Color3.new(1, 1, 1), def.color or Color3.fromRGB(220, 200, 170))
-	trail.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.35), NumberSequenceKeypoint.new(1, 1) })
+	trail.LightEmission = 0
+	trail.LightInfluence = 1
+	trail.Color = ColorSequence.new(Color3.fromRGB(236, 238, 240), Color3.fromRGB(200, 204, 210))
+	trail.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.62), NumberSequenceKeypoint.new(0.5, 0.85), NumberSequenceKeypoint.new(1, 1) })
+	trail.WidthScale = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(1, 0.35) })
 	trail.FaceCamera = true
 	trail.Enabled = false -- the client turns it on only while a swing plays
 	trail.Parent = handle
@@ -1652,17 +1655,18 @@ function Models.weapon(id: string): Model
 			end
 			pe.Parent = sheath
 		end
+		-- signature blades tint their wake, but keep it a thin, short-lived streak rather than a ribbon
 		trail.Color = look.trail
-		trail.LightEmission = look.trailLight or 0.6
-		trail.Lifetime = look.trailLife or 0.2
-		trail.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.1), NumberSequenceKeypoint.new(0.6, 0.55), NumberSequenceKeypoint.new(1, 1) })
+		trail.LightEmission = (look.trailLight or 0.6) * 0.35
+		trail.Lifetime = (look.trailLife or 0.2) * 0.6
+		trail.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.4), NumberSequenceKeypoint.new(0.6, 0.75), NumberSequenceKeypoint.new(1, 1) })
 		if look.shadow then
 			local s = trail:Clone()
 			s.Name = "ShadowTrail"
 			s.Color = look.shadow
 			s.LightEmission = 0
-			s.Lifetime = (look.trailLife or 0.2) * 1.5
-			s.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.05), NumberSequenceKeypoint.new(1, 1) })
+			s.Lifetime = (look.trailLife or 0.2) * 0.8
+			s.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.45), NumberSequenceKeypoint.new(1, 1) })
 			s.Parent = handle
 		end
 		if look.light then
@@ -2552,6 +2556,7 @@ function Models.redwood(parent: Instance, base: Vector3, rng: Random, scale: num
 	local bark = { Material = Enum.Material.Wood, Color = barkCol }
 	local H = rnd(rng, 50, 70) * k
 	local r0 = rnd(rng, 2.6, 3.4) * k
+	m:SetAttribute("TrunkRadius", r0)
 	local lean = Vector3.new(rnd(rng, -1, 1), 0, rnd(rng, -1, 1)) * k
 	local segs = 6
 	local pts = {}
@@ -2589,7 +2594,8 @@ function Models.redwood(parent: Instance, base: Vector3, rng: Random, scale: num
 		local ang = spin0 + (j + 0.5) / 6 * math.pi * 2 + rnd(rng, -0.2, 0.2)
 		local out = Vector3.new(math.cos(ang), 0, math.sin(ang))
 		local reach = r0 * rnd(rng, 1.7, 2.3)
-		limb(m, base + out * r0 * 0.6 + Vector3.new(0, r0 * 1.3, 0), base + out * reach - Vector3.new(0, 0.6, 0), r0 * 0.42, { Material = Enum.Material.Wood, Color = barkCol, CanCollide = false })
+		-- (solid: you walk round the roots, not through them)
+		limb(m, base + out * r0 * 0.6 + Vector3.new(0, r0 * 1.3, 0), base + out * reach - Vector3.new(0, 0.6, 0), r0 * 0.42, { Material = Enum.Material.Wood, Color = barkCol, CanCollide = true })
 		blob(m, CFrame.new(base + out * reach * 0.8 + Vector3.new(0, 0.2, 0)), Vector3.new(2.6, 0.8, 2.6) * k, { Material = Enum.Material.Grass, Color = shade(Color3.fromRGB(70, 112, 52), rng, 0.08), CanCollide = false, CanQuery = false })
 	end
 	-- a few dead stubs on the bare lower trunk
@@ -2827,21 +2833,22 @@ function Models.giantMushroom(parent: Instance, base: Vector3, rng: Random, scal
 	blob(m, CFrame.new(mid:Lerp(top, 0.55)), Vector3.new(1.6, 0.25, 1.6) * k, { Material = Enum.Material.SmoothPlastic, Color = Color3.fromRGB(240, 236, 222), CanCollide = false })
 	local capR = rnd(rng, 3.2, 4.6) * k
 	local capCF = CFrame.lookAt(top, top + lean) * CFrame.Angles(-math.pi / 2, 0, 0)
-	local cap = blob(m, capCF * CFrame.new(0, 0.5 * k, 0), Vector3.new(capR * 2, capR * 0.85, capR * 2), { Name = "Cap", Material = Enum.Material.SmoothPlastic, Color = tint:Lerp(Color3.fromRGB(70, 74, 110), 0.5) })
-	cap:SetAttribute("GlowColor", tint)
-	CollectionService:AddTag(cap, "NightGlow")
+	-- a muted cap; after dusk only its spots glow, so the grove shimmers instead of blazing
+	local cap = blob(m, capCF * CFrame.new(0, 0.5 * k, 0), Vector3.new(capR * 2, capR * 0.85, capR * 2), { Name = "Cap", Material = Enum.Material.SmoothPlastic, Color = tint:Lerp(Color3.fromRGB(58, 56, 82), 0.68) })
 	blob(m, capCF * CFrame.new(0, -0.05 * k, 0), Vector3.new(capR * 1.8, capR * 0.25, capR * 1.8), { Material = Enum.Material.SmoothPlastic, Color = tint:Lerp(Color3.fromRGB(40, 36, 60), 0.7), CanCollide = false })
 	for _ = 1, rng:NextInteger(5, 9) do
 		local a, d = rnd(rng, 0, math.pi * 2), rnd(rng, 0.2, 0.75) * capR
 		local y = math.sqrt(math.max(0, 1 - (d / capR) ^ 2)) * capR * 0.42 + 0.5 * k
-		blob(m, capCF * CFrame.new(math.cos(a) * d, y, math.sin(a) * d), Vector3.new(0.6, 0.2, 0.6) * k * rnd(rng, 0.7, 1.4), { Material = Enum.Material.SmoothPlastic, Color = Color3.fromRGB(240, 246, 255), CanCollide = false, CanQuery = false })
+		local dot = blob(m, capCF * CFrame.new(math.cos(a) * d, y, math.sin(a) * d), Vector3.new(0.6, 0.2, 0.6) * k * rnd(rng, 0.7, 1.4), { Material = Enum.Material.SmoothPlastic, Color = Color3.fromRGB(226, 230, 236), CanCollide = false, CanQuery = false })
+		dot:SetAttribute("GlowColor", tint)
+		CollectionService:AddTag(dot, "NightGlow")
 	end
 	local l = Instance.new("PointLight")
 	l.Color = tint
-	l.Range = 10 * k
-	l.Brightness = 0.6
+	l.Range = 8 * k
+	l.Brightness = 0.3
 	l:SetAttribute("Day", 0)
-	l:SetAttribute("Night", 1.2)
+	l:SetAttribute("Night", 0.45)
 	CollectionService:AddTag(l, "NightLight")
 	l.Parent = cap
 	m.Parent = parent

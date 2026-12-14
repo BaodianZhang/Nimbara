@@ -24,8 +24,12 @@ local BANK = {
 	thunder = { ids = { 9120015808 }, vol = 0.7, pitch = { 1, 1.1 }, range = 260 },
 	debris = { ids = { 9118690667, 9125884777 }, vol = 0.6, pitch = { 0.9, 1.1 }, range = 90 },
 	-- movement
-	land = { ids = { 9113524237, 9113525643 }, vol = 0.35, pitch = { 1.25, 1.45 }, range = 40 },
-	step = { ids = { 9113524237, 9113525643 }, vol = 0.09, pitch = { 1.7, 2.0 }, range = 24 },
+	-- soft grass-and-earth footfalls, a cloth whump on take-off, a low body-fall on landing
+	land = { ids = { 9113479620 }, vol = 0.5, pitch = { 1.05, 1.25 }, range = 45 },
+	step = { ids = { 9120062862, 9120062994 }, vol = 0.32, pitch = { 1.15, 1.45 }, range = 26 },
+	jump = { ids = { 9113819357, 9113820124 }, vol = 0.28, pitch = { 1.1, 1.3 }, range = 30 },
+	-- a blade or a body driven into the ground: deep, crunchy rock-and-earth impact
+	smash = { ids = { 9118633669, 9118633682 }, vol = 0.85, pitch = { 0.8, 0.95 }, range = 120 },
 	-- monsters
 	boarGrunt = { ids = { 9117358258 }, vol = 0.9, pitch = { 0.8, 1.0 }, range = 90 },
 	bullBreath = { ids = { 9113630137, 9113629992, 9113630441, 9113629819 }, vol = 0.9, pitch = { 0.7, 0.85 }, range = 120 },
@@ -130,6 +134,7 @@ end
 -- a short, deep layered hit for big moments (boss slams, heavy crits)
 function Sfx.heavy(at: Vector3)
 	Sfx.play("slam", at)
+	Sfx.play("smash", at, 0.9)
 	Sfx.play("debris", at, 0.7)
 end
 

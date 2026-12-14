@@ -43,9 +43,24 @@ end
 local Ang = CFrame.Angles
 local SIDES = { { -1, "L" }, { 1, "R" } }
 
+-- Moves the whole body on top of where the server put it (bob, sway, lean), without fighting the
+-- server: a new server position becomes the base, our offset is laid over it each frame.
+local function bodyPose(a, root: BasePart, off: CFrame)
+	local cur = root.CFrame
+	if a.applied == nil or cur ~= a.applied then
+		a.base = cur
+	end
+	root.CFrame = a.base * off
+	a.applied = root.CFrame
+end
+-- where the server has the body (ignoring our own bob)
+local function basePos(a, root: BasePart): Vector3
+	return if a.base and root.CFrame == a.applied then a.base.Position else root.Position
+end
+
 -- how fast a monster is really moving over the ground (studs/s at scale 1), smoothed
 local function groundSpeed(a, m: Model, now: number): (number, number)
-	local pos = m.PrimaryPart.Position
+	local pos = basePos(a, m.PrimaryPart)
 	local dt = if a.lastT then math.clamp(now - a.lastT, 0, 0.1) else 0
 	local speed = if a.lastPos and dt > 0 then ((pos - a.lastPos) * Vector3.new(1, 0, 1)).Magnitude / dt else 0
 	a.lastPos, a.lastT = pos, now
@@ -123,10 +138,15 @@ local function animateMob(m: Model, now: number)
 			local stride = -side * math.sin(g) * 0.45 * move
 			setPose(a, "Claw" .. s[2], Ang(idle + stride + raise * 1.6 - rake * 1.1 + hurt * 0.5, 0, side * (0.08 * math.sin(t * 1.7) + raise * 0.5 + hurt * 0.8)))
 		end
+		-- the body: a springy bob on every step, a sway from foot to foot, hunched further forward
+		-- the faster it prowls; a slow breath when still; thrown back by a blow
+		local sc = m:GetScale()
+		local bob = (math.abs(math.sin(g)) - 0.5) * 0.22 * move + 0.05 * math.sin(t * 2.2) * (1 - move)
+		bodyPose(a, m.PrimaryPart, CFrame.new(0, bob * sc, 0) * Ang(-0.14 * move + hurt * 0.18, 0, math.sin(g) * 0.07 * move + hs * hurt * 0.08))
 	elseif m.Name == "Bramblehog" then
 		-- gait from how fast it is really moving: a plod, a trot, and a flat-out gallop on the charge
 		local root = m.PrimaryPart
-		local pos = root.Position
+		local pos = basePos(a, root)
 		local dt = if a.lastT then math.clamp(now - a.lastT, 0, 0.1) else 0
 		local speed = if a.lastPos and dt > 0 then ((pos - a.lastPos) * Vector3.new(1, 0, 1)).Magnitude / dt else 0
 		a.lastPos, a.lastT = pos, now
@@ -137,7 +157,9 @@ local function animateMob(m: Model, now: number)
 		local g = a.gait
 		local amp = math.clamp(v / 9, 0, 1) * 0.55 + math.clamp((v - 14) / 30, 0, 1) * 0.35
 		local gallop = math.clamp((v - 14) / 20, 0, 1)
-		local legs = { { "LegFL", 0 }, { "LegBR", 0.15 * gallop }, { "LegFR", math.pi - 0.6 * gallop }, { "LegBL", math.pi - 0.45 * gallop } }
+		-- a diagonal trot that breaks into a bounding gallop: at full tilt the front pair and the back
+		-- pair each land nearly together, half a stride apart, and the body rocks over them
+		local legs = { { "LegFL", 0 }, { "LegBR", (math.pi + 0.2) * gallop }, { "LegFR", math.pi + (0.35 - math.pi) * gallop }, { "LegBL", math.pi + 0.55 * gallop } }
 		for i, L in legs do
 			local ph = g + L[2]
 			local swing = math.sin(ph) * amp
@@ -161,20 +183,32 @@ local function animateMob(m: Model, now: number)
 		setPose(a, "Head", Ang(headX + hurt * 0.4, headY, headZ + hs * hurt * 0.25))
 		bristle = math.max(bristle, hurt)
 		setPose(a, "Spines", CFrame.new(0, 0.35 * bristle * sc, 0) * Ang(-0.22 * bristle + 0.03 * math.sin(t * 31) * bristle, 0, 0))
-		setPose(a, "Tail", Ang(0.25 * bristle + 0.1 * math.sin(t * 2), math.sin(t * (3 + v * 0.3)) * 0.45, 0))
+		setPose(a, "Tail", Ang(0.25 * bristle + 0.1 * math.sin(t * 2) + 0.5 * gallop, math.sin(t * (3 + v * 0.3)) * 0.45 * (1 - gallop * 0.6), 0))
+		-- the body: two little bobs per trotting stride, a rocking-horse pitch at the gallop, a
+		-- slow breath at rest; tensed low on the wind-up and kicked back by a blow
+		local trot = math.clamp(v / 9, 0, 1)
+		local bob = -math.cos(g * 2) * 0.12 * trot * (1 - gallop) + (math.abs(math.sin(g)) - 0.4) * 0.35 * gallop + 0.04 * math.sin(t * 1.8) * (1 - trot)
+		local pitch = math.sin(g) * 0.1 * gallop - 0.05 * gallop
+		local crouch = if wind > 0 and not striking then wind else 0
+		bodyPose(a, root, CFrame.new(0, (bob - 0.25 * crouch) * sc, 0) * Ang(pitch - 0.06 * crouch + hurt * 0.14, 0, math.sin(g) * 0.04 * trot * (1 - gallop) + hs * hurt * 0.06))
 	elseif m.Name == "Stormhorn" then
 		-- fists rise overhead with a roar, crash down on the strike, then the brute settles
 		local armX, squeeze, headX
+		-- wind-up: it hunches, draws both fists back low behind its hips and drops its head with a
+		-- shuddering growl; the strike swings them up and over into a two-fisted hammer blow
 		if striking then
-			if sp < 0.3 then
-				local k = ease(sp / 0.3)
-				armX, squeeze, headX = 2.5 - 2.95 * k, 1 - k, 0.5 - 0.85 * k
+			if sp < 0.22 then
+				local k = ease(sp / 0.22)
+				armX, squeeze, headX = -0.85 + 2.35 * k, 1 - k * 0.6, -0.3 + 0.55 * k
+			elseif sp < 0.42 then
+				local k = ease((sp - 0.22) / 0.2)
+				armX, squeeze, headX = 1.5 - 2.1 * k, 0.4 - 0.4 * k, 0.25 - 0.6 * k
 			else
-				local k = 1 - ease((sp - 0.3) / 0.7)
-				armX, squeeze, headX = -0.45 * k, 0, -0.35 * k
+				local k = 1 - ease((sp - 0.42) / 0.58)
+				armX, squeeze, headX = -0.6 * k, 0, -0.35 * k
 			end
 		else
-			armX, squeeze, headX = 2.5 * wind, wind, 0.5 * wind
+			armX, squeeze, headX = -0.85 * wind + 0.05 * math.sin(t * 30) * wind, wind, -0.3 * wind
 		end
 		-- a heavy, rolling stride; the great arms swing against the legs
 		local g, move = walkLegs(a, m, now, 4, 0.42, math.max(wind, if striking then 1 else 0))
@@ -184,6 +218,8 @@ local function animateMob(m: Model, now: number)
 			local stride = -side * math.sin(g) * 0.35 * move
 			setPose(a, "Arm" .. s[2], Ang(armX + idle + stride + hurt * 0.3, 0, side * (0.04 * math.sin(t * 1.1) - 0.3 * squeeze + hurt * 0.35)))
 		end
+		-- a heavy roll from leg to leg, leaning into the walk; breathing hard at rest
+		bodyPose(a, m.PrimaryPart, CFrame.new(0, ((math.abs(math.sin(g)) - 0.5) * 0.16 * move + 0.06 * math.sin(t * 1.4) * (1 - move)) * m:GetScale(), 0) * Ang(-0.08 * move + hurt * 0.1, 0, math.sin(g) * 0.06 * move + hs * hurt * 0.05))
 		local growl = if wind > 0 then 0.05 * math.sin(t * 40) * wind else 0
 		setPose(a, "Head", Ang(headX + 0.05 * math.sin(t * 1.4) + 0.06 * math.abs(math.sin(g)) * move + hurt * 0.4, 0.12 * math.sin(t * 0.5) * (1 - wind) * (1 - move) + 0.08 * math.sin(g) * move + hs * hurt * 0.2, growl))
 	else
@@ -204,17 +240,20 @@ local function animateMob(m: Model, now: number)
 			local y = 0
 			local z = side * 0.06 * math.sin(t * 0.9)
 			if act == "slam" then
+				-- both fists lift to shoulder height and draw apart as it crouches, trembling with
+				-- the strain; then they hammer down together
 				if ap < 1 then
 					local w = ease(ap)
-					x += 2.3 * w
-					z -= side * 0.35 * w
-					headX += 0.3 * w
+					local shake = 0.04 * math.sin(t * 38) * w
+					x += 1.25 * w + shake
+					z += side * 0.45 * w
+					headX -= 0.25 * w
 				else
-					local down = ease(after / 0.18)
+					local down = ease(after / 0.16)
 					local rec = ease((after - 0.7) / 0.6)
-					x += (2.3 - 1.6 * down) * (1 - rec)
-					z -= side * 0.35 * (1 - down)
-					headX += (0.3 - 0.55 * down) * (1 - rec)
+					x += (1.25 - 1.9 * down) * (1 - rec)
+					z += side * 0.45 * (1 - down) * (1 - rec)
+					headX += (-0.25 + 0.45 * down) * (1 - rec)
 				end
 			elseif act == "swipe" and side == a.side then
 				if ap < 1 then
@@ -347,6 +386,159 @@ local function chargeRing(pos: Vector3, radius: number, color: Color3, dur: numb
 	TweenService:Create(r, TweenInfo.new(dur, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Size = Vector3.new(0.15, 0.6, 0.6), Transparency = 0.2 }):Play()
 	Debris:AddItem(r, dur)
 end
+-- A danger marker on the ground: a dark scorch shows the whole area at once, a crisp segmented
+-- rim outlines it, warning dashes turn slowly round the rim, and a glowing fill swells from the
+-- centre - when the fill reaches the rim, the blow lands. The rim flares white for the last beat.
+local function telegraph(pos: Vector3, radius: number, dur: number, color: Color3?)
+	local col = color or Color3.fromRGB(255, 84, 60)
+	local g = groundBelow(pos + Vector3.new(0, 3, 0)) or pos
+	local base = CFrame.new(g + Vector3.new(0, 0.12, 0))
+	local flatDisc = Ang(0, 0, math.rad(90))
+	local shade = fxPart({ Shape = Enum.PartType.Cylinder, Material = Enum.Material.SmoothPlastic, Color = Color3.fromRGB(26, 10, 10), Transparency = 1, Size = Vector3.new(0.06, radius * 2, radius * 2), CFrame = base * flatDisc })
+	TweenService:Create(shade, TweenInfo.new(0.15), { Transparency = 0.6 }):Play()
+	local fill = fxPart({ Shape = Enum.PartType.Cylinder, Material = Enum.Material.Neon, Color = col, Transparency = 0.55, Size = Vector3.new(0.08, 0.2, 0.2), CFrame = base * CFrame.new(0, 0.03, 0) * flatDisc })
+	TweenService:Create(fill, TweenInfo.new(dur, Enum.EasingStyle.Linear), { Size = Vector3.new(0.08, radius * 2, radius * 2), Transparency = 0.35 }):Play()
+	local rim = {}
+	local n = math.clamp(math.floor(radius * 5), 20, 56)
+	local segLen = 2 * math.pi * radius / n * 0.8
+	for i = 0, n - 1 do
+		local a = (i + 0.5) / n * math.pi * 2
+		local p = g + Vector3.new(math.cos(a) * radius, 0.2, math.sin(a) * radius)
+		local seg = fxPart({ Color = col:Lerp(Color3.new(1, 1, 1), 0.25), Transparency = 1, Size = Vector3.new(0.22, 0.1, segLen), CFrame = CFrame.lookAt(p, p + Vector3.new(-math.sin(a), 0, math.cos(a))) })
+		TweenService:Create(seg, TweenInfo.new(0.12), { Transparency = 0.05 }):Play()
+		table.insert(rim, seg)
+	end
+	-- warning dashes pointing inward, circling the rim
+	local dashes = {}
+	for i = 0, 5 do
+		local d = fxPart({ Color = col, Transparency = 0.2, Size = Vector3.new(0.18, 0.08, math.min(1.6, radius * 0.25)) })
+		dashes[i] = d
+	end
+	task.spawn(function()
+		local t0 = os.clock()
+		while os.clock() - t0 < dur do
+			local t = os.clock() - t0
+			local spin = t * 0.9
+			for i, d in dashes do
+				local a = spin + i / 6 * math.pi * 2
+				local p = g + Vector3.new(math.cos(a), 0, math.sin(a)) * (radius - d.Size.Z * 0.6) + Vector3.new(0, 0.18, 0)
+				d.CFrame = CFrame.lookAt(p, Vector3.new(g.X, p.Y, g.Z))
+			end
+			if dur - t < 0.3 then
+				-- last beat: the rim flares white
+				local k = 1 - (dur - t) / 0.3
+				for _, seg in rim do
+					seg.Color = col:Lerp(Color3.new(1, 1, 1), 0.25 + 0.75 * k)
+				end
+			end
+			RunService.Heartbeat:Wait()
+		end
+		-- the blow: everything flashes and fades
+		for _, p in { shade, fill, table.unpack(rim) } do
+			TweenService:Create(p, TweenInfo.new(0.25), { Transparency = 1 }):Play()
+			Debris:AddItem(p, 0.3)
+		end
+		for _, d in dashes do
+			d:Destroy()
+		end
+		fill.Color = Color3.new(1, 1, 1)
+	end)
+end
+-- A charge lane: bright edges down both sides and chevrons racing along it toward where the beast
+-- will run, fading with the lane (which the server removes if the charge is called off)
+local function laneFx(a: Vector3, b: Vector3, width: number, dur: number, lane: Instance?)
+	local len = (b - a).Magnitude
+	if len < 1 then
+		return
+	end
+	local cf = CFrame.lookAt(a, b)
+	local col = Color3.fromRGB(255, 120, 80)
+	local parts = {}
+	-- a dark strip shows the whole path at once; a warm fill sweeps down it as the charge builds
+	local shade = fxPart({ Material = Enum.Material.SmoothPlastic, Color = Color3.fromRGB(30, 12, 10), Transparency = 1, Size = Vector3.new(width * 2, 0.05, len), CFrame = cf * CFrame.new(0, 0.02, -len / 2) })
+	TweenService:Create(shade, TweenInfo.new(0.15), { Transparency = 0.62 }):Play()
+	table.insert(parts, shade)
+	local fill = fxPart({ Color = col, Transparency = 0.6, Size = Vector3.new(width * 1.6, 0.06, 0.2), CFrame = cf * CFrame.new(0, 0.04, -0.1) })
+	TweenService:Create(fill, TweenInfo.new(dur, Enum.EasingStyle.Linear), { Size = Vector3.new(width * 1.6, 0.06, len), CFrame = cf * CFrame.new(0, 0.04, -len / 2), Transparency = 0.45 }):Play()
+	table.insert(parts, fill)
+	for s = -1, 1, 2 do
+		local edge = fxPart({ Color = col:Lerp(Color3.new(1, 1, 1), 0.3), Transparency = 0.1, Size = Vector3.new(0.18, 0.1, 0.2), CFrame = cf * CFrame.new(s * width, 0.06, -0.1) })
+		TweenService:Create(edge, TweenInfo.new(dur * 0.6, Enum.EasingStyle.Quad), { Size = Vector3.new(0.18, 0.1, len), CFrame = cf * CFrame.new(s * width, 0.06, -len / 2) }):Play()
+		table.insert(parts, edge)
+	end
+	local chevrons = {}
+	for i = 1, 3 do
+		local arms = {}
+		for s = -1, 1, 2 do
+			table.insert(arms, fxPart({ Color = col, Transparency = 0.15, Size = Vector3.new(0.2, 0.08, width * 0.9) }))
+		end
+		chevrons[i] = arms
+	end
+	task.spawn(function()
+		local t0 = os.clock()
+		while os.clock() - t0 < dur and (lane == nil or lane.Parent) do
+			local t = os.clock() - t0
+			for i, arms in chevrons do
+				local u = ((t * 1.6 + i / 3) % 1)
+				local reach = math.min(1, t / (dur * 0.6)) * len
+				local z = -u * reach
+				for k, arm in arms do
+					local s = if k == 1 then -1 else 1
+					arm.CFrame = cf * CFrame.new(s * width * 0.32, 0.08, z + width * 0.28) * Ang(0, s * math.rad(-50), 0)
+					arm.Transparency = 0.15 + u * 0.6
+				end
+			end
+			RunService.Heartbeat:Wait()
+		end
+		for _, arms in chevrons do
+			for _, arm in arms do
+				arm:Destroy()
+			end
+		end
+		for _, p in parts do
+			TweenService:Create(p, TweenInfo.new(0.2), { Transparency = 1 }):Play()
+			Debris:AddItem(p, 0.25)
+		end
+	end)
+end
+-- A sharp "!" over a monster's head the moment it commits to an attack (it pops in, then pulses)
+local function alert(m: Model, dur: number, color: Color3?)
+	local root = m.PrimaryPart
+	if not root then
+		return
+	end
+	local _, size = m:GetBoundingBox()
+	local bb = Instance.new("BillboardGui")
+	bb.Name = "Alert"
+	bb.Adornee = root
+	bb.AlwaysOnTop = true
+	bb.LightInfluence = 0
+	bb.MaxDistance = 90
+	bb.Size = UDim2.fromOffset(44, 44)
+	bb.StudsOffsetWorldSpace = Vector3.new(0, size.Y * 0.5 + 2.5, 0)
+	local t = Instance.new("TextLabel")
+	t.BackgroundTransparency = 1
+	t.AnchorPoint = Vector2.new(0.5, 0.5)
+	t.Position = UDim2.fromScale(0.5, 0.5)
+	t.Size = UDim2.fromScale(0.2, 0.2)
+	t.FontFace = Font.new("rbxasset://fonts/families/GothamSSm.json", Enum.FontWeight.Heavy)
+	t.TextScaled = true
+	t.Text = "!"
+	t.TextColor3 = color or Color3.fromRGB(255, 186, 60)
+	local st = Instance.new("UIStroke")
+	st.Color = Color3.fromRGB(60, 14, 8)
+	st.Thickness = 2.5
+	st.Parent = t
+	t.Parent = bb
+	bb.Parent = fxFolder
+	TweenService:Create(t, TweenInfo.new(0.16, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Size = UDim2.fromScale(1, 1) }):Play()
+	task.delay(math.max(0.2, dur - 0.25), function()
+		t.TextColor3 = Color3.fromRGB(255, 80, 60)
+		TweenService:Create(t, TweenInfo.new(0.25), { TextTransparency = 1, Size = UDim2.fromScale(1.4, 1.4) }):Play()
+		TweenService:Create(st, TweenInfo.new(0.25), { Transparency = 1 }):Play()
+		Debris:AddItem(bb, 0.3)
+	end)
+end
 local function brighten(m: Model, mult: number, dur: number)
 	for _, l in m:GetDescendants() do
 		if l:IsA("PointLight") then
@@ -413,13 +605,11 @@ local function windupFx(m: Model, dur: number)
 		return
 	end
 	local scale = m:GetScale()
+	alert(m, dur)
 	if m.Name == "Mistling" then
 		-- static crackles over its body and the core brightens as it charges
 		brighten(m, 3.5, dur)
-		local g = groundBelow(root.Position)
-		if g then
-			chargeRing(g, 3.2 * scale, VIOLET, dur)
-		end
+		telegraph(root.Position, 3.2 * scale + 2, dur, VIOLET)
 		task.spawn(function()
 			local t0 = os.clock()
 			while os.clock() - t0 < dur and root.Parent do
@@ -592,10 +782,7 @@ local function bossActFx(m: Model, act: string, dur: number, at: Vector3?)
 			Debris:AddItem(s, dur * 0.6 + 0.75)
 		end
 	elseif act == "swipe" and at then
-		local g = groundBelow(at)
-		if g then
-			chargeRing(g, 6, Color3.fromRGB(255, 150, 120), dur)
-		end
+		-- (the server marks the spot itself)
 	elseif act == "summon" then
 		-- violet storm rifts tear open around the Warden
 		for k = 0, 3 do
@@ -653,6 +840,9 @@ function MobFx.init(deps)
 	RunService.Stepped:Connect(stepAll)
 end
 MobFx.anim = animOf
+MobFx.telegraph = telegraph
+MobFx.lane = laneFx
+MobFx.alert = alert
 MobFx.windup = windupFx
 MobFx.strike = strikeFx
 MobFx.bossAct = bossActFx

@@ -25,6 +25,7 @@ local zone = {
 	radius = W.Radius,
 	safe = { center = CENTER + Vector3.new(CAMP.X, 0, CAMP.Y), radius = W.SafeRadius },
 	leash = 40, -- monsters led further than this from their den lose interest and go home
+	obstacles = {}, -- { at, r }: tree trunks monsters walk round
 }
 Combat.Zones.Wilds = zone
 
@@ -238,7 +239,9 @@ local function build()
 		if prng:NextNumber() < 0.35 + west * 0.5 + edge * 0.4 and clear(v, 14) and (v - HOLLOW).Magnitude > 32 then
 			table.insert(taken, v)
 			giants += 1
-			Models.redwood(decor, ground(v.X, v.Y), prng, if edge > 0.65 or west > 0.4 then prng:NextNumber(1, 1.3) else prng:NextNumber(0.8, 1.05))
+			local tree = Models.redwood(decor, ground(v.X, v.Y), prng, if edge > 0.65 or west > 0.4 then prng:NextNumber(1, 1.3) else prng:NextNumber(0.8, 1.05))
+			-- monsters steer round the trunk and its roots
+			table.insert(zone.obstacles, { at = CENTER + Vector3.new(v.X, 0, v.Y), r = (tree:GetAttribute("TrunkRadius") or 3) * 1.9 })
 		end
 		if tries % 30 == 0 then
 			task.wait()
@@ -292,7 +295,7 @@ local function build()
 			Models.giantMushroom(decor, ground(v.X, v.Y), prng, prng:NextNumber(0.7, 1.5))
 		end
 	end
-	for _ = 1, 40 do
+	for _ = 1, 22 do
 		local a, d = prng:NextNumber(0, math.pi * 2), prng:NextNumber(2, 36)
 		local v = HOLLOW + Vector2.new(math.cos(a) * d, math.sin(a) * d)
 		if v.Magnitude < R - 8 then

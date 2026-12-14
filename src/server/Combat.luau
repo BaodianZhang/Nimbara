@@ -698,14 +698,13 @@ local function laneAt(from: Vector3, to: Vector3, width: number, duration: numbe
 	lane.CanQuery = false
 	lane.CanTouch = false
 	lane.CastShadow = false
-	lane.Material = Enum.Material.Neon
-	lane.Color = Color3.fromRGB(255, 90, 60)
-	lane.Transparency = 0.75
+	-- invisible: clients draw the marker; this part only says the charge is still on
+	lane.Transparency = 1
 	lane.Size = Vector3.new(width * 2, 0.12, 0.2)
 	lane.CFrame = dirCF * CFrame.new(0, 0, -0.1)
 	lane.Parent = raidFolder
-	TweenService:Create(lane, TweenInfo.new(duration * 0.6, Enum.EasingStyle.Quad), { Size = Vector3.new(width * 2, 0.12, len), CFrame = dirCF * CFrame.new(0, 0, -len / 2) }):Play()
-	TweenService:Create(lane, TweenInfo.new(duration, Enum.EasingStyle.Linear), { Transparency = 0.45 }):Play()
+	-- clients add crisp edges and arrows racing down the lane
+	Remotes.Combat:FireAllClients("lane", fa, fb, width, duration, lane)
 	return lane
 end
 
@@ -735,6 +734,7 @@ local function stepCharge(e, now: number)
 	end
 	e.pos = Vector3.new(p.X, floatHeight(p, e.hover), p.Z)
 	e.root.CFrame = CFrame.lookAt(e.pos, e.pos + c.dir) * CFrame.Angles(-0.12, 0, 0)
+	e.yaw = math.atan2(-c.dir.X, -c.dir.Z)
 	if t >= 1 then
 		e.charging = nil
 		e.lunge = now
@@ -960,6 +960,24 @@ local function stepMob(e, dt: number, now: number)
 			end
 		end
 	end
+	-- and round tree trunks rather than through them: pushed out to the trunk's edge, losing the part
+	-- of their velocity that heads into it, so they slide round
+	local obstacles = e.zone.obstacles
+	if obstacles then
+		local er = e.radius or 2
+		for _, o in obstacles do
+			local d = flat(e.pos - o.at)
+			local room = o.r + er
+			if d.X * d.X + d.Z * d.Z < room * room then
+				local n = if d.Magnitude > 0.01 then d.Unit else Vector3.xAxis
+				e.pos = Vector3.new(o.at.X, e.pos.Y, o.at.Z) + n * room
+				local into = e.vel:Dot(n)
+				if into < 0 then
+					e.vel -= n * into
+				end
+			end
+		end
+	end
 	-- stay over the island
 	local zc, zr = e.zone.center, e.zone.radius
 	local fromCenter = flat(e.pos - zc)
@@ -996,9 +1014,18 @@ local function stepMob(e, dt: number, now: number)
 		local f = face.Unit * 2.2 * e.scale
 		local dy = ground(e.pos + f).Y - ground(e.pos - f).Y
 		local pitch = math.clamp(math.atan2(dy, 4.4 * e.scale), -0.5, 0.5)
-		local want = CFrame.lookAt(e.pos, e.pos + face) * CFrame.Angles(pitch, 0, 0)
-		local cur = e.root.CFrame
-		cf = CFrame.new(e.pos) * (cur - cur.Position):Lerp(want - want.Position, math.clamp(dt * (if def.poise then 5 else 9), 0, 1))
+		-- turn about the vertical only (blending whole rotations can roll a beast over the top when
+		-- it spins round), easing yaw and slope pitch separately
+		local k = math.clamp(dt * (if def.poise then 5 else 9), 0, 1)
+		local wantYaw = math.atan2(-face.X, -face.Z)
+		if not e.yaw then
+			local lv = e.root.CFrame.LookVector
+			e.yaw = math.atan2(-lv.X, -lv.Z)
+		end
+		local dYaw = (wantYaw - e.yaw + math.pi) % (2 * math.pi) - math.pi
+		e.yaw += dYaw * k
+		e.slope = (e.slope or 0) + (pitch - (e.slope or 0)) * k
+		cf = CFrame.new(e.pos) * CFrame.Angles(0, e.yaw, 0) * CFrame.Angles(e.slope, 0, 0)
 	end
 	if def.charge then
 		if e.lunge and now - e.lunge < 0.5 then
@@ -1007,11 +1034,11 @@ local function stepMob(e, dt: number, now: number)
 			cf *= CFrame.Angles(0.18 * math.sin(t * math.pi), 0, 0)
 		end
 	elseif def.poise then
-		-- brute: rears back onto its haunches, then crashes forward onto the marked ring
+		-- brute: hunches low and coils (fists drawn back), then lurches forward onto the marked ring
 		if e.windup then
 			local t = math.clamp((now - e.windup) / def.windup, 0, 1)
-			local lift = if def.ground then 0.9 else 2.2
-			cf *= CFrame.new(0, lift * t, 1.2 * t) * CFrame.Angles(0.45 * t, 0, 0)
+			local k = t * t * (3 - 2 * t)
+			cf *= CFrame.new(0, -0.5 * k * e.scale, 0.6 * k) * CFrame.Angles(-0.16 * k, 0, 0.03 * math.sin(now * 34) * k)
 		elseif e.lunge and now - e.lunge < 0.35 then
 			local t = (now - e.lunge) / 0.35
 			cf *= CFrame.new(0, -1.4 * math.sin(t * math.pi) * (if def.ground then 0.5 else 1), -1.5 * math.sin(t * math.pi)) * CFrame.Angles(-0.35 * math.sin(t * math.pi), 0, 0)
@@ -1218,14 +1245,9 @@ local function raidPlayers()
 	return list
 end
 
-function telegraphAt(pos: Vector3, radius: number, duration: number)
-	local t = Models.telegraph(raidFolder, ground(pos), radius)
-	t.Size = Vector3.new(0.12, 1, 1)
-	TweenService:Create(t, TweenInfo.new(duration, Enum.EasingStyle.Linear), { Size = Vector3.new(0.12, radius * 2, radius * 2), Transparency = 0.4 }):Play()
-	task.delay(duration + 0.15, function()
-		t:Destroy()
-	end)
-	return t
+-- danger markers are drawn by each client (smooth, detailed, timed to the blow)
+function telegraphAt(pos: Vector3, radius: number, duration: number, color: Color3?)
+	Remotes.Combat:FireAllClients("tele", ground(pos), radius, duration, color)
 end
 
 local function spawnBoss(summoner: Player)
@@ -1382,10 +1404,16 @@ local function stepBoss(b, dt: number, now: number)
 		end
 	end
 	local y = b.pos.Y -- (it walks on its legs now, no floating bob)
+	-- the slam: it sinks into a deep, braced crouch as it gathers itself (no leap), then drives its
+	-- whole weight down through both fists
 	if b.action == "slamRise" then
-		y += math.clamp((now - b.actionAt) / R.SlamTelegraph, 0, 1) * 4
+		local k = math.clamp((now - b.actionAt) / R.SlamTelegraph, 0, 1)
+		y -= 0.8 * math.sin(k * math.pi * 0.5)
 	elseif b.action == "slamDown" then
-		y += 4 * (1 - math.clamp((now - b.actionAt) / 0.18, 0, 1)) - 3 * math.clamp((now - b.actionAt) / 0.18, 0, 1)
+		local k = math.clamp((now - b.actionAt) / 0.18, 0, 1)
+		y -= 0.8 + 0.4 * k
+	elseif b.action == "recover" then
+		y -= 1.2 * (1 - math.clamp((now - b.actionAt) / 0.8, 0, 1))
 	end
 	local pos = Vector3.new(b.pos.X, y, b.pos.Z)
 	local look = if troot then flat(troot.Position - pos) else Vector3.zAxis
@@ -1566,7 +1594,8 @@ function Combat.travel(player: Player, dest, from)
 	if not char or not char.PrimaryPart then
 		return false, "No character"
 	end
-	if Combat.inCombat(player) then
+	-- (no wait inside a safe camp: you've already escaped the fight)
+	if Combat.inCombat(player) and not inSafe(char.PrimaryPart.Position) then
 		local msg = string.format("You're in a fight - portals open %ds after your last blow.", Combat.fightLockLeft(player))
 		Progress.notify(player, msg, "error")
 		return false, msg
