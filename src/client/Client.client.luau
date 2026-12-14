@@ -1752,7 +1752,13 @@ local playPose = Poses.play
 do -- (a block: this script is at Luau's limit of 200 top-level locals)
 	local Stance = require(script.Parent:WaitForChild("Stance"))
 	require(script.Parent:WaitForChild("MobBars")).init()
+	local studio = RunService:IsStudio()
 	RunService.PreSimulation:Connect(function(dt)
+		-- Studio checks only: workspace attribute AnimSlowmo (e.g. 0.1) slows every pose down
+		local slow = if studio then workspace:GetAttribute("AnimSlowmo") else nil
+		if type(slow) == "number" and slow > 0 then
+			dt *= slow
+		end
 		Stance.update(math.min(dt, 0.1), Poses)
 		Poses.step(math.min(dt, 0.1), function(char)
 			return char == player.Character and os.clock() < hitStopUntil
