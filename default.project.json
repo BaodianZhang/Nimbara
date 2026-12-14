@@ -13,9 +13,15 @@
       }
     },
     "StarterPlayer": {
+      "$properties": {
+        "LoadCharacterAppearance": false
+      },
       "StarterPlayerScripts": {
         "NimbaraClient": {
           "$path": "src/client"
+        },
+        "RbxCharacterSounds": {
+          "$path": "src/charsounds/RbxCharacterSounds.client.luau"
         }
       }
     }

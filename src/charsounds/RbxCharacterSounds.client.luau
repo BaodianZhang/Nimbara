@@ -1,0 +1,4 @@
+-- Replaces Roblox's default character sounds (the loud jump boing, the looping plastic footsteps,
+-- the landing slap). A script with this name in StarterPlayerScripts stops Roblox adding its own.
+-- Nimbara plays its own movement sounds instead: soft footsteps in time with the stride and a thud
+-- only on real drops (see NimbaraClient.Moves).

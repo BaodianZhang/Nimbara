@@ -83,6 +83,35 @@ local LIB = {
 		{ 0.84, { ry = 0.3, rp = 1.54, rr = -0.16, rt = -1.24, re = 0.01, xa = -1.08, xb = -0.03, ly = -0.46, lp = 0.76, lr = 0.69, le = 0.64, wx = -0.32, bx = -0.18, bd = 0.8, bf = 0.6, fl = 1.2, fr = -1 }, "out" },
 		{ 1, {} },
 	} },
+	-- Fists (blade sheathed): jab, cross, hook, uppercut from a raised guard
+	punch1 = { dur = 0.3, hit = 0.42, keys = {
+		{ 0, {} },
+		{ 0.25, { rp = 1.2, re = 2.1, ry = 0.35, lp = 1.25, le = 2.0, ly = -0.35, wy = 0.15, bd = 0.15, fl = 0.4, fr = -0.4 }, "out" },
+		{ 0.42, { rp = 1.2, re = 2.1, ry = 0.35, lp = 1.55, le = 0.1, ly = -0.1, wy = -0.35, bd = 0.18, bf = 0.15, fl = 0.55, fr = -0.45 }, "snap" },
+		{ 0.7, { rp = 1.2, re = 2.1, ry = 0.35, lp = 1.5, le = 0.3, ly = -0.12, wy = -0.3, bd = 0.18, bf = 0.15, fl = 0.55, fr = -0.45 }, "out" },
+		{ 1, {} },
+	} },
+	punch2 = { dur = 0.32, hit = 0.42, keys = {
+		{ 0, {} },
+		{ 0.25, { rp = 1.2, re = 2.1, ry = 0.35, lp = 1.25, le = 2.0, ly = -0.35, wy = -0.2, bd = 0.15, fl = 0.4, fr = -0.4 }, "out" },
+		{ 0.42, { rp = 1.55, re = 0.1, ry = 0.1, lp = 1.25, le = 2.0, ly = -0.35, wy = 0.45, bd = 0.18, bf = 0.3, fl = 0.6, fr = -0.5 }, "snap" },
+		{ 0.7, { rp = 1.5, re = 0.3, ry = 0.12, lp = 1.25, le = 2.0, ly = -0.35, wy = 0.4, bd = 0.18, bf = 0.3, fl = 0.6, fr = -0.5 }, "out" },
+		{ 1, {} },
+	} },
+	punch3 = { dur = 0.34, hit = 0.45, keys = {
+		{ 0, {} },
+		{ 0.25, { rp = 1.2, re = 2.1, ry = 0.35, lp = 1.35, le = 1.6, ly = 0.5, wy = 0.35, bd = 0.2, fl = 0.4, fr = -0.4 }, "out" },
+		{ 0.45, { rp = 1.2, re = 2.1, ry = 0.35, lp = 1.45, le = 1.6, ly = -0.6, wy = -0.5, bd = 0.22, bf = 0.15, fl = 0.5, fr = -0.45 }, "snap" },
+		{ 0.72, { rp = 1.2, re = 2.1, ry = 0.35, lp = 1.4, le = 1.6, ly = -0.55, wy = -0.45, bd = 0.22, bf = 0.15, fl = 0.5, fr = -0.45 }, "out" },
+		{ 1, {} },
+	} },
+	punch4 = { dur = 0.44, hit = 0.5, keys = {
+		{ 0, {} },
+		{ 0.3, { rp = 0.4, re = 2.0, ry = 0.2, lp = 1.25, le = 2.0, ly = -0.35, wy = -0.25, bd = 0.35, fl = 0.5, fr = -0.5 }, "out" },
+		{ 0.5, { rp = 2.3, re = 1.5, ry = 0.15, lp = 1.2, le = 2.0, ly = -0.35, wy = 0.3, wx = 0.15, bd = -0.05, bf = 0.25, fl = 0.6, fr = -0.5 }, "snap" },
+		{ 0.78, { rp = 2.2, re = 1.6, ry = 0.15, lp = 1.2, le = 2.0, ly = -0.35, wy = 0.28, wx = 0.12, bd = 0, bf = 0.25, fl = 0.6, fr = -0.5 }, "out" },
+		{ 1, {} },
+	} },
 	-- a quick downward cut (gathering)
 	chop = { dur = 0.36, hit = 0.45, keys = {
 		{ 0, {} },
@@ -177,8 +206,14 @@ local function holdFollowThrough(pose, extra: number)
 	for i = 1, #keys - 1 do
 		keys[i][1] *= k
 	end
+	-- the held key keeps drifting a little (the body settling after the cut) so the hold never
+	-- freezes dead still
 	local prev = keys[#keys - 1]
-	table.insert(keys, #keys, { (old + extra * 0.5) / new, prev[2], "smooth" })
+	local drift = {}
+	for f, v in prev[2] do
+		drift[f] = v * 0.9
+	end
+	table.insert(keys, #keys, { (old + extra * 0.5) / new, drift, "smooth" })
 	pose.dur = new
 	pose.timeScale = k -- the spin and the trail window keep their original timing
 	if pose.hit then
@@ -187,6 +222,13 @@ local function holdFollowThrough(pose, extra: number)
 end
 for _, id in { "slash1", "slash2", "slash3", "dashslash" } do
 	holdFollowThrough(LIB[id], 0.22)
+end
+for i = 1, 4 do
+	local pose = LIB["punch" .. i]
+	pose.fist = true
+	if i < 4 then
+		holdFollowThrough(pose, 0.2)
+	end
 end
 
 function Poses.dodge(fwd: number, side: number)
@@ -199,16 +241,23 @@ function Poses.dodge(fwd: number, side: number)
 	} }
 end
 
-function Poses.sample(pose, t: number)
+-- `base` (optional) fills the first and last keys: a move starts from and settles back into the
+-- held stance rather than the bare rest pose.
+local NONE = {}
+function Poses.sample(pose, t: number, base: any?)
 	local keys = pose.keys
+	local n = #keys
+	base = base or NONE
 	local out = {}
-	for i = 1, #keys - 1 do
+	for i = 1, n - 1 do
 		local k0, k1 = keys[i], keys[i + 1]
-		if t <= k1[1] or i == #keys - 1 then
+		if t <= k1[1] or i == n - 1 then
 			local ease = EASE[k1[3] or "smooth"] or smooth
 			local a = ease(math.clamp((t - k0[1]) / math.max(1e-3, k1[1] - k0[1]), 0, 1))
+			local b0 = if i == 1 then base else NONE
+			local b1 = if i + 1 == n then base else NONE
 			for _, f in FIELDS do
-				local v0, v1 = k0[2][f] or 0, k1[2][f] or 0
+				local v0, v1 = k0[2][f] or b0[f] or 0, k1[2][f] or b1[f] or 0
 				out[f] = v0 + (v1 - v0) * a
 			end
 			break
@@ -289,13 +338,16 @@ function Poses.apply(char: Model, s, w: number, legW: number, spin: number?)
 	if wrist then
 		wrist.Transform = wrist.Transform:Lerp(CFrame.Angles(s.xa, 0, s.xb), w)
 	end
+	-- lw (not a keyed field): how much of the left arm the pose takes (1 when missing), so a held
+	-- carry can leave the off arm to the walk and run cycle
+	local lw = w * (if s.lw == nil then 1 else s.lw)
 	if ls then
 		local cf = CFrame.Angles(0, s.ly, 0) * CFrame.Angles(s.lp, 0, s.lr)
-		ls.Transform = ls.Transform:Lerp(cf, w)
+		ls.Transform = ls.Transform:Lerp(cf, lw)
 	end
 	local lelb = joint(char, "LeftLowerArm", "LeftElbow")
 	if lelb then
-		lelb.Transform = lelb.Transform:Lerp(CFrame.Angles(s.le, 0, 0), w)
+		lelb.Transform = lelb.Transform:Lerp(CFrame.Angles(s.le, 0, 0), lw)
 	end
 	local waist = joint(char, "UpperTorso", "Waist")
 	if waist then
@@ -346,6 +398,25 @@ end
 -- onHit fires once when a clip passes its hit moment, so sounds, step-ins and impact effects land
 -- with the blade even through hit-stop.
 local clips: { [Model]: any } = {}
+-- Held poses under the clips (the client sets them: the sword carried behind you, the fighting
+-- stance near monsters): char -> { s = fields (+ lw), w = weight, legW = leg IK weight }. A clip
+-- blends over its character's rest pose and settles back into it.
+local rest: { [Model]: any } = setmetatable({}, { __mode = "k" })
+Poses.rest = rest
+local function overRest(r, s, w: number, legW: number)
+	local rw = r.w
+	local w2 = rw + (1 - rw) * w
+	if w2 < 1e-4 then
+		return s, w, legW
+	end
+	local out = {}
+	for _, f in FIELDS do
+		out[f] = ((r.s[f] or 0) * rw * (1 - w) + s[f] * w) / w2
+	end
+	local rlw = if r.s.lw == nil then 1 else r.s.lw
+	out.lw = (rlw * rw * (1 - w) + w) / w2
+	return out, w2, math.max(legW, r.legW * (1 - w))
+end
 local CROSSFADE = 0.09 -- seconds to blend from one clip into the next
 Poses.clips = clips
 Poses.onTrail = nil :: ((Model, boolean) -> ())?
@@ -379,6 +450,7 @@ end
 
 -- `frozen(char)` returns true while the character is held in hit-stop.
 function Poses.step(dt: number, frozen: (Model) -> boolean)
+	local posed = {}
 	for char, clip in clips do
 		if not frozen(char) then
 			clip.t += dt
@@ -401,7 +473,9 @@ function Poses.step(dt: number, frozen: (Model) -> boolean)
 				task.spawn(Poses.onHit, char, pose)
 			end
 		end
-		local s = Poses.sample(pose, t)
+		local r = rest[char]
+		local held = r and r.w > 0.001
+		local s = Poses.sample(pose, t, if held then r.s else nil)
 		local from = clip.from
 		local fade = if from then smooth(clip.t / CROSSFADE) else 1
 		local w = (if from then 1 else smooth(clip.t / 0.06)) * smooth((pose.dur - clip.t) / 0.14)
@@ -429,7 +503,17 @@ function Poses.step(dt: number, frozen: (Model) -> boolean)
 			spin = from.spin + (spin - from.spin) * fade
 		end
 		clip.last, clip.lastW, clip.lastLegW, clip.lastSpin = s, w, legW, spin
+		if held then
+			s, w, legW = overRest(r, s, w, legW)
+		end
 		Poses.apply(char, s, w, legW, spin)
+		posed[char] = true
+	end
+	-- held poses for characters with no clip running (including one that just ended)
+	for char, r in rest do
+		if not posed[char] and char.Parent and r.w > 0.001 then
+			Poses.apply(char, r.s, r.w, r.legW, 0)
+		end
 	end
 end
 

@@ -324,6 +324,15 @@ function Outfit.apply(char: Model, look, perks)
 	if decal then
 		decal.Transparency = 1
 	end
+	-- the default dynamic head paints its own smile into the mesh texture (and moves it with
+	-- FaceControls): clear both so only the chosen face shows
+	if H:IsA("MeshPart") and H.TextureID ~= "" then
+		H.TextureID = ""
+	end
+	local fc = H:FindFirstChildOfClass("FaceControls")
+	if fc then
+		fc:Destroy()
+	end
 	face(f, H, look.face)
 
 	-- hair: one colour of blocks

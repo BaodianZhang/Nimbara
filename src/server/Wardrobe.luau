@@ -127,15 +127,16 @@ function Wardrobe.load(player: Player)
 	refresh(player)
 end
 
--- Movement set: Roblox's own Rthro animation pack (free, made by Roblox for any game) in place of
--- the stiff classic one - a long-stride run with arm pump, a crouch-and-spring jump, a flailing
--- fall and a breathing idle. The Animate script reloads a set whenever its AnimationId changes.
+-- Movement set: Roblox's own free animation packs in place of the stiff classic one. The Rthro
+-- idle and walk, and the Ninja run, jump and fall: a low forward-leaning sprint with the arms swept
+-- back (the sword trails behind it), a tucked jump and a crouched fall. The Animate script reloads
+-- a set whenever its AnimationId changes.
 local MOVES = {
 	idle = { Animation1 = 2510196951, Animation2 = 2510197257 },
 	walk = { WalkAnim = 2510202577 },
-	run = { RunAnim = 2510198475 },
-	jump = { JumpAnim = 2510197830 },
-	fall = { FallAnim = 2510195892 },
+	run = { RunAnim = 656118852 },
+	jump = { JumpAnim = 656117878 },
+	fall = { FallAnim = 656115606 },
 	climb = { ClimbAnim = 2510192778 },
 	swim = { Swim = 2510199791 },
 	swimidle = { SwimIdle = 2510201162 },

@@ -394,7 +394,7 @@ local function damageEnemy(e, amount: number, player: Player, crit: boolean?)
 		return
 	end
 	amount = math.floor(amount + 0.5)
-	if e.def.dummy then
+	if e.def and e.def.dummy then
 		-- practice dummies show the numbers but pay nothing and never fall: they stuff themselves
 		-- back to full when emptied, and mend a few seconds after the last hit
 		e.hp -= amount
@@ -438,9 +438,9 @@ local function damageEnemy(e, amount: number, player: Player, crit: boolean?)
 	end
 end
 
-local function weaponDamage(player: Player): number
+local function weaponDamage(player: Player, fist: boolean?): number
 	local data = DataService.get(player)
-	local w = weaponOf(player)
+	local w = if fist then nil else weaponOf(player)
 	local base = if w then Config.Items[w].weapon else CC.FistDamage
 	return base * (1 + CC.DamagePerLevel * (data.skills.Combat.level - 1))
 end
@@ -495,7 +495,8 @@ function Combat.attack(player: Player, dir)
 		return false -- no fighting in the Sky Plaza
 	end
 	local now = os.clock()
-	autoDraw(player)
+	-- with the blade sheathed you fight with your fists: quick, short and weak
+	local fist = player:GetAttribute("Drawn") ~= true or weaponOf(player) == nil
 	local c = combo[player] or { n = 0, at = 0 }
 	local hitsInChain = #CC.ComboMult
 	local recovery = if c.n == hitsInChain then CC.FinisherRecovery else CC.SwingCooldown
@@ -511,12 +512,14 @@ function Combat.attack(player: Player, dir)
 	combo[player] = c
 	local finisher = c.n == hitsInChain
 	local spin = c.n == 3
-	local w = weaponOf(player)
-	local dmg = weaponDamage(player) * CC.ComboMult[c.n]
+	local w = if fist then nil else weaponOf(player)
+	local dmg = weaponDamage(player, fist) * CC.ComboMult[c.n]
 	local look = facing(root, dir)
-	local maxHits = (if w == "Voidrend" or w == "StormBlade" then 3 else 2) + (if finisher then 2 else 0)
+	local maxHits = if fist then 1 else (if w == "Voidrend" or w == "StormBlade" then 3 else 2) + (if finisher then 2 else 0)
+	local reach = if fist then CC.FistReach else CC.Reach + (if finisher then 2 else 0)
+	local cone = if fist then 0.3 elseif spin then -1.01 elseif finisher then -0.3 else 0.1
 	local hits = 0
-	for _, cand in enemiesNear(root.Position, CC.Reach + (if finisher then 2 else 0), look, if spin then -1.01 elseif finisher then -0.3 else 0.1) do
+	for _, cand in enemiesNear(root.Position, reach, look, cone) do
 		if hits >= maxHits then
 			break
 		end
@@ -527,11 +530,11 @@ function Combat.attack(player: Player, dir)
 	if hits > 0 then
 		fightAt[player] = now -- cutting trees doesn't lock the portals, fighting does
 	end
-	if hits == 0 and Combat.swingHook then
+	if hits == 0 and not fist and Combat.swingHook then
 		-- no monster in reach: the blade bites into the tree or rock ahead instead
 		Combat.swingHook(player, root, look, finisher)
 	end
-	Remotes.Combat:FireAllClients("swing", player, c.n)
+	Remotes.Combat:FireAllClients("swing", player, c.n, fist)
 	return true, hits, c.n
 end
 
@@ -1160,6 +1163,7 @@ local function spawnBoss(summoner: Player)
 	local now = os.clock()
 	boss = {
 		kind = "Boss",
+		def = { poise = true, knock = 0 }, -- (shared code reads a monster definition)
 		radius = 6,
 		model = m,
 		root = m.PrimaryPart,

@@ -1499,6 +1499,7 @@ local POSES = Poses.LIB
 local COMBO = Poses.COMBO
 for i = 1, COMBO do
 	POSES["slash" .. i].combo = i
+	POSES["punch" .. i].combo = i
 end
 POSES.dashslash.combo = 1 -- opens the chain out of a run
 local artPose = { bonk = "bonk", line = "plunge", ring = "prism", cone = "rift", chain = "invoke", storm = "invoke", void = "invoke" }
@@ -1516,11 +1517,16 @@ local function setTrail(char: Model, on: boolean)
 end
 Poses.onTrail = setTrail
 local playPose = Poses.play
-RunService.PreSimulation:Connect(function(dt)
-	Poses.step(math.min(dt, 0.1), function(char)
-		return char == player.Character and os.clock() < hitStopUntil
+do -- (a block: this script is at Luau's limit of 200 top-level locals)
+	local Stance = require(script.Parent:WaitForChild("Stance"))
+	require(script.Parent:WaitForChild("MobBars")).init()
+	RunService.PreSimulation:Connect(function(dt)
+		Stance.update(math.min(dt, 0.1), Poses)
+		Poses.step(math.min(dt, 0.1), function(char)
+			return char == player.Character and os.clock() < hitStopUntil
+		end)
 	end)
-end)
+end
 local function playSwing(p: Player)
 	playPose(p.Character, POSES.chop)
 end
@@ -1921,7 +1927,7 @@ Remotes.Combat.OnClientEvent:Connect(function(kind, a, b, c, d, e)
 		end
 	elseif kind == "swing" then
 		if a ~= player then
-			playPose(a.Character, POSES["slash" .. (b or 1)] or POSES.slash1)
+			playPose(a.Character, POSES[(if c then "punch" else "slash") .. (b or 1)] or POSES.slash1)
 		end
 	elseif kind == "dodge" then
 		if a ~= player then
@@ -2206,9 +2212,9 @@ Poses.onHit = function(char: Model, pose)
 	if not root or not pose.combo then
 		return
 	end
-	local finisher = pose.combo == COMBO
+	local finisher = pose.combo == COMBO and not pose.fist
 	local mine = char == player.Character
-	Sfx.play("swing", root, if mine then 1 else 0.6, if finisher then 0.85 elseif pose.combo == 3 then 1.15 else nil)
+	Sfx.play("swing", root, (if mine then 1 else 0.6) * (if pose.fist then 0.6 else 1), if pose.fist then 1.5 elseif finisher then 0.85 elseif pose.combo == 3 then 1.15 else nil)
 	if not mine then
 		return
 	end
@@ -2267,18 +2273,25 @@ local function attack()
 	comboN = comboN % COMBO + 1
 	lastAttack = now
 	nextAttack = now + (if comboN == COMBO then CC.FinisherRecovery else CC.SwingCooldown)
-	-- out of a run the chain opens with a lunging cut that carries the run's momentum
-	local fromRun = comboN == 1 and Moves.running
+	-- blade sheathed: fists (short, weak, never auto-draws). Out of a run the sword chain opens
+	-- with a lunging cut that carries the run's momentum.
+	local fist = player:GetAttribute("Drawn") ~= true
+	local fromRun = comboN == 1 and Moves.running and not fist
 	Moves.breakRun()
-	stepNext = if fromRun then 3.6 else STEP[comboN]
+	stepNext = if fromRun then 3.6 elseif fist then STEP[comboN] * 0.5 else STEP[comboN]
 	local root = rootOf(player)
 	local dir = root and root.CFrame.LookVector
 	if root then
 		-- a locked-on monster takes priority when it is close enough to swing at
 		local lockedOn = SwordArts.target()
-		local target = if lockedOn and (lockedOn.PrimaryPart.Position - root.Position).Magnitude < CC.Reach + 10 then lockedOn.PrimaryPart else softTarget(root, CC.Reach + 6)
+		local reach = if fist then CC.FistReach else CC.Reach
+		local target = if lockedOn and (lockedOn.PrimaryPart.Position - root.Position).Magnitude < reach + 10 then lockedOn.PrimaryPart else softTarget(root, reach + 6)
 		if not target then
-			local node = focusNode(root)
+			local node = if fist then nil else focusNode(root)
+			if fist and focusNode(root) and os.clock() - (script:GetAttribute("FistHintAt") or -99) > 6 then
+				script:SetAttribute("FistHintAt", os.clock()) -- (no spare top-level local)
+				toast("Draw your sword (R) to cut trees and rocks", "info")
+			end
 			if node and node.PrimaryPart then
 				stepNext = 0 -- cutting a tree or rock: plant your feet
 				local to = (node.PrimaryPart.Position - root.Position) * Vector3.new(1, 0, 1)
@@ -2304,7 +2317,7 @@ local function attack()
 			end
 		end
 	end
-	playPose(player.Character, if fromRun then POSES.dashslash else POSES["slash" .. comboN])
+	playPose(player.Character, if fromRun then POSES.dashslash elseif fist then POSES["punch" .. comboN] else POSES["slash" .. comboN])
 	task.spawn(call, "Attack", dir)
 end
 local function eat()
@@ -2512,7 +2525,9 @@ local function refreshCombat()
 		CombatContext.Enabled = armed and not building
 	end
 	combatPanel.Visible = on
-	abilityBar.Visible = on
+	-- the bar shows whenever the blade is out (dodge works anywhere you're armed; abilities and the
+	-- sword art only where there's fighting, and say so)
+	abilityBar.Visible = on or (armed and player:GetAttribute("Drawn") == true)
 	local input = UserInputService.PreferredInput
 	local touch = input == Enum.PreferredInput.Touch
 	local pad = input == Enum.PreferredInput.Gamepad
@@ -2541,6 +2556,7 @@ local function refreshCombat()
 end
 player:GetAttributeChangedSignal("InRaid"):Connect(refreshCombat)
 player:GetAttributeChangedSignal("Armed"):Connect(refreshCombat)
+player:GetAttributeChangedSignal("Drawn"):Connect(refreshCombat)
 UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(refreshCombat)
 Remotes.State.OnClientEvent:Connect(refreshCombat)
 
@@ -2730,6 +2746,7 @@ RunService.RenderStepped:Connect(function()
 	end
 	local now = os.clock()
 	local lvl = combatLevel()
+	local battle = inRaid()
 	for id, s in slots do
 		local def = nil
 		for _, a in Abilities do
@@ -2742,9 +2759,11 @@ RunService.RenderStepped:Connect(function()
 			local w = currentWeapon()
 			locked = not (w and Config.Arts[w])
 		end
+		local away = not locked and not battle and id ~= "Dodge"
+		locked = locked or away
 		s.lock.Visible = locked
 		if locked then
-			s.lock.Text = if id == "Art" then "No blade" else "Lv " .. def.level
+			s.lock.Text = if away then "In battle" elseif id == "Art" then "No blade" else "Lv " .. def.level
 			s.shade.Size = UDim2.fromScale(1, 1)
 			s.cd.Text = ""
 		else
@@ -2911,7 +2930,7 @@ do
 		end
 		since = 0
 		local root = rootOf(player)
-		local m = if root and not building and player:GetAttribute("Armed") == true then focusNode(root) else nil
+		local m = if root and not building and player:GetAttribute("Drawn") == true then focusNode(root) else nil
 		if m ~= focused then
 			focused = m
 			glow.Adornee = m

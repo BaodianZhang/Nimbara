@@ -120,6 +120,7 @@ local function bind(char: Model)
 	local lean, bank = 0, 0
 	local lastYaw = 0
 	local stepClock = 0
+	local footClock = 0
 	local baseRoot, baseWaist = CFrame.identity, CFrame.identity
 	local wroteRoot, wroteWaist = CFrame.identity, CFrame.identity
 	local conns = {}
@@ -223,6 +224,17 @@ local function bind(char: Model)
 		wroteWaist = CFrame.Angles(-lean + dip * 1.2, 0, 0) * baseWaist
 		rootJoint.Transform = wroteRoot
 		waist.Transform = wroteWaist
+
+		-- soft footsteps in time with the stride (about 0.31 s a step at a full run)
+		if grounded and speed > 3 and state ~= Enum.HumanoidStateType.Jumping then
+			footClock += dt * speed / 6.5
+			if footClock > 1 then
+				footClock = 0
+				ctx.Sfx.play("step", root, 0.6 + runBlend * 0.5)
+			end
+		else
+			footClock = 0.7 -- the first step after landing or starting comes quickly
+		end
 
 		-- running dust at each footfall's rhythm
 		if grounded and speed > 11 then
