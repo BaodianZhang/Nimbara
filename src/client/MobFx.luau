@@ -52,6 +52,16 @@ local function animateMob(m: Model, now: number)
 	end
 	local sp = if a.strikeAt then (now - a.strikeAt) / (a.strikeDur or 0.4) else 2
 	local striking = sp >= 0 and sp < 1
+	-- flinch: every blow snaps the head and limbs back for a moment (a fast rise, a quick settle)
+	local hp = m:GetAttribute("HP")
+	if a.hp and hp and hp < a.hp then
+		a.hurtAt = now
+		a.hurtSide = -(a.hurtSide or 1)
+	end
+	a.hp = hp
+	local since = if a.hurtAt then now - a.hurtAt else 9
+	local hurt = math.clamp(since * 25, 0, 1) * math.exp(-since * 7)
+	local hs = a.hurtSide or 1
 	if m.Name == "Dummy" then
 		-- rocks back on its post when struck, then wobbles to a stop like a sprung pole
 		local hp = m:GetAttribute("HP") or 0
@@ -68,13 +78,13 @@ local function animateMob(m: Model, now: number)
 		-- jaw gapes and claws rise through the wind-up, then the claws rake down and the jaw snaps shut
 		local raise = if striking then 1 - ease(sp * 1.6) else wind
 		local rake = if striking then math.sin(sp * math.pi) else 0
-		setPose(a, "Tail", Ang(math.sin(t * 2.6) * 0.22 + raise * 0.5, math.sin(t * 1.9) * 0.35, 0))
-		setPose(a, "Crown", Ang(-0.08 * math.sin(t * 3.1) - raise * 0.55, 0, 0))
-		setPose(a, "Jaw", Ang(-math.max(0, 0.08 + 0.05 * math.sin(t * 9) + raise * 0.65 - rake * 0.9), 0, 0))
+		setPose(a, "Tail", Ang(math.sin(t * 2.6) * 0.22 + raise * 0.5 - hurt * 0.7, math.sin(t * 1.9) * 0.35 + hs * hurt * 0.5, 0))
+		setPose(a, "Crown", Ang(-0.08 * math.sin(t * 3.1) - raise * 0.55 + hurt * 0.6, 0, hs * hurt * 0.25))
+		setPose(a, "Jaw", Ang(-math.max(0, 0.08 + 0.05 * math.sin(t * 9) + raise * 0.65 - rake * 0.9 + hurt * 0.55), 0, 0))
 		for _, s in SIDES do
 			local side = s[1]
 			local idle = math.sin(t * 2.2 + side) * 0.15
-			setPose(a, "Claw" .. s[2], Ang(idle + raise * 1.6 - rake * 1.1, 0, side * (0.08 * math.sin(t * 1.7) + raise * 0.5)))
+			setPose(a, "Claw" .. s[2], Ang(idle + raise * 1.6 - rake * 1.1 + hurt * 0.5, 0, side * (0.08 * math.sin(t * 1.7) + raise * 0.5 + hurt * 0.8)))
 		end
 	elseif m.Name == "Bramblehog" then
 		-- gait from how fast it is really moving: a plod, a trot, and a flat-out gallop on the charge
@@ -111,7 +121,8 @@ local function animateMob(m: Model, now: number)
 			headX = -0.3 * (1 - sp) + headX * sp
 			bristle = 1 - ease(sp)
 		end
-		setPose(a, "Head", Ang(headX, headY, headZ))
+		setPose(a, "Head", Ang(headX + hurt * 0.4, headY, headZ + hs * hurt * 0.25))
+		bristle = math.max(bristle, hurt)
 		setPose(a, "Spines", CFrame.new(0, 0.35 * bristle * sc, 0) * Ang(-0.22 * bristle + 0.03 * math.sin(t * 31) * bristle, 0, 0))
 		setPose(a, "Tail", Ang(0.25 * bristle + 0.1 * math.sin(t * 2), math.sin(t * (3 + v * 0.3)) * 0.45, 0))
 	elseif m.Name == "Stormhorn" then
@@ -131,10 +142,10 @@ local function animateMob(m: Model, now: number)
 		for _, s in SIDES do
 			local side = s[1]
 			local idle = 0.07 * math.sin(t * 1.4 + side * 0.8) * (1 - wind)
-			setPose(a, "Arm" .. s[2], Ang(armX + idle, 0, side * (0.04 * math.sin(t * 1.1) - 0.3 * squeeze)))
+			setPose(a, "Arm" .. s[2], Ang(armX + idle + hurt * 0.3, 0, side * (0.04 * math.sin(t * 1.1) - 0.3 * squeeze + hurt * 0.35)))
 		end
 		local growl = if wind > 0 then 0.05 * math.sin(t * 40) * wind else 0
-		setPose(a, "Head", Ang(headX + 0.05 * math.sin(t * 1.4), 0.12 * math.sin(t * 0.5) * (1 - wind), growl))
+		setPose(a, "Head", Ang(headX + 0.05 * math.sin(t * 1.4) + hurt * 0.4, 0.12 * math.sin(t * 0.5) * (1 - wind) + hs * hurt * 0.2, growl))
 	else
 		-- Gale Warden: the cloud mantle turns slowly, fists drift; moves come from bossAct
 		setPose(a, "Mantle", Ang(0, now * 0.4, 0) * Ang(0.04 * math.sin(t * 0.8), 0, 0.04 * math.cos(t * 0.8)))
@@ -184,7 +195,7 @@ local function animateMob(m: Model, now: number)
 			end
 			setPose(a, "Fist" .. s[2], Ang(x, y, z))
 		end
-		setPose(a, "Head", Ang(headX, headY, 0))
+		setPose(a, "Head", Ang(headX + hurt * 0.2, headY + hs * hurt * 0.15, 0))
 	end
 end
 

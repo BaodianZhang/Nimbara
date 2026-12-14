@@ -844,13 +844,24 @@ local function stepMob(e, dt: number, now: number)
 	if def.charge and e.windup then
 		goal = nil -- plants its hooves while it paws the ground
 	end
-	local speed = if not targetRoot then def.speed * 0.35 elseif e.circling then def.speed * 0.5 else def.speed
+	local speed = if not targetRoot then def.speed * 0.4 elseif e.circling then def.speed * 0.65 else def.speed
+	if targetRoot and not e.circling and def.dart then
+		-- quick hunters dart in from afar, then slow to a stalk inside striking distance
+		local d = flat(targetRoot.Position - e.pos).Magnitude
+		speed *= 1 + (def.dart - 1) * math.clamp((d - def.range - 4) / 8, 0, 1)
+	end
+	-- momentum: they speed up and slow down instead of snapping between still and full speed, and
+	-- ease into a stop at their goal
+	local want = Vector3.zero
 	if goal then
 		local to = flat(goal - e.pos)
-		if to.Magnitude > 0.05 then
-			e.pos += to.Unit * math.min(to.Magnitude, speed * dt)
+		local dist = to.Magnitude
+		if dist > 0.05 then
+			want = to.Unit * math.min(speed, dist * 5)
 		end
 	end
+	e.vel = (e.vel or Vector3.zero):Lerp(want, math.clamp(dt * (def.accel or 8), 0, 1))
+	e.pos += e.vel * dt
 	-- keep a little room between monsters so they never stack inside each other
 	for _, o in enemies do
 		if o ~= e and o.kind ~= "Boss" and o.zone == e.zone then
@@ -876,6 +887,14 @@ local function stepMob(e, dt: number, now: number)
 		face = flat(e.root.CFrame.LookVector)
 	end
 	local cf = if face.Magnitude > 0.1 then CFrame.lookAt(e.pos, e.pos + face) else CFrame.new(e.pos) * (e.root.CFrame - e.root.Position)
+	if not def.ground then
+		-- fliers dip their nose as they speed up and bank into turns (brutes only a little)
+		local lv = cf:VectorToObjectSpace(e.vel) / math.max(1, def.speed)
+		local k = if def.poise then 0.12 else 0.32
+		local tilt = Vector2.new(math.clamp(lv.Z, -1, 1) * k, math.clamp(-lv.X, -1, 1) * k * 1.2)
+		e.tilt = (e.tilt or Vector2.zero):Lerp(tilt, math.clamp(dt * 6, 0, 1))
+		cf *= CFrame.Angles(e.tilt.X, 0, e.tilt.Y)
+	end
 	if def.ground then
 		-- walkers follow the slope of the ground under them, and turn smoothly rather than snapping
 		local f = face.Unit * 2.2 * e.scale
