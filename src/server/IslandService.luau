@@ -104,8 +104,14 @@ local function sculpt(center: Vector3, radius: number, seed: number)
 end
 IslandService.sculpt = sculpt
 
-local function clearTerrain(center: Vector3)
-	Terrain:FillBlock(CFrame.new(center + Vector3.new(0, -60, 0)), Vector3.new(200, 200, 200), Enum.Material.Air)
+-- Wipes an island's terrain. A round wipe (just past the biggest island's rim) rather than a square
+-- one, so it never bites into a neighbouring island such as the Thornwild.
+local function clearTerrain(center: Vector3, square: boolean?)
+	if square then
+		Terrain:FillBlock(CFrame.new(center + Vector3.new(0, -60, 0)), Vector3.new(200, 200, 200), Enum.Material.Air)
+	else
+		Terrain:FillCylinder(CFrame.new(center + Vector3.new(0, -60, 0)), 200, 90, Enum.Material.Air)
+	end
 end
 
 local rayParams = RaycastParams.new()
@@ -822,7 +828,7 @@ end
 -- Central plaza where the game's spawn sits; the Hub module fills it with the shared attractions.
 function IslandService.buildPlaza()
 	local center = Vector3.new(0, Config.IslandTopY, 0)
-	clearTerrain(center)
+	clearTerrain(center, true)
 	sculpt(center, Config.Hub.Radius, 999)
 	local folder = Instance.new("Folder")
 	folder.Name = "Plaza"

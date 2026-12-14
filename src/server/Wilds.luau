@@ -15,8 +15,14 @@ local Combat = require(script.Parent.Combat)
 
 local Wilds = {}
 local W = Config.Wilds
-local CENTER = Vector3.new(-200, Config.IslandTopY, 40)
-local zone = { center = CENTER, radius = W.Radius }
+local CENTER = Vector3.new(-210, Config.IslandTopY, 40)
+-- the explorers' camp just inside the portal: a ring of ward stones monsters can't cross
+local CAMP = Vector2.new(0, -(W.Radius - 22))
+local zone = {
+	center = CENTER,
+	radius = W.Radius,
+	safe = { center = CENTER + Vector3.new(CAMP.X, 0, CAMP.Y), radius = W.SafeRadius },
+}
 Combat.Zones.Wilds = zone
 
 local Remotes
@@ -25,20 +31,26 @@ local rng = Random.new()
 
 -- landmarks (offsets from the centre). Shrines pay once each; caches rotate daily among the spots.
 local SHRINES = {
-	{ id = "Mossgate", at = Vector2.new(-34, 22) },
-	{ id = "Thornrise", at = Vector2.new(30, -26) },
-	{ id = "Stillwater", at = Vector2.new(14, 38) },
+	{ id = "Mossgate", at = Vector2.new(-58, 38) },
+	{ id = "Thornrise", at = Vector2.new(52, -45) },
+	{ id = "Stillwater", at = Vector2.new(20, 70) },
+	{ id = "Redwood Hollow", at = Vector2.new(-66, -40) },
 }
 local CACHE_SPOTS = {
-	{ at = Vector2.new(-42, -8), hint = "under the tallest oak on the west rim" },
-	{ at = Vector2.new(40, 10), hint = "past the broken pillars to the east" },
-	{ at = Vector2.new(-8, -42), hint = "near the cliff edge, south of the portal" },
-	{ at = Vector2.new(22, 30), hint = "between the pond and Stillwater shrine" },
-	{ at = Vector2.new(-24, 40), hint = "where the glowcaps crowd the north woods" },
-	{ at = Vector2.new(8, -14), hint = "in the bramble thicket by the dens" },
+	{ at = Vector2.new(-74, -12), hint = "under the tallest redwoods on the west rim" },
+	{ at = Vector2.new(74, 16), hint = "past the broken pillars to the east" },
+	{ at = Vector2.new(-42, -72), hint = "near the cliff edge, west of the camp" },
+	{ at = Vector2.new(28, 42), hint = "between the pond and Stillwater shrine" },
+	{ at = Vector2.new(-40, 72), hint = "where the glowcaps crowd the north woods" },
+	{ at = Vector2.new(14, -24), hint = "in the bramble thicket by the dens" },
 }
-local DENS = { Vector2.new(-18, -14), Vector2.new(20, -8), Vector2.new(-6, 18), Vector2.new(28, 24), Vector2.new(-30, 6), Vector2.new(8, -32), Vector2.new(-38, -28) }
-local POND = Vector2.new(24, 34)
+local DENS = {
+	Vector2.new(-31, -24), Vector2.new(34, -14), Vector2.new(-10, 31), Vector2.new(50, 38), Vector2.new(-52, 10),
+	Vector2.new(16, -50), Vector2.new(-64, -50), Vector2.new(72, -36), Vector2.new(-30, 70), Vector2.new(6, 78),
+	Vector2.new(78, 6), Vector2.new(-82, -8), Vector2.new(44, -64), Vector2.new(2, 4),
+}
+local POND = Vector2.new(46, 58)
+local PILLARS = Vector2.new(64, -4)
 
 local forage = {} -- [prompt] = { kind, model, ready }
 local dens = {} -- [i] = { e = enemy record?, at = respawn time }
@@ -60,65 +72,116 @@ local function near(v: Vector2, list, dist: number): boolean
 	return false
 end
 
+-- keep the camp and the trail from it into the island clear
+local function inCamp(v: Vector2, pad: number): boolean
+	return (v - CAMP).Magnitude < W.SafeRadius + pad
+end
+local function onTrail(v: Vector2, pad: number): boolean
+	return math.abs(v.X) < pad and v.Y < -6 and v.Y > CAMP.Y
+end
+
 ---------------------------------------------------------------------------------------------------
 -- The island
 local function build()
 	folder = Instance.new("Folder")
 	folder.Name = "Thornwild"
 	local T = workspace.Terrain
-	T:FillBlock(CFrame.new(CENTER + Vector3.new(0, -60, 0)), Vector3.new(170, 200, 170), Enum.Material.Air)
-	IslandService.sculpt(CENTER, W.Radius + 8, 7272)
+	local R = W.Radius
+	T:FillCylinder(CFrame.new(CENTER + Vector3.new(0, -70, 0)), 280, R + 22, Enum.Material.Air)
+	IslandService.sculpt(CENTER, R + 8, 7272)
 	local prng = Random.new(7373)
-	-- rolling ground: low grassy knolls and bare earth patches
-	for _ = 1, 9 do
-		local a, d = prng:NextNumber(0, math.pi * 2), prng:NextNumber(10, W.Radius - 10)
+	-- rolling ground: grassy knolls, bare earth and leaf litter under the big trees
+	for _ = 1, 20 do
+		local a, d = prng:NextNumber(0, math.pi * 2), prng:NextNumber(12, R - 12)
 		local v = Vector2.new(math.cos(a) * d, math.sin(a) * d)
-		if not near(v, SHRINES, 9) and not near(v, { POND }, 12) then
-			local r = prng:NextNumber(6, 10)
-			T:FillBall(CENTER + Vector3.new(v.X, Config.GroundOffset - r * 0.78, v.Y), r, Enum.Material.Grass)
+		if not near(v, SHRINES, 12) and not near(v, { POND }, 18) and not inCamp(v, 6) then
+			local r = prng:NextNumber(7, 13)
+			T:FillBall(CENTER + Vector3.new(v.X, Config.GroundOffset - r * 0.8, v.Y), r, Enum.Material.Grass)
 		end
 	end
-	for _ = 1, 7 do
-		local a, d = prng:NextNumber(0, math.pi * 2), prng:NextNumber(6, W.Radius - 8)
-		T:FillCylinder(CFrame.new(CENTER + Vector3.new(math.cos(a) * d, Config.GroundOffset - 0.8, math.sin(a) * d)), 2.4, prng:NextNumber(3, 5), Enum.Material.Ground)
+	for _ = 1, 16 do
+		local a, d = prng:NextNumber(0, math.pi * 2), prng:NextNumber(8, R - 8)
+		T:FillCylinder(CFrame.new(CENTER + Vector3.new(math.cos(a) * d, Config.GroundOffset - 0.8, math.sin(a) * d)), 2.4, prng:NextNumber(3, 6), Enum.Material.Ground)
+	end
+	for _ = 1, 22 do
+		local a, d = prng:NextNumber(0, math.pi * 2), prng:NextNumber(R * 0.5, R - 6)
+		T:FillCylinder(CFrame.new(CENTER + Vector3.new(math.cos(a) * d, Config.GroundOffset - 0.8, math.sin(a) * d)), 2.4, prng:NextNumber(5, 9), Enum.Material.LeafyGrass)
 	end
 	-- a still pond with a mud rim
 	local pc = CENTER + Vector3.new(POND.X, 0, POND.Y)
-	T:FillCylinder(CFrame.new(pc + Vector3.new(0, Config.GroundOffset - 0.8, 0)), 2.4, 8.5, Enum.Material.Mud)
-	T:FillBall(pc + Vector3.new(0, Config.GroundOffset + 1.5, 0), 7, Enum.Material.Air)
-	T:FillCylinder(CFrame.new(pc + Vector3.new(0, Config.GroundOffset - 2.2, 0)), 1.6, 6.2, Enum.Material.Water)
-	-- the path in from the portal
-	for k = 0, 6 do
-		T:FillCylinder(CFrame.new(CENTER + Vector3.new(0, Config.GroundOffset - 0.8, -W.Radius + 6 + k * 5)), 2.4, 3, Enum.Material.Ground)
+	T:FillCylinder(CFrame.new(pc + Vector3.new(0, Config.GroundOffset - 0.8, 0)), 2.4, 12, Enum.Material.Mud)
+	T:FillBall(pc + Vector3.new(0, Config.GroundOffset + 1.5, 0), 10, Enum.Material.Air)
+	T:FillCylinder(CFrame.new(pc + Vector3.new(0, Config.GroundOffset - 2.2, 0)), 1.6, 9, Enum.Material.Water)
+	-- the camp clearing and the trail from it into the island
+	T:FillCylinder(CFrame.new(CENTER + Vector3.new(CAMP.X, Config.GroundOffset - 0.8, CAMP.Y)), 2.4, 9, Enum.Material.Ground)
+	for k = 0, 16 do
+		local z = -(R - 6) + k * 5.5
+		T:FillCylinder(CFrame.new(CENTER + Vector3.new(math.sin(k * 0.7) * 2, Config.GroundOffset - 0.8, z)), 2.4, 3.2, Enum.Material.Ground)
 	end
 	local decor = Instance.new("Model")
 	decor.Name = "Decor"
-	-- dense old woods around the rim, thinning to glades in the middle
-	local trees = 0
-	for _ = 1, 140 do
-		if trees >= 30 then
+	-- the redwood forest: giants crowd the outer half of the island and thin to glades at its heart
+	local giants = {}
+	for tries = 1, 600 do
+		if #giants >= 46 then
 			break
 		end
-		local a, d = prng:NextNumber(0, math.pi * 2), W.Radius * math.sqrt(prng:NextNumber(0.12, 0.92))
+		local a, d = prng:NextNumber(0, math.pi * 2), R * math.sqrt(prng:NextNumber(0.14, 0.9))
 		local v = Vector2.new(math.cos(a) * d, math.sin(a) * d)
-		if not near(v, SHRINES, 8) and not near(v, CACHE_SPOTS, 5) and not near(v, DENS, 7) and not near(v, { POND }, 11) and math.abs(v.X) + math.max(0, -v.Y - 20) > 6 then
-			Models.tree(decor, ground(v.X, v.Y), prng)
-			trees += 1
+		if not near(v, giants, 13) and not near(v, SHRINES, 13) and not near(v, CACHE_SPOTS, 9) and not near(v, DENS, 10)
+			and not near(v, { POND }, 18) and not near(v, { PILLARS }, 16) and not inCamp(v, 6) and not onTrail(v, 9) then
+			table.insert(giants, v)
+			Models.redwood(decor, ground(v.X, v.Y), prng, if d > R * 0.6 then prng:NextNumber(1, 1.25) else prng:NextNumber(0.8, 1))
+		end
+		if tries % 40 == 0 then
+			task.wait()
 		end
 	end
-	for _ = 1, 70 do
-		local a, d = prng:NextNumber(0, math.pi * 2), W.Radius * math.sqrt(prng:NextNumber(0.02, 0.9))
+	-- younger broadleaf trees in the glades
+	local young = 0
+	for _ = 1, 200 do
+		if young >= 22 then
+			break
+		end
+		local a, d = prng:NextNumber(0, math.pi * 2), R * math.sqrt(prng:NextNumber(0.02, 0.5))
 		local v = Vector2.new(math.cos(a) * d, math.sin(a) * d)
-		if not near(v, SHRINES, 5) and not near(v, { POND }, 9) then
+		if not near(v, giants, 9) and not near(v, SHRINES, 8) and not near(v, CACHE_SPOTS, 5) and not near(v, DENS, 7)
+			and not near(v, { POND }, 14) and not inCamp(v, 3) and not onTrail(v, 6) then
+			table.insert(giants, v)
+			Models.tree(decor, ground(v.X, v.Y), prng)
+			young += 1
+		end
+	end
+	-- fallen giants
+	for _ = 1, 8 do
+		local a, d = prng:NextNumber(0, math.pi * 2), prng:NextNumber(R * 0.35, R * 0.85)
+		local v = Vector2.new(math.cos(a) * d, math.sin(a) * d)
+		if not near(v, SHRINES, 14) and not near(v, DENS, 10) and not near(v, CACHE_SPOTS, 10) and not inCamp(v, 10) and not onTrail(v, 14) and not near(v, { POND }, 20) then
+			Models.fallenLog(decor, ground(v.X, v.Y), prng)
+		end
+	end
+	task.wait()
+	-- the forest floor: ferns thick under the giants, bushes, flowers, stones and glowcaps
+	for _ = 1, 140 do
+		local a, d = prng:NextNumber(0, math.pi * 2), R * math.sqrt(prng:NextNumber(0.05, 0.93))
+		local v = Vector2.new(math.cos(a) * d, math.sin(a) * d)
+		if not onTrail(v, 3) and not near(v, { POND }, 12) and not near(v, SHRINES, 4) then
+			Models.fern(decor, ground(v.X, v.Y), prng)
+		end
+	end
+	for _ = 1, 140 do
+		local a, d = prng:NextNumber(0, math.pi * 2), R * math.sqrt(prng:NextNumber(0.02, 0.92))
+		local v = Vector2.new(math.cos(a) * d, math.sin(a) * d)
+		if not near(v, SHRINES, 5) and not near(v, { POND }, 12) and not onTrail(v, 3) and not inCamp(v, -8) then
 			local roll = prng:NextNumber()
-			local kind = if roll < 0.4 then "Bush" elseif roll < 0.62 then "Flowers" elseif roll < 0.82 then "Stones" else "Glowcaps"
+			local kind = if roll < 0.38 then "Bush" elseif roll < 0.58 then "Flowers" elseif roll < 0.78 then "Stones" else "Glowcaps"
 			Models.scenery(decor, kind, ground(v.X, v.Y), prng)
 		end
 	end
 	-- broken pillars of an older age to the east
-	for k = 0, 4 do
-		local v = Vector2.new(36 + prng:NextNumber(-4, 4), -6 + k * 6)
-		Models.ruinPillar(decor, ground(v.X, v.Y), prng, prng:NextNumber(3, 9))
+	for k = 0, 6 do
+		local v = PILLARS + Vector2.new(prng:NextNumber(-6, 6), -15 + k * 5)
+		Models.ruinPillar(decor, ground(v.X, v.Y), prng, prng:NextNumber(3, 11))
 	end
 	decor.Parent = folder
 	-- wayshrines
@@ -137,13 +200,13 @@ local function build()
 	local placed = {}
 	local function addForage(kind: string, count: number)
 		local n = 0
-		for _ = 1, 200 do
+		for _ = 1, 400 do
 			if n >= count then
 				break
 			end
-			local a, d = fr:NextNumber(0, math.pi * 2), fr:NextNumber(8, W.Radius - 6)
+			local a, d = fr:NextNumber(0, math.pi * 2), fr:NextNumber(10, R - 8)
 			local v = Vector2.new(math.cos(a) * d, math.sin(a) * d)
-			if not near(v, placed, 7) and not near(v, SHRINES, 7) and not near(v, { POND }, 10) then
+			if not near(v, placed, 9) and not near(v, SHRINES, 7) and not near(v, { POND }, 14) and not near(v, giants, 5) and not inCamp(v, 2) then
 				table.insert(placed, v)
 				local m = Models.forage(folder, kind, ground(v.X, v.Y), fr:NextInteger(1, 1e6))
 				local p = IslandService.prompt(m.PrimaryPart, "Forage", Config.Items[kind].name, 1.0, "Forage")
@@ -153,22 +216,35 @@ local function build()
 			end
 		end
 	end
-	addForage("Thornberry", 8)
-	addForage("Wildroot", 6)
-	-- the portal home, and a signpost with today's cache hint beside it
-	local rp = ground(0, -(W.Radius - 3))
+	addForage("Thornberry", 14)
+	addForage("Wildroot", 10)
+	-- the portal home at the island's south edge, and the camp just inside it
+	local rp = ground(0, -(R - 4))
 	local portal = Models.portal(folder, CFrame.lookAt(rp, Vector3.new(CENTER.X, rp.Y, CENTER.Z)), Color3.fromRGB(140, 230, 160), "Home Island")
 	local pp = IslandService.prompt(portal.PrimaryPart, "Travel", "Back to your island", 0, "Portal")
 	pp:SetAttribute("Dest", "Home")
 	pp:SetAttribute("From", "Wilds")
 	pp.MaxActivationDistance = 12
-	local sp = ground(-6, -(W.Radius - 10))
-	Models.signpost(folder, CFrame.lookAt(sp, Vector3.new(CENTER.X - 6, sp.Y, CENTER.Z - 100)), "The Thornwild")
-	local hp = ground(6, -(W.Radius - 10))
-	hintSign = Models.signpost(folder, CFrame.lookAt(hp, Vector3.new(CENTER.X + 6, hp.Y, CENTER.Z - 100)), "")
+	local cb = ground(CAMP.X + 5, CAMP.Y + 1)
+	Models.camp(folder, CFrame.lookAt(cb, Vector3.new(CENTER.X, cb.Y, CENTER.Z)))
+	local wr = Random.new(4242)
+	local campCenter = CENTER + Vector3.new(CAMP.X, 0, CAMP.Y)
+	for k = 0, 15 do
+		local a = k / 16 * math.pi * 2 + 0.1
+		local v = CAMP + Vector2.new(math.cos(a), math.sin(a)) * W.SafeRadius
+		if (v - Vector2.new(0, -(R - 4))).Magnitude > 7 and v.Magnitude < R - 2 then
+			Models.wardStone(folder, ground(v.X, v.Y), campCenter, wr)
+		end
+	end
+	local sp = ground(-7, CAMP.Y + 14)
+	Models.signpost(folder, CFrame.lookAt(sp, Vector3.new(CENTER.X - 7, sp.Y, CENTER.Z - 200)), "The Thornwild")
+	local hp = ground(7, CAMP.Y + 14)
+	hintSign = Models.signpost(folder, CFrame.lookAt(hp, Vector3.new(CENTER.X + 7, hp.Y, CENTER.Z - 200)), "")
+	local campSign = ground(-9, CAMP.Y - 2)
+	Models.signpost(folder, CFrame.lookAt(campSign, Vector3.new(CENTER.X + 30, campSign.Y, CENTER.Z + CAMP.Y - 2)), "Safe Camp")
 	Combat.destinations.Wilds = {
 		cf = CFrame.lookAt(rp + Vector3.new(0, 4, 7), Vector3.new(CENTER.X, rp.Y + 4, CENTER.Z)),
-		text = "The Thornwild. Find the old wayshrines, forage the bushes and dig up today's hidden cache - once you've brought down the huge Cache Warden that guards it. Beware the Bramblehogs - step out of their lane when they charge!",
+		text = "The Thornwild. Rest at the camp - nothing can hurt you inside the ward stones. Then head into the redwoods: find the old wayshrines, forage the bushes and dig up today's hidden cache once you've brought down the huge Cache Warden guarding it. Step out of a Bramblehog's lane when it charges!",
 	}
 	folder.Parent = workspace
 end

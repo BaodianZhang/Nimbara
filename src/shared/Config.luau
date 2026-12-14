@@ -212,8 +212,9 @@ Config.Arena = {
 -- The Thornwild: a wild, overgrown island off the plaza. Wayshrines pay once each when first found,
 -- forage bushes refill per server, one hidden cache per player per day, Bramblehogs roam.
 Config.Wilds = {
-	Radius = 58,
-	Bramblehogs = 7, -- kept alive in the wilds at once
+	Radius = 100,
+	Bramblehogs = 14, -- kept alive in the wilds at once
+	SafeRadius = 22, -- the ward-stone camp by the portal: monsters can't enter or hurt you inside
 	RespawnTime = 22,
 	WardenScale = 2.6, -- the Cache Warden: a huge Bramblehog guarding the daily cache
 	WardenHP = 1.8, -- x the size-scaled health (about 700)

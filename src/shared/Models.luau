@@ -2541,4 +2541,248 @@ function Models.ruinPillar(parent: Instance, base: Vector3, rng: Random, height:
 	return m
 end
 
+---------------------------------------------------------------------------------------------------
+-- Old-growth redwood: a towering, gently tapering red trunk on flared buttress roots, bare for its
+-- lower half, then tiers of drooping dark boughs that narrow to a spire. Players stand about a tenth
+-- of its height. Not choppable; the trunk collides, the foliage does not.
+function Models.redwood(parent: Instance, base: Vector3, rng: Random, scale: number?)
+	local k = scale or 1
+	local m = model("Redwood", nil)
+	local barkCol = shade(Color3.fromRGB(132, 66, 44), rng, 0.06)
+	local bark = { Material = Enum.Material.Wood, Color = barkCol }
+	local H = rnd(rng, 50, 70) * k
+	local r0 = rnd(rng, 2.6, 3.4) * k
+	local lean = Vector3.new(rnd(rng, -1, 1), 0, rnd(rng, -1, 1)) * k
+	local segs = 6
+	local pts = {}
+	for i = 0, segs do
+		local t = i / segs
+		local wob = if i > 0 and i < segs then Vector3.new(rnd(rng, -0.35, 0.35), 0, rnd(rng, -0.35, 0.35)) * k else Vector3.zero
+		pts[i] = base + Vector3.new(0, H * t, 0) + lean * (t * t) + wob
+	end
+	local function radiusAt(t: number): number
+		return r0 * (1 - 0.72 * t ^ 0.85)
+	end
+	for i = 1, segs do
+		local r = radiusAt((i - 1) / segs)
+		local a = pts[i - 1] - (if i == 1 then Vector3.new(0, 2, 0) else Vector3.zero)
+		local b = pts[i] + (pts[i] - pts[i - 1]).Unit * 0.4
+		local c = limb(m, a, b, r, bark)
+		if c then
+			c.Color = shade(barkCol, rng, 0.04)
+			c.CanCollide = i <= 3
+		end
+		if i < segs then
+			part(m, { Shape = Enum.PartType.Ball, Size = Vector3.one * (2 * radiusAt(i / segs) * 1.02), CFrame = CFrame.new(pts[i]), Material = bark.Material, Color = barkCol, CanCollide = false })
+		end
+	end
+	-- deep vertical furrows: darker strips down the lower trunk
+	local spin0 = rnd(rng, 0, math.pi * 2)
+	for j = 1, 5 do
+		local ang = spin0 + j / 5 * math.pi * 2
+		local out = Vector3.new(math.cos(ang), 0, math.sin(ang))
+		local len = H * rnd(rng, 0.28, 0.42)
+		limb(m, base + out * r0 * 0.93 + Vector3.new(0, 1, 0), pts[0]:Lerp(pts[segs], len / H) + out * radiusAt(len / H) * 0.9, 0.32 * k, { Material = Enum.Material.Wood, Color = shade(Color3.fromRGB(92, 44, 32), rng, 0.04), CanCollide = false, CanQuery = false })
+	end
+	-- buttress roots flaring into the ground
+	for j = 1, 6 do
+		local ang = spin0 + (j + 0.5) / 6 * math.pi * 2 + rnd(rng, -0.2, 0.2)
+		local out = Vector3.new(math.cos(ang), 0, math.sin(ang))
+		local reach = r0 * rnd(rng, 1.7, 2.3)
+		limb(m, base + out * r0 * 0.6 + Vector3.new(0, r0 * 1.3, 0), base + out * reach - Vector3.new(0, 0.6, 0), r0 * 0.42, { Material = Enum.Material.Wood, Color = barkCol, CanCollide = false })
+		blob(m, CFrame.new(base + out * reach * 0.8 + Vector3.new(0, 0.2, 0)), Vector3.new(2.6, 0.8, 2.6) * k, { Material = Enum.Material.Grass, Color = shade(Color3.fromRGB(70, 112, 52), rng, 0.08), CanCollide = false, CanQuery = false })
+	end
+	-- a few dead stubs on the bare lower trunk
+	for _ = 1, 3 do
+		local t = rnd(rng, 0.3, 0.48)
+		local ang = rnd(rng, 0, math.pi * 2)
+		local out = Vector3.new(math.cos(ang), rnd(rng, -0.1, 0.25), math.sin(ang)).Unit
+		local at = pts[0]:Lerp(pts[segs], t)
+		limb(m, at, at + out * (radiusAt(t) + rnd(rng, 1.5, 3) * k), 0.28 * k, { Material = Enum.Material.Wood, Color = Color3.fromRGB(86, 62, 48), CanCollide = false, CanQuery = false })
+	end
+	-- the crown: tiers of drooping boughs, widest low, narrowing to a spire
+	local leafCol = shade(Color3.fromRGB(48, 90, 52), rng, 0.05)
+	local leaf = { Material = Enum.Material.Grass, CanCollide = false, CanQuery = false, CanTouch = false }
+	local tiers = 7
+	for i = 0, tiers - 1 do
+		local t = 0.46 + i / tiers * 0.5
+		local at = pts[0]:Lerp(pts[segs], t) + lean * (t * t - t)
+		local span = (r0 * 3.2 + 3 * k) * (1 - (i / tiers) * 0.75)
+		local nb = if i < 4 then 4 else 3
+		local spin = rnd(rng, 0, math.pi * 2)
+		local tone = 0.8 + 0.3 * i / tiers
+		for j = 1, nb do
+			local ang = spin + j / nb * math.pi * 2 + rnd(rng, -0.3, 0.3)
+			local out = Vector3.new(math.cos(ang), 0, math.sin(ang))
+			local tip = at + out * span + Vector3.new(0, -span * 0.18, 0)
+			limb(m, at, tip, 0.3 * k, { Material = Enum.Material.Wood, Color = Color3.fromRGB(96, 56, 40), CanCollide = false, CanQuery = false })
+			local b = blob(m, CFrame.lookAt(at:Lerp(tip, 0.62), tip) * CFrame.Angles(math.rad(14), 0, 0), Vector3.new(span * 0.62, 2.4 * k, span * 0.95), leaf)
+			b.Color = shade(Color3.new(leafCol.R * tone, leafCol.G * tone, leafCol.B * tone), rng, 0.03)
+			b.Name = "Leaves"
+		end
+		local core = blob(m, CFrame.new(at + Vector3.new(0, 0.6 * k, 0)), Vector3.new(span * 0.9, 3 * k, span * 0.9), leaf)
+		core.Color = shade(Color3.new(leafCol.R * tone * 0.9, leafCol.G * tone * 0.9, leafCol.B * tone * 0.9), rng, 0.03)
+		core.Name = "Leaves"
+	end
+	local spire = pts[segs]
+	for j = 0, 2 do
+		local b = blob(m, CFrame.new(spire + Vector3.new(0, j * 2.2 * k, 0)), Vector3.new(3.4 - j, 3.2, 3.4 - j) * k, leaf)
+		b.Color = shade(leafCol, rng, 0.03)
+		b.Name = "Leaves"
+	end
+	m.Parent = parent
+	return m
+end
+
+-- Fern: a fountain of long arching fronds, for the forest floor.
+function Models.fern(parent: Instance, base: Vector3, rng: Random)
+	local m = model("Fern", nil)
+	local col = shade(Color3.fromRGB(84, 140, 62), rng, 0.08)
+	local s = rnd(rng, 0.8, 1.4)
+	local n = rng:NextInteger(6, 9)
+	local spin = rnd(rng, 0, math.pi * 2)
+	for j = 1, n do
+		local ang = spin + j / n * math.pi * 2 + rnd(rng, -0.2, 0.2)
+		local tilt = rnd(rng, 0.7, 1.1)
+		local cf = CFrame.new(base) * CFrame.Angles(0, ang, 0) * CFrame.Angles(-tilt, 0, 0) * CFrame.new(0, 0, -1.6 * s)
+		local f = blob(m, cf, Vector3.new(0.9 * s, 0.15, 3.4 * s), { Material = Enum.Material.Grass, Color = shade(col, rng, 0.05), CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false })
+		f.Name = "Leaves"
+	end
+	m.Parent = parent
+	return m
+end
+
+-- A fallen giant: a long mossy log on its side with a splintered end and a root plate.
+function Models.fallenLog(parent: Instance, base: Vector3, rng: Random)
+	local m = model("FallenLog", nil)
+	local len = rnd(rng, 16, 26)
+	local r = rnd(rng, 1.6, 2.3)
+	local yaw = rnd(rng, 0, math.pi * 2)
+	local dir = Vector3.new(math.cos(yaw), rnd(rng, -0.04, 0.04), math.sin(yaw))
+	local a = base + Vector3.new(0, r * 0.75, 0) - dir * len / 2
+	local b = a + dir * len
+	local bark = { Material = Enum.Material.Wood, Color = shade(Color3.fromRGB(110, 62, 44), rng, 0.05) }
+	limb(m, a, b, r, bark)
+	part(m, { Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.3, r * 1.9, r * 1.9), CFrame = CFrame.lookAt(b, b + dir) * CFrame.Angles(0, math.rad(90), 0), Material = Enum.Material.WoodPlanks, Color = Color3.fromRGB(196, 140, 96), CanCollide = false })
+	-- root plate torn up at the far end
+	for j = 1, 5 do
+		local ang = j / 5 * math.pi * 2
+		local off = (CFrame.lookAt(a, a + dir) * CFrame.Angles(0, 0, ang)).UpVector
+		limb(m, a, a - dir * rnd(rng, 0.5, 1.5) + off * r * rnd(rng, 1.6, 2.4), r * 0.3, bark)
+	end
+	for _ = 1, 5 do
+		local t = rnd(rng, 0.15, 0.95)
+		blob(m, CFrame.new(a:Lerp(b, t) + Vector3.new(0, r * 0.85, 0)), Vector3.new(rnd(rng, 2, 3.5), 0.6, rnd(rng, 1.6, 2.4)), { Material = Enum.Material.Grass, Color = shade(Color3.fromRGB(80, 124, 56), rng, 0.08), CanCollide = false, CanQuery = false })
+	end
+	m.Parent = parent
+	return m
+end
+
+-- The explorers' camp by the Thornwild portal: a crackling fire in a stone ring, log benches, a
+-- canvas tent, a supply crate and a lantern. `cf` is the fire pit, facing into the island.
+function Models.camp(parent: Instance, cf: CFrame)
+	local m = model("Camp", nil)
+	local stone = Color3.fromRGB(118, 114, 108)
+	local logCol = Color3.fromRGB(104, 70, 48)
+	local function at(x: number, y: number, z: number): Vector3
+		return (cf * CFrame.new(x, y, z)).Position
+	end
+	-- fire pit
+	for j = 0, 9 do
+		local a = j / 10 * math.pi * 2
+		blob(m, cf * CFrame.new(math.cos(a) * 2.3, 0.25, math.sin(a) * 2.3) * CFrame.Angles(0, a, 0), Vector3.new(1.2, 0.8, 1), { Material = Enum.Material.Slate, Color = shade(stone, Random.new(j), 0.08) })
+	end
+	part(m, { Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.2, 4, 4), CFrame = cf * CFrame.new(0, 0.02, 0) * CFrame.Angles(0, 0, math.rad(90)), Material = Enum.Material.Slate, Color = Color3.fromRGB(46, 40, 38), CanCollide = false })
+	for j = 0, 3 do
+		local a = j / 4 * math.pi * 2 + 0.4
+		limb(m, at(math.cos(a) * 1.4, 0.2, math.sin(a) * 1.4), at(math.cos(a) * 0.2, 1.6, math.sin(a) * 0.2), 0.22, { Material = Enum.Material.Wood, Color = Color3.fromRGB(70, 44, 30), CanCollide = false })
+	end
+	local core = part(m, { Name = "Fire", Size = Vector3.new(1.6, 0.4, 1.6), CFrame = cf * CFrame.new(0, 0.5, 0), Material = Enum.Material.Neon, Color = Color3.fromRGB(255, 140, 50), CanCollide = false, CanQuery = false, Transparency = 0.2 })
+	local fire = Instance.new("Fire")
+	fire.Size = 5
+	fire.Heat = 9
+	fire.Color = Color3.fromRGB(255, 150, 60)
+	fire.SecondaryColor = Color3.fromRGB(255, 70, 20)
+	fire.Parent = core
+	local light = Instance.new("PointLight")
+	light.Name = "FireLight"
+	light.Color = Color3.fromRGB(255, 170, 90)
+	light.Range = 28
+	light.Brightness = 1.6
+	light.Shadows = true
+	light.Parent = core
+	local emb = Instance.new("ParticleEmitter")
+	emb.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	emb.Color = ColorSequence.new(Color3.fromRGB(255, 180, 90), Color3.fromRGB(255, 90, 30))
+	emb.LightEmission = 1
+	emb.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.18), NumberSequenceKeypoint.new(1, 0) })
+	emb.Lifetime = NumberRange.new(1.2, 2.2)
+	emb.Rate = 8
+	emb.Speed = NumberRange.new(2, 4)
+	emb.SpreadAngle = Vector2.new(20, 20)
+	emb.Acceleration = Vector3.new(0.6, 0.5, 0)
+	emb.Parent = core
+	local smoke = Instance.new("ParticleEmitter")
+	smoke.Texture = "rbxasset://textures/particles/smoke_main.dds"
+	smoke.Color = ColorSequence.new(Color3.fromRGB(120, 116, 112))
+	smoke.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.75), NumberSequenceKeypoint.new(1, 1) })
+	smoke.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.5), NumberSequenceKeypoint.new(1, 5) })
+	smoke.Lifetime = NumberRange.new(3, 5)
+	smoke.Rate = 2
+	smoke.Speed = NumberRange.new(2, 3)
+	smoke.Acceleration = Vector3.new(0.4, 0.3, 0)
+	smoke.EmissionDirection = Enum.NormalId.Top
+	smoke.Parent = core
+	-- log benches around the fire
+	for j, a in { -0.5, 1.3, 2.9 } do
+		local c = at(math.cos(a) * 5.2, 0.55, math.sin(a) * 5.2)
+		local side = Vector3.new(-math.sin(a), 0, math.cos(a))
+		limb(m, c - side * 2.4, c + side * 2.4, 0.6, { Material = Enum.Material.Wood, Color = shade(logCol, Random.new(j), 0.06) })
+	end
+	-- the tent, behind the fire
+	local tcf = cf * CFrame.new(0, 0, 9) * CFrame.Angles(0, math.pi, 0)
+	local canvas = Color3.fromRGB(196, 174, 132)
+	for s = -1, 1, 2 do
+		part(m, { Size = Vector3.new(0.15, 4.4, 6), CFrame = tcf * CFrame.new(s * 1.55, 1.7, 0) * CFrame.Angles(0, 0, s * math.rad(38)), Material = Enum.Material.Fabric, Color = canvas })
+	end
+	part(m, { Size = Vector3.new(0.15, 0.15, 3.4), CFrame = tcf * CFrame.new(0, 3.5, -2.6) * CFrame.Angles(math.rad(90), 0, 0), Material = Enum.Material.Wood, Color = logCol })
+	limb(m, (tcf * CFrame.new(0, 0, -3.2)).Position, (tcf * CFrame.new(0, 3.6, -3.2)).Position, 0.12, { Material = Enum.Material.Wood, Color = logCol })
+	limb(m, (tcf * CFrame.new(0, 0, 3.2)).Position, (tcf * CFrame.new(0, 3.6, 3.2)).Position, 0.12, { Material = Enum.Material.Wood, Color = logCol })
+	limb(m, (tcf * CFrame.new(0, 3.55, -3.2)).Position, (tcf * CFrame.new(0, 3.55, 3.2)).Position, 0.1, { Material = Enum.Material.Wood, Color = logCol })
+	part(m, { Size = Vector3.new(2.2, 0.25, 5), CFrame = tcf * CFrame.new(0, 0.12, 0.2), Material = Enum.Material.Fabric, Color = Color3.fromRGB(150, 64, 54), CanCollide = false })
+	-- supply crate and a lantern on a post
+	part(m, { Size = Vector3.new(2, 1.6, 1.6), CFrame = cf * CFrame.new(5.5, 0.8, 6.5) * CFrame.Angles(0, 0.4, 0), Material = Enum.Material.WoodPlanks, Color = Color3.fromRGB(150, 110, 72) })
+	part(m, { Size = Vector3.new(1.3, 1, 1.1), CFrame = cf * CFrame.new(5.3, 2.1, 6.4) * CFrame.Angles(0, 0.9, 0), Material = Enum.Material.WoodPlanks, Color = Color3.fromRGB(140, 100, 66) })
+	local post = at(-5.5, 0, 6.5)
+	limb(m, post - Vector3.new(0, 0.5, 0), post + Vector3.new(0, 5, 0), 0.16, { Material = Enum.Material.Wood, Color = logCol })
+	limb(m, post + Vector3.new(0, 4.8, 0), post + Vector3.new(0.9, 4.8, 0), 0.08, { Material = Enum.Material.Wood, Color = logCol })
+	local lamp = part(m, { Size = Vector3.new(0.5, 0.7, 0.5), CFrame = CFrame.new(post + Vector3.new(0.9, 4.2, 0)), Material = Enum.Material.Neon, Color = Color3.fromRGB(255, 210, 130), CanCollide = false })
+	local ll = Instance.new("PointLight")
+	ll.Color = Color3.fromRGB(255, 200, 130)
+	ll.Range = 14
+	ll.Brightness = 0.9
+	ll.Parent = lamp
+	m.PrimaryPart = core
+	m.Parent = parent
+	return m
+end
+
+-- Ward stone: a short mossy standing stone with a softly glowing rune, ringing a safe camp.
+function Models.wardStone(parent: Instance, base: Vector3, face: Vector3, rng: Random)
+	local m = model("WardStone", nil)
+	local h = rnd(rng, 2.6, 3.6)
+	local cf = CFrame.lookAt(base, Vector3.new(face.X, base.Y, face.Z)) * CFrame.Angles(rnd(rng, -0.08, 0.08), 0, rnd(rng, -0.08, 0.08))
+	part(m, { Size = Vector3.new(1.5, h, 0.9), CFrame = cf * CFrame.new(0, h / 2 - 0.3, 0), Material = Enum.Material.Slate, Color = shade(Color3.fromRGB(120, 124, 120), rng, 0.06) })
+	part(m, { Size = Vector3.new(1.1, 0.7, 0.75), CFrame = cf * CFrame.new(0, h - 0.1, 0) * CFrame.Angles(0, 0, math.rad(90)), Material = Enum.Material.Slate, Color = shade(Color3.fromRGB(110, 114, 110), rng, 0.06) }, "WedgePart")
+	local rune = part(m, { Name = "Rune", Size = Vector3.new(0.5, 1.2, 0.05), CFrame = cf * CFrame.new(0, h * 0.55, -0.47), Material = Enum.Material.Neon, Color = Color3.fromRGB(140, 230, 200), CanCollide = false })
+	local l = Instance.new("PointLight")
+	l.Color = Color3.fromRGB(140, 230, 200)
+	l.Range = 7
+	l.Brightness = 0.7
+	l.Parent = rune
+	blob(m, cf * CFrame.new(0.3, 0.3, 0.1), Vector3.new(1.8, 0.6, 1.4), { Material = Enum.Material.Grass, Color = Color3.fromRGB(78, 122, 58), CanCollide = false, CanQuery = false })
+	m.Parent = parent
+	return m
+end
+
 return Models

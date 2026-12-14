@@ -66,6 +66,19 @@ local function inZone(pos: Vector3, zone): boolean
 	return flat(pos - zone.center).Magnitude < zone.radius + 6 and math.abs(pos.Y - zone.center.Y) < 60
 end
 
+-- Safe camps: a zone may carry `safe = { center, radius }`. Monsters can't step inside one, won't
+-- pick a target standing in it, and nothing hurts a player sheltering there.
+local function inSafe(pos: Vector3): boolean
+	for _, z in ZONES do
+		local s = z.safe
+		if s and flat(pos - s.center).Magnitude < s.radius and math.abs(pos.Y - s.center.Y) < 40 then
+			return true
+		end
+	end
+	return false
+end
+Combat.inSafe = inSafe
+
 local function inRaidZone(pos: Vector3): boolean
 	return inZone(pos, ZONES.Raid)
 end
@@ -283,6 +296,9 @@ local function hurtPlayer(player: Player, amount: number, from: Vector3?)
 			Remotes.Combat:FireClient(player, "perfect")
 		end
 		return
+	end
+	if inSafe(root.Position) then
+		return -- sheltering in a safe camp
 	end
 	lastHurt[player] = now
 	fightAt[player] = now
@@ -630,7 +646,7 @@ local function nearestPlayer(pos: Vector3, maxDist: number, zone)
 	local best, bestD = nil, maxDist
 	for _, p in Players:GetPlayers() do
 		local root = aliveRoot(p)
-		if root and inZone(root.Position, zone or ZONES.Raid) then
+		if root and inZone(root.Position, zone or ZONES.Raid) and not inSafe(root.Position) then
 			local d = (root.Position - pos).Magnitude
 			if d < bestD then
 				best, bestD = p, d
@@ -764,7 +780,7 @@ local function stepMob(e, dt: number, now: number)
 		Remotes.Combat:FireAllClients("shock", e.pos, 8)
 	end
 	local targetRoot = e.target and aliveRoot(e.target)
-	if not targetRoot or not inZone(targetRoot.Position, e.zone) or (targetRoot.Position - e.pos).Magnitude > e.aggro * (def.leash or 1.5) then
+	if not targetRoot or not inZone(targetRoot.Position, e.zone) or inSafe(targetRoot.Position) or (targetRoot.Position - e.pos).Magnitude > e.aggro * (def.leash or 1.5) then
 		e.target = nil
 		targetRoot = nil
 		local p = nearestPlayer(e.pos, e.aggro, e.zone)
@@ -900,6 +916,16 @@ local function stepMob(e, dt: number, now: number)
 	local fromCenter = flat(e.pos - zc)
 	if fromCenter.Magnitude > zr - 4 then
 		e.pos = zc + fromCenter.Unit * (zr - 4) + Vector3.new(0, e.pos.Y - zc.Y, 0)
+	end
+	-- and out of the safe camp
+	local safe = e.zone.safe
+	if safe then
+		local fromCamp = flat(e.pos - safe.center)
+		local keep = safe.radius + 2 + (e.scale or 1) * 1.5
+		if fromCamp.Magnitude < keep then
+			local dir = if fromCamp.Magnitude > 0.1 then fromCamp.Unit else Vector3.zAxis
+			e.pos = safe.center + dir * keep + Vector3.new(0, e.pos.Y - safe.center.Y, 0)
+		end
 	end
 	local bob = if def.ground then 0 else math.sin(now * (if def.poise then 1.2 else 2.2) + e.phase) * (if def.poise then 0.25 else 0.5)
 	local y = floatHeight(e.pos, e.hover) + bob
