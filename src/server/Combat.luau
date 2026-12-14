@@ -146,6 +146,10 @@ local function updateHeldWeapon(player: Player)
 	end
 	if want then
 		local w = Models.weapon(want)
+		local sc = char:GetScale() -- the blade matches the (smaller) body
+		if math.abs(sc - 1) > 0.001 then
+			w:ScaleTo(sc)
+		end
 		w:SetAttribute("Id", want)
 		w:SetAttribute("Drawn", drawn)
 		local grip = Instance.new("Motor6D")
@@ -153,11 +157,11 @@ local function updateHeldWeapon(player: Player)
 		grip.Part1 = w.PrimaryPart
 		if drawn then
 			grip.Part0 = hand
-			grip.C0 = CFrame.new(0, -0.25, -0.1) * CFrame.Angles(math.rad(-90), 0, 0)
+			grip.C0 = CFrame.new(Vector3.new(0, -0.25, -0.1) * sc) * CFrame.Angles(math.rad(-90), 0, 0)
 			grip.Parent = hand
 		else
 			grip.Part0 = torso
-			grip.C0 = CFrame.new(0.75, 0.85, 0.62) * CFrame.Angles(0, 0, math.rad(145))
+			grip.C0 = CFrame.new(Vector3.new(0.75, 0.85, 0.62) * sc) * CFrame.Angles(0, 0, math.rad(145))
 			grip.Parent = torso
 		end
 		w:PivotTo(grip.Part0.CFrame * grip.C0)

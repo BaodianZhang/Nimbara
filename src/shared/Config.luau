@@ -250,6 +250,13 @@ function Config.weekIndex(t: number?): number
 	return math.floor(((t or os.time()) - 4 * 86400) / (7 * 86400))
 end
 
+-- World scale: players (with their outfit and sword) are built at 1/1.7 size and the camera sits
+-- closer, so every building, tree, monster and island is 1.7x bigger next to you. Layouts, the build
+-- grid, parkour gaps and monster lanes keep their tuned sizes in studs.
+Config.PlayerScale = 1 / 1.7
+Config.WalkSpeed = 14
+Config.CameraZoom = 9 -- starting camera distance (studs) for the smaller player
+
 Config.Gather = {
 	-- hp = sword strikes with the starter blade (each tier above adds one point per strike); rich
 	-- nodes (sparkling) give double yield. A finisher (third hit of the combo) counts double.

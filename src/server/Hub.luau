@@ -62,6 +62,8 @@ local WATER = Color3.fromRGB(96, 178, 228)
 local GLOW = Color3.fromRGB(140, 225, 255)
 
 -- The Skywell: a tiered stone fountain with a hovering crystal that lights the plaza at night.
+-- the fountain's stone is a warm, mid-tone marble: pure white blew out in the midday sun
+local MARBLE, MARBLE_SHADE = Color3.fromRGB(196, 186, 170), Color3.fromRGB(176, 166, 152)
 local function buildSkywell(base: Vector3)
 	local m = model("Skywell")
 	local up = Vector3.yAxis
@@ -75,31 +77,35 @@ local function buildSkywell(base: Vector3)
 	local water = limb(m, base + up * 1.2, base + up * 1.55, 6.7, { Material = Enum.Material.Glass, Color = WATER, Transparency = 0.25, Reflectance = 0.1 })
 	water.CanCollide = false
 	-- fluted column with a bowl on top
-	limb(m, base + up * 1.3, base + up * 5.6, 1.05, { Material = Enum.Material.Marble, Color = Color3.fromRGB(236, 232, 226) })
+	limb(m, base + up * 1.3, base + up * 5.6, 1.05, { Material = Enum.Material.Marble, Color = MARBLE })
 	for k = 0, 7 do
 		local a = k / 8 * math.pi * 2
-		limb(m, base + Vector3.new(math.cos(a) * 1.0, 1.4, math.sin(a) * 1.0), base + Vector3.new(math.cos(a) * 1.0, 5.4, math.sin(a) * 1.0), 0.22, { Material = Enum.Material.Marble, Color = Color3.fromRGB(222, 218, 210) })
+		limb(m, base + Vector3.new(math.cos(a) * 1.0, 1.4, math.sin(a) * 1.0), base + Vector3.new(math.cos(a) * 1.0, 5.4, math.sin(a) * 1.0), 0.22, { Material = Enum.Material.Marble, Color = MARBLE_SHADE })
 	end
-	limb(m, base + up * 5.5, base + up * 6.1, 2.4, { Material = Enum.Material.Marble, Color = Color3.fromRGB(236, 232, 226) })
+	limb(m, base + up * 5.5, base + up * 6.1, 2.4, { Material = Enum.Material.Marble, Color = MARBLE })
 	local bowlWater = limb(m, base + up * 6.05, base + up * 6.2, 2.1, { Material = Enum.Material.Glass, Color = WATER, Transparency = 0.25 })
 	bowlWater.CanCollide = false
 	-- the crystal: a glowing core in a glass shell, hovering above the bowl
-	local crystal = blob(m, CFrame.new(base + up * 10), Vector3.new(2.2, 4.6, 2.2), { Name = "Crystal", Material = Enum.Material.Neon, Color = GLOW, CanCollide = false })
+	local crystal = blob(m, CFrame.new(base + up * 10), Vector3.new(2.2, 4.6, 2.2), { Name = "Crystal", Material = Enum.Material.Neon, Color = GLOW:Lerp(Color3.fromRGB(60, 110, 150), 0.45), Transparency = 0.2, CanCollide = false })
 	crystal:SetAttribute("Hover", true)
 	local shell = blob(m, CFrame.new(base + up * 10), Vector3.new(3, 5.6, 3), { Material = Enum.Material.Glass, Color = Color3.fromRGB(200, 240, 255), Transparency = 0.55, CanCollide = false })
 	shell:SetAttribute("Hover", true)
 	local light = Instance.new("PointLight")
 	light.Color = GLOW
-	light.Range = 30
-	light.Brightness = 1.4
+	light.Range = 20
+	light.Brightness = 0.5
 	light.Parent = crystal
+	-- dim by day, a proper beacon at night (Ambience drives NightLight-tagged lights)
+	light:SetAttribute("Day", 0.35)
+	light:SetAttribute("Night", 1.6)
+	game:GetService("CollectionService"):AddTag(light, "NightLight")
 	local motes = Instance.new("ParticleEmitter")
 	motes.Texture = "rbxasset://textures/particles/sparkles_main.dds"
 	motes.Color = ColorSequence.new(GLOW)
 	motes.LightEmission = 1
 	motes.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.35), NumberSequenceKeypoint.new(1, 0) })
 	motes.Lifetime = NumberRange.new(2, 3.5)
-	motes.Rate = 10
+	motes.Rate = 6
 	motes.Speed = NumberRange.new(1, 2.5)
 	motes.SpreadAngle = Vector2.new(180, 180)
 	motes.Parent = crystal
@@ -243,6 +249,10 @@ local function mannequin(parent: Instance, cf: CFrame, look)
 		end
 	end
 	Outfit.apply(rig, look, { premium = true, patron = true })
+	-- player-sized (see Config.PlayerScale), feet kept on the stand
+	local sc = Config.PlayerScale
+	rig:ScaleTo(sc)
+	rig:PivotTo(cf * CFrame.new(0, -(1 - sc) * 2.95, 0))
 	rig.Parent = parent
 	-- a stand under its feet
 	limb(parent, (cf * CFrame.new(0, -3.05, 0)).Position, (cf * CFrame.new(0, -2.85, 0)).Position, 1.3, { Material = Enum.Material.Wood, Color = Color3.fromRGB(92, 64, 44) })

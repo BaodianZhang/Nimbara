@@ -75,8 +75,17 @@ function Wardrobe.applyTo(player: Player, char: Model?)
 	if not char or not data then
 		return
 	end
+	-- the look is built for a full-size body: grow back for a moment, dress, then shrink again so
+	-- the new pieces scale with the body
+	local scale = char:GetScale()
+	if math.abs(scale - 1) > 0.001 then
+		char:ScaleTo(1)
+	end
 	Outfit.apply(char, data.look, Wardrobe.perks(player))
 	title(player, char)
+	if math.abs(scale - 1) > 0.001 then
+		char:ScaleTo(scale)
+	end
 end
 
 -- Wardrobe request: save and wear a new look. Locked choices quietly fall back to the default.
@@ -151,6 +160,12 @@ function Wardrobe.onCharacter(player: Player, char: Model)
 	char:WaitForChild("Head", 10)
 	Wardrobe.applyTo(player, char)
 	moveSet(char)
+	-- see Config.PlayerScale: a smaller you makes the whole world 1.7x bigger
+	char:ScaleTo(Config.PlayerScale)
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	if hum then
+		hum.WalkSpeed = Config.WalkSpeed
+	end
 end
 
 function Wardrobe.init()

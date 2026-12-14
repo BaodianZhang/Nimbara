@@ -172,13 +172,13 @@ local function bind(char: Model)
 		if wt ~= wroteWaist then
 			baseWaist = wt
 		end
-		wroteRoot = CFrame.new(0, dip, 0) * CFrame.Angles(0, 0, bank) * baseRoot
+		wroteRoot = CFrame.new(0, dip * char:GetScale(), 0) * CFrame.Angles(0, 0, bank) * baseRoot
 		wroteWaist = CFrame.Angles(-lean + dip * 1.2, 0, 0) * baseWaist
 		rootJoint.Transform = wroteRoot
 		waist.Transform = wroteWaist
 
 		-- running dust at each footfall's rhythm
-		if grounded and speed > 13 then
+		if grounded and speed > 11 then
 			stepClock += dt * speed / 14
 			if stepClock > 0.34 then
 				stepClock = 0
@@ -204,11 +204,23 @@ local function bind(char: Model)
 	end)
 end
 
+-- the player is smaller than the world (Config.PlayerScale): start the camera in close to match
+local function frameCamera()
+	local zoom = ctx.Config and ctx.Config.CameraZoom or 9
+	player.CameraMinZoomDistance = zoom
+	player.CameraMaxZoomDistance = zoom
+	task.wait(0.2)
+	player.CameraMinZoomDistance = 2
+	player.CameraMaxZoomDistance = 60
+end
+
 function Moves.init(c)
 	ctx = c
 	player.CharacterAdded:Connect(function(char)
 		task.spawn(bind, char)
+		task.spawn(frameCamera)
 	end)
+	task.spawn(frameCamera)
 	if player.Character then
 		task.spawn(bind, player.Character)
 	end

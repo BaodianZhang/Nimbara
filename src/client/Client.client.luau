@@ -666,8 +666,9 @@ local function startWardrobeCam()
 		t = math.min(1, t + dt * 3)
 		local look = root.CFrame.LookVector * Vector3.new(1, 0, 1)
 		local right = root.CFrame.RightVector
-		local target = root.Position + Vector3.new(0, 0.6, 0) + right * 2.2
-		local goal = CFrame.lookAt(target + look.Unit * 9 + Vector3.new(0, 1.2, 0), target)
+		local sc = player.Character:GetScale() -- frame the (smaller) body the same way
+		local target = root.Position + Vector3.new(0, 0.6, 0) * sc + right * 2.2 * sc
+		local goal = CFrame.lookAt(target + look.Unit * 9 * sc + Vector3.new(0, 1.2, 0) * sc, target)
 		cam.CFrame = cam.CFrame:Lerp(goal, t)
 	end)
 end
@@ -1958,7 +1959,7 @@ SwordArts.init({
 local Ambience = require(script.Parent.Ambience)
 Ambience.init()
 Sfx.init({ night = Ambience.night })
-require(script.Parent.Moves).init({ Sfx = Sfx, fxFolder = fxFolder, addShake = addShake })
+require(script.Parent.Moves).init({ Sfx = Sfx, fxFolder = fxFolder, addShake = addShake, Config = Config })
 -- sound cues for region and arena events (their visual effects live in WildsFx / ArenaFx)
 task.spawn(function()
 Remotes:WaitForChild("Wilds").OnClientEvent:Connect(function(kind, a)
