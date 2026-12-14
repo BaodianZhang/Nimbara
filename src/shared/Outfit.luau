@@ -52,8 +52,10 @@ Outfit.Face = { "Smile", "Happy", "Calm", "Cool", "Sleepy", "Wow" }
 Outfit.Hair = { "Short", "Long", "Tall", "Side", "Spiky", "Bald" }
 Outfit.Top = { "Tee", "Longsleeve", "Hoodie", "Tank" }
 Outfit.Pants = { "Trousers", "Shorts" }
-Outfit.Cape = { "None", "Aurora" }
+Outfit.Cape = { "None", "Aurora", "Mossweave" }
 Outfit.PatronOnly = { Aurora = true }
+-- found, not bought: each needs a secret (Config.Secrets) to be discovered
+Outfit.SecretOnly = { Mossweave = "Ring" }
 
 Outfit.Default = { skin = 3, face = "Smile", hair = "Short", hairColor = 2, top = "Tee", topColor = 4, pants = "Trousers", pantsColor = 10, cape = "None" }
 
@@ -68,16 +70,25 @@ Outfit.Order = {
 	{ key = "topColor", label = "Shirt colour", list = Outfit.Cloth },
 	{ key = "pants", label = "Pants", names = Outfit.Pants },
 	{ key = "pantsColor", label = "Pants colour", list = Outfit.Cloth },
-	{ key = "cape", label = "Patron cape", names = Outfit.Cape },
+	{ key = "cape", label = "Cape", names = Outfit.Cape },
 }
 
--- Is this choice locked behind a pass? Returns "premium", "patron" or nil.
+-- Is this choice locked? Returns "premium", "patron", "secret" or nil.
 function Outfit.lock(field, v): string?
 	if field.list then
 		local e = field.list[v]
 		return if type(e) == "table" and e.premium then "premium" else nil
 	end
-	return if Outfit.PatronOnly[v] then "patron" else nil
+	return if Outfit.PatronOnly[v] then "patron" elseif Outfit.SecretOnly[v] then "secret" else nil
+end
+
+-- perks: { premium, patron, secrets = { [id] = true } }
+function Outfit.unlocked(field, v, perks): boolean
+	local lock = Outfit.lock(field, v)
+	if lock == "secret" then
+		return perks.secrets ~= nil and perks.secrets[Outfit.SecretOnly[v]] == true
+	end
+	return lock == nil or perks[lock] == true
 end
 
 -- A clean copy of a look: unknown fields dropped, bad or locked values reset to the default.
@@ -91,8 +102,7 @@ function Outfit.sanitize(look, perks): { [string]: any }
 		local v = look[f.key]
 		local valid = if f.list then type(v) == "number" and v == math.floor(v) and f.list[v] ~= nil else type(v) == "string" and table.find(f.names, v) ~= nil
 		if valid then
-			local lock = Outfit.lock(f, v)
-			if lock == nil or (lock == "premium" and perks.premium) or (lock == "patron" and perks.patron) then
+			if Outfit.unlocked(f, v, perks) then
 				out[f.key] = v
 			end
 		end
@@ -346,6 +356,16 @@ function Outfit.apply(char: Model, look, perks)
 	if look.cape == "Aurora" then
 		local c = block(f, P.UpperTorso, CFrame.new(0, -0.75, 0.6) * CFrame.Angles(0.08, 0, 0), Vector3.new(1.9, 3, 0.12), Color3.fromRGB(40, 60, 120), Enum.Material.Fabric)
 		sparkle(c, ColorSequence.new(Color3.fromRGB(120, 255, 210), Color3.fromRGB(170, 120, 255)))
+	end
+	-- the Mossweave: a cape of living moss with leaves stitched in and fireflies drifting off it
+	if look.cape == "Mossweave" then
+		local moss = Color3.fromRGB(70, 110, 52)
+		local c = block(f, P.UpperTorso, CFrame.new(0, -0.75, 0.6) * CFrame.Angles(0.08, 0, 0), Vector3.new(1.9, 3, 0.12), moss, Enum.Material.Grass)
+		block(f, P.UpperTorso, CFrame.new(0, 0.62, 0.58), Vector3.new(2.1, 0.35, 0.3), Color3.fromRGB(96, 70, 44), Enum.Material.Wood)
+		for k, o in { Vector3.new(-0.6, -0.3, 0.68), Vector3.new(0.5, -1.1, 0.68), Vector3.new(-0.3, -1.9, 0.68), Vector3.new(0.65, 0.3, 0.68) } do
+			block(f, P.UpperTorso, CFrame.new(o) * CFrame.Angles(0, 0, k * 0.9), Vector3.new(0.45, 0.25, 0.05), Color3.fromRGB(120, 170, 70), Enum.Material.Grass)
+		end
+		sparkle(c, ColorSequence.new(Color3.fromRGB(210, 255, 140), Color3.fromRGB(255, 240, 150)))
 	end
 	f.Parent = char
 	return true

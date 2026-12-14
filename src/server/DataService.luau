@@ -58,6 +58,7 @@ function DataService.template()
 		home = { code = "" }, -- access code of the player's reserved island server
 		explore = { found = {}, count = 0, cacheDay = -1 }, -- wayshrines found (by id), daily cache
 		look = {}, -- Wardrobe choices (see shared Outfit); empty = the default look
+		secrets = {}, -- Config.Secrets found (by id)
 		longGrow = false, -- set each join from the Grow Lamp pass
 		lastSeen = os.time(),
 	}

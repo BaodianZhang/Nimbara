@@ -46,6 +46,12 @@ local function payout(player: Player, island, node, s)
 	local lvl = Progress.level(player, "Gathering")
 	local bonus = math.floor(lvl / 10)
 	local mult = if node.rich then 2 else 1
+	-- the Lucky Clover (a secret) now and then doubles a plain node too
+	local data = DataService.get(player)
+	local lucky = false
+	if mult == 1 and data and data.secrets and data.secrets.Lantern and rng:NextNumber() < Config.SecretLuck then
+		mult, lucky = 2, true
+	end
 	local perfectShare = s.perfects / math.max(1, s.strikes)
 	local extra = if perfectShare >= 0.5 then 1 else 0
 	local gains = {}
@@ -79,7 +85,7 @@ local function payout(player: Player, island, node, s)
 		Progress.addShards(player, 1)
 		table.insert(gains, "+1 Sky Shard")
 	end
-	Progress.notify(player, table.concat(gains, "   ") .. (if node.rich then "   (rich!)" else ""), "gain")
+	Progress.notify(player, table.concat(gains, "   ") .. (if node.rich then "   (rich!)" elseif lucky then "   (lucky clover!)" else ""), "gain")
 	Progress.addXP(player, "Gathering", cfg.xp + s.perfects * Config.Strike.PerfectXP)
 	burst(pos + Vector3.new(0, if node.kind == "Tree" then 6 else 1, 0), if node.kind == "Tree" then Color3.fromRGB(120, 190, 90) else Color3.fromRGB(180, 186, 200), 22)
 	IslandService.depleteNode(island, node)

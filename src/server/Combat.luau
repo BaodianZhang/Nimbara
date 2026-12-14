@@ -152,6 +152,25 @@ local function updateHeldWeapon(player: Player)
 		end
 		w:SetAttribute("Id", want)
 		w:SetAttribute("Drawn", drawn)
+		local data = DataService.get(player)
+		local base = w.PrimaryPart:FindFirstChildOfClass("Trail")
+		if base and data and data.secrets and data.secrets.Star then
+			-- Starlight (a secret): a second, longer trail of twinkling stars behind every cut
+			local st = Instance.new("Trail")
+			st.Name = "StarTrail"
+			st.Attachment0, st.Attachment1 = base.Attachment0, base.Attachment1
+			st.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+			st.TextureMode = Enum.TextureMode.Wrap
+			st.TextureLength = 1.2
+			st.LightEmission = 1
+			st.Lifetime = 0.45
+			st.MinLength = 0.05
+			st.FaceCamera = true
+			st.Color = ColorSequence.new(Color3.fromRGB(255, 250, 220), Color3.fromRGB(170, 200, 255))
+			st.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.05), NumberSequenceKeypoint.new(1, 1) })
+			st.Enabled = false -- the client lights it with the swing
+			st.Parent = w.PrimaryPart
+		end
 		local grip = Instance.new("Motor6D")
 		grip.Name = "WeaponGrip"
 		grip.Part1 = w.PrimaryPart
@@ -1634,6 +1653,16 @@ function Combat.init(remotes)
 end
 
 Combat.RaidCenter = RAID_CENTER
+Combat.RaidRadius = RAID_RADIUS
+-- rebuild the held blade (after a secret changes how it looks)
+function Combat.refreshWeapon(player: Player)
+	local char = player.Character
+	local w = char and char:FindFirstChild("Weapon")
+	if w then
+		w:Destroy()
+	end
+	updateHeldWeapon(player)
+end
 -- shared with the Sky Arena
 Combat.spawnEnemy = spawnEnemy
 Combat.inZone = inZone

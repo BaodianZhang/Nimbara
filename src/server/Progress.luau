@@ -40,6 +40,7 @@ local function snapshot(data)
 		shrines = data.explore and data.explore.count or 0,
 		found = data.explore and data.explore.found or {},
 		cacheDay = data.explore and data.explore.cacheDay or -1,
+		secrets = data.secrets or {},
 	}
 end
 

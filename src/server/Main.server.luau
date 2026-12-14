@@ -15,6 +15,7 @@ local World = require(script.Parent.World)
 local Arena = require(script.Parent.Arena)
 local Wilds = require(script.Parent.Wilds)
 local Wardrobe = require(script.Parent.Wardrobe)
+local Secrets = require(script.Parent.Secrets)
 
 -- Remotes ------------------------------------------------------------------------------------------
 local remotesFolder = ReplicatedStorage.Nimbara:FindFirstChild("Remotes")
@@ -57,6 +58,25 @@ if World.mode ~= "hub" then
 	Arena.init(Remotes)
 	Wilds.init(Remotes)
 end
+-- secrets: the plaza's where there is a plaza, the adventure ones on island servers
+local adventures = World.mode ~= "hub"
+Secrets.init(Remotes, {
+	skywell = Hub.Skywell,
+	summit = Hub.Summit,
+	spire = Hub.Spire,
+	wilds = if adventures then Wilds.Center else nil,
+	wildsRadius = Config.Wilds.Radius,
+	raid = if adventures then Combat.RaidCenter else nil,
+	raidRadius = Combat.RaidRadius,
+	islands = if adventures then workspace:FindFirstChild("Islands") else nil,
+	onFound = function(player: Player, id: string)
+		if id == "Nest" or id == "Ring" then
+			Wardrobe.applyTo(player) -- the title, and the cape is now allowed
+		elseif id == "Star" then
+			Combat.refreshWeapon(player)
+		end
+	end,
+})
 
 local function plazaSpawn(): CFrame
 	return CFrame.new(IslandService.groundAt(Vector3.new(0, Config.IslandTopY, 18)) + Vector3.new(0, 4, 0))
@@ -264,6 +284,7 @@ local function onCharacter(player: Player, char: Model)
 		char:PivotTo(cf)
 	end
 	Wardrobe.onCharacter(player, char)
+	Secrets.wisp(player, char)
 end
 
 local function onPlayerAdded(player: Player)
@@ -359,7 +380,7 @@ end)
 --   "call", module, fn, ...  -> module[fn](firstPlayer, ...)
 --   "get", "a.b.c" / "set", "a.b.c", value -> read/write the first player's save data
 if game:GetService("RunService"):IsStudio() then
-	local modules = { Wardrobe = Wardrobe, Gameplay = Gameplay, IslandService = IslandService, Progress = Progress, DataService = DataService, Combat = Combat, Crafting = Crafting, Harvest = Harvest, Hub = Hub, Arena = Arena, Wilds = Wilds }
+	local modules = { Wardrobe = Wardrobe, Gameplay = Gameplay, IslandService = IslandService, Progress = Progress, DataService = DataService, Combat = Combat, Crafting = Crafting, Harvest = Harvest, Hub = Hub, Arena = Arena, Wilds = Wilds, Secrets = Secrets }
 	local hook = Instance.new("BindableFunction")
 	hook.Name = "NimbaraDebug"
 	hook.OnInvoke = function(op, a, b, ...)

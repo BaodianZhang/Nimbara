@@ -356,6 +356,11 @@ local function harvest(player: Player, island, idx: number)
 		quality = "Silver"
 		n = math.floor(n * F.SilverMult + 0.5)
 	end
+	local pdata = DataService.get(player)
+	local lucky = pdata ~= nil and pdata.secrets ~= nil and pdata.secrets.Lantern == true and rng:NextNumber() < Config.SecretLuck
+	if lucky then
+		n *= 2 -- the Lucky Clover (a secret)
+	end
 	local got = Progress.addItem(player, st.c, n)
 	island.data.island.plots[tostring(idx)] = nil
 	island.data.stats.harvested += 1
@@ -363,7 +368,7 @@ local function harvest(player: Player, island, idx: number)
 	refreshPlot(island, idx, true)
 	Progress.addXP(player, "Farming", def.xp + (if quality == "Golden" then def.xp else 0))
 	Progress.challenge(player, "harvest", 1)
-	Progress.notify(player, string.format("%s+%d %s", if quality ~= "" then quality .. " harvest!  " else "", got, Config.Items[st.c].name), if quality == "Golden" then "reward" else "gain")
+	Progress.notify(player, string.format("%s%s+%d %s", if lucky then "Lucky clover!  " else "", if quality ~= "" then quality .. " harvest!  " else "", got, Config.Items[st.c].name), if quality == "Golden" then "reward" else "gain")
 end
 
 -- Waters every thirsty growing plot (a quick lap of the farm), used by the farm menu button.

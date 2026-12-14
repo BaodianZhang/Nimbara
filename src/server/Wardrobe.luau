@@ -39,7 +39,8 @@ function Wardrobe.owns(player: Player, id: string): boolean
 end
 
 function Wardrobe.perks(player: Player)
-	return { premium = Wardrobe.owns(player, "WardrobePlus"), patron = Wardrobe.owns(player, "SkyPatron") }
+	local data = DataService.get(player)
+	return { premium = Wardrobe.owns(player, "WardrobePlus"), patron = Wardrobe.owns(player, "SkyPatron"), secrets = data and data.secrets or {} }
 end
 
 local function title(player: Player, char: Model)
@@ -48,7 +49,10 @@ local function title(player: Player, char: Model)
 	if old then
 		old:Destroy()
 	end
-	if not head or not Wardrobe.owns(player, "SkyPatron") then
+	local data = DataService.get(player)
+	local patron = Wardrobe.owns(player, "SkyPatron")
+	local cloud = data and data.secrets and data.secrets.Nest
+	if not head or not (patron or cloud) then
 		return
 	end
 	local bb = Instance.new("BillboardGui")
@@ -62,8 +66,8 @@ local function title(player: Player, char: Model)
 	t.Size = UDim2.fromScale(1, 1)
 	t.FontFace = Font.new("rbxasset://fonts/families/BuilderSans.json", Enum.FontWeight.Bold)
 	t.TextScaled = true
-	t.Text = "Sky Patron"
-	t.TextColor3 = Color3.fromRGB(255, 214, 110)
+	t.Text = if patron then "Sky Patron" else "Cloudwalker"
+	t.TextColor3 = if patron then Color3.fromRGB(255, 214, 110) else Color3.fromRGB(196, 230, 255)
 	t.TextStrokeTransparency = 0.4
 	t.Parent = bb
 	bb.Parent = head

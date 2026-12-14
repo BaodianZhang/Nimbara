@@ -453,6 +453,17 @@ Config.Hub = {
 	Starfall = { every = 10 * 60, duration = 50, interval = 1.1, coins = { 4, 9 }, shardChance = 0.04 },
 }
 
+-- Secrets: hidden finds around the world. Each one is found once and unlocks something for good -
+-- never coins or shards. The Skills page lists them, with a hint for those still hidden.
+Config.Secrets = {
+	{ id = "Wish", name = "The Skywell's Wish", hint = "The plaza fountain keeps a wish for whoever visits it under the stars.", reward = "Sky Wisp: a little light that follows you everywhere" },
+	{ id = "Nest", name = "The Cloud Nest", hint = "Beyond the Summit Bell of the Cloudhop Climb, something nests on a lonely cloud.", reward = "The Cloudwalker title above your head" },
+	{ id = "Ring", name = "The Fairy Ring", hint = "Somewhere in the Thornwild, glowing mushrooms grow in a circle. Step inside it.", reward = "The Mossweave cape in the Wardrobe" },
+	{ id = "Lantern", name = "The Last Lantern", hint = "On the Mistling isle, one old lantern still burns at the very edge.", reward = "Lucky Clover: 10% chance of double wood, stone and crops" },
+	{ id = "Star", name = "The Fallen Star", hint = "Something fell just over the edge of your island. Peer over the rim.", reward = "Starlight: your sword leaves a trail of stars" },
+}
+Config.SecretLuck = 0.1 -- Lucky Clover: chance of a double gathering or harvest
+
 function Config.dayIndex(t: number?): number
 	return math.floor((t or os.time()) / 86400)
 end

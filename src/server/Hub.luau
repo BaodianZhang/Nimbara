@@ -690,6 +690,7 @@ local function buildClimb()
 			end)
 		end
 		if last then
+			Hub.Summit, Hub.Spire = top, g -- for the Cloud Nest secret
 			-- the summit bell under a little stone arch
 			local post = { Material = Enum.Material.Slate, Color = STONE }
 			limb(m, top + Vector3.new(-2, 0, 0), top + Vector3.new(-2, 5, 0), 0.35, post)
@@ -1071,7 +1072,8 @@ end
 function Hub.init(remotes)
 	Remotes = remotes
 	folder = workspace:WaitForChild("Plaza")
-	buildSkywell(groundAt(0, 0) - Vector3.new(0, 0.4, 0))
+	Hub.Skywell = groundAt(0, 0) - Vector3.new(0, 0.4, 0)
+	buildSkywell(Hub.Skywell)
 	-- where everything stands; paths of cobbles run out from the fountain to each
 	local SPOTS = {
 		market = Vector3.new(36, 0, -14),

@@ -618,6 +618,21 @@ menus.Skills = function()
 		UI.label({ Text = tostring(c[2] or 0), FontFace = UI.Bold, TextSize = 22, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.new(1, 0, 0, 26), Position = UDim2.fromOffset(0, 8), Parent = card })
 		UI.label({ Text = c[1], TextSize = 13, TextColor3 = C.sub, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.new(1, 0, 0, 18), Position = UDim2.fromOffset(0, 36), Parent = card })
 	end
+	-- Secrets: found ones show what they gave; hidden ones show only a hint
+	local found = state.secrets or {}
+	local n = 0
+	for _, sdef in Config.Secrets do
+		if found[sdef.id] then
+			n += 1
+		end
+	end
+	UI.label({ Text = string.format("Secrets  %d / %d", n, #Config.Secrets), FontFace = UI.Bold, TextSize = 18, Size = UDim2.new(1, -8, 0, 26), Parent = content })
+	for _, sdef in Config.Secrets do
+		local got = found[sdef.id] == true
+		local r = row(58)
+		UI.label({ Text = if got then sdef.name else "???", FontFace = UI.Bold, TextSize = 16, TextColor3 = if got then C.gold else C.sub, Position = UDim2.fromOffset(12, 6), Size = UDim2.new(1, -24, 0, 20), Parent = r })
+		UI.label({ Text = if got then sdef.reward else "Hint: " .. sdef.hint, TextSize = 13, TextWrapped = true, TextColor3 = if got then C.text else C.sub, TextYAlignment = Enum.TextYAlignment.Top, Position = UDim2.fromOffset(12, 27), Size = UDim2.new(1, -24, 0, 28), Parent = r })
+	end
 end
 
 -- Daily Market at the Sky Plaza: the same four deals for everyone today, limited per player.
@@ -678,8 +693,8 @@ menus.Wardrobe = function()
 	windowTitle.Text = "Wardrobe"
 	windowSub.Text = "Pick a style or colour and you'll wear it straight away. Gold marks need a pass from the Store."
 	startWardrobeCam()
-	wardrobeDraft = Outfit.sanitize(state.look, { premium = true, patron = true })
-	local perks = { premium = player:GetAttribute("Pass_WardrobePlus") == true, patron = player:GetAttribute("Pass_SkyPatron") == true }
+	wardrobeDraft = Outfit.sanitize(state.look, { premium = true, patron = true, secrets = state.secrets or {} })
+	local perks = { premium = player:GetAttribute("Pass_WardrobePlus") == true, patron = player:GetAttribute("Pass_SkyPatron") == true, secrets = state.secrets or {} }
 	for i, field in Outfit.Order do
 		UI.label({ Text = field.label, FontFace = UI.Bold, TextSize = 16, Size = UDim2.new(1, -8, 0, 20), LayoutOrder = i * 2, Parent = content })
 		local isColor = field.list ~= nil
@@ -690,7 +705,7 @@ menus.Wardrobe = function()
 		for v = 1, count do
 			local value = if isColor then v else field.names[v]
 			local lock = Outfit.lock(field, value)
-			local unlocked = lock == nil or perks[lock]
+			local unlocked = Outfit.unlocked(field, value, perks)
 			local selected = wardrobeDraft[field.key] == value
 			local color = if isColor then (if typeof(field.list[v]) == "Color3" then field.list[v] else field.list[v].c) else C.panel2
 			local b = new("TextButton", { Text = if isColor then "" else value, FontFace = UI.Bold, TextSize = 14, TextColor3 = if unlocked then C.text else C.sub, BackgroundColor3 = color, AutoButtonColor = true, LayoutOrder = v, Parent = grid }, { UI.corner(if isColor then 17 else 8) })
@@ -700,6 +715,10 @@ menus.Wardrobe = function()
 			end
 			b.Activated:Connect(function()
 				if not unlocked then
+					if lock == "secret" then
+						toast("Hidden somewhere in the world - see Secrets on the Skills page.", "info")
+						return
+					end
 					local def = if lock == "patron" then "Sky Patron" else "Wardrobe Plus"
 					toast("That needs the " .. def .. " pass - see the Store.", "info")
 					return
@@ -1725,7 +1744,17 @@ RunService.RenderStepped:Connect(function()
 	end
 end)
 Remotes.Hub.OnClientEvent:Connect(function(kind, a, b, c)
-	if kind == "climbStart" then
+	if kind == "secret" then
+		-- a secret found: a fanfare, a golden flash and a burst of sparkles around you
+		Sfx.play("gliss")
+		Sfx.play("level")
+		perfectFx()
+		local root = rootOf(player)
+		if root then
+			sparksAt(root.Position, Color3.fromRGB(255, 226, 140), 30)
+			burstAt(root.Position, Color3.fromRGB(255, 240, 200), 12, 0.8)
+		end
+	elseif kind == "climbStart" then
 		climbStart = os.clock()
 		climbLabel.Visible = true
 		toast("Climb started! Hop the clouds to the summit bell.", "info")
@@ -1807,6 +1836,10 @@ Remotes:WaitForChild("Wilds").OnClientEvent:Connect(function(kind, a)
 		Sfx.play("crumble", at, 0.7)
 		Sfx.play("coins")
 		Sfx.play("sparkle")
+	elseif kind == "ring" and at then
+		-- the fairy ring answers: its mushrooms flare and spores swirl up
+		sparksAt(at + Vector3.new(0, 1, 0), Color3.fromRGB(150, 230, 255), 26)
+		burstAt(at + Vector3.new(0, 0.5, 0), Color3.fromRGB(200, 255, 220), 10, 0.7)
 	end
 end)
 Remotes:WaitForChild("Arena").OnClientEvent:Connect(function(kind, a, b)
@@ -3042,6 +3075,38 @@ do
 	end
 	game:GetService("Lighting"):GetPropertyChangedSignal("ClockTime"):Connect(updateClock)
 	updateClock()
+
+	-- updrafts (the Fallen Star's rock): the character is ours to move, so the push happens here
+	local lastLift = 0
+	local function hookUpdraft(d)
+		if d:IsA("BasePart") and d.Name == "Updraft" then
+			d.Touched:Connect(function(hit)
+				local char = player.Character
+				local root = char and char:FindFirstChild("HumanoidRootPart")
+				local push = d:GetAttribute("Push")
+				if root and typeof(push) == "Vector3" and hit:IsDescendantOf(char) and os.clock() - lastLift > 1 then
+					lastLift = os.clock()
+					root.AssemblyLinearVelocity = push
+					Sfx.play("dodge")
+					-- hold the sideways push for a moment: the humanoid would brake it to a stop
+					local flat = push * Vector3.new(1, 0, 1)
+					local t0 = os.clock()
+					local hold
+					hold = RunService.Heartbeat:Connect(function()
+						if not root.Parent or os.clock() - t0 > 0.55 then
+							hold:Disconnect()
+							return
+						end
+						root.AssemblyLinearVelocity = flat + Vector3.new(0, root.AssemblyLinearVelocity.Y, 0)
+					end)
+				end
+			end)
+		end
+	end
+	for _, d in workspace:GetDescendants() do
+		hookUpdraft(d)
+	end
+	workspace.DescendantAdded:Connect(hookUpdraft)
 
 	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(rescale)
 	rescale()
