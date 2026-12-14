@@ -314,6 +314,8 @@ local function spawnEnemy(kind: string, pos: Vector3, home: Vector3, opts: any?)
 		flank = rng:NextNumber(-1, 1), -- which side it closes in from
 		orbit = if rng:NextNumber() < 0.5 then -1 else 1, -- which way it circles while waiting
 		roam = rng:NextNumber(6, 14), -- how far it wanders from home
+		stomp = opts.stomp, -- { radius, telegraph, damage multiplier }: a boss stomp after each charge
+		enrageAt = opts.enrageAt, -- health fraction at which it attacks faster
 	}
 	enemies[m] = e
 	return e
@@ -344,6 +346,9 @@ local function rewardKill(e, killer: Player?)
 					data.stats.defeated += 1
 				end
 			end
+		end
+		if e.onKill then
+			task.spawn(e.onKill, e) -- extra rewards for special beasts (the Cache Warden)
 		end
 	end
 end
@@ -655,7 +660,36 @@ local function stepCharge(e, now: number)
 			e.lane:Destroy()
 			e.lane = nil
 		end
+		if e.stomp then
+			-- a boss beast skids to a stop and rears up: its hooves come down in a marked ring
+			e.stompAt = now + e.stomp.telegraph
+			e.stompPos = e.pos
+			telegraphAt(e.pos, e.stomp.radius, e.stomp.telegraph)
+			Remotes.Combat:FireAllClients("windup", e.model, e.stomp.telegraph)
+		end
 	end
+end
+
+-- the boss stomp lands: a shockwave ring around where it stopped
+local function stepStomp(e, now: number): boolean
+	if not e.stompAt then
+		return false
+	end
+	if now < e.stompAt then
+		return true -- reared up, it holds still until the hooves land
+	end
+	local at = ground(e.stompPos)
+	e.stompAt, e.stompPos = nil, nil
+	e.lunge = now
+	Remotes.Combat:FireAllClients("strike", e.model, at)
+	Remotes.Combat:FireAllClients("shock", at, e.stomp.radius)
+	for _, p in Players:GetPlayers() do
+		local r = aliveRoot(p)
+		if r and flat(r.Position - at).Magnitude <= e.stomp.radius and math.abs(r.Position.Y - at.Y) < 10 then
+			hurtPlayer(p, math.floor(e.damage * e.stomp.damage + 0.5), at)
+		end
+	end
+	return false
 end
 
 local function stepMob(e, dt: number, now: number)
@@ -677,8 +711,18 @@ local function stepMob(e, dt: number, now: number)
 			e.lane:Destroy()
 			e.lane = nil
 		end
-		e.windup, e.chargeTo, e.slamAt = nil, nil, nil
+		e.windup, e.chargeTo, e.slamAt, e.stompAt = nil, nil, nil, nil
 		return
+	end
+	if stepStomp(e, now) then
+		return
+	end
+	if e.enrageAt and not e.enraged and e.hp <= e.max * e.enrageAt then
+		-- wounded, it grows frantic: shorter wind-ups between charges
+		e.enraged = true
+		e.cooldownMult = 0.6
+		e.model:SetAttribute("Enraged", true)
+		Remotes.Combat:FireAllClients("shock", e.pos, 8)
 	end
 	local targetRoot = e.target and aliveRoot(e.target)
 	if not targetRoot or not inZone(targetRoot.Position, e.zone) or (targetRoot.Position - e.pos).Magnitude > e.aggro * (def.leash or 1.5) then
@@ -714,7 +758,7 @@ local function stepMob(e, dt: number, now: number)
 		-- a pack takes turns: attacks on the same player are spaced out, so a crowd stays readable
 		if not e.windup and to.Magnitude <= def.range + 0.5 and now >= e.nextAttack and now >= (mobTurn[e.target] or 0) then
 			e.windup = now
-			e.nextAttack = now + def.cooldown
+			e.nextAttack = now + def.cooldown * (e.cooldownMult or 1)
 			mobTurn[e.target] = now + CC.PackSpacing
 			Remotes.Combat:FireAllClients("windup", e.model, def.windup)
 			if def.charge then

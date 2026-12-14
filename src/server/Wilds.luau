@@ -37,7 +37,7 @@ local CACHE_SPOTS = {
 	{ at = Vector2.new(-24, 40), hint = "where the glowcaps crowd the north woods" },
 	{ at = Vector2.new(8, -14), hint = "in the bramble thicket by the dens" },
 }
-local DENS = { Vector2.new(-18, -14), Vector2.new(20, -8), Vector2.new(-6, 18), Vector2.new(28, 24), Vector2.new(-30, 6) }
+local DENS = { Vector2.new(-18, -14), Vector2.new(20, -8), Vector2.new(-6, 18), Vector2.new(28, 24), Vector2.new(-30, 6), Vector2.new(8, -32), Vector2.new(-38, -28) }
 local POND = Vector2.new(24, 34)
 
 local forage = {} -- [prompt] = { kind, model, ready }
@@ -168,7 +168,7 @@ local function build()
 	hintSign = Models.signpost(folder, CFrame.lookAt(hp, Vector3.new(CENTER.X + 6, hp.Y, CENTER.Z - 100)), "")
 	Combat.destinations.Wilds = {
 		cf = CFrame.lookAt(rp + Vector3.new(0, 4, 7), Vector3.new(CENTER.X, rp.Y + 4, CENTER.Z)),
-		text = "The Thornwild. Find the old wayshrines, forage the bushes and dig up today's hidden cache. Beware the Bramblehogs - step out of their lane when they charge!",
+		text = "The Thornwild. Find the old wayshrines, forage the bushes and dig up today's hidden cache - once you've brought down the huge Cache Warden that guards it. Beware the Bramblehogs - step out of their lane when they charge!",
 	}
 	folder.Parent = workspace
 	-- the plaza's gate to the wilds
@@ -211,6 +211,93 @@ local function placeCache()
 	end
 end
 
+-- The Cache Warden: an old, huge Bramblehog that beds down beside today's cache. While it lives the
+-- cache stays buried, so the daily dig is a real fight, not a run past the boars.
+local warden = { e = nil, at = 0 }
+local function wardenAlive(): boolean
+	return warden.e ~= nil and Combat.isAlive(warden.e)
+end
+
+local function stepWarden()
+	local now = os.clock()
+	if warden.e and not Combat.isAlive(warden.e) then
+		warden.e = nil
+		warden.at = now + W.RespawnTime * 3
+	end
+	if warden.e or now < warden.at then
+		return
+	end
+	local spot = CACHE_SPOTS[cacheDay % #CACHE_SPOTS + 1]
+	local pos = ground(spot.at.X + 4, spot.at.Y + 3)
+	local e = Combat.spawnEnemy("Bramblehog", pos, pos, {
+		zone = zone,
+		scale = W.WardenScale,
+		hp = W.WardenHP,
+		damage = W.WardenDamage,
+		aggro = 26,
+		stomp = { radius = W.WardenStompRadius, telegraph = 0.9, damage = 0.8 },
+		enrageAt = 0.4,
+	})
+	e.roam = 5 -- it never strays far from its cache
+	e.model:SetAttribute("Title", "Cache Warden")
+	e.onKill = function(dead)
+		for player in dead.hitters do
+			if player.Parent then
+				Progress.addCoins(player, W.WardenCoins)
+				Progress.addXP(player, "Exploring", W.WardenXP)
+				Progress.addItem(player, "Thornhide", 3)
+				Progress.notify(player, string.format("The Cache Warden falls! +%d coins, +3 Thornhide. Today's cache is unguarded - dig it up!", W.WardenCoins), "reward")
+			end
+		end
+	end
+	-- a nameplate with its health, so players can see what they're up against
+	local bb = Instance.new("BillboardGui")
+	bb.Name = "Nameplate"
+	bb.Size = UDim2.fromOffset(170, 34)
+	bb.StudsOffsetWorldSpace = Vector3.new(0, 4.5 * W.WardenScale, 0)
+	bb.MaxDistance = 90
+	bb.AlwaysOnTop = false
+	local name = Instance.new("TextLabel")
+	name.BackgroundTransparency = 1
+	name.Size = UDim2.new(1, 0, 0, 20)
+	name.FontFace = Font.new("rbxasset://fonts/families/BuilderSans.json", Enum.FontWeight.Bold)
+	name.TextSize = 18
+	name.Text = "Cache Warden"
+	name.TextColor3 = Color3.fromRGB(255, 196, 150)
+	name.TextStrokeTransparency = 0.35
+	name.Parent = bb
+	local back = Instance.new("Frame")
+	back.Size = UDim2.new(0.8, 0, 0, 7)
+	back.Position = UDim2.new(0.1, 0, 0, 23)
+	back.BackgroundColor3 = Color3.fromRGB(30, 20, 22)
+	back.BorderSizePixel = 0
+	Instance.new("UICorner", back).CornerRadius = UDim.new(1, 0)
+	local fill = Instance.new("Frame")
+	fill.Size = UDim2.fromScale(1, 1)
+	fill.BackgroundColor3 = Color3.fromRGB(230, 96, 70)
+	fill.BorderSizePixel = 0
+	Instance.new("UICorner", fill).CornerRadius = UDim.new(1, 0)
+	fill.Parent = back
+	back.Parent = bb
+	bb.Parent = e.root
+	e.model:GetAttributeChangedSignal("HP"):Connect(function()
+		fill.Size = UDim2.fromScale(math.clamp((e.model:GetAttribute("HP") or 0) / e.max, 0, 1), 1)
+	end)
+	e.model:GetAttributeChangedSignal("Enraged"):Connect(function()
+		-- wounded and frantic: it glows ember-red and says so
+		name.Text = "Cache Warden - enraged!"
+		name.TextColor3 = Color3.fromRGB(255, 110, 80)
+		local glow = Instance.new("Highlight")
+		glow.FillColor = Color3.fromRGB(255, 70, 40)
+		glow.FillTransparency = 0.8
+		glow.OutlineColor = Color3.fromRGB(255, 150, 90)
+		glow.OutlineTransparency = 0.4
+		glow.DepthMode = Enum.HighlightDepthMode.Occluded
+		glow.Parent = e.model
+	end)
+	warden.e = e
+end
+
 local function dig(player: Player)
 	local data = DataService.get(player)
 	if not data then
@@ -220,6 +307,10 @@ local function dig(player: Player)
 	local day = Config.dayIndex()
 	if ex.cacheDay == day then
 		Progress.notify(player, "You've already dug up today's cache. A new one is buried every day.", "info")
+		return
+	end
+	if wardenAlive() then
+		Progress.notify(player, "The Cache Warden guards this spot - bring it down before you dig.", "error")
 		return
 	end
 	ex.cacheDay = day
@@ -365,6 +456,7 @@ function Wilds.init(remotes)
 		while true do
 			stepDens()
 			placeCache()
+			stepWarden()
 			task.wait(2)
 		end
 	end)
