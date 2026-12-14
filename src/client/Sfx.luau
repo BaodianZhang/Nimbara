@@ -13,10 +13,15 @@ local Sfx = {}
 -- key = { ids, volume, pitch range, hearing range (3D) }
 local BANK = {
 	-- combat
-	swing = { ids = { 9116398670, 9120734010, 9120734018 }, vol = 0.55, pitch = { 1.05, 1.3 }, range = 60 },
-	hit = { ids = { 9113502506, 9113502495 }, vol = 0.8, pitch = { 0.9, 1.1 }, range = 80 },
+	-- a real blade cutting air, not a magic whoosh
+	swing = { ids = { 9119749145, 9119749263, 9119749931, 9126013644, 9126014020, 9126013811 }, vol = 0.6, pitch = { 0.95, 1.1 }, range = 60, cut = 0.6 },
+	-- a hit is a meaty hack with a bone-crack crunch layered on top
+	hit = { ids = { 9116485127, 9116485130, 9116485156 }, vol = 0.85, pitch = { 0.9, 1.05 }, range = 80, with = { "crunch" } },
+	crunch = { ids = { 9113540587, 9113538757, 9113542386, 9113540757 }, vol = 0.5, pitch = { 0.85, 1.0 }, range = 60, cut = 0.5 },
 	crit = { ids = { 9116651688, 9116653976 }, vol = 0.6, pitch = { 0.85, 1.0 }, range = 90 },
-	hurt = { ids = { 9113502495 }, vol = 0.7, pitch = { 0.7, 0.8 } },
+	-- getting hit by a monster: the old grunt plus a deep body thump
+	hurt = { ids = { 9113502495 }, vol = 0.7, pitch = { 0.7, 0.8 }, with = { "bodyHit" } },
+	bodyHit = { ids = { 9113525391, 9113525643, 9113513576, 9113530386 }, vol = 0.75, pitch = { 0.85, 1.0 }, range = 60, cut = 0.7 },
 	dodge = { ids = { 9120732831, 9120734018 }, vol = 0.45, pitch = { 1.3, 1.5 }, range = 50 },
 	perfect = { ids = { 9119447936 }, vol = 0.5, pitch = { 1.2, 1.3 } },
 	slam = { ids = { 9118607982, 9118627392 }, vol = 0.9, pitch = { 0.6, 0.75 }, range = 140 },
@@ -26,7 +31,12 @@ local BANK = {
 	-- movement
 	-- soft grass-and-earth footfalls, a cloth whump on take-off, a low body-fall on landing
 	land = { ids = { 9113479620 }, vol = 0.5, pitch = { 1.05, 1.25 }, range = 45 },
-	step = { ids = { 9120062862, 9120062994 }, vol = 0.32, pitch = { 1.15, 1.45 }, range = 26 },
+	-- footsteps: an earthy heel strike, plus a layer for what you're stepping on
+	step = { ids = { 9118686201, 9118687440, 9118686853, 9118684997, 9118686408, 9118687051, 9118687058, 9118688024 }, vol = 0.42, pitch = { 1.3, 1.55 }, range = 30, cut = 0.35 },
+	stepGrass = { ids = { 9114515257, 9114515381 }, vol = 0.3, pitch = { 1.35, 1.65 }, range = 26, cut = 0.28 },
+	stepDirt = { ids = { 9118598279, 9118598469, 9118598470, 9118598729, 9118598973, 9118598288 }, vol = 0.32, pitch = { 1.2, 1.45 }, range = 26, cut = 0.3 },
+	stepStone = { ids = { 9113316178, 9113315357, 9113315380, 9113316165 }, vol = 0.38, pitch = { 1.05, 1.25 }, range = 28, cut = 0.3 },
+	stepWood = { ids = { 9120914570 }, vol = 0.22, pitch = { 1.35, 1.6 }, range = 28, cut = 0.3 },
 	jump = { ids = { 9113819357, 9113820124 }, vol = 0.28, pitch = { 1.1, 1.3 }, range = 30 },
 	-- a blade or a body driven into the ground: deep, crunchy rock-and-earth impact
 	smash = { ids = { 9118633669, 9118633682 }, vol = 0.85, pitch = { 0.8, 0.95 }, range = 120 },
@@ -36,6 +46,8 @@ local BANK = {
 	growl = { ids = { 9120038999 }, vol = 0.9, pitch = { 0.6, 0.75 }, range = 160 },
 	screech = { ids = { 9125478014, 9125478202 }, vol = 0.55, pitch = { 1.25, 1.5 }, range = 80 },
 	wings = { ids = { 9125472053 }, vol = 0.5, pitch = { 1.1, 1.3 }, range = 70 },
+	-- a monster's limb or body swung through the air (pitched down for the big ones)
+	mobSwing = { ids = { 9120728815, 9120729007, 9120728883, 9120729339, 9120729412 }, vol = 0.75, pitch = { 0.8, 0.95 }, range = 90, cut = 0.9 },
 	-- gathering
 	chop = { ids = { 9120809783, 9120806888 }, vol = 0.75, pitch = { 0.95, 1.1 }, range = 70 },
 	mine = { ids = { 9117332498, 9118627392 }, vol = 0.7, pitch = { 0.95, 1.15 }, range = 70 },
@@ -124,6 +136,20 @@ function Sfx.play(key: string, at: (Vector3 | BasePart)?, volume: number?, pitch
 		wire(p, sfxBus, p)
 	end
 	p:Play()
+	-- long takes are cut short with a quick fade, so a footstep doesn't trail a whole rustle
+	if def.cut then
+		task.delay(def.cut, function()
+			if p.Parent then
+				TweenService:Create(p, TweenInfo.new(0.08), { Volume = 0 }):Play()
+			end
+		end)
+	end
+	-- layered sounds play together (e.g. a hit's crunch)
+	if def.with then
+		for _, k in def.with do
+			Sfx.play(k, at, volume)
+		end
+	end
 	task.delay(8, function()
 		for _, x in trash do
 			x:Destroy()

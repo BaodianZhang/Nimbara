@@ -119,6 +119,35 @@ rayParams.FilterType = Enum.RaycastFilterType.Include
 rayParams.FilterDescendantsInstances = { Terrain }
 
 -- Ground height under a point, looking through tree canopies (LeafyGrass voxels).
+-- LeafyGrass is both tree canopy (air underneath) and forest-floor turf (solid all the way down):
+-- look down the voxel column under the hit to tell which (remembered per cell and height)
+local leafyFloor = {}
+local function isLeafyFloor(hit: Vector3): boolean
+	local key = string.format("%d,%d,%d", math.floor(hit.X / 4), math.floor(hit.Z / 4), math.floor(hit.Y))
+	local known = leafyFloor[key]
+	if known ~= nil then
+		return known
+	end
+	local top = hit.Y - 2
+	local bottom = math.max(Config.IslandTopY - 6, top - 24)
+	local floor = true
+	if top > bottom then
+		local region = Region3.new(Vector3.new(hit.X - 1, bottom, hit.Z - 1), Vector3.new(hit.X + 1, top, hit.Z + 1)):ExpandToGrid(4)
+		local _, occ = Terrain:ReadVoxels(region, 4)
+		for x = 1, occ.Size.X do
+			for y = 1, occ.Size.Y do
+				for z = 1, occ.Size.Z do
+					if occ[x][y][z] < 0.3 then
+						floor = false
+					end
+				end
+			end
+		end
+	end
+	leafyFloor[key] = floor
+	return floor
+end
+
 function IslandService.groundAt(pos: Vector3): Vector3
 	local from = Vector3.new(pos.X, Config.IslandTopY + 30, pos.Z)
 	for _ = 1, 6 do
@@ -126,7 +155,7 @@ function IslandService.groundAt(pos: Vector3): Vector3
 		if not res then
 			break
 		end
-		if res.Material ~= Enum.Material.LeafyGrass then
+		if res.Material ~= Enum.Material.LeafyGrass or isLeafyFloor(res.Position) then
 			return res.Position
 		end
 		from = res.Position - Vector3.new(0, 1, 0)

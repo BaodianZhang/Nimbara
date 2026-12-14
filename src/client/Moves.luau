@@ -23,6 +23,18 @@ local moveTime = 0
 local stillTime = 0
 local runBlend = 0 -- 0 walking .. 1 running
 local kick = 0 -- extra field of view, decays
+
+-- which footstep layer each floor plays (anything else gets just the heel strike)
+local M = Enum.Material
+local STEP_SURFACE = {
+	[M.Grass] = "stepGrass", [M.LeafyGrass] = "stepGrass",
+	[M.Ground] = "stepDirt", [M.Mud] = "stepDirt", [M.Sand] = "stepDirt", [M.Snow] = "stepDirt", [M.Salt] = "stepDirt",
+	[M.Rock] = "stepStone", [M.Slate] = "stepStone", [M.Cobblestone] = "stepStone", [M.Concrete] = "stepStone",
+	[M.Pavement] = "stepStone", [M.Brick] = "stepStone", [M.Basalt] = "stepStone", [M.Limestone] = "stepStone",
+	[M.Sandstone] = "stepStone", [M.Marble] = "stepStone", [M.Granite] = "stepStone", [M.SmoothPlastic] = "stepStone",
+	[M.Plastic] = "stepStone", [M.Glacier] = "stepStone", [M.Ice] = "stepStone", [M.Metal] = "stepStone",
+	[M.Wood] = "stepWood", [M.WoodPlanks] = "stepWood",
+}
 Moves.running = false
 
 -- break the run (an attack, a dodge): it builds up again after RUN_AFTER of moving
@@ -143,6 +155,7 @@ local function bind(char: Model)
 			dipVel = -(1.4 + k * 4.5) -- push down; the spring below brings it back
 			-- a soft footfall for an ordinary jump, a heavier thud the further you fell
 			ctx.Sfx.play("land", root, 0.35 + k * 1.1, 1.25 - k * 0.35)
+			ctx.Sfx.play(STEP_SURFACE[hum.FloorMaterial] or "step", root, 0.8 + k)
 			if k > 0.5 then
 				ctx.Sfx.play("smash", root, k * 0.5, 1.2)
 			end
@@ -233,7 +246,13 @@ local function bind(char: Model)
 			footClock += dt * speed / 6.5
 			if footClock > 1 then
 				footClock = 0
-				ctx.Sfx.play("step", root, 0.6 + runBlend * 0.5)
+				-- a heel strike, then the surface: grass swishes, dirt crunches, stone clicks
+				local v = 0.6 + runBlend * 0.6
+				ctx.Sfx.play("step", root, v)
+				local surface = STEP_SURFACE[hum.FloorMaterial]
+				if surface then
+					ctx.Sfx.play(surface, root, v)
+				end
 			end
 		else
 			footClock = 0.7 -- the first step after landing or starting comes quickly

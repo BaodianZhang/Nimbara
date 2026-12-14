@@ -1905,6 +1905,7 @@ Remotes.Combat.OnClientEvent:Connect(function(kind, a, b, c, d, e)
 		end
 	elseif kind == "dmgPlayer" then
 		worldText(a, "-" .. b, Color3.fromRGB(255, 110, 100), 20)
+		Sfx.play("bodyHit", a, 0.5)
 	elseif kind == "heal" then
 		worldText(a, "+" .. b, Color3.fromRGB(120, 240, 140), 22)
 	elseif kind == "hurt" then
@@ -1991,6 +1992,12 @@ Remotes.Combat.OnClientEvent:Connect(function(kind, a, b, c, d, e)
 			anim.strikeAt, anim.strikeDur = os.clock(), if a.Name == "Stormhorn" then 0.9 elseif a.Name == "Bramblehog" then 0.7 else 0.4
 			MobFx.strike(a, b)
 			local at = if typeof(b) == "Vector3" then b else (a.PrimaryPart and a.PrimaryPart.Position)
+			local body = a.PrimaryPart or a:FindFirstChildWhichIsA("BasePart")
+			if body then
+				-- the swing itself: a heavy whoosh through the air, deeper the bigger the beast
+				local base = if a.Name == "Stormhorn" then 0.6 elseif a.Name == "Bramblehog" then 0.8 else 1.15
+				Sfx.play("mobSwing", body, 1, base / math.sqrt(a:GetAttribute("Scale") or 1))
+			end
 			if at then
 				if a.Name == "Stormhorn" then
 					Sfx.play("thunder", at, 0.8)
