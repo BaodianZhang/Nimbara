@@ -1,7 +1,7 @@
 -- FxTextures: Nimbara's own combat effect textures (flipbooks, slash and wind streaks, rings,
 -- glows, manga ink shapes). Every one is original, drawn by tools/make_fx_textures.py
 -- (PNGs in assets/fx, upload record in assets/fx/UPLOADED.md). All are white on transparent
--- (except the colour aura ring) so effects tint them.
+-- (except the colour aura ring, and the dark rim of smear_edge) so effects tint them.
 local ContentProvider = game:GetService("ContentProvider")
 
 local FxTextures = {}
@@ -20,6 +20,7 @@ local IDS: { [string]: number } = {
 	ink_slash_b = 126702438424438,
 	ink_slash_c = 125053005967829,
 	focus_lines = 72522242150466,
+	smear_edge = 92405269760558, -- mesh smear: streaked body, white leading edge, dark outer rim
 }
 
 local uris: { [string]: string } = {}

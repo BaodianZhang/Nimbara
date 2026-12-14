@@ -21,3 +21,4 @@ and update `UPLOADED` in `src/client/FxTextures.luau`.
 | ink_slash_b | 126702438424438 |
 | ink_slash_c | 125053005967829 |
 | focus_lines | 72522242150466 |
+| smear_edge | 92405269760558 |

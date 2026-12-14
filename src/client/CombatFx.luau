@@ -3,8 +3,9 @@
 -- hits throw out impact lines and a shockwave ring; big moments get a short screen flash and an
 -- "impact frame" (a contrast punch). The three abilities have their own set pieces.
 --
--- Everything is built from Beams on attachments in the Terrain (one draw each, no textures to
--- upload) and a few short-lived neon parts, driven by one RenderStepped loop. Counts scale with the
+-- Most of it is built from Beams on attachments in the Terrain and a few short-lived neon parts,
+-- driven by one RenderStepped loop; sword smears and flying crescents are runtime meshes
+-- (SlashMesh) textured with Nimbara's own brush textures (FxTextures). Counts scale with the
 -- player's graphics quality so phones stay smooth.
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -12,6 +13,7 @@ local UserInputService = game:GetService("UserInputService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage:WaitForChild("Nimbara"):WaitForChild("Config"))
+local SlashMesh = require(script.Parent.SlashMesh)
 
 local CombatFx = {}
 local player = Players.LocalPlayer
@@ -641,7 +643,7 @@ local function newArc(char: Model, tip: Attachment, base: Attachment, scale: num
 	local w = char:FindFirstChild("Weapon")
 	local edge = edgeColor(w and w:GetAttribute("Id"))
 	return {
-		char = char, tip = tip, base = base, edge = edge,
+		char = char, tip = tip, base = base, edge = edge, mesh = SlashMesh.available(),
 		pts = {}, atts = {}, segs = {}, beams = {},
 		coreW = len * 0.15 * scale, glowW = len * 0.4 * scale, hazeW = len * 0.85 * scale,
 		max = count(18) + 4, scale = scale,
@@ -656,6 +658,14 @@ local function addPoint(arc, p: Vector3)
 	table.insert(atts, a)
 	table.insert(arc.beams, a)
 	if n >= 2 then
+		-- with a mesh smear carrying the body of the cut, the beams only add a crisp edge and a halo
+		-- (the wide smoky haze is dropped: as one flat beam per segment it shows as pale panels
+		-- wherever the swing curls, and the smear's own soft body already does its job)
+		if arc.mesh and n == 2 then
+			arc.coreW *= 0.55
+			arc.glowW *= 0.6
+			arc.hazeW = 0
+		end
 		local core = beam(atts[n - 1], a, Color3.new(1, 1, 1), arc.coreW, arc.coreW, 1)
 		local glow = beam(atts[n - 1], a, arc.edge, arc.glowW, arc.glowW, 0.85)
 		glow.ZOffset = -0.05
@@ -718,6 +728,7 @@ function CombatFx.onTrail(char: Model, on: boolean)
 	if old then
 		arcs[char] = nil
 		finishArc(old)
+		SlashMesh.stop(char)
 	end
 	if not on or not deps then
 		return
@@ -736,6 +747,9 @@ function CombatFx.onTrail(char: Model, on: boolean)
 	-- gathering chops leave a fainter, narrower cut than fighting
 	local scale = if pose == deps.Poses.LIB.chop then 0.55 else 1
 	arcs[char] = newArc(char, trail.Attachment1, trail.Attachment0, scale)
+	if quality > 0.4 then
+		SlashMesh.start(char, trail.Attachment1, trail.Attachment0, arcs[char].edge, scale)
+	end
 	sampleArc(arcs[char])
 end
 
@@ -770,6 +784,16 @@ function CombatFx.hit(a: Vector3, c, d, e)
 	local spike = if e then Color3.fromRGB(255, 214, 140) else Color3.new(1, 1, 1)
 	CombatFx.impactLines(a, if heavy then 9 else 6, if heavy then 3.4 else 2.2, spike, if heavy then 0.32 else 0.22)
 	CombatFx.ring(a, 0.4, if heavy then 4.2 else 2.6, if heavy then 0.26 else 0.18, if fist then Color3.fromRGB(255, 236, 200) else edge, if heavy then 0.32 else 0.2)
+	-- the combo's last cut throws a crescent of air through the target
+	local root = typeof(d) == "Instance" and d:IsA("Player") and d.Character and d.Character:FindFirstChild("HumanoidRootPart")
+	if fin and not fist and root and quality > 0.4 then
+		local from = root.Position + Vector3.new(0, 0.4, 0)
+		local flat = (a - from) * Vector3.new(1, 0, 1)
+		if flat.Magnitude > 0.1 then
+			local cf = CFrame.lookAt(from, from + flat) * CFrame.Angles(0, 0, math.rad(-35))
+			SlashMesh.crescent(cf, 2.4, edge, 0.36, 9)
+		end
+	end
 	if heavy then
 		-- the big hit: core flash, crackling energy, a dust ring and ripples, a second slower ring,
 		-- grit flung off the ground, and a glassy crack on top of the hit sound
@@ -1137,6 +1161,7 @@ end
 ---------------------------------------------------------------------------------------------------
 function CombatFx.init(d)
 	deps = d
+	SlashMesh.init()
 	if d.sideButton then
 		local btn
 		btn = d.sideButton("Flashes", if flashesOn then "on" else "off", 8, function()

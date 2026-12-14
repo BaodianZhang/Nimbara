@@ -345,7 +345,48 @@ def focus_lines():
     save("focus_lines", np.clip(a, 0, 1))
 
 
+# Smear edge: the texture for the mesh smear that follows a blade. u (x) runs along the cut and
+# tiles; v (y) runs across the band, inner edge at the top (y=0), outer edge at the bottom.
+# A soft streaked body rises toward a hot white leading edge, then a narrow dark rim so the cut
+# still reads against bright sky and pale ground, then nothing.
+def smear_edge():
+    w, h = 512, 256
+    x, y = grid(h, w)
+    v = y / (h - 1)
+    edge, rim0, rim1 = 0.80, 0.915, 0.975
+    body = np.clip(v / edge, 0, 1) ** 1.6 * 0.55
+    lines = np.zeros((h, w))
+    for _ in range(34):
+        yy = rng.uniform(0.15, 0.86)
+        thick = rng.uniform(0.004, 0.014)
+        bright = rng.uniform(0.3, 0.9)
+        period = rng.integers(1, 4)
+        phase = rng.uniform(0, 2 * math.pi)
+        along = 0.5 + 0.5 * np.sin(x / w * 2 * math.pi * period + phase)
+        along = np.clip((along - 0.2) * 1.5, 0, 1)
+        lines += bright * np.exp(-((v - yy) / thick) ** 2) * along * (yy / edge)
+    n = fbm(h, w, 64, tile=True)
+    body = body * (0.75 + 0.5 * n) + lines * 0.4
+    hot = np.exp(-((v - (edge + rim0) / 2) / 0.05) ** 2)
+    a = np.where(v < rim0, np.maximum(body, hot), 0.0)
+    rim = (v >= rim0) & (v < rim1)
+    a = np.where(rim, 0.85, a)
+    a = np.where(v >= rim1, np.clip(1 - (v - rim1) / (1 - rim1), 0, 1) * 0.5, a)
+    rgb = np.ones((h, w, 3))
+    dark = np.array([0.05, 0.06, 0.12])
+    rgb[v >= rim0] = dark
+    # a one-pixel soft step between white edge and rim
+    a = blur(a, 1.2)
+    save("smear_edge", a, rgb)
+
+
 if __name__ == "__main__":
+    import sys
+    if len(sys.argv) > 1:
+        # draw only the named textures, e.g. python tools/make_fx_textures.py smear_edge
+        for name in sys.argv[1:]:
+            globals()[name]()
+        raise SystemExit
     slash_streak()
     wind_streak()
     smoke_flipbook()
