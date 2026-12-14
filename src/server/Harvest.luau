@@ -15,6 +15,7 @@ local Harvest = {}
 local Remotes
 local rng = Random.new()
 local sessions: { [Player]: any } = {}
+local streaks: { [Player]: { n: number, t: number } } = {}
 
 local function cfgOf(node)
 	return Config.Gather[if node.kind == "Rock" and node.ore then "OreRock" else node.kind]
@@ -54,6 +55,23 @@ local function payout(player: Player, island, node, s)
 	end
 	local perfectShare = s.perfects / math.max(1, s.strikes)
 	local extra = if perfectShare >= 0.5 then 1 else 0
+	-- the gathering streak: keep breaking nodes back to back and the haul grows
+	local GS = Config.GatherStreak
+	local now = os.clock()
+	local streak = streaks[player]
+	if streak and now - streak.t <= GS.Window then
+		streak.n = math.min(GS.Max, streak.n + 1)
+	else
+		streak = { n = 1 }
+		streaks[player] = streak
+	end
+	streak.t = now
+	if streak.n >= GS.Max or rng:NextNumber() < (streak.n - 1) * GS.ExtraPerLevel then
+		extra += 1
+	end
+	if streak.n > 1 then
+		Remotes.Gather:FireClient(player, "streak", streak.n, s.pos, GS.Max, GS.Window)
+	end
 	local gains = {}
 	local pos = s.pos
 	local function give(item: string, n: number)
@@ -76,7 +94,7 @@ local function payout(player: Player, island, node, s)
 		island.data.stats.chopped += 1
 		Progress.challenge(player, "chop", 1)
 	end
-	local gemChance = cfg.gemChance + s.bestCombo * Config.Strike.GemPerCombo + (if node.rich then 0.04 else 0)
+	local gemChance = cfg.gemChance + s.bestCombo * Config.Strike.GemPerCombo + (if node.rich then 0.04 else 0) + (streak.n - 1) * GS.GemPerLevel
 	if rng:NextNumber() < gemChance then
 		give(cfg.gem, 1)
 		Remotes.Gather:FireClient(player, "gem", Config.Items[cfg.gem].name, pos)
@@ -136,7 +154,8 @@ function Harvest.swing(player: Player, root: BasePart, look: Vector3, finisher: 
 	end
 	local node = nodeAhead(island, root.Position, look)
 	if not node then
-		return false
+		-- nothing to cut here: maybe a giant crop in the field
+		return if Harvest.cropHook then Harvest.cropHook(player, root, look, finisher) else false
 	end
 	local cfg = cfgOf(node)
 	node.hp = node.hp or cfg.hp
@@ -164,6 +183,7 @@ function Harvest.init(remotes)
 	require(script.Parent.Combat).swingHook = Harvest.swing
 	Players.PlayerRemoving:Connect(function(p)
 		sessions[p] = nil
+		streaks[p] = nil
 	end)
 	-- a fresh character starts empty-handed
 	local function watch(p: Player)

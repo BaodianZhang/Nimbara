@@ -243,14 +243,23 @@ menus.Market = function()
 		rowText(br, string.format("Bag  %d / %d", Config.bagUsed(state.inv), Config.Bag[bagTier].size), "Your bag is fully upgraded.", C.gold)
 	end
 	local any, total = false, 0
+	local demand = Config.demand()
+	local wanted = {}
+	for id in demand do
+		table.insert(wanted, Config.Items[id].name)
+	end
+	table.sort(wanted)
+	local dr = row(46)
+	rowText(dr, "In demand today: " .. table.concat(wanted, " and "), "These sell for double until the day turns over.", C.gold)
 	for _, id in Config.ItemOrder do
 		local n = state.inv[id] or 0
 		if n > 0 and Config.Items[id].sell > 0 then
 			any = true
 			local def = Config.Items[id]
-			total += n * def.sell
+			local price = Config.sellPrice(id)
+			total += n * price
 			local r = row()
-			rowText(r, string.format("%s  x%d", def.name, n), string.format("%d coins each", def.sell), def.color)
+			rowText(r, string.format("%s  x%d", def.name, n), if price > def.sell then string.format("%d coins each  -  in demand, double!", price) else string.format("%d coins each", price), if price > def.sell then C.gold else def.color)
 			rowButtons(r, { { "Sell 1", act("Sell", id, 1), C.panel2 }, { "Sell all", act("Sell", id, "all"), C.gold } })
 		end
 	end
@@ -264,7 +273,7 @@ end
 menus.Seeds = function(plotIdx)
 	windowTitle.Text = "Plant Seeds"
 	windowSub.Text = "Crops keep growing while you are away (counted for up to 2 hours)."
-	note(string.format("Water growing crops to skip part of their growth. Compost (%d in your bag, craft it at the workbench) is worked in when you plant: +1 yield. Care raises the chance of Silver and Golden harvests.", state.inv.Compost or 0))
+	note(string.format("Water growing crops to skip part of their growth. Compost (%d in your bag, craft it at the workbench) is worked in when you plant: +1 yield and a better chance of a Giant crop. Care raises the chance of Silver and Golden harvests.", state.inv.Compost or 0))
 	local wr = row(46)
 	wr.BackgroundTransparency = 1
 	rowButtons(wr, { { "Water all", function()
@@ -277,7 +286,8 @@ menus.Seeds = function(plotIdx)
 		local item = Config.Items[id]
 		local locked = lvl < def.level
 		local r = row(62)
-		rowText(r, id, if locked then "Unlocks at Farming " .. def.level else string.format("%s  -  %d-%d %s  -  sells %d each", UI.fmtTime(def.grow), def.yield[1], def.yield[2], id, item.sell), if locked then C.sub else item.color)
+		local price = Config.sellPrice(id)
+		rowText(r, if price > item.sell then id .. "  (in demand today!)" else id, if locked then "Unlocks at Farming " .. def.level else string.format("%s  -  %d-%d %s  -  sells %d each", UI.fmtTime(def.grow), def.yield[1], def.yield[2], id, price), if locked then C.sub elseif price > item.sell then C.gold else item.color)
 		rowButtons(r, {
 			{ string.format("Plant %dc", def.seedCost), function()
 				closeWindow()
@@ -2943,7 +2953,7 @@ do
 		end
 	end)
 
-	local chipColors = { Tree = Color3.fromRGB(176, 130, 84), Rock = Color3.fromRGB(170, 172, 180) }
+	local chipColors = { Tree = Color3.fromRGB(176, 130, 84), Rock = Color3.fromRGB(170, 172, 180), Crop = Color3.fromRGB(150, 200, 90) }
 	-- the tree or rock your next swing will cut glows, with its name and health above it
 	local glow = new("Highlight", { FillColor = Color3.fromRGB(255, 236, 170), FillTransparency = 0.82, OutlineColor = Color3.fromRGB(255, 220, 130), OutlineTransparency = 0.05, DepthMode = Enum.HighlightDepthMode.Occluded, Enabled = false, Parent = workspace })
 	local tag = new("BillboardGui", { Enabled = false, AlwaysOnTop = true, Size = UDim2.fromOffset(150, 36), StudsOffsetWorldSpace = Vector3.new(0, 4, 0), LightInfluence = 0, Parent = player:WaitForChild("PlayerGui") })
@@ -3033,8 +3043,11 @@ do
 		elseif kind == "hit" then
 			burstAt(a + Vector3.new(0, if b == "Tree" then 3 else 1, 0), chipColors[b] or chipColors.Rock, if c == "perfect" then 10 else 5, 0.35)
 			local vol = if d == player then 1 else 0.6
-			if b == "Tree" then
+			if b == "Tree" or b == "Crop" then
 				Sfx.play("chop", a, vol)
+				if b == "Crop" then
+					Sfx.play("foliage", a, 0.6 * vol, 1.2)
+				end
 				if c == "perfect" then
 					Sfx.play("rustle", a + Vector3.new(0, 6, 0), vol)
 				end
@@ -3052,7 +3065,12 @@ do
 				end)
 			end
 		elseif kind == "broke" then
-			Sfx.play(if b == "Tree" then "foliage" else "crumble", a)
+			Sfx.play(if b == "Tree" or b == "Crop" then "foliage" else "crumble", a)
+			if b == "Crop" then
+				Sfx.play("level", a, 0.6)
+				burstAt(a + Vector3.new(0, 2, 0), Color3.fromRGB(255, 220, 110), 40, 0.7)
+				addShake(0.3)
+			end
 			burstAt(a + Vector3.new(0, if b == "Tree" then 4 else 1.5, 0), chipColors[b] or chipColors.Rock, 26, 0.55)
 			ringAt(a + Vector3.new(0, 0.2, 0), 6, chipColors[b] or chipColors.Rock)
 		elseif kind == "gem" then
@@ -3061,6 +3079,14 @@ do
 		elseif kind == "burst" then
 			burstAt(a, b, c, 0.6)
 			Sfx.play("rustle", a, 0.7)
+		elseif kind == "streak" then
+			-- a = streak level, b = node position, c = max level
+			local top = a >= c
+			worldText(b + Vector3.new(0, 7, 0), if top then "IN THE ZONE  x" .. a else "Streak x" .. a, if top then Color3.fromRGB(255, 200, 80) else Color3.fromRGB(190, 240, 150), if top then 30 else 22 + a * 2)
+			Sfx.play("chime", nil, 0.35 + a * 0.08, 0.9 + a * 0.08)
+			if top then
+				burstAt(b + Vector3.new(0, 3, 0), Color3.fromRGB(255, 214, 110), 20, 0.5)
+			end
 		elseif kind == "water" then
 			burstAt(a + Vector3.new(0, 1.5, 0), Color3.fromRGB(130, 190, 255), 12, 0.4)
 			Sfx.play("splash", a)

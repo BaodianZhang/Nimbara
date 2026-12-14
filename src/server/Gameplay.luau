@@ -218,6 +218,39 @@ local function cropProgress(st)
 	return math.clamp(p, 0, 1), p >= 1, def.grow - (os.time() - st.t)
 end
 
+-- A giant crop: the grown model scaled up from the soil, with a slow golden shimmer over it.
+local function giantify(plot)
+	local m = plot.crop
+	m:ScaleTo(Config.Farm.GiantScale)
+	local cf, size = m:GetBoundingBox()
+	m:PivotTo(m:GetPivot() + Vector3.new(plot.base.X - cf.X, plot.base.Y + 0.3 - (cf.Y - size.Y / 2), plot.base.Z - cf.Z))
+	cf, size = m:GetBoundingBox()
+	local glowPart = Instance.new("Part")
+	glowPart.Name = "GiantGlow"
+	glowPart.Anchored, glowPart.CanCollide, glowPart.CanQuery, glowPart.CanTouch = true, false, false, false
+	glowPart.Transparency = 1
+	glowPart.Size = Vector3.new(size.X, 0.2, size.Z)
+	glowPart.CFrame = CFrame.new(cf.X, cf.Y - size.Y / 2 + 0.5, cf.Z)
+	glowPart.Parent = m
+	local e = Instance.new("ParticleEmitter")
+	e.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	e.Color = ColorSequence.new(Color3.fromRGB(255, 226, 120))
+	e.LightEmission = 0.7
+	e.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.5), NumberSequenceKeypoint.new(1, 0) })
+	e.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.2), NumberSequenceKeypoint.new(1, 1) })
+	e.Lifetime = NumberRange.new(1.2, 2)
+	e.Rate = 6
+	e.Speed = NumberRange.new(1.5, 3)
+	e.SpreadAngle = Vector2.new(20, 20)
+	e.EmissionDirection = Enum.NormalId.Top
+	e.Parent = glowPart
+	local light = Instance.new("PointLight")
+	light.Color = Color3.fromRGB(255, 214, 120)
+	light.Brightness = 0.6
+	light.Range = 10
+	light.Parent = glowPart
+end
+
 local function refreshPlot(island, idx: number, force: boolean?)
 	local plot = island.plots[idx]
 	if not plot then
@@ -232,9 +265,9 @@ local function refreshPlot(island, idx: number, force: boolean?)
 		prompt.ObjectText = "Empty plot"
 	else
 		local p, ready, left = cropProgress(st)
-		stage = if ready then "ready" else tostring(math.floor(p * 5))
-		prompt.ActionText = if ready then "Harvest" elseif not st.w then "Water" else "Growing"
-		prompt.ObjectText = if ready then st.c .. " is ready!" else string.format("%s  %s%s%s", st.c, fmtTime(left), if st.w then "  (watered)" else "  (thirsty)", if st.f then "  +compost" else "")
+		stage = if ready then (if st.g then "giant" else "ready") else tostring(math.floor(p * 5))
+		prompt.ActionText = if ready then (if st.g then "Strike it!" else "Harvest") elseif not st.w then "Water" else "Growing"
+		prompt.ObjectText = if ready then (if st.g then "Giant " .. st.c .. "! Cut it open with your sword" else st.c .. " is ready!") else string.format("%s  %s%s%s", st.c, fmtTime(left), if st.w then "  (watered)" else "  (thirsty)", if st.f then "  +compost" else "")
 	end
 	stage = (st and st.c or "") .. stage
 	if stage ~= plot.stage or force then
@@ -246,7 +279,11 @@ local function refreshPlot(island, idx: number, force: boolean?)
 		if st then
 			local p, ready = cropProgress(st)
 			plot.crop = Models.crop(plot.model, st.c, plot.base + Vector3.new(0, 0.5, 0), p, ready)
+			if ready and st.g then
+				giantify(plot)
+			end
 		end
+		plot.giantHp = nil
 	end
 end
 
@@ -290,6 +327,10 @@ function Gameplay.plant(player: Player, idx: number, crop: string)
 		Progress.addItem(player, "Compost", -1)
 		st.f = 1
 	end
+	-- a giant is decided at planting but only shows once it is fully grown
+	if rng:NextNumber() < Config.Farm.GiantChance + (if st.f then Config.Farm.GiantCompost else 0) then
+		st.g = 1
+	end
 	data.island.plots[tostring(idx)] = st
 	refreshPlot(island, idx, true)
 	Progress.push(player)
@@ -321,7 +362,7 @@ function Gameplay.plantAll(player: Player, crop: string)
 	return true
 end
 
-local function harvest(player: Player, island, idx: number)
+local function harvest(player: Player, island, idx: number, cut: boolean?)
 	local st = plotState(island, idx)
 	if not st then
 		Remotes.OpenMenu:FireClient(player, "Seeds", idx)
@@ -344,6 +385,10 @@ local function harvest(player: Player, island, idx: number)
 		end
 		return
 	end
+	if st.g and not cut then
+		Progress.notify(player, "It's far too big to pull up - draw your sword and cut it open!", "info")
+		return
+	end
 	local n = rng:NextInteger(def.yield[1], def.yield[2]) + (if st.f then F.CompostYield else 0)
 	local lvl = Progress.level(player, "Farming")
 	local care = (if st.w then F.WaterBonus else 0) + (if st.f then F.CompostBonus else 0)
@@ -361,14 +406,54 @@ local function harvest(player: Player, island, idx: number)
 	if lucky then
 		n *= 2 -- the Lucky Clover (a secret)
 	end
+	local giant = st.g ~= nil
+	if giant then
+		n *= F.GiantMult
+		Progress.addShards(player, 1)
+	end
 	local got = Progress.addItem(player, st.c, n)
 	island.data.island.plots[tostring(idx)] = nil
 	island.data.stats.harvested += 1
 	burst(island.plots[idx].base + Vector3.new(0, 2, 0), if quality == "Golden" then Color3.fromRGB(255, 214, 90) else Config.Items[st.c].color, if quality == "" then 16 else 34)
 	refreshPlot(island, idx, true)
-	Progress.addXP(player, "Farming", def.xp + (if quality == "Golden" then def.xp else 0))
+	Progress.addXP(player, "Farming", (def.xp + (if quality == "Golden" then def.xp else 0)) * (if giant then 2 else 1))
 	Progress.challenge(player, "harvest", 1)
-	Progress.notify(player, string.format("%s%s+%d %s", if lucky then "Lucky clover!  " else "", if quality ~= "" then quality .. " harvest!  " else "", got, Config.Items[st.c].name), if quality == "Golden" then "reward" else "gain")
+	Progress.notify(player, string.format("%s%s%s+%d %s%s", if giant then "GIANT " .. st.c .. "!  " else "", if lucky then "Lucky clover!  " else "", if quality ~= "" then quality .. " harvest!  " else "", got, Config.Items[st.c].name, if giant then "   +1 Sky Shard" else ""), if quality == "Golden" or giant then "reward" else "gain")
+end
+
+-- Called (through Harvest) when a sword swing hits no monster and no tree or rock: strikes a ripe
+-- giant crop in reach on the player's own island. Returns true if one was struck.
+function Gameplay.giantSwing(player: Player, root: BasePart, look: Vector3, finisher: boolean): boolean
+	local island = IslandService.get(player)
+	if not island or not island.plots then
+		return false
+	end
+	local best, bestD
+	for idx, plot in island.plots do
+		local st = plotState(island, idx)
+		if st and st.g and plot.crop then
+			local _, ready = cropProgress(st)
+			local to = (plot.base - root.Position) * Vector3.new(1, 0, 1)
+			local d = to.Magnitude
+			if ready and d < 9 and math.abs(plot.base.Y - root.Position.Y) < 9 and (d < 3 or to.Unit:Dot(look) > -0.1) and (not bestD or d < bestD) then
+				best, bestD = idx, d
+			end
+		end
+	end
+	if not best then
+		return false
+	end
+	local plot = island.plots[best]
+	plot.giantHp = (plot.giantHp or Config.Farm.GiantHp) - (if finisher then 2 else 1)
+	local pos = plot.base + Vector3.new(0, 2, 0)
+	Remotes.Gather:FireAllClients("hit", pos, "Crop", if finisher then "perfect" else "good", player, plot.crop)
+	if plot.giantHp <= 0 then
+		plot.giantHp = nil
+		Remotes.Gather:FireAllClients("broke", pos, "Crop")
+		harvest(player, island, best, true)
+		Progress.push(player)
+	end
+	return true
 end
 
 -- Waters every thirsty growing plot (a quick lap of the farm), used by the farm menu button.
@@ -511,7 +596,8 @@ function Gameplay.sell(player: Player, item: string, amount)
 	if def.sell <= 0 then
 		return false, "That can't be sold"
 	end
-	local earned = n * def.sell
+	local price = Config.sellPrice(item)
+	local earned = n * price
 	Progress.addItem(player, item, -n)
 	if (data.inv[item] or 0) == 0 then
 		for slot, id in data.gear do
@@ -522,7 +608,7 @@ function Gameplay.sell(player: Player, item: string, amount)
 	end
 	Progress.addCoins(player, earned)
 	Progress.challenge(player, "sell", earned)
-	Progress.notify(player, string.format("Sold %d %s for %d coins", n, def.name, earned), "gain")
+	Progress.notify(player, string.format("Sold %d %s for %d coins%s", n, def.name, earned, if price > def.sell then "  (in demand: double price!)" else ""), if price > def.sell then "reward" else "gain")
 	return true
 end
 
@@ -609,6 +695,7 @@ function Gameplay.applyOfflineCap(data, away: number)
 end
 
 function Gameplay.init(remotes)
+	Harvest.cropHook = Gameplay.giantSwing
 	Remotes = remotes
 	ProximityPromptService.PromptTriggered:Connect(function(prompt, player)
 		Gameplay.onPrompt(prompt, player)

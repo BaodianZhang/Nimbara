@@ -346,7 +346,18 @@ Config.Farm = {
 	SilverMult = 1.5,
 	GoldMult = 2.5,
 	CompostYield = 1,
+	-- now and then a crop grows giant: too big to pull up, it is cut open with the sword for a huge haul
+	GiantChance = 0.05,
+	GiantCompost = 0.05, -- extra chance when compost was worked in
+	GiantScale = 1.8,
+	GiantHp = 4, -- sword strikes (a combo finisher counts double)
+	GiantMult = 3,
 }
+
+-- Gathering streak: break trees and rocks one after another (each within Window seconds of the
+-- last) to build a streak up to Max. Every level adds a chance of +1 extra and a little gem luck;
+-- at Max you are "in the zone" and every node gives +1 for sure.
+Config.GatherStreak = { Window = 20, Max = 5, ExtraPerLevel = 0.2, GemPerLevel = 0.01 }
 
 Config.Fishing = {
 	minWait = 2.5,
@@ -488,6 +499,40 @@ function Config.marketOffers(day: number): { number }
 		table.insert(list, table.remove(pool, rng:NextInteger(1, #pool)))
 	end
 	return list
+end
+
+-- Market demand: each day one farm good and one raw material sell for double, the same for
+-- everyone. Anything the market itself sells that day is left out, so buying to resell never pays.
+Config.DemandFarm = { "Skywheat", "Cloudberry", "Sunroot", "Starmelon", "Egg", "Wool" }
+Config.DemandRaw = { "Wood", "Stone", "Ore", "Mistfin", "Glowgill", "Thornberry", "Wildroot", "Thornhide" }
+Config.DemandMult = 2
+function Config.demand(day: number?): { [string]: boolean }
+	day = day or Config.dayIndex()
+	local offered = {}
+	for _, i in Config.marketOffers(day) do
+		offered[Config.Hub.MarketPool[i].item] = true
+	end
+	local rng = Random.new(day * 3571 + 101)
+	local out = {}
+	for _, list in { Config.DemandFarm, Config.DemandRaw } do
+		local pick = {}
+		for _, id in list do
+			if not offered[id] then
+				table.insert(pick, id)
+			end
+		end
+		if #pick > 0 then
+			out[pick[rng:NextInteger(1, #pick)]] = true
+		end
+	end
+	return out
+end
+function Config.sellPrice(item: string, day: number?): number
+	local def = Config.Items[item]
+	if not def then
+		return 0
+	end
+	return if Config.demand(day)[item] then def.sell * Config.DemandMult else def.sell
 end
 
 -- Day/night cycle: one full day every DayLength seconds, with daylight lasting DayShare of it.
