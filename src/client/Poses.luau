@@ -91,6 +91,14 @@ local LIB = {
 		{ 0.75, { ry = 0.3, rp = 0.85, rt = -0.3, re = 0.15, xa = -0.9, wy = 0.2, wx = -0.25, lp = 0.4, le = 0.8, bd = 0.35, bf = 0.25, fl = 0.8, fr = -0.6 }, "out" },
 		{ 1, {} },
 	} },
+	-- out of a run: lunge low with the blade trailing behind, then rip it up and across
+	dashslash = { dur = 0.5, hit = 0.42, noIK = true, keys = {
+		{ 0, {} },
+		{ 0.24, { ry = -0.9, rp = 0.6, rr = 0.6, rt = -0.4, xa = -1, lp = 1.0, ly = 0.4, le = 0.5, wy = 0.45, wx = -0.3, bx = -0.4, bd = 0.45 }, "out" },
+		{ 0.42, { ry = 0.86, rp = 1.79, rr = 0.28, rt = -1.23, re = 0.34, xa = -1.26, xb = 1.2, lp = 0.4, le = 0.8, wy = -0.5, bx = -0.15, bd = 0.3, bf = 0.3 }, "snap" },
+		{ 0.75, { ry = 0.64, rp = 1.75, rr = 0.02, rt = -1.53, re = 0.8, xa = -0.74, xb = 1.2, ly = 0.6, lp = 0.35, lr = 0.4, le = 0.4, wy = -0.6, by = -0.18, bd = 0.25 }, "out" },
+		{ 1, {} },
+	} },
 	-- a forward lunge, blade trailing low (Gale Dash)
 	dash = { dur = 0.42, noIK = true, keys = {
 		{ 0, {} },
@@ -157,6 +165,29 @@ local LIB = {
 }
 Poses.LIB = LIB
 Poses.COMBO = 4
+
+-- Hold a combo strike's follow-through a little longer before it settles, so a chained swing starts
+-- from the end of the last cut (crossfaded) instead of from rest. Times before the settle keep
+-- their length in seconds; hit moves with them.
+local function holdFollowThrough(pose, extra: number)
+	local old = pose.dur
+	local new = old + extra
+	local k = old / new
+	local keys = pose.keys
+	for i = 1, #keys - 1 do
+		keys[i][1] *= k
+	end
+	local prev = keys[#keys - 1]
+	table.insert(keys, #keys, { (old + extra * 0.5) / new, prev[2], "smooth" })
+	pose.dur = new
+	pose.timeScale = k -- the spin and the trail window keep their original timing
+	if pose.hit then
+		pose.hit *= k
+	end
+end
+for _, id in { "slash1", "slash2", "slash3", "dashslash" } do
+	holdFollowThrough(LIB[id], 0.22)
+end
 
 function Poses.dodge(fwd: number, side: number)
 	-- a low, quick roll-step: tuck, lean into the direction, then rise
@@ -315,6 +346,7 @@ end
 -- onHit fires once when a clip passes its hit moment, so sounds, step-ins and impact effects land
 -- with the blade even through hit-stop.
 local clips: { [Model]: any } = {}
+local CROSSFADE = 0.09 -- seconds to blend from one clip into the next
 Poses.clips = clips
 Poses.onTrail = nil :: ((Model, boolean) -> ())?
 Poses.onHit = nil :: ((Model, any) -> ())?
@@ -336,7 +368,9 @@ function Poses.play(char: Model?, pose)
 	if old and old.trail and Poses.onTrail then
 		Poses.onTrail(char, false)
 	end
-	clips[char] = { pose = pose, t = 0, trail = false, hitDone = pose.hit == nil }
+	-- crossfade from whatever the last clip was showing, so moves flow into each other
+	local from = if old and old.last then { s = old.last, w = old.lastW, legW = old.lastLegW, spin = (old.lastSpin + math.pi) % (2 * math.pi) - math.pi } else nil
+	clips[char] = { pose = pose, t = 0, trail = false, hitDone = pose.hit == nil, from = from }
 end
 
 function Poses.playing(char: Model?): boolean
@@ -359,7 +393,8 @@ function Poses.step(dt: number, frozen: (Model) -> boolean)
 			continue
 		end
 		local hit = pose.hit
-		setTrail(char, clip, if hit then t >= hit - 0.16 and t <= hit + 0.2 else t < 0.85)
+		local ts = pose.timeScale or 1
+		setTrail(char, clip, if hit then t >= hit - 0.16 * ts and t <= hit + 0.2 * ts else t < 0.85)
 		if not clip.hitDone and t >= hit then
 			clip.hitDone = true
 			if Poses.onHit then
@@ -367,7 +402,9 @@ function Poses.step(dt: number, frozen: (Model) -> boolean)
 			end
 		end
 		local s = Poses.sample(pose, t)
-		local w = smooth(clip.t / 0.06) * smooth((pose.dur - clip.t) / 0.14)
+		local from = clip.from
+		local fade = if from then smooth(clip.t / CROSSFADE) else 1
+		local w = (if from then 1 else smooth(clip.t / 0.06)) * smooth((pose.dur - clip.t) / 0.14)
 		local legW = 0
 		if not pose.noIK then
 			local hum = char:FindFirstChildOfClass("Humanoid")
@@ -377,7 +414,21 @@ function Poses.step(dt: number, frozen: (Model) -> boolean)
 				legW = w * (1 - math.clamp(speed, 0, 1) * 0.85)
 			end
 		end
-		local spin = if pose.spin then pose.spin * EASE.out(math.clamp((t - 0.15) / 0.6, 0, 1)) else 0
+		if from and fade < 1 then
+			for _, f in FIELDS do
+				local a = from.s[f] or 0
+				s[f] = a + (s[f] - a) * fade
+			end
+			w = from.w + (w - from.w) * fade
+			legW = from.legW + (legW - from.legW) * fade
+		elseif from then
+			clip.from = nil
+		end
+		local spin = if pose.spin then pose.spin * EASE.out(math.clamp((t / ts - 0.15) / 0.6, 0, 1)) else 0
+		if from and fade < 1 then
+			spin = from.spin + (spin - from.spin) * fade
+		end
+		clip.last, clip.lastW, clip.lastLegW, clip.lastSpin = s, w, legW, spin
 		Poses.apply(char, s, w, legW, spin)
 	end
 end

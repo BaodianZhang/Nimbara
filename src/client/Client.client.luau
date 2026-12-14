@@ -1494,11 +1494,13 @@ end
 -- Poses: sword combos, dodges, abilities and arts are keyframed full-body moves (see Poses), layered
 -- over the Animator's walk and idle every frame before physics.
 local Poses = require(script.Parent:WaitForChild("Poses"))
+local Moves = require(script.Parent:WaitForChild("Moves"))
 local POSES = Poses.LIB
 local COMBO = Poses.COMBO
 for i = 1, COMBO do
 	POSES["slash" .. i].combo = i
 end
+POSES.dashslash.combo = 1 -- opens the chain out of a run
 local artPose = { bonk = "bonk", line = "plunge", ring = "prism", cone = "rift", chain = "invoke", storm = "invoke", void = "invoke" }
 local dodgePose = Poses.dodge
 local hitStopUntil = 0
@@ -1694,10 +1696,7 @@ local function perfectFx()
 	colorFx.Saturation = -0.35
 	colorFx.Contrast = 0.15
 	TweenService:Create(colorFx, TweenInfo.new(0.7, Enum.EasingStyle.Quad), { TintColor = Color3.new(1, 1, 1), Saturation = 0, Contrast = 0 }):Play()
-	local cam = workspace.CurrentCamera
-	local fov = 70
-	cam.FieldOfView = fov + 8
-	TweenService:Create(cam, TweenInfo.new(0.5, Enum.EasingStyle.Quad), { FieldOfView = fov }):Play()
+	Moves.kick(8)
 end
 
 local function rootOf(p: Player): BasePart?
@@ -1820,7 +1819,7 @@ SwordArts.init({
 local Ambience = require(script.Parent.Ambience)
 Ambience.init()
 Sfx.init({ night = Ambience.night })
-require(script.Parent.Moves).init({ Sfx = Sfx, fxFolder = fxFolder, addShake = addShake, Config = Config })
+Moves.init({ Sfx = Sfx, fxFolder = fxFolder, addShake = addShake, Config = Config })
 -- sound cues for region and arena events (their visual effects live in WildsFx / ArenaFx)
 task.spawn(function()
 Remotes:WaitForChild("Wilds").OnClientEvent:Connect(function(kind, a)
@@ -2230,6 +2229,14 @@ Poses.onHit = function(char: Model, pose)
 			burst(root, look, dist, 0.1)
 		end
 	end
+	if pose == POSES.dashslash then
+		-- the running cut: a kick of dust behind and the view widening with the lunge
+		local hit = workspace:Raycast(root.Position, Vector3.new(0, -8, 0), moveParams)
+		if hit then
+			burstAt(hit.Position - look * 1.2, GROUND_DUST, 6, 0.6)
+		end
+		Moves.kick(5)
+	end
 	if finisher then
 		local hit = workspace:Raycast(root.Position + look * 2.2, Vector3.new(0, -8, 0), moveParams)
 		if hit then
@@ -2237,6 +2244,7 @@ Poses.onHit = function(char: Model, pose)
 			impactRing(hit.Position + Vector3.new(0, 0.05, 0), 4, Color3.fromRGB(255, 240, 210))
 		end
 		addShake(0.3)
+		Moves.kick(4)
 		Sfx.play("slam", root, 0.45, 1.3)
 	end
 end
@@ -2259,7 +2267,10 @@ local function attack()
 	comboN = comboN % COMBO + 1
 	lastAttack = now
 	nextAttack = now + (if comboN == COMBO then CC.FinisherRecovery else CC.SwingCooldown)
-	stepNext = STEP[comboN]
+	-- out of a run the chain opens with a lunging cut that carries the run's momentum
+	local fromRun = comboN == 1 and Moves.running
+	Moves.breakRun()
+	stepNext = if fromRun then 3.6 else STEP[comboN]
 	local root = rootOf(player)
 	local dir = root and root.CFrame.LookVector
 	if root then
@@ -2293,7 +2304,7 @@ local function attack()
 			end
 		end
 	end
-	playPose(player.Character, POSES["slash" .. comboN])
+	playPose(player.Character, if fromRun then POSES.dashslash else POSES["slash" .. comboN])
 	task.spawn(call, "Attack", dir)
 end
 local function eat()

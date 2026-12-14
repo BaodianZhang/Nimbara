@@ -257,6 +257,7 @@ end
 -- grid, parkour gaps and monster lanes keep their tuned sizes in studs.
 Config.PlayerScale = 1 / 1.7
 Config.WalkSpeed = 14
+Config.RunSpeed = 21 -- after a moment of moving you break into a run (client Moves)
 Config.CameraZoom = 9 -- starting camera distance (studs) for the smaller player
 
 Config.Gather = {

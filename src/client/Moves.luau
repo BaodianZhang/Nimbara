@@ -5,6 +5,9 @@
 --     tinted by the ground underfoot; big drops shake the camera a little
 --   * running feet kick up small puffs of whatever the ground is made of
 --   * a soft cloth whoosh on take-off
+--   * keep moving and you build into a run: faster, leaning in, the camera widening a little.
+--     Attacks, dodges and stopping break it. Moves owns the camera's field of view (run widening
+--     plus short kicks from other effects).
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local Debris = game:GetService("Debris")
@@ -13,6 +16,23 @@ local Moves = {}
 
 local player = Players.LocalPlayer
 local ctx
+
+local BASE_FOV = 70
+local RUN_AFTER = 0.6 -- seconds of moving before the run starts
+local moveTime = 0
+local stillTime = 0
+local runBlend = 0 -- 0 walking .. 1 running
+local kick = 0 -- extra field of view, decays
+Moves.running = false
+
+-- break the run (an attack, a dodge): it builds up again after RUN_AFTER of moving
+function Moves.breakRun()
+	moveTime = 0
+end
+-- widen the view for a moment (a perfect dodge, a big hit)
+function Moves.kick(degrees: number)
+	kick = math.max(kick, degrees)
+end
 
 local params = RaycastParams.new()
 params.FilterType = Enum.RaycastFilterType.Exclude
@@ -145,14 +165,41 @@ local function bind(char: Model)
 		local speed = flat.Magnitude
 		local grounded = hum.FloorMaterial ~= Enum.Material.Air
 
+		-- the run: holding a direction builds into it; it eases in and drops out quicker
+		-- (a moment's grace: flicking the stick through the middle doesn't drop the run)
+		if hum.MoveDirection.Magnitude < 0.5 or hum.Sit then
+			stillTime += dt
+			if stillTime > 0.15 then
+				moveTime = 0
+			end
+		else
+			stillTime = 0
+			if grounded then
+				moveTime += dt
+			end
+		end
+		local wantRun = if moveTime > RUN_AFTER then 1 else 0
+		runBlend += (wantRun - runBlend) * (1 - math.exp(-dt * (if wantRun > runBlend then 5 else 12)))
+		Moves.running = runBlend > 0.6
+		local walk = ctx.Config.WalkSpeed
+		local ws = walk + (ctx.Config.RunSpeed - walk) * runBlend
+		if math.abs(hum.WalkSpeed - ws) > 0.05 then
+			hum.WalkSpeed = ws
+		end
+		kick *= math.exp(-dt * 5)
+		local cam = workspace.CurrentCamera
+		if cam and cam.CameraType == Enum.CameraType.Custom then
+			cam.FieldOfView = BASE_FOV + runBlend * 6 + kick
+		end
+
 		-- lean forward with speed (relative to the way the body faces), bank into turns
 		local look = root.CFrame.LookVector
-		local fwd = if speed > 0.1 then flat:Dot(Vector3.new(look.X, 0, look.Z).Unit) / math.max(hum.WalkSpeed, 1) else 0
+		local fwd = if speed > 0.1 then flat:Dot(Vector3.new(look.X, 0, look.Z).Unit) / math.max(ctx.Config.WalkSpeed, 1) else 0
 		local yaw = math.atan2(-look.X, -look.Z)
 		local dYaw = (yaw - lastYaw + math.pi) % (2 * math.pi) - math.pi
 		lastYaw = yaw
 		local turnRate = if dt > 0 then dYaw / dt else 0
-		local wantLean = if grounded then math.clamp(fwd, -0.5, 1.2) * math.rad(5) else math.rad(-2)
+		local wantLean = if grounded then math.clamp(fwd, -0.5, 1.6) * math.rad(5) + runBlend * math.rad(4) else math.rad(-2)
 		local wantBank = if grounded and speed > 4 then math.clamp(turnRate * 0.06, -1, 1) * math.rad(9) else 0
 		local a = 1 - math.exp(-dt * 8)
 		lean += (wantLean - lean) * a
