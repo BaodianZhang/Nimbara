@@ -15,13 +15,16 @@ local Combat = require(script.Parent.Combat)
 
 local Wilds = {}
 local W = Config.Wilds
-local CENTER = Vector3.new(-210, Config.IslandTopY, 40)
+-- far out past the island ring, well clear of the plaza and every home island (it's reached by
+-- portal, so distance costs nothing)
+local CENTER = Vector3.new(-590, Config.IslandTopY, 245)
 -- the explorers' camp just inside the portal: a ring of ward stones monsters can't cross
 local CAMP = Vector2.new(0, -(W.Radius - 22))
 local zone = {
 	center = CENTER,
 	radius = W.Radius,
 	safe = { center = CENTER + Vector3.new(CAMP.X, 0, CAMP.Y), radius = W.SafeRadius },
+	leash = 40, -- monsters led further than this from their den lose interest and go home
 }
 Combat.Zones.Wilds = zone
 
@@ -46,8 +49,8 @@ local CACHE_SPOTS = {
 }
 local DENS = {
 	Vector2.new(-31, -24), Vector2.new(34, -14), Vector2.new(-10, 31), Vector2.new(50, 38), Vector2.new(-52, 10),
-	Vector2.new(16, -50), Vector2.new(-64, -50), Vector2.new(72, -36), Vector2.new(-30, 70), Vector2.new(6, 78),
-	Vector2.new(78, 6), Vector2.new(-82, -8), Vector2.new(44, -64), Vector2.new(2, 4),
+	Vector2.new(26, -30), Vector2.new(-64, -50), Vector2.new(72, -36), Vector2.new(-30, 70), Vector2.new(6, 78),
+	Vector2.new(78, 6), Vector2.new(-82, -8), Vector2.new(64, -50), Vector2.new(2, 4),
 }
 local POND = Vector2.new(46, 58)
 local PILLARS = Vector2.new(64, -4)
@@ -90,7 +93,28 @@ local function build()
 	T:FillCylinder(CFrame.new(CENTER + Vector3.new(0, -70, 0)), 280, R + 22, Enum.Material.Air)
 	IslandService.sculpt(CENTER, R + 8, 7272)
 	local prng = Random.new(7373)
-	-- rolling ground: grassy knolls, bare earth and leaf litter under the big trees
+	-- repaint the grass in a disc (lawn and knoll tops) without adding any height, so nothing ends up
+	-- perched on a raised slab
+	local function paint(x: number, z: number, r: number, mat: Enum.Material)
+		local c = CENTER + Vector3.new(x, 0, z)
+		local region = Region3.new(Vector3.new(c.X - r, CENTER.Y - 4, c.Z - r), Vector3.new(c.X + r, CENTER.Y + 16, c.Z + r)):ExpandToGrid(4)
+		local mats, occ = T:ReadVoxels(region, 4)
+		local lo = region.CFrame.Position - region.Size / 2
+		for i = 1, mats.Size.X do
+			for k = 1, mats.Size.Z do
+				local px, pz = lo.X + (i - 0.5) * 4, lo.Z + (k - 0.5) * 4
+				if (Vector2.new(px - c.X, pz - c.Z)).Magnitude <= r then
+					for j = 1, mats.Size.Y do
+						if occ[i][j][k] > 0 and (mats[i][j][k] == Enum.Material.Grass or mats[i][j][k] == Enum.Material.LeafyGrass) then
+							mats[i][j][k] = mat
+						end
+					end
+				end
+			end
+		end
+		T:WriteVoxels(region, 4, mats, occ)
+	end
+	-- rolling ground: grassy knolls, and bare earth patches, wider under the big trees
 	for _ = 1, 20 do
 		local a, d = prng:NextNumber(0, math.pi * 2), prng:NextNumber(12, R - 12)
 		local v = Vector2.new(math.cos(a) * d, math.sin(a) * d)
@@ -101,22 +125,27 @@ local function build()
 	end
 	for _ = 1, 16 do
 		local a, d = prng:NextNumber(0, math.pi * 2), prng:NextNumber(8, R - 8)
-		T:FillCylinder(CFrame.new(CENTER + Vector3.new(math.cos(a) * d, Config.GroundOffset - 0.8, math.sin(a) * d)), 2.4, prng:NextNumber(3, 6), Enum.Material.Ground)
+		paint(math.cos(a) * d, math.sin(a) * d, prng:NextNumber(3, 6), Enum.Material.Ground)
 	end
 	for _ = 1, 22 do
 		local a, d = prng:NextNumber(0, math.pi * 2), prng:NextNumber(R * 0.5, R - 6)
-		T:FillCylinder(CFrame.new(CENTER + Vector3.new(math.cos(a) * d, Config.GroundOffset - 0.8, math.sin(a) * d)), 2.4, prng:NextNumber(5, 9), Enum.Material.LeafyGrass)
+		paint(math.cos(a) * d, math.sin(a) * d, prng:NextNumber(5, 9), Enum.Material.Ground)
 	end
 	-- a still pond with a mud rim
 	local pc = CENTER + Vector3.new(POND.X, 0, POND.Y)
-	T:FillCylinder(CFrame.new(pc + Vector3.new(0, Config.GroundOffset - 0.8, 0)), 2.4, 12, Enum.Material.Mud)
+	paint(POND.X, POND.Y, 12, Enum.Material.Mud)
 	T:FillBall(pc + Vector3.new(0, Config.GroundOffset + 1.5, 0), 10, Enum.Material.Air)
 	T:FillCylinder(CFrame.new(pc + Vector3.new(0, Config.GroundOffset - 2.2, 0)), 1.6, 9, Enum.Material.Water)
-	-- the camp clearing and the trail from it into the island
-	T:FillCylinder(CFrame.new(CENTER + Vector3.new(CAMP.X, Config.GroundOffset - 0.8, CAMP.Y)), 2.4, 9, Enum.Material.Ground)
+	-- the camp clearing: levelled flat so the fire, benches and tent all sit on the ground
+	local campAt = CENTER + Vector3.new(CAMP.X, 0, CAMP.Y)
+	-- (cleared down to the voxel row above the lawn, then laid exactly like the island's own lawn)
+	T:FillCylinder(CFrame.new(campAt.X, CENTER.Y + 12, campAt.Z), 16, 15, Enum.Material.Air)
+	T:FillCylinder(CFrame.new(campAt.X, CENTER.Y - 2.5, campAt.Z), 5, 15, Enum.Material.Grass)
+	paint(CAMP.X, CAMP.Y, 9, Enum.Material.Ground)
+	-- and the trail from it into the island
 	for k = 0, 16 do
 		local z = -(R - 6) + k * 5.5
-		T:FillCylinder(CFrame.new(CENTER + Vector3.new(math.sin(k * 0.7) * 2, Config.GroundOffset - 0.8, z)), 2.4, 3.2, Enum.Material.Ground)
+		paint(math.sin(k * 0.7) * 2, z, 3.2, Enum.Material.Ground)
 	end
 	local decor = Instance.new("Model")
 	decor.Name = "Decor"
@@ -157,7 +186,7 @@ local function build()
 		local a, d = prng:NextNumber(0, math.pi * 2), prng:NextNumber(R * 0.35, R * 0.85)
 		local v = Vector2.new(math.cos(a) * d, math.sin(a) * d)
 		if not near(v, SHRINES, 14) and not near(v, DENS, 10) and not near(v, CACHE_SPOTS, 10) and not inCamp(v, 10) and not onTrail(v, 14) and not near(v, { POND }, 20) then
-			Models.fallenLog(decor, ground(v.X, v.Y), prng)
+			Models.fallenLog(decor, ground(v.X, v.Y), prng, IslandService.groundAt)
 		end
 	end
 	task.wait()
@@ -175,7 +204,7 @@ local function build()
 		if not near(v, SHRINES, 5) and not near(v, { POND }, 12) and not onTrail(v, 3) and not inCamp(v, -8) then
 			local roll = prng:NextNumber()
 			local kind = if roll < 0.38 then "Bush" elseif roll < 0.58 then "Flowers" elseif roll < 0.78 then "Stones" else "Glowcaps"
-			Models.scenery(decor, kind, ground(v.X, v.Y), prng)
+			Models.scenery(decor, kind, ground(v.X, v.Y) - Vector3.new(0, 0.45, 0), prng) -- bedded in, even on a slope
 		end
 	end
 	-- broken pillars of an older age to the east
@@ -229,6 +258,32 @@ local function build()
 	Models.camp(folder, CFrame.lookAt(cb, Vector3.new(CENTER.X, cb.Y, CENTER.Z)))
 	local wr = Random.new(4242)
 	local campCenter = CENTER + Vector3.new(CAMP.X, 0, CAMP.Y)
+	-- a soft green glow traced on the ground all round the camp: inside it, you're safe
+	local ring = Instance.new("Model")
+	ring.Name = "SafeRing"
+	local SEG = 72
+	local prev = ground(CAMP.X + W.SafeRadius, CAMP.Y)
+	for k = 1, SEG do
+		local a = k / SEG * math.pi * 2
+		local v = CAMP + Vector2.new(math.cos(a), math.sin(a)) * W.SafeRadius
+		local p = ground(v.X, v.Y)
+		local mid = (prev + p) / 2 + Vector3.new(0, 0.12, 0)
+		local len = (p - prev).Magnitude + 0.15
+		Models.part(ring, {
+			Name = "Glow",
+			Size = Vector3.new(0.5, 0.12, len),
+			CFrame = CFrame.lookAt(mid, mid + (p - prev)),
+			Material = Enum.Material.Neon,
+			Color = Color3.fromRGB(120, 255, 150),
+			Transparency = 0.35,
+			CanCollide = false,
+			CanQuery = false,
+			CanTouch = false,
+			CastShadow = false,
+		})
+		prev = p
+	end
+	ring.Parent = folder
 	for k = 0, 15 do
 		local a = k / 16 * math.pi * 2 + 0.1
 		local v = CAMP + Vector2.new(math.cos(a), math.sin(a)) * W.SafeRadius
@@ -316,7 +371,7 @@ local function stepWarden()
 	-- a nameplate with its health, so players can see what they're up against
 	local bb = Instance.new("BillboardGui")
 	bb.Name = "Nameplate"
-	bb.Size = UDim2.fromOffset(170, 34)
+	bb.Size = UDim2.fromOffset(170, 38)
 	bb.StudsOffsetWorldSpace = Vector3.new(0, 4.5 * W.WardenScale, 0)
 	bb.MaxDistance = 90
 	bb.AlwaysOnTop = false
@@ -330,8 +385,8 @@ local function stepWarden()
 	name.TextStrokeTransparency = 0.35
 	name.Parent = bb
 	local back = Instance.new("Frame")
-	back.Size = UDim2.new(0.8, 0, 0, 7)
-	back.Position = UDim2.new(0.1, 0, 0, 23)
+	back.Size = UDim2.new(0.86, 0, 0, 13)
+	back.Position = UDim2.new(0.07, 0, 0, 22)
 	back.BackgroundColor3 = Color3.fromRGB(30, 20, 22)
 	back.BorderSizePixel = 0
 	Instance.new("UICorner", back).CornerRadius = UDim.new(1, 0)
@@ -341,10 +396,21 @@ local function stepWarden()
 	fill.BorderSizePixel = 0
 	Instance.new("UICorner", fill).CornerRadius = UDim.new(1, 0)
 	fill.Parent = back
+	local num = Instance.new("TextLabel")
+	num.BackgroundTransparency = 1
+	num.Size = UDim2.fromScale(1, 1)
+	num.FontFace = Font.new("rbxasset://fonts/families/BuilderSans.json", Enum.FontWeight.Heavy)
+	num.TextSize = 12
+	num.TextColor3 = Color3.new(1, 1, 1)
+	num.TextStrokeTransparency = 0.3
+	num.ZIndex = 3
+	num.Text = string.format("%d / %d", e.max, e.max)
+	num.Parent = back
 	back.Parent = bb
 	bb.Parent = e.root
 	e.model:GetAttributeChangedSignal("HP"):Connect(function()
 		fill.Size = UDim2.fromScale(math.clamp((e.model:GetAttribute("HP") or 0) / e.max, 0, 1), 1)
+		num.Text = string.format("%d / %d", math.max(0, math.ceil(e.model:GetAttribute("HP") or 0)), e.max)
 	end)
 	e.model:GetAttributeChangedSignal("Enraged"):Connect(function()
 		-- wounded and frantic: it glows ember-red and says so

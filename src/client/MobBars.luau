@@ -35,7 +35,7 @@ local function add(m: Instance)
 	local bb = Instance.new("BillboardGui")
 	bb.Name = "MobBar"
 	bb.Adornee = root
-	bb.Size = UDim2.fromOffset(96, 24)
+	bb.Size = UDim2.fromOffset(112, 30)
 	bb.StudsOffsetWorldSpace = Vector3.new(0, radius * 1.4 + 1.6 * scale, 0)
 	bb.MaxDistance = 70
 	bb.LightInfluence = 0
@@ -56,8 +56,8 @@ local function add(m: Instance)
 	name.Text = NAMES[m.Name] or m.Name
 	name.Parent = group
 	local back = Instance.new("Frame")
-	back.Position = UDim2.new(0.1, 0, 0, 15)
-	back.Size = UDim2.new(0.8, 0, 0, 6)
+	back.Position = UDim2.new(0.05, 0, 0, 15)
+	back.Size = UDim2.new(0.9, 0, 0, 12)
 	back.BackgroundColor3 = Color3.fromRGB(28, 24, 30)
 	back.BackgroundTransparency = 0.15
 	back.BorderSizePixel = 0
@@ -76,8 +76,18 @@ local function add(m: Instance)
 	fill.BorderSizePixel = 0
 	Instance.new("UICorner", fill).CornerRadius = UDim.new(1, 0)
 	fill.Parent = back
+	-- the numbers, over the bar: "96 / 150"
+	local num = Instance.new("TextLabel")
+	num.BackgroundTransparency = 1
+	num.Size = UDim2.fromScale(1, 1)
+	num.FontFace = Font.new("rbxasset://fonts/families/BuilderSans.json", Enum.FontWeight.Heavy)
+	num.TextSize = 11
+	num.TextColor3 = Color3.new(1, 1, 1)
+	num.TextStrokeTransparency = 0.3
+	num.ZIndex = 3
+	num.Parent = back
 	bb.Parent = player:WaitForChild("PlayerGui")
-	bars[m] = { bb = bb, group = group, fill = fill, lag = lag, root = root, lagFrac = 1, hurtAt = -100, lastHP = m:GetAttribute("HP") }
+	bars[m] = { bb = bb, group = group, fill = fill, lag = lag, num = num, root = root, lagFrac = 1, hurtAt = -100, lastHP = m:GetAttribute("HP") }
 	m:GetAttributeChangedSignal("HP"):Connect(function()
 		local b = bars[m]
 		if b then
@@ -107,6 +117,7 @@ function MobBars.init()
 			local hp, max = m:GetAttribute("HP") or 1, m:GetAttribute("MaxHP") or 1
 			local frac = math.clamp(hp / math.max(max, 1), 0, 1)
 			b.fill.Size = UDim2.fromScale(frac, 1)
+			b.num.Text = string.format("%d / %d", math.max(0, math.ceil(hp)), max)
 			-- the pale bar waits a moment, then drains down to the real one
 			if b.lagFrac < frac then
 				b.lagFrac = frac

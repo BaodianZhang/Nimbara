@@ -2653,7 +2653,7 @@ function Models.fern(parent: Instance, base: Vector3, rng: Random)
 end
 
 -- A fallen giant: a long mossy log on its side with a splintered end and a root plate.
-function Models.fallenLog(parent: Instance, base: Vector3, rng: Random)
+function Models.fallenLog(parent: Instance, base: Vector3, rng: Random, groundAt: ((Vector3) -> Vector3)?)
 	local m = model("FallenLog", nil)
 	local len = rnd(rng, 16, 26)
 	local r = rnd(rng, 1.6, 2.3)
@@ -2661,6 +2661,12 @@ function Models.fallenLog(parent: Instance, base: Vector3, rng: Random)
 	local dir = Vector3.new(math.cos(yaw), rnd(rng, -0.04, 0.04), math.sin(yaw))
 	local a = base + Vector3.new(0, r * 0.75, 0) - dir * len / 2
 	local b = a + dir * len
+	if groundAt then
+		-- rest each end on the ground beneath it, a little sunk in, so it lies along slopes
+		a = Vector3.new(a.X, groundAt(a).Y + r * 0.6, a.Z)
+		b = Vector3.new(b.X, groundAt(b).Y + r * 0.6, b.Z)
+		dir = (b - a).Unit
+	end
 	local bark = { Material = Enum.Material.Wood, Color = shade(Color3.fromRGB(110, 62, 44), rng, 0.05) }
 	limb(m, a, b, r, bark)
 	part(m, { Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.3, r * 1.9, r * 1.9), CFrame = CFrame.lookAt(b, b + dir) * CFrame.Angles(0, math.rad(90), 0), Material = Enum.Material.WoodPlanks, Color = Color3.fromRGB(196, 140, 96), CanCollide = false })

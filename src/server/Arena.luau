@@ -17,7 +17,7 @@ local Combat = require(script.Parent.Combat)
 local Arena = {}
 local A = Config.Arena
 local CENTER = Vector3.new(0, Config.IslandTopY, 190)
-local zone = { center = CENTER, radius = A.Radius }
+local zone = { center = CENTER, radius = A.Radius, arena = true } -- arena waves all fight at once
 Combat.Zones.Arena = zone
 
 local Remotes

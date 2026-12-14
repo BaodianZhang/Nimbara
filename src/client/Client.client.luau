@@ -2103,7 +2103,8 @@ local function burst(root: BasePart, dir: Vector3, dist: number, time: number)
 		VelocityConstraintMode = Enum.VelocityConstraintMode.Plane,
 		PrimaryTangentAxis = Vector3.xAxis,
 		SecondaryTangentAxis = Vector3.zAxis,
-		PlaneVelocity = Vector2.new(dir.X, dir.Z) * (dist / time),
+		-- never slower than you're already moving that way: a step-in mid-run must not brake you
+		PlaneVelocity = Vector2.new(dir.X, dir.Z) * math.max(dist / time, root.AssemblyLinearVelocity:Dot(dir)),
 		MaxForce = 1e6,
 		Parent = root,
 	})
@@ -2112,7 +2113,14 @@ local function burst(root: BasePart, dir: Vector3, dist: number, time: number)
 		att:Destroy()
 		if root.Parent then
 			local v = root.AssemblyLinearVelocity
-			root.AssemblyLinearVelocity = Vector3.new(v.X * 0.2, v.Y, v.Z * 0.2)
+			local hum = root.Parent:FindFirstChildOfClass("Humanoid")
+			if hum and hum.MoveDirection.Magnitude > 0.5 then
+				-- still holding a direction: flow straight back into the run instead of braking
+				local m = hum.MoveDirection * hum.WalkSpeed
+				root.AssemblyLinearVelocity = Vector3.new(m.X, v.Y, m.Z)
+			else
+				root.AssemblyLinearVelocity = Vector3.new(v.X * 0.2, v.Y, v.Z * 0.2)
+			end
 		end
 	end)
 end
@@ -2277,7 +2285,13 @@ local function attack()
 	-- with a lunging cut that carries the run's momentum.
 	local fist = player:GetAttribute("Drawn") ~= true
 	local fromRun = comboN == 1 and Moves.running and not fist
-	Moves.breakRun()
+	do
+		-- keep the run going while you hold a direction: swinging on the move never stalls you
+		local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+		if not (hum and hum.MoveDirection.Magnitude > 0.5) then
+			Moves.breakRun()
+		end
+	end
 	stepNext = if fromRun then 3.6 elseif fist then STEP[comboN] * 0.5 else STEP[comboN]
 	local root = rootOf(player)
 	local dir = root and root.CFrame.LookVector

@@ -427,8 +427,9 @@ local function damageEnemy(e, amount: number, player: Player, crit: boolean?)
 	e.model:SetAttribute("HP", math.max(0, e.hp))
 	Remotes.Combat:FireAllClients("hit", e.root.Position + Vector3.new(rng:NextNumber(-1, 1), if e.kind == "Boss" then 7 else (e.radius or 1.5) * 1.6, rng:NextNumber(-1, 1)), amount, e.model, player, crit)
 	Progress.addXP(player, "Combat", math.max(1, math.floor(amount * CC.XPPerDamage)))
-	if e.kind ~= "Boss" then
-		e.target = player -- turn on whoever hit it
+	if e.kind ~= "Boss" and not inSafe((aliveRoot(player) or e.root).Position) then
+		e.target = player -- turn on whoever hit it (unless they're poking it from a safe camp)
+		e.calmUntil = nil
 		-- knock back (bigger on critical hits, barely for heavy brutes); a critical also breaks a
 		-- small monster's wind-up, but not a brute's
 		local root = aliveRoot(player)
@@ -642,6 +643,32 @@ function Combat.ability(player: Player, id, dir)
 	return true, def.cooldown
 end
 
+-- how many monsters are hunting this player right now
+local function chasers(player: Player): number
+	local n = 0
+	for _, o in enemies do
+		if o.target == player and o.hp > 0 then
+			n += 1
+		end
+	end
+	return n
+end
+
+-- a monster loses interest: it stops hunting, ignores players for a while and ambles home
+local function giveUp(e, now: number)
+	e.target = nil
+	e.calmUntil = now + CC.BoredTime
+	e.wanderTo = e.home
+	e.idleUntil = nil
+	e.windup = nil
+	e.chargeTo = nil
+	e.slamAt = nil
+	if e.lane then
+		e.lane:Destroy()
+		e.lane = nil
+	end
+end
+
 local function nearestPlayer(pos: Vector3, maxDist: number, zone)
 	local best, bestD = nil, maxDist
 	for _, p in Players:GetPlayers() do
@@ -711,6 +738,7 @@ local function stepCharge(e, now: number)
 	if t >= 1 then
 		e.charging = nil
 		e.lunge = now
+		e.backoffUntil = now + 0.7 -- skids round and shuffles sideways before lining up again
 		if e.lane then
 			e.lane:Destroy()
 			e.lane = nil
@@ -780,13 +808,22 @@ local function stepMob(e, dt: number, now: number)
 		Remotes.Combat:FireAllClients("shock", e.pos, 8)
 	end
 	local targetRoot = e.target and aliveRoot(e.target)
-	if not targetRoot or not inZone(targetRoot.Position, e.zone) or inSafe(targetRoot.Position) or (targetRoot.Position - e.pos).Magnitude > e.aggro * (def.leash or 1.5) then
+	local strayed = e.zone.leash and e.home and flat(e.pos - e.home).Magnitude > e.zone.leash
+	if targetRoot and (inSafe(targetRoot.Position) or strayed) then
+		-- its prey slipped into a safe camp, or it has been led too far from its patch: it gets
+		-- bored and wanders home rather than loitering where it can be poked at
+		giveUp(e, now)
+		targetRoot = nil
+	elseif not targetRoot or not inZone(targetRoot.Position, e.zone) or (targetRoot.Position - e.pos).Magnitude > e.aggro * (def.leash or 1.5) then
 		e.target = nil
 		targetRoot = nil
-		local p = nearestPlayer(e.pos, e.aggro, e.zone)
-		if p then
-			e.target = p
-			targetRoot = aliveRoot(p)
+		if now >= (e.calmUntil or 0) then
+			local p = nearestPlayer(e.pos, e.aggro, e.zone)
+			-- a few hunters at a time; the rest keep to their own patch
+			if p and (e.kind == "Boss" or e.zone.arena or chasers(p) < CC.MaxChasers) then
+				e.target = p
+				targetRoot = aliveRoot(p)
+			end
 		end
 	end
 	local goal
@@ -797,16 +834,24 @@ local function stepMob(e, dt: number, now: number)
 		if rng:NextNumber() < dt * 0.2 then
 			e.orbit = -e.orbit -- now and then it changes direction, so its circling isn't predictable
 		end
-		if to.Magnitude > def.range - 1 then
+		if e.backoffUntil and now < e.backoffUntil and not e.windup and to.Magnitude > 0.1 then
+			-- after a strike it gives ground and sidesteps, then comes again from a new angle
+			local away = -to.Unit
+			local side = Vector3.new(-away.Z, 0, away.X) * e.orbit
+			goal = e.pos + (away * 0.8 + side).Unit * 6
+			e.circling = true
+		elseif to.Magnitude > def.range - 1 then
 			-- each monster closes in along its own line, so a pack fans out around its prey instead
 			-- of queueing up behind one another
 			local side = if to.Magnitude > def.range + 6 then e.flank * 0.85 else e.flank * 0.4
+			-- and weaves as it comes, so it doesn't run a straight, predictable line
+			side += math.sin(now * 1.7 + e.phase) * 0.35
 			local approach = CFrame.Angles(0, side, 0):VectorToWorldSpace(to.Unit)
 			goal = targetRoot.Position - approach * (def.range - 1.5)
 		elseif waiting and not e.windup and to.Magnitude > 0.1 then
 			-- not its turn yet: circle the prey at the edge of reach, looking for an opening
-			local around = CFrame.Angles(0, e.orbit * 0.5, 0):VectorToWorldSpace(-to.Unit)
-			goal = targetRoot.Position + around * (def.range + 0.5)
+			local around = CFrame.Angles(0, e.orbit * 0.6, 0):VectorToWorldSpace(-to.Unit)
+			goal = targetRoot.Position + around * (def.range + 2.5)
 			e.circling = true
 		end
 		-- wind up (flash and rear back), then lunge: a clear tell that can be dodged
@@ -846,6 +891,10 @@ local function stepMob(e, dt: number, now: number)
 				e.chargeTo = nil
 				return
 			end
+			e.backoffUntil = now + rng:NextNumber(0.5, 0.9)
+			if rng:NextNumber() < 0.5 then
+				e.orbit = -e.orbit
+			end
 			Remotes.Combat:FireAllClients("strike", e.model, if e.slamAt then ground(e.slamAt) else targetRoot.Position)
 			if def.slamRadius and e.slamAt then
 				local at = ground(e.slamAt)
@@ -882,7 +931,7 @@ local function stepMob(e, dt: number, now: number)
 	if def.charge and e.windup then
 		goal = nil -- plants its hooves while it paws the ground
 	end
-	local speed = if not targetRoot then def.speed * 0.4 elseif e.circling then def.speed * 0.65 else def.speed
+	local speed = if not targetRoot then (if e.calmUntil and now < e.calmUntil then def.speed * 0.6 else def.speed * 0.4) elseif e.circling then def.speed * 0.65 else def.speed
 	if targetRoot and not e.circling and def.dart then
 		-- quick hunters dart in from afar, then slow to a stalk inside striking distance
 		local d = flat(targetRoot.Position - e.pos).Magnitude
@@ -1595,7 +1644,7 @@ local function spawnElite()
 	-- a nameplate with its health
 	local bb = Instance.new("BillboardGui")
 	bb.Name = "Nameplate"
-	bb.Size = UDim2.fromOffset(170, 34)
+	bb.Size = UDim2.fromOffset(170, 38)
 	bb.StudsOffsetWorldSpace = Vector3.new(0, 3.2 * EL.scale, 0)
 	bb.MaxDistance = 90
 	local name = Instance.new("TextLabel")
@@ -1608,8 +1657,8 @@ local function spawnElite()
 	name.TextStrokeTransparency = 0.35
 	name.Parent = bb
 	local back = Instance.new("Frame")
-	back.Size = UDim2.new(0.8, 0, 0, 7)
-	back.Position = UDim2.new(0.1, 0, 0, 23)
+	back.Size = UDim2.new(0.86, 0, 0, 13)
+	back.Position = UDim2.new(0.07, 0, 0, 22)
 	back.BackgroundColor3 = Color3.fromRGB(24, 18, 36)
 	back.BorderSizePixel = 0
 	Instance.new("UICorner", back).CornerRadius = UDim.new(1, 0)
@@ -1619,10 +1668,21 @@ local function spawnElite()
 	fill.BorderSizePixel = 0
 	Instance.new("UICorner", fill).CornerRadius = UDim.new(1, 0)
 	fill.Parent = back
+	local num = Instance.new("TextLabel")
+	num.BackgroundTransparency = 1
+	num.Size = UDim2.fromScale(1, 1)
+	num.FontFace = Font.new("rbxasset://fonts/families/BuilderSans.json", Enum.FontWeight.Heavy)
+	num.TextSize = 12
+	num.TextColor3 = Color3.new(1, 1, 1)
+	num.TextStrokeTransparency = 0.3
+	num.ZIndex = 3
+	num.Text = string.format("%d / %d", e.max, e.max)
+	num.Parent = back
 	back.Parent = bb
 	bb.Parent = e.root
 	m:GetAttributeChangedSignal("HP"):Connect(function()
 		fill.Size = UDim2.fromScale(math.clamp((m:GetAttribute("HP") or 0) / e.max, 0, 1), 1)
+		num.Text = string.format("%d / %d", math.max(0, math.ceil(m:GetAttribute("HP") or 0)), e.max)
 	end)
 	Remotes.Combat:FireAllClients("poof", e.root.Position, 2.6, "Mistling")
 	e.onKill = function(dead)
