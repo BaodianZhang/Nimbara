@@ -179,6 +179,21 @@ end
 
 function Ambience.init()
 	RunService.RenderStepped:Connect(step)
+	-- Christmas lights: a slow chase runs along each strand, and now and then a bulb twinkles
+	task.spawn(function()
+		while true do
+			local t = os.clock()
+			for _, b in CollectionService:GetTagged("XmasBulb") do
+				if b:IsA("BasePart") then
+					local i = b:GetAttribute("Index") or 0
+					local wave = math.sin(t * 2.2 - i * 0.55) * 0.5 + 0.5
+					local twinkle = if math.random() < 0.015 then 0.6 else 0
+					b.Transparency = math.clamp(0.05 + (1 - wave) * 0.45 + twinkle, 0, 0.85)
+				end
+			end
+			task.wait(0.08)
+		end
+	end)
 end
 
 return Ambience

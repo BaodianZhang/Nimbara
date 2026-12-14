@@ -17,7 +17,7 @@ local Wilds = {}
 local W = Config.Wilds
 -- far out past the island ring, well clear of the plaza and every home island (it's reached by
 -- portal, so distance costs nothing)
-local CENTER = Vector3.new(-590, Config.IslandTopY, 245)
+local CENTER = Vector3.new(-830, Config.IslandTopY, 345)
 -- the explorers' camp just inside the portal: a ring of ward stones monsters can't cross
 local CAMP = Vector2.new(0, -(W.Radius - 22))
 local zone = {
@@ -32,28 +32,51 @@ local Remotes
 local folder: Folder
 local rng = Random.new()
 
--- landmarks (offsets from the centre). Shrines pay once each; caches rotate daily among the spots.
+-- The island's regions (offsets from the centre; the camp and portal are on the south rim):
+--   the redwood forest crowds the west and the rim all round; a sunlit meadow at the heart; a lake
+--   to the east of it; the Glowcap Hollow of giant mushrooms in the north-east; old ruins in the east.
+local LAKE = Vector2.new(60, 40)
+local LAKE_R = 22
+local HOLLOW = Vector2.new(95, 115)
+local RUINS = Vector2.new(128, -18)
+-- a stream runs out of the lake's east shore, winds past the ruins' north side and spills off the
+-- island's rim as a waterfall into the clouds
+local RIVER = { Vector2.new(78, 44), Vector2.new(104, 56), Vector2.new(132, 48), Vector2.new(160, 56), Vector2.new(196, 72) }
+local function riverDist(v: Vector2): number
+	local best = math.huge
+	for i = 1, #RIVER - 1 do
+		local a, b = RIVER[i], RIVER[i + 1]
+		local ab = b - a
+		local t = math.clamp((v - a):Dot(ab) / ab:Dot(ab), 0, 1)
+		best = math.min(best, (v - (a + ab * t)).Magnitude)
+	end
+	return best
+end
+-- Shrines pay once each; caches rotate daily among the spots.
 local SHRINES = {
-	{ id = "Mossgate", at = Vector2.new(-58, 38) },
-	{ id = "Thornrise", at = Vector2.new(52, -45) },
-	{ id = "Stillwater", at = Vector2.new(20, 70) },
-	{ id = "Redwood Hollow", at = Vector2.new(-66, -40) },
+	{ id = "Mossgate", at = Vector2.new(-110, 70) },
+	{ id = "Thornrise", at = Vector2.new(100, -90) },
+	{ id = "Stillwater", at = Vector2.new(36, 72) },
+	{ id = "Redwood Hollow", at = Vector2.new(-125, -75) },
+	{ id = "Glowcap", at = Vector2.new(112, 128) },
+	{ id = "Sunken Arch", at = Vector2.new(150, -32) },
 }
 local CACHE_SPOTS = {
-	{ at = Vector2.new(-74, -12), hint = "under the tallest redwoods on the west rim" },
-	{ at = Vector2.new(74, 16), hint = "past the broken pillars to the east" },
-	{ at = Vector2.new(-42, -72), hint = "near the cliff edge, west of the camp" },
-	{ at = Vector2.new(28, 42), hint = "between the pond and Stillwater shrine" },
-	{ at = Vector2.new(-40, 72), hint = "where the glowcaps crowd the north woods" },
-	{ at = Vector2.new(14, -24), hint = "in the bramble thicket by the dens" },
+	{ at = Vector2.new(-140, -20), hint = "under the tallest redwoods on the west rim" },
+	{ at = Vector2.new(152, 8), hint = "past the broken pillars in the eastern ruins" },
+	{ at = Vector2.new(-80, -150), hint = "near the cliff edge, west of the camp" },
+	{ at = Vector2.new(30, 44), hint = "on the lake shore by Stillwater shrine" },
+	{ at = Vector2.new(70, 140), hint = "among the giant glowcaps of the north-east hollow" },
+	{ at = Vector2.new(28, -52), hint = "in the bramble thicket south of the meadow" },
 }
+-- dens far apart (and well back from the camp), so a walk through the woods meets one beast at a time
 local DENS = {
-	Vector2.new(-31, -24), Vector2.new(34, -14), Vector2.new(-10, 31), Vector2.new(50, 38), Vector2.new(-52, 10),
-	Vector2.new(26, -30), Vector2.new(-64, -50), Vector2.new(72, -36), Vector2.new(-30, 70), Vector2.new(6, 78),
-	Vector2.new(78, 6), Vector2.new(-82, -8), Vector2.new(64, -50), Vector2.new(2, 4),
+	Vector2.new(-60, -90), Vector2.new(60, -100), Vector2.new(-110, -110), Vector2.new(0, -60),
+	Vector2.new(-100, -30), Vector2.new(100, -40), Vector2.new(-150, 30), Vector2.new(150, 40),
+	Vector2.new(-60, 30), Vector2.new(10, 20), Vector2.new(-110, 110), Vector2.new(-40, 100),
+	Vector2.new(20, 130), Vector2.new(110, 70), Vector2.new(50, 150), Vector2.new(-145, -55),
+	Vector2.new(130, -90), Vector2.new(-20, -110), Vector2.new(0, 70), Vector2.new(-80, 140),
 }
-local POND = Vector2.new(46, 58)
-local PILLARS = Vector2.new(64, -4)
 
 local forage = {} -- [prompt] = { kind, model, ready }
 local dens = {} -- [i] = { e = enemy record?, at = respawn time }
@@ -88,9 +111,11 @@ end
 local function build()
 	folder = Instance.new("Folder")
 	folder.Name = "Thornwild"
+	folder:SetAttribute("Center", CENTER)
+	folder:SetAttribute("Radius", W.Radius)
 	local T = workspace.Terrain
 	local R = W.Radius
-	T:FillCylinder(CFrame.new(CENTER + Vector3.new(0, -70, 0)), 280, R + 22, Enum.Material.Air)
+	T:FillCylinder(CFrame.new(CENTER + Vector3.new(0, -100, 0)), 360, R + 24, Enum.Material.Air)
 	IslandService.sculpt(CENTER, R + 8, 7272)
 	local prng = Random.new(7373)
 	-- repaint the grass in a disc (lawn and knoll tops) without adding any height, so nothing ends up
@@ -114,105 +139,363 @@ local function build()
 		end
 		T:WriteVoxels(region, 4, mats, occ)
 	end
-	-- rolling ground: grassy knolls, and bare earth patches, wider under the big trees
-	for _ = 1, 20 do
-		local a, d = prng:NextNumber(0, math.pi * 2), prng:NextNumber(12, R - 12)
-		local v = Vector2.new(math.cos(a) * d, math.sin(a) * d)
-		if not near(v, SHRINES, 12) and not near(v, { POND }, 18) and not inCamp(v, 6) then
-			local r = prng:NextNumber(7, 13)
-			T:FillBall(CENTER + Vector3.new(v.X, Config.GroundOffset - r * 0.8, v.Y), r, Enum.Material.Grass)
+	-- cut a channel of water into the lawn (written cell by cell: a Fill of water won't displace
+	-- solid ground): the lawn row above becomes air, the row below it water, surface two studs down
+	local function channel(x: number, z: number, r: number)
+		local cx, cz = CENTER.X + x, CENTER.Z + z
+		local region = Region3.new(Vector3.new(cx - r, CENTER.Y - 4, cz - r), Vector3.new(cx + r, CENTER.Y + 8, cz + r)):ExpandToGrid(4)
+		local mats, occ = T:ReadVoxels(region, 4)
+		local lo = region.CFrame.Position - region.Size / 2
+		for i = 1, mats.Size.X do
+			for k = 1, mats.Size.Z do
+				local px, pz = lo.X + (i - 0.5) * 4, lo.Z + (k - 0.5) * 4
+				if Vector2.new(px - cx, pz - cz).Magnitude <= r then
+					for j = 1, mats.Size.Y do
+						local py = lo.Y + (j - 0.5) * 4
+						if py > CENTER.Y then
+							mats[i][j][k], occ[i][j][k] = Enum.Material.Air, 0
+						elseif py > CENTER.Y - 4 then
+							mats[i][j][k], occ[i][j][k] = Enum.Material.Water, 1
+						end
+					end
+				end
+			end
+		end
+		T:WriteVoxels(region, 4, mats, occ)
+	end
+	local function spot(minD: number, maxD: number): Vector2
+		local a, d = prng:NextNumber(0, math.pi * 2), R * math.sqrt(prng:NextNumber((minD / R) ^ 2, (maxD / R) ^ 2))
+		return Vector2.new(math.cos(a) * d, math.sin(a) * d)
+	end
+	-- rolling ground: grassy knolls, and bare earth and forest floor, thick under the big trees
+	for _ = 1, 46 do
+		local v = spot(14, R - 14)
+		if not near(v, SHRINES, 14) and (v - LAKE).Magnitude > LAKE_R + 12 and not inCamp(v, 8) then
+			local r = prng:NextNumber(8, 16)
+			T:FillBall(CENTER + Vector3.new(v.X, Config.GroundOffset - r * 0.82, v.Y), r, Enum.Material.Grass)
 		end
 	end
-	for _ = 1, 16 do
-		local a, d = prng:NextNumber(0, math.pi * 2), prng:NextNumber(8, R - 8)
-		paint(math.cos(a) * d, math.sin(a) * d, prng:NextNumber(3, 6), Enum.Material.Ground)
+	task.wait()
+	for _ = 1, 30 do
+		local v = spot(10, R - 10)
+		paint(v.X, v.Y, prng:NextNumber(3, 6), Enum.Material.Ground)
 	end
-	for _ = 1, 22 do
-		local a, d = prng:NextNumber(0, math.pi * 2), prng:NextNumber(R * 0.5, R - 6)
-		paint(math.cos(a) * d, math.sin(a) * d, prng:NextNumber(5, 9), Enum.Material.Ground)
+	for _ = 1, 60 do
+		local v = spot(R * 0.45, R - 6)
+		paint(v.X, v.Y, prng:NextNumber(6, 11), if prng:NextNumber() < 0.6 then Enum.Material.Ground else Enum.Material.LeafyGrass)
 	end
-	-- a still pond with a mud rim
-	local pc = CENTER + Vector3.new(POND.X, 0, POND.Y)
-	paint(POND.X, POND.Y, 12, Enum.Material.Mud)
-	T:FillBall(pc + Vector3.new(0, Config.GroundOffset + 1.5, 0), 10, Enum.Material.Air)
-	T:FillCylinder(CFrame.new(pc + Vector3.new(0, Config.GroundOffset - 2.2, 0)), 1.6, 9, Enum.Material.Water)
+	task.wait()
+	-- the lake: a muddy shore, a sandy bay, deep still water
+	local lc = CENTER + Vector3.new(LAKE.X, 0, LAKE.Y)
+	paint(LAKE.X, LAKE.Y, LAKE_R + 6, Enum.Material.Mud)
+	paint(LAKE.X - 14, LAKE.Y - 14, 9, Enum.Material.Sand)
+	T:FillCylinder(CFrame.new(lc + Vector3.new(0, Config.GroundOffset + 4, 0)), 12, LAKE_R, Enum.Material.Air)
+	T:FillBall(lc + Vector3.new(0, Config.GroundOffset - 1, 0), LAKE_R - 2, Enum.Material.Air)
+	-- (the surface lands exactly on a voxel boundary, two studs under the lawn, so it lies flat in its bowl)
+	T:FillCylinder(CFrame.new(lc + Vector3.new(0, -8, 0)), 16, LAKE_R - 1, Enum.Material.Water)
+	-- the stream: a shallow channel of still water with muddy banks, cut right out through the rim
+	for i = 1, #RIVER - 1 do
+		local a, b = RIVER[i], RIVER[i + 1]
+		local steps = math.ceil((b - a).Magnitude / 3)
+		for k = 0, steps do
+			local v = a:Lerp(b, k / steps)
+			local wob = math.sin((i * 7 + k) * 0.7) * 1.2
+			local q = v + Vector2.new(0, wob)
+			paint(q.X, q.Y, 7, Enum.Material.Mud)
+			channel(q.X, q.Y, 4.5)
+		end
+		task.wait()
+	end
 	-- the camp clearing: levelled flat so the fire, benches and tent all sit on the ground
 	local campAt = CENTER + Vector3.new(CAMP.X, 0, CAMP.Y)
 	-- (cleared down to the voxel row above the lawn, then laid exactly like the island's own lawn)
 	T:FillCylinder(CFrame.new(campAt.X, CENTER.Y + 12, campAt.Z), 16, 15, Enum.Material.Air)
 	T:FillCylinder(CFrame.new(campAt.X, CENTER.Y - 2.5, campAt.Z), 5, 15, Enum.Material.Grass)
 	paint(CAMP.X, CAMP.Y, 9, Enum.Material.Ground)
-	-- and the trail from it into the island
-	for k = 0, 16 do
-		local z = -(R - 6) + k * 5.5
-		paint(math.sin(k * 0.7) * 2, z, 3.2, Enum.Material.Ground)
+	-- and a winding trail from it to the meadow at the island's heart
+	for k = 0, 34 do
+		local z = -(R - 6) + k * 5.2
+		paint(math.sin(k * 0.45) * 5, z, 3.2, Enum.Material.Ground)
 	end
+	task.wait()
 	local decor = Instance.new("Model")
 	decor.Name = "Decor"
-	-- the redwood forest: giants crowd the outer half of the island and thin to glades at its heart
-	local giants = {}
-	for tries = 1, 600 do
-		if #giants >= 46 then
+	local taken = {} -- trunks and big props, kept apart
+	local function clear(v: Vector2, pad: number): boolean
+		return not near(v, taken, pad) and not near(v, SHRINES, pad + 4) and not near(v, CACHE_SPOTS, 8)
+			and not near(v, DENS, 9) and (v - LAKE).Magnitude > LAKE_R + pad and not inCamp(v, 6) and not onTrail(v, 9)
+			and (v - RUINS).Magnitude > 26 and riverDist(v) > pad
+	end
+	-- the redwood forest: giants crowd the rim and the whole west side, thinning into the meadow
+	local giants = 0
+	for tries = 1, 1500 do
+		if giants >= 105 then
 			break
 		end
-		local a, d = prng:NextNumber(0, math.pi * 2), R * math.sqrt(prng:NextNumber(0.14, 0.9))
-		local v = Vector2.new(math.cos(a) * d, math.sin(a) * d)
-		if not near(v, giants, 13) and not near(v, SHRINES, 13) and not near(v, CACHE_SPOTS, 9) and not near(v, DENS, 10)
-			and not near(v, { POND }, 18) and not near(v, { PILLARS }, 16) and not inCamp(v, 6) and not onTrail(v, 9) then
-			table.insert(giants, v)
-			Models.redwood(decor, ground(v.X, v.Y), prng, if d > R * 0.6 then prng:NextNumber(1, 1.25) else prng:NextNumber(0.8, 1))
+		local v = spot(R * 0.3, R * 0.94)
+		local west = math.clamp(-v.X / R, 0, 1) -- the west is the deep forest
+		local edge = v.Magnitude / R
+		if prng:NextNumber() < 0.35 + west * 0.5 + edge * 0.4 and clear(v, 14) and (v - HOLLOW).Magnitude > 32 then
+			table.insert(taken, v)
+			giants += 1
+			Models.redwood(decor, ground(v.X, v.Y), prng, if edge > 0.65 or west > 0.4 then prng:NextNumber(1, 1.3) else prng:NextNumber(0.8, 1.05))
 		end
-		if tries % 40 == 0 then
+		if tries % 30 == 0 then
 			task.wait()
 		end
 	end
-	-- younger broadleaf trees in the glades
+	-- younger broadleaf trees around the meadow and the lake
 	local young = 0
-	for _ = 1, 200 do
-		if young >= 22 then
+	for _ = 1, 400 do
+		if young >= 34 then
 			break
 		end
-		local a, d = prng:NextNumber(0, math.pi * 2), R * math.sqrt(prng:NextNumber(0.02, 0.5))
-		local v = Vector2.new(math.cos(a) * d, math.sin(a) * d)
-		if not near(v, giants, 9) and not near(v, SHRINES, 8) and not near(v, CACHE_SPOTS, 5) and not near(v, DENS, 7)
-			and not near(v, { POND }, 14) and not inCamp(v, 3) and not onTrail(v, 6) then
-			table.insert(giants, v)
+		local v = spot(16, R * 0.62)
+		if clear(v, 9) and (v - HOLLOW).Magnitude > 26 then
+			table.insert(taken, v)
 			Models.tree(decor, ground(v.X, v.Y), prng)
 			young += 1
 		end
 	end
-	-- fallen giants
-	for _ = 1, 8 do
-		local a, d = prng:NextNumber(0, math.pi * 2), prng:NextNumber(R * 0.35, R * 0.85)
-		local v = Vector2.new(math.cos(a) * d, math.sin(a) * d)
-		if not near(v, SHRINES, 14) and not near(v, DENS, 10) and not near(v, CACHE_SPOTS, 10) and not inCamp(v, 10) and not onTrail(v, 14) and not near(v, { POND }, 20) then
+	task.wait()
+	-- fallen giants and mossy boulders
+	local logs, stones = 0, 0
+	for _ = 1, 300 do
+		if logs >= 22 then
+			break
+		end
+		local v = spot(R * 0.3, R * 0.88)
+		if clear(v, 10) then
+			logs += 1
+			table.insert(taken, v)
 			Models.fallenLog(decor, ground(v.X, v.Y), prng, IslandService.groundAt)
 		end
 	end
+	for _ = 1, 300 do
+		if stones >= 34 then
+			break
+		end
+		local v = spot(20, R * 0.92)
+		if clear(v, 6) then
+			stones += 1
+			table.insert(taken, v)
+			Models.boulder(decor, ground(v.X, v.Y), prng)
+		end
+	end
+	task.wait()
+	-- the Glowcap Hollow: a grove of giant mushrooms that glow after dusk, ringed with small ones
+	for _ = 1, 140 do
+		local a, d = prng:NextNumber(0, math.pi * 2), prng:NextNumber(4, 32)
+		local v = HOLLOW + Vector2.new(math.cos(a) * d, math.sin(a) * d)
+		if v.Magnitude < R - 10 and riverDist(v) > 7 and not near(v, taken, 6) and not near(v, SHRINES, 7) and not near(v, DENS, 7) and not near(v, CACHE_SPOTS, 6) then
+			table.insert(taken, v)
+			Models.giantMushroom(decor, ground(v.X, v.Y), prng, prng:NextNumber(0.7, 1.5))
+		end
+	end
+	for _ = 1, 40 do
+		local a, d = prng:NextNumber(0, math.pi * 2), prng:NextNumber(2, 36)
+		local v = HOLLOW + Vector2.new(math.cos(a) * d, math.sin(a) * d)
+		if v.Magnitude < R - 8 then
+			Models.scenery(decor, "Glowcaps", ground(v.X, v.Y) - Vector3.new(0, 0.3, 0), prng)
+		end
+	end
+	paint(HOLLOW.X, HOLLOW.Y, 30, Enum.Material.LeafyGrass)
 	task.wait()
 	-- the forest floor: ferns thick under the giants, bushes, flowers, stones and glowcaps
-	for _ = 1, 140 do
-		local a, d = prng:NextNumber(0, math.pi * 2), R * math.sqrt(prng:NextNumber(0.05, 0.93))
-		local v = Vector2.new(math.cos(a) * d, math.sin(a) * d)
-		if not onTrail(v, 3) and not near(v, { POND }, 12) and not near(v, SHRINES, 4) then
+	for k = 1, 330 do
+		local v = spot(8, R * 0.95)
+		if not onTrail(v, 3) and (v - LAKE).Magnitude > LAKE_R + 2 and not near(v, SHRINES, 4) and not inCamp(v, -4) and riverDist(v) > 7 then
 			Models.fern(decor, ground(v.X, v.Y), prng)
 		end
-	end
-	for _ = 1, 140 do
-		local a, d = prng:NextNumber(0, math.pi * 2), R * math.sqrt(prng:NextNumber(0.02, 0.92))
-		local v = Vector2.new(math.cos(a) * d, math.sin(a) * d)
-		if not near(v, SHRINES, 5) and not near(v, { POND }, 12) and not onTrail(v, 3) and not inCamp(v, -8) then
-			local roll = prng:NextNumber()
-			local kind = if roll < 0.38 then "Bush" elseif roll < 0.58 then "Flowers" elseif roll < 0.78 then "Stones" else "Glowcaps"
-			Models.scenery(decor, kind, ground(v.X, v.Y) - Vector3.new(0, 0.45, 0), prng) -- bedded in, even on a slope
+		if k % 60 == 0 then
+			task.wait()
 		end
 	end
-	-- broken pillars of an older age to the east
-	for k = 0, 6 do
-		local v = PILLARS + Vector2.new(prng:NextNumber(-6, 6), -15 + k * 5)
-		Models.ruinPillar(decor, ground(v.X, v.Y), prng, prng:NextNumber(3, 11))
+	for k = 1, 300 do
+		local v = spot(4, R * 0.94)
+		if not near(v, SHRINES, 5) and (v - LAKE).Magnitude > LAKE_R + 2 and not onTrail(v, 3) and not inCamp(v, -8) and riverDist(v) > 7 then
+			local meadow = v.Magnitude < R * 0.4
+			local roll = prng:NextNumber()
+			local kind = if meadow then (if roll < 0.6 then "Flowers" elseif roll < 0.85 then "Bush" else "Stones")
+				else (if roll < 0.4 then "Bush" elseif roll < 0.55 then "Flowers" elseif roll < 0.8 then "Stones" else "Glowcaps")
+			Models.scenery(decor, kind, ground(v.X, v.Y) - Vector3.new(0, 0.45, 0), prng) -- bedded in, even on a slope
+		end
+		if k % 60 == 0 then
+			task.wait()
+		end
 	end
+	-- the lake: lily pads, reed beds round the shore, a little jetty off the sandy bay
+	for _ = 1, 26 do
+		local a, d = prng:NextNumber(0, math.pi * 2), prng:NextNumber(4, LAKE_R - 3)
+		local p = lc + Vector3.new(math.cos(a) * d, 0, math.sin(a) * d)
+		Models.lilyPad(decor, p, prng)
+	end
+	for _ = 1, 22 do
+		local a = prng:NextNumber(0, math.pi * 2)
+		local v = LAKE + Vector2.new(math.cos(a), math.sin(a)) * (LAKE_R + prng:NextNumber(-1.5, 1.5))
+		Models.reeds(decor, ground(v.X, v.Y) - Vector3.new(0, 1.3, 0), prng)
+	end
+	do
+		local from = ground(LAKE.X - 17, LAKE.Y - 17)
+		local dir = (Vector3.new(lc.X, from.Y, lc.Z) - from).Unit
+		Models.dock(decor, CFrame.lookAt(from + Vector3.new(0, 0.6, 0), from + Vector3.new(0, 0.6, 0) + dir) * CFrame.Angles(0, math.rad(90), 0), 12)
+	end
+	-- reeds along the stream, and the waterfall where it pours off the rim
+	for i = 1, 26 do
+		local seg = (i - 1) % (#RIVER - 2) + 1
+		local v = RIVER[seg]:Lerp(RIVER[seg + 1], prng:NextNumber(0, 1))
+		local dir = (RIVER[seg + 1] - RIVER[seg]).Unit
+		local side = Vector2.new(-dir.Y, dir.X) * (if i % 2 == 0 then 5.5 else -5.5)
+		local q = v + side
+		Models.reeds(decor, ground(q.X, q.Y) - Vector3.new(0, 1.3, 0), prng)
+	end
+	do
+		local a, b = RIVER[#RIVER - 1], RIVER[#RIVER]
+		local dir = (b - a).Unit
+		-- find where the ground ends along the stream's line
+		local lip = a
+		local rp = RaycastParams.new()
+		rp.FilterType = Enum.RaycastFilterType.Include
+		rp.FilterDescendantsInstances = { T }
+		for d = 0, 60, 1 do
+			local v = a + dir * d
+			local hit = workspace:Raycast(CENTER + Vector3.new(v.X, 30, v.Y), Vector3.new(0, -40, 0), rp)
+			if not hit then
+				break -- past the edge
+			end
+			lip = v
+		end
+		local top = CENTER + Vector3.new(lip.X, 0.1, lip.Y)
+		local out = Vector3.new(dir.X, 0, dir.Y)
+		local fall = Models.part(decor, {
+			Name = "Waterfall",
+			Size = Vector3.new(7, 70, 1.2),
+			CFrame = CFrame.lookAt(top + out * 1.2 - Vector3.new(0, 35, 0), top + out * 2.2 - Vector3.new(0, 35, 0)),
+			Material = Enum.Material.Glass,
+			Color = Color3.fromRGB(170, 215, 240),
+			Transparency = 0.35,
+			CanCollide = false,
+			CanQuery = false,
+			CastShadow = false,
+		})
+		local function emitter(parent: Instance, props)
+			local e = Instance.new("ParticleEmitter")
+			e.Texture = "rbxasset://textures/particles/smoke_main.dds"
+			e.Color = ColorSequence.new(Color3.fromRGB(240, 250, 255))
+			for k, v in props do
+				(e :: any)[k] = v
+			end
+			e.Parent = parent
+			return e
+		end
+		-- white water streaking down the face, and spray where it leaves the lip
+		local face = Instance.new("Attachment")
+		face.Position = Vector3.new(0, 33, -0.8)
+		face.Parent = fall
+		emitter(face, {
+			Texture = "rbxasset://textures/particles/sparkles_main.dds",
+			EmissionDirection = Enum.NormalId.Bottom,
+			Speed = NumberRange.new(26, 34),
+			Acceleration = Vector3.new(0, -20, 0),
+			Lifetime = NumberRange.new(2, 2.6),
+			Rate = 40,
+			SpreadAngle = Vector2.new(12, 4),
+			Size = NumberSequence.new(0.7, 0.2),
+			Transparency = NumberSequence.new(0.2, 0.9),
+			LightEmission = 0.4,
+		})
+		emitter(face, {
+			Speed = NumberRange.new(2, 5),
+			Lifetime = NumberRange.new(1.5, 2.5),
+			Rate = 6,
+			SpreadAngle = Vector2.new(60, 60),
+			Size = NumberSequence.new(3, 7),
+			Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.6), NumberSequenceKeypoint.new(1, 1) }),
+		})
+		local foot = Instance.new("Attachment")
+		foot.Position = Vector3.new(0, -32, -1)
+		foot.Parent = fall
+		emitter(foot, {
+			Speed = NumberRange.new(3, 8),
+			Lifetime = NumberRange.new(3, 5),
+			Rate = 8,
+			SpreadAngle = Vector2.new(180, 40),
+			Size = NumberSequence.new(8, 18),
+			Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.55), NumberSequenceKeypoint.new(1, 1) }),
+		})
+		-- mossy rocks framing the lip
+		for _, k in { -1, 1 } do
+			local side = Vector3.new(-out.Z, 0, out.X) * k * 5.5
+			local at = top + side - out * 1.5
+			Models.boulder(decor, IslandService.groundAt(at) - Vector3.new(0, 0.4, 0), prng)
+		end
+	end
+	-- the ruins of an older age to the east: a ring of broken pillars round a cracked stone floor
+	paint(RUINS.X, RUINS.Y, 16, Enum.Material.Cobblestone)
+	for k = 0, 9 do
+		local a = k / 10 * math.pi * 2
+		local v = RUINS + Vector2.new(math.cos(a), math.sin(a)) * prng:NextNumber(12, 16)
+		Models.ruinPillar(decor, ground(v.X, v.Y), prng, if k % 3 == 0 then prng:NextNumber(2, 4) else prng:NextNumber(6, 13))
+	end
+	Models.ruinArch(decor, CFrame.lookAt(ground(RUINS.X, RUINS.Y + 4), Vector3.new(CENTER.X, CENTER.Y, CENTER.Z)), prng)
 	decor.Parent = folder
+	task.wait()
+	-- low mist drifting between the trunks, thickest in the deep woods
+	local mist = Instance.new("Model")
+	mist.Name = "Mist"
+	for _ = 1, 30 do
+		local v = spot(R * 0.25, R * 0.92)
+		local p = ground(v.X, v.Y) + Vector3.new(0, 2, 0)
+		local anchor = Models.part(mist, { Name = "MistSource", Size = Vector3.new(24, 1, 24), CFrame = CFrame.new(p), Transparency = 1, CanCollide = false, CanQuery = false, CanTouch = false })
+		local e = Instance.new("ParticleEmitter")
+		e.Texture = "rbxasset://textures/particles/smoke_main.dds"
+		e.Color = ColorSequence.new(Color3.fromRGB(214, 226, 222))
+		e.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.4, 0.86), NumberSequenceKeypoint.new(1, 1) })
+		e.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 10), NumberSequenceKeypoint.new(1, 18) })
+		e.Lifetime = NumberRange.new(9, 14)
+		e.Rate = 1.2
+		e.Speed = NumberRange.new(0.3, 0.8)
+		e.SpreadAngle = Vector2.new(180, 10)
+		e.Rotation = NumberRange.new(0, 360)
+		e.RotSpeed = NumberRange.new(-6, 6)
+		e.LightInfluence = 1
+		e.Parent = anchor
+	end
+	-- sunlit motes drifting over the meadow
+	for _ = 1, 8 do
+		local v = spot(6, R * 0.38)
+		local anchor = Models.part(mist, { Name = "Motes", Size = Vector3.new(30, 6, 30), CFrame = CFrame.new(ground(v.X, v.Y) + Vector3.new(0, 4, 0)), Transparency = 1, CanCollide = false, CanQuery = false, CanTouch = false })
+		local e = Instance.new("ParticleEmitter")
+		e.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+		e.Color = ColorSequence.new(Color3.fromRGB(255, 240, 190))
+		e.LightEmission = 0.6
+		e.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.5, 0.18), NumberSequenceKeypoint.new(1, 0) })
+		e.Lifetime = NumberRange.new(4, 7)
+		e.Rate = 5
+		e.Speed = NumberRange.new(0.2, 0.6)
+		e.SpreadAngle = Vector2.new(180, 180)
+		e.Acceleration = Vector3.new(0.3, 0.1, 0)
+		e.Parent = anchor
+	end
+	-- fireflies in the woods: they stay dark by day, and the client wakes them at dusk
+	for _ = 1, 24 do
+		local v = spot(R * 0.2, R * 0.9)
+		local anchor = Models.part(mist, { Name = "Fireflies", Size = Vector3.new(26, 5, 26), CFrame = CFrame.new(ground(v.X, v.Y) + Vector3.new(0, 3.5, 0)), Transparency = 1, CanCollide = false, CanQuery = false, CanTouch = false })
+		local e = Instance.new("ParticleEmitter")
+		e.Name = "Fireflies"
+		e.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+		e.Color = ColorSequence.new(Color3.fromRGB(214, 255, 120))
+		e.LightEmission = 1
+		e.LightInfluence = 0
+		e.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.2, 0.32), NumberSequenceKeypoint.new(0.8, 0.28), NumberSequenceKeypoint.new(1, 0) })
+		e.Lifetime = NumberRange.new(4, 8)
+		e.Rate = 0
+		e.Speed = NumberRange.new(0.3, 1.2)
+		e.SpreadAngle = Vector2.new(180, 180)
+		e.RotSpeed = NumberRange.new(-40, 40)
+		e.Parent = anchor
+	end
+	mist.Parent = folder
 	-- wayshrines
 	for i, s in SHRINES do
 		local base = ground(s.at.X, s.at.Y)
@@ -229,13 +512,13 @@ local function build()
 	local placed = {}
 	local function addForage(kind: string, count: number)
 		local n = 0
-		for _ = 1, 400 do
+		for _ = 1, 800 do
 			if n >= count then
 				break
 			end
-			local a, d = fr:NextNumber(0, math.pi * 2), fr:NextNumber(10, R - 8)
+			local a, d = fr:NextNumber(0, math.pi * 2), R * math.sqrt(fr:NextNumber(0.01, 0.85))
 			local v = Vector2.new(math.cos(a) * d, math.sin(a) * d)
-			if not near(v, placed, 9) and not near(v, SHRINES, 7) and not near(v, { POND }, 14) and not near(v, giants, 5) and not inCamp(v, 2) then
+			if not near(v, placed, 14) and not near(v, SHRINES, 7) and (v - LAKE).Magnitude > LAKE_R + 4 and not near(v, taken, 5) and not inCamp(v, 2) and riverDist(v) > 8 then
 				table.insert(placed, v)
 				local m = Models.forage(folder, kind, ground(v.X, v.Y), fr:NextInteger(1, 1e6))
 				local p = IslandService.prompt(m.PrimaryPart, "Forage", Config.Items[kind].name, 1.0, "Forage")
@@ -245,8 +528,8 @@ local function build()
 			end
 		end
 	end
-	addForage("Thornberry", 14)
-	addForage("Wildroot", 10)
+	addForage("Thornberry", 26)
+	addForage("Wildroot", 18)
 	-- the portal home at the island's south edge, and the camp just inside it
 	local rp = ground(0, -(R - 4))
 	local portal = Models.portal(folder, CFrame.lookAt(rp, Vector3.new(CENTER.X, rp.Y, CENTER.Z)), Color3.fromRGB(140, 230, 160), "Home Island")
@@ -283,6 +566,50 @@ local function build()
 		})
 		prev = p
 	end
+	-- a floating hologram over the camp: SAFE ZONE
+	local holo = Models.part(ring, {
+		Name = "SafeHologram",
+		Size = Vector3.new(1, 1, 1),
+		CFrame = CFrame.new(campCenter + Vector3.new(0, Config.GroundOffset + 15, 0)),
+		Transparency = 1,
+		CanCollide = false,
+		CanQuery = false,
+		CanTouch = false,
+	})
+	holo:SetAttribute("Hover", true)
+	local bb = Instance.new("BillboardGui")
+	bb.Name = "Hologram"
+	bb.Size = UDim2.fromScale(22, 6.5)
+	bb.LightInfluence = 0
+	bb.MaxDistance = 220
+	local title = Instance.new("TextLabel")
+	title.Name = "Title"
+	title.BackgroundTransparency = 1
+	title.Size = UDim2.fromScale(1, 0.66)
+	title.FontFace = Font.new("rbxasset://fonts/families/GothamSSm.json", Enum.FontWeight.Heavy)
+	title.TextScaled = true
+	title.Text = "SAFE ZONE"
+	title.TextColor3 = Color3.fromRGB(150, 255, 180)
+	title.TextTransparency = 0.1
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = Color3.fromRGB(40, 200, 110)
+	stroke.Thickness = 2.5
+	stroke.Transparency = 0.25
+	stroke.Parent = title
+	title.Parent = bb
+	local sub = Instance.new("TextLabel")
+	sub.Name = "Sub"
+	sub.BackgroundTransparency = 1
+	sub.Position = UDim2.fromScale(0.1, 0.68)
+	sub.Size = UDim2.fromScale(0.8, 0.24)
+	sub.FontFace = Font.new("rbxasset://fonts/families/GothamSSm.json", Enum.FontWeight.Bold)
+	sub.TextScaled = true
+	sub.Text = "Monsters can't reach you inside the ring"
+	sub.TextColor3 = Color3.fromRGB(210, 255, 225)
+	sub.TextTransparency = 0.15
+	sub.TextStrokeTransparency = 0.6
+	sub.Parent = bb
+	bb.Parent = holo
 	ring.Parent = folder
 	for k = 0, 15 do
 		local a = k / 16 * math.pi * 2 + 0.1
@@ -291,15 +618,13 @@ local function build()
 			Models.wardStone(folder, ground(v.X, v.Y), campCenter, wr)
 		end
 	end
-	local sp = ground(-7, CAMP.Y + 14)
-	Models.signpost(folder, CFrame.lookAt(sp, Vector3.new(CENTER.X - 7, sp.Y, CENTER.Z - 200)), "The Thornwild")
-	local hp = ground(7, CAMP.Y + 14)
-	hintSign = Models.signpost(folder, CFrame.lookAt(hp, Vector3.new(CENTER.X + 7, hp.Y, CENTER.Z - 200)), "")
-	local campSign = ground(-9, CAMP.Y - 2)
-	Models.signpost(folder, CFrame.lookAt(campSign, Vector3.new(CENTER.X + 30, campSign.Y, CENTER.Z + CAMP.Y - 2)), "Safe Camp")
+	local sp = ground(-8, CAMP.Y + 16)
+	Models.signpost(folder, CFrame.lookAt(sp, Vector3.new(CENTER.X - 8, sp.Y, CENTER.Z - 400)), "The Thornwild")
+	local hp = ground(8, CAMP.Y + 16)
+	hintSign = Models.signpost(folder, CFrame.lookAt(hp, Vector3.new(CENTER.X + 8, hp.Y, CENTER.Z - 400)), "")
 	Combat.destinations.Wilds = {
 		cf = CFrame.lookAt(rp + Vector3.new(0, 4, 7), Vector3.new(CENTER.X, rp.Y + 4, CENTER.Z)),
-		text = "The Thornwild. Rest at the camp - nothing can hurt you inside the ward stones. Then head into the redwoods: find the old wayshrines, forage the bushes and dig up today's hidden cache once you've brought down the huge Cache Warden guarding it. Step out of a Bramblehog's lane when it charges!",
+		text = "The Thornwild. Rest at the camp - nothing can hurt you inside the green ring. Then head into the redwoods: find the six old wayshrines, forage the bushes and dig up today's hidden cache once you've brought down the huge Cache Warden guarding it. Step out of a Bramblehog's lane when it charges!",
 	}
 	folder.Parent = workspace
 end

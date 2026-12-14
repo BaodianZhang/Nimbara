@@ -2791,4 +2791,123 @@ function Models.wardStone(parent: Instance, base: Vector3, face: Vector3, rng: R
 	return m
 end
 
+-- Mossy boulder: two or three weathered stones leaning together under a cap of moss.
+function Models.boulder(parent: Instance, base: Vector3, rng: Random)
+	local m = model("Boulder", nil)
+	local s = rnd(rng, 1.2, 2.6)
+	local stone = shade(Color3.fromRGB(120, 122, 116), rng, 0.06)
+	for i = 1, rng:NextInteger(2, 3) do
+		local off = if i == 1 then Vector3.zero else Vector3.new(rnd(rng, -1.6, 1.6), 0, rnd(rng, -1.6, 1.6)) * s
+		local size = Vector3.new(rnd(rng, 2.6, 3.6), rnd(rng, 1.8, 2.8), rnd(rng, 2.4, 3.4)) * s * (if i == 1 then 1 else 0.6)
+		blob(m, CFrame.new(base + off + Vector3.new(0, size.Y * 0.3, 0)) * CFrame.Angles(rnd(rng, -0.3, 0.3), rnd(rng, 0, 6.3), rnd(rng, -0.3, 0.3)), size, { Material = Enum.Material.Slate, Color = shade(stone, rng, 0.04) })
+		if i == 1 then
+			blob(m, CFrame.new(base + off + Vector3.new(rnd(rng, -0.3, 0.3), size.Y * 0.68, 0)), Vector3.new(size.X * 0.8, size.Y * 0.32, size.Z * 0.75), { Material = Enum.Material.Grass, Color = shade(Color3.fromRGB(78, 120, 56), rng, 0.06), CanCollide = false, CanQuery = false })
+		end
+	end
+	m.Parent = parent
+	return m
+end
+
+-- Giant mushroom for the Glowcap Hollow: a pale, gently curving stem under a broad cap, gills
+-- underneath, pale spots on top; the cap glows after dusk (tagged NightGlow) with a soft light.
+function Models.giantMushroom(parent: Instance, base: Vector3, rng: Random, scale: number?)
+	local m = model("GiantMushroom", nil)
+	local k = scale or 1
+	local h = rnd(rng, 6, 10) * k
+	local tint = if rng:NextNumber() < 0.55 then Color3.fromRGB(110, 220, 255) else Color3.fromRGB(190, 140, 255)
+	local lean = Vector3.new(rnd(rng, -0.25, 0.25), 1, rnd(rng, -0.25, 0.25)).Unit
+	local stem = { Material = Enum.Material.SmoothPlastic, Color = Color3.fromRGB(230, 224, 206) }
+	local mid = base + Vector3.new(0, h * 0.5, 0) + Vector3.new(lean.X, 0, lean.Z) * h * 0.25
+	local top = base + lean * h
+	limb(m, base - Vector3.new(0, 0.5, 0), mid, 0.55 * k, stem)
+	limb(m, mid, top, 0.45 * k, stem)
+	part(m, { Shape = Enum.PartType.Ball, Size = Vector3.one * 0.95 * k, CFrame = CFrame.new(mid), Material = stem.Material, Color = stem.Color })
+	blob(m, CFrame.new(base + Vector3.new(0, 0.2, 0)), Vector3.new(2.2, 0.8, 2.2) * k, { Material = Enum.Material.SmoothPlastic, Color = Color3.fromRGB(214, 206, 186) })
+	-- skirt ring part way up
+	blob(m, CFrame.new(mid:Lerp(top, 0.55)), Vector3.new(1.6, 0.25, 1.6) * k, { Material = Enum.Material.SmoothPlastic, Color = Color3.fromRGB(240, 236, 222), CanCollide = false })
+	local capR = rnd(rng, 3.2, 4.6) * k
+	local capCF = CFrame.lookAt(top, top + lean) * CFrame.Angles(-math.pi / 2, 0, 0)
+	local cap = blob(m, capCF * CFrame.new(0, 0.5 * k, 0), Vector3.new(capR * 2, capR * 0.85, capR * 2), { Name = "Cap", Material = Enum.Material.SmoothPlastic, Color = tint:Lerp(Color3.fromRGB(70, 74, 110), 0.5) })
+	cap:SetAttribute("GlowColor", tint)
+	CollectionService:AddTag(cap, "NightGlow")
+	blob(m, capCF * CFrame.new(0, -0.05 * k, 0), Vector3.new(capR * 1.8, capR * 0.25, capR * 1.8), { Material = Enum.Material.SmoothPlastic, Color = tint:Lerp(Color3.fromRGB(40, 36, 60), 0.7), CanCollide = false })
+	for _ = 1, rng:NextInteger(5, 9) do
+		local a, d = rnd(rng, 0, math.pi * 2), rnd(rng, 0.2, 0.75) * capR
+		local y = math.sqrt(math.max(0, 1 - (d / capR) ^ 2)) * capR * 0.42 + 0.5 * k
+		blob(m, capCF * CFrame.new(math.cos(a) * d, y, math.sin(a) * d), Vector3.new(0.6, 0.2, 0.6) * k * rnd(rng, 0.7, 1.4), { Material = Enum.Material.SmoothPlastic, Color = Color3.fromRGB(240, 246, 255), CanCollide = false, CanQuery = false })
+	end
+	local l = Instance.new("PointLight")
+	l.Color = tint
+	l.Range = 10 * k
+	l.Brightness = 0.6
+	l:SetAttribute("Day", 0)
+	l:SetAttribute("Night", 1.2)
+	CollectionService:AddTag(l, "NightLight")
+	l.Parent = cap
+	m.Parent = parent
+	return m
+end
+
+-- A lily pad floating on still water (some with a pink flower). `base` is on the water surface.
+function Models.lilyPad(parent: Instance, base: Vector3, rng: Random)
+	local m = model("LilyPad", nil)
+	local r = rnd(rng, 0.8, 1.6)
+	part(m, { Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.08, r * 2, r * 2), CFrame = CFrame.new(base + Vector3.new(0, 0.05, 0)) * CFrame.Angles(0, rnd(rng, 0, 6.3), math.rad(90)), Material = Enum.Material.SmoothPlastic, Color = shade(Color3.fromRGB(70, 132, 60), rng, 0.08), CanCollide = false, CanQuery = false })
+	if rng:NextNumber() < 0.3 then
+		local c = base + Vector3.new(rnd(rng, -0.3, 0.3), 0.25, rnd(rng, -0.3, 0.3))
+		for j = 1, 6 do
+			local a = j / 6 * math.pi * 2
+			blob(m, CFrame.new(c) * CFrame.Angles(0, a, 0) * CFrame.Angles(math.rad(35), 0, 0) * CFrame.new(0, 0.12, -0.18), Vector3.new(0.22, 0.08, 0.45), { Material = Enum.Material.SmoothPlastic, Color = Color3.fromRGB(255, 176, 210), CanCollide = false, CanQuery = false })
+		end
+		blob(m, CFrame.new(c + Vector3.new(0, 0.12, 0)), Vector3.new(0.2, 0.15, 0.2), { Material = Enum.Material.Neon, Color = Color3.fromRGB(255, 226, 120), CanCollide = false, CanQuery = false })
+	end
+	m.Parent = parent
+	return m
+end
+
+-- A clump of reeds and cattails for a lake shore.
+function Models.reeds(parent: Instance, base: Vector3, rng: Random)
+	local m = model("Reeds", nil)
+	local green = shade(Color3.fromRGB(96, 140, 70), rng, 0.08)
+	for _ = 1, rng:NextInteger(7, 12) do
+		local off = Vector3.new(rnd(rng, -1, 1), 0, rnd(rng, -1, 1))
+		local h = rnd(rng, 2.5, 4.5)
+		local tip = base + off + Vector3.new(rnd(rng, -0.4, 0.4), h, rnd(rng, -0.4, 0.4))
+		limb(m, base + off, tip, 0.06, { Material = Enum.Material.Grass, Color = shade(green, rng, 0.05), CanCollide = false, CanQuery = false })
+		if rng:NextNumber() < 0.35 then
+			local d = (tip - base - off).Unit
+			limb(m, tip - d * 0.9, tip - d * 0.1, 0.13, { Material = Enum.Material.Fabric, Color = Color3.fromRGB(110, 72, 44), CanCollide = false, CanQuery = false })
+		end
+	end
+	m.Parent = parent
+	return m
+end
+
+-- A broken stone arch: two worn columns and a fallen lintel, half reclaimed by moss.
+function Models.ruinArch(parent: Instance, cf: CFrame, rng: Random)
+	local m = model("RuinArch", nil)
+	local col = Color3.fromRGB(196, 194, 186)
+	local stone = { Material = Enum.Material.Limestone }
+	for _, x in { -5, 5 } do
+		local h = if x < 0 then 12 else 8.5
+		part(m, { Size = Vector3.new(3.4, 1, 3.4), CFrame = cf * CFrame.new(x, 0.3, 0), Material = stone.Material, Color = shade(col, rng, 0.04) })
+		local y = 0.8
+		while y < h do
+			local sh = rnd(rng, 1.4, 2.2)
+			part(m, { Size = Vector3.new(2.6, sh, 2.6), CFrame = cf * CFrame.new(x + rnd(rng, -0.08, 0.08), y + sh / 2, rnd(rng, -0.08, 0.08)) * CFrame.Angles(0, rnd(rng, -0.05, 0.05), 0), Material = stone.Material, Color = shade(col, rng, 0.05) })
+			y += sh
+		end
+		for i = 1, 4 do
+			blob(m, cf * CFrame.new(x + 1.35, i * 1.6, rnd(rng, -0.8, 0.8)), Vector3.new(0.45, 1.6, 1.1), { Material = Enum.Material.Grass, Color = Color3.fromRGB(80, 130, 60), CanCollide = false, CanQuery = false })
+		end
+	end
+	-- the lintel still spans from the tall column, cracked, its far end resting on the ground
+	part(m, { Size = Vector3.new(13, 1.8, 2.8), CFrame = cf * CFrame.new(0.5, 6.4, 0) * CFrame.Angles(0, 0, math.rad(-32)), Material = stone.Material, Color = shade(col, rng, 0.05) })
+	for i = 1, 5 do
+		part(m, { Size = Vector3.new(rnd(rng, 0.8, 1.6), rnd(rng, 0.6, 1.2), rnd(rng, 0.8, 1.6)), CFrame = cf * CFrame.new(rnd(rng, -6, 8), 0.4, rnd(rng, -3, 3)) * CFrame.Angles(rnd(rng, -0.5, 0.5), rnd(rng, 0, 6), rnd(rng, -0.5, 0.5)), Material = stone.Material, Color = shade(col, rng, 0.06) })
+	end
+	m.Parent = parent
+	return m
+end
+
 return Models

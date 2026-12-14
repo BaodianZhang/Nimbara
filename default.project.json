@@ -24,6 +24,11 @@
           "$path": "src/charsounds/RbxCharacterSounds.client.luau"
         }
       }
+    },
+    "ReplicatedFirst": {
+      "NimbaraLoading": {
+        "$path": "src/first/Loading.client.luau"
+      }
     }
   }
 }

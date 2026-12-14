@@ -1571,15 +1571,14 @@ function Combat.travel(player: Player, dest, from)
 		Progress.notify(player, msg, "error")
 		return false, msg
 	end
+	-- where to, and what to call it on the loading screen
+	local cf, label, note
 	if dest == "Raid" then
-		char:PivotTo(raidSpawn)
-		Progress.notify(player, "Welcome to the Gale Spire. Fight Mistlings, then use the Storm Altar to summon the Gale Warden.", "info")
+		cf, label = raidSpawn, "the Gale Spire"
+		note = "Welcome to the Gale Spire. Fight Mistlings, then use the Storm Altar to summon the Gale Warden."
 	elseif Combat.destinations[dest] then
 		local d = Combat.destinations[dest]
-		char:PivotTo(d.cf)
-		if d.text then
-			Progress.notify(player, d.text, "info")
-		end
+		cf, label, note = d.cf, (if dest == "Wilds" then "the Thornwild" elseif dest == "Arena" then "the Sky Arena" else dest), d.text
 	else
 		-- home: back to your own island, or the host's island when visiting
 		local island = IslandService.get(player)
@@ -1589,7 +1588,24 @@ function Combat.travel(player: Player, dest, from)
 				break
 			end
 		end
-		char:PivotTo(if island then IslandService.spawnCFrame(island) else plazaArrival)
+		cf, label = (if island then IslandService.spawnCFrame(island) else plazaArrival), "your island"
+	end
+	-- the loading screen covers the jump: it fades in, the destination streams in around you, you're
+	-- moved, and the screen lifts only once the ground under you has loaded
+	Remotes.Loading:FireClient(player, "show", label)
+	task.wait(0.4)
+	pcall(function()
+		player:RequestStreamAroundAsync(cf.Position, 8)
+	end)
+	if not char.Parent then
+		return false
+	end
+	char:PivotTo(cf)
+	Remotes.Loading:FireClient(player, "arrive", cf)
+	if note then
+		task.delay(1.2, function()
+			Progress.notify(player, note, "info")
+		end)
 	end
 	return true
 end

@@ -145,7 +145,7 @@ Config.Combat = {
 	MistlingWindup = 0.5, -- enemies flash before they strike, so attacks can be dodged
 	BossSwipeWindup = 0.75,
 	PackSpacing = 1.1, -- seconds between Mistling attacks on the same player
-	MaxChasers = 3, -- at most this many monsters hunt one player at once; the rest keep to their patch
+	MaxChasers = 2, -- at most this many monsters hunt one player at once; the rest keep to their patch
 	BoredTime = 7, -- a monster that gives up on its prey ignores players this long while it wanders home
 }
 -- Combat abilities, unlocked by Combat level. mult scales the weapon's damage.
@@ -175,7 +175,7 @@ Config.Enemies = {
 	-- sideways out of the lane. Wanders on the ground (hover = standing height); sizes vary a lot.
 	-- straw training dummy in the plaza's Practice Yard: never fights back, mends itself, pays nothing
 	Dummy = { hp = 500, damage = 0, range = 0, cooldown = 999, speed = 0, xp = 0, coins = 0, essence = { 0, 0 }, aggro = 0, windup = 1, radius = 1.4, hover = 3, knock = 0, poise = true, ground = true, dummy = true },
-	Bramblehog = { hp = 150, damage = 14, range = 16, cooldown = 3.2, speed = 14, accel = 6, leash = 1.6, xp = 34, coins = 8, essence = { 0, 1 }, drop = { "Thornhide", 1, 2 }, aggro = 30, windup = 1.0, radius = 2.4, hover = 2.1, knock = 0.6, sizes = { 0.75, 1.6 }, ground = true, charge = { length = 22, width = 2.6, time = 0.42 } },
+	Bramblehog = { hp = 150, damage = 14, range = 16, cooldown = 3.2, speed = 14, accel = 6, leash = 1.6, xp = 34, coins = 8, essence = { 0, 1 }, drop = { "Thornhide", 1, 2 }, aggro = 24, windup = 1.0, radius = 2.4, hover = 2.1, knock = 0.6, sizes = { 0.75, 1.6 }, ground = true, charge = { length = 22, width = 2.6, time = 0.42 } },
 }
 Config.Raid = {
 	Boss = "Gale Warden",
@@ -214,8 +214,8 @@ Config.Arena = {
 -- The Thornwild: a wild, overgrown island off the plaza. Wayshrines pay once each when first found,
 -- forage bushes refill per server, one hidden cache per player per day, Bramblehogs roam.
 Config.Wilds = {
-	Radius = 100,
-	Bramblehogs = 14, -- kept alive in the wilds at once
+	Radius = 190,
+	Bramblehogs = 20, -- kept alive in the wilds at once
 	SafeRadius = 22, -- the ward-stone camp by the portal: monsters can't enter or hurt you inside
 	RespawnTime = 22,
 	WardenScale = 2.6, -- the Cache Warden: a huge Bramblehog guarding the daily cache

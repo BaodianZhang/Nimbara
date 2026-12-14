@@ -523,6 +523,42 @@ local function lampPost(base: Vector3)
 	return capTop
 end
 
+-- Christmas lights: a strand of coloured bulbs on a dark wire, sagging between two points. Bulbs
+-- are tagged XmasBulb (with their place along the strand) so the client can make them twinkle and
+-- chase; every few carries a small coloured light that glows brighter after dusk.
+local XMAS = {
+	Color3.fromRGB(255, 60, 60), Color3.fromRGB(60, 230, 90), Color3.fromRGB(255, 200, 60),
+	Color3.fromRGB(70, 150, 255), Color3.fromRGB(255, 110, 210), Color3.fromRGB(255, 140, 40),
+}
+local bulbCount = 0
+local function stringLights(a: Vector3, b: Vector3, sag: number)
+	local m = model("XmasLights")
+	local len = (b - a).Magnitude
+	local n = math.max(2, math.floor(len / 0.95))
+	local function at(t: number): Vector3
+		return a:Lerp(b, t) - Vector3.new(0, sag * 4 * t * (1 - t), 0)
+	end
+	local wire = { Material = Enum.Material.SmoothPlastic, Color = Color3.fromRGB(30, 34, 30), CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false }
+	local segs = 8
+	for i = 1, segs do
+		limb(m, at((i - 1) / segs), at(i / segs), 0.045, wire)
+	end
+	for i = 1, n - 1 do
+		bulbCount += 1
+		local t = i / n
+		local col = XMAS[bulbCount % #XMAS + 1]
+		local p = at(t) - Vector3.new(0, 0.22, 0)
+		local bulb = blob(m, CFrame.new(p), Vector3.new(0.42, 0.58, 0.42), { Name = "Bulb", Material = Enum.Material.Neon, Color = col, CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false })
+		bulb:SetAttribute("Index", bulbCount)
+		CollectionService:AddTag(bulb, "XmasBulb")
+		if bulbCount % 6 == 0 then
+			local l = nightLight(bulb, col, 7, 0.15, 0.9)
+			l.Shadows = false
+		end
+	end
+	m.Parent = folder
+end
+
 -- A park bench: two iron sides and slatted wood.
 local function bench(cf: CFrame)
 	local m = model("Bench")
@@ -1102,15 +1138,25 @@ function Hub.init(remotes)
 	buildWardrobe(facing(SPOTS.wardrobe.X, SPOTS.wardrobe.Z))
 	buildForge(facing(SPOTS.forge.X, SPOTS.forge.Z))
 	buildClimb()
-	-- lamp posts along every path, alternating sides, and benches round the fountain
+	-- the plaza's own paving: a warm, mid-tone stone (the pale default glared in the midday sun)
+	workspace.Terrain:SetMaterialColor(Enum.Material.Cobblestone, Color3.fromRGB(122, 112, 100))
+	-- lamp posts along every path, alternating sides, and benches round the fountain; Christmas
+	-- lights zig-zag between the lamps down every path, and strands fan out from the Skywell's
+	-- crystal to the first lamp of each path like a maypole
+	local crown = Hub.Skywell + Vector3.new(0, 12.6, 0)
 	for _, t in paths do
 		local flatT = Vector3.new(t.X, 0, t.Z)
 		local dir = flatT.Unit
 		local side = Vector3.new(-dir.Z, 0, dir.X)
 		local k = 0
+		local prevTop
 		for d = 22, flatT.Magnitude - 9, 15 do
 			local p = dir * d + side * (if k % 2 == 0 then 3.6 else -3.6)
-			lampPost(groundAt(p.X, p.Z))
+			local g = groundAt(p.X, p.Z)
+			lampPost(g)
+			local top = g + Vector3.new(0, 7.3, 0)
+			stringLights(prevTop or crown, top, if prevTop then 1.3 else 2.2)
+			prevTop = top
 			k += 1
 		end
 	end

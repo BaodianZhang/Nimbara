@@ -154,6 +154,78 @@ function WildsFx.init(d)
 			task.wait(1.5)
 		end
 	end)
+	-- In the Thornwild the air thickens: a green-grey mist closes in, so the woods feel deep and the
+	-- far side of the island is lost in haze. The server drives the Atmosphere for the day/night
+	-- cycle; we blend over whatever it last set (noticing when it writes a new value).
+	local Lighting = game:GetService("Lighting")
+	local atm = Lighting:FindFirstChildOfClass("Atmosphere")
+	local base = atm and { Density = atm.Density, Haze = atm.Haze, Color = atm.Color, Offset = atm.Offset }
+	local wrote = {}
+	local fog = 0
+	local FOG = { Density = 0.6, Haze = 2.8, Color = Color3.fromRGB(176, 204, 186), Offset = 0.08 }
+	game:GetService("RunService").RenderStepped:Connect(function(dt)
+		local wild = workspace:FindFirstChild("Thornwild")
+		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+		local inside = false
+		if wild and root then
+			local c, r = wild:GetAttribute("Center"), wild:GetAttribute("Radius")
+			if c and r then
+				local d = Vector3.new(root.Position.X - c.X, 0, root.Position.Z - c.Z).Magnitude
+				inside = d < r + 40 and math.abs(root.Position.Y - c.Y) < 150
+			end
+			-- the SAFE ZONE hologram bobs gently and breathes
+			local holo = wild:FindFirstChild("SafeRing") and wild.SafeRing:FindFirstChild("SafeHologram")
+			if holo then
+				local home = holo:GetAttribute("Home") or holo.Position
+				holo:SetAttribute("Home", home)
+				local t = os.clock()
+				holo.CFrame = CFrame.new(home + Vector3.new(0, math.sin(t * 1.3) * 0.5, 0))
+				local gui = holo:FindFirstChild("Hologram")
+				if gui and gui:FindFirstChild("Title") then
+					gui.Title.TextTransparency = 0.08 + (math.sin(t * 2.4) * 0.5 + 0.5) * 0.18
+				end
+			end
+		end
+		-- fireflies wake at dusk and settle at dawn
+		if wild then
+			local clock = Lighting.ClockTime
+			local night = if clock >= 19 or clock < 5 then 1 elseif clock >= 17 then (clock - 17) / 2 elseif clock < 7 then (7 - clock) / 2 else 0
+			local rate = math.floor(night * 6 + 0.5)
+			-- (re-applied every few seconds too, for patches that stream in later)
+			if rate ~= wild:GetAttribute("FireflyRate") or os.clock() - (wild:GetAttribute("FireflyScan") or 0) > 3 then
+				wild:SetAttribute("FireflyRate", rate)
+				wild:SetAttribute("FireflyScan", os.clock())
+				local mistModel = wild:FindFirstChild("Mist")
+				if mistModel then
+					for _, a in mistModel:GetChildren() do
+						local e = a:FindFirstChild("Fireflies")
+						if e then
+							e.Rate = rate
+						end
+					end
+				end
+			end
+		end
+		fog += ((if inside then 1 else 0) - fog) * math.min(1, dt * 1.5)
+		if atm and base then
+			for k, v in base do
+				if wrote[k] == nil or atm[k] ~= wrote[k] then
+					base[k] = atm[k] -- the server moved it on (time of day)
+				end
+			end
+			if fog > 0.002 or wrote.Density ~= nil then
+				local d = base.Density + (FOG.Density - base.Density) * fog
+				local h = base.Haze + (FOG.Haze - base.Haze) * fog
+				local c = base.Color:Lerp(FOG.Color, fog * 0.8)
+				local o = base.Offset + (FOG.Offset - base.Offset) * fog
+				atm.Density, atm.Haze, atm.Color, atm.Offset = d, h, c, o
+				wrote.Density, wrote.Haze, wrote.Color, wrote.Offset = atm.Density, atm.Haze, atm.Color, atm.Offset
+				if fog <= 0.002 then
+					wrote = {}
+				end
+			end
+		end
+	end)
 end
 
 return WildsFx

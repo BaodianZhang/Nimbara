@@ -25,7 +25,7 @@ end
 remotesFolder = Instance.new("Folder")
 remotesFolder.Name = "Remotes"
 local Remotes = {}
-for _, n in { "State", "Notify", "XP", "Fishing", "OpenMenu", "Combat", "Gather", "Hub", "Arena", "Wilds" } do
+for _, n in { "State", "Notify", "XP", "Fishing", "OpenMenu", "Combat", "Gather", "Hub", "Arena", "Wilds", "Loading" } do
 	local r = Instance.new("RemoteEvent")
 	r.Name = n
 	r.Parent = remotesFolder
