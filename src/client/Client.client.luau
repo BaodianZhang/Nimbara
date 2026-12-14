@@ -716,7 +716,7 @@ menus.Wardrobe = function()
 			b.Activated:Connect(function()
 				if not unlocked then
 					if lock == "secret" then
-						toast("Hidden somewhere in the world - see Secrets on the Skills page.", "info")
+						toast(Outfit.SecretHint[value] or "Hidden somewhere in the world - see Secrets on the Skills page.", "info")
 						return
 					end
 					local def = if lock == "patron" then "Sky Patron" else "Wardrobe Plus"

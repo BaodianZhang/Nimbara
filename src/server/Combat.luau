@@ -1512,6 +1512,106 @@ function Combat.travel(player: Player, dest, from)
 end
 
 ---------------------------------------------------------------------------------------------------
+-- Wave reset: every few cleared Mistling waves, a Gloam Mistling - a big violet elite - rises with
+-- the pack. It drops a Gloam Plume (for the Voidrend), and the first one ever unlocks the Gloamwing cape.
+local wave = { n = 0, kills = 0, elite = nil }
+local ELITE_TINT = Color3.fromRGB(150, 90, 255)
+local function spawnElite()
+	local EL = Config.Raid.Elite
+	if wave.elite and enemies[wave.elite.model] then
+		return
+	end
+	local a = rng:NextNumber(0, math.pi * 2)
+	local pos = RAID_CENTER + Vector3.new(math.cos(a) * 12, 0, math.sin(a) * 12 - 6)
+	local e = spawnEnemy("Mistling", pos, pos, { scale = EL.scale, hp = EL.hp, damage = EL.damage, aggro = 34 })
+	wave.elite = e
+	local m = e.model
+	m:SetAttribute("Title", EL.name)
+	m:SetAttribute("Elite", true)
+	-- dusk colours: a deep violet body, glowing bits and its trailing smoke turn violet too
+	for _, p in m:GetDescendants() do
+		if p:IsA("BasePart") and p.Transparency < 1 then
+			p.Color = if p.Material == Enum.Material.Neon then ELITE_TINT else Color3.fromRGB(88, 54, 148)
+		elseif p:IsA("ParticleEmitter") then
+			p.Color = ColorSequence.new(Color3.fromRGB(110, 70, 190))
+		end
+	end
+	local hl = Instance.new("Highlight")
+	hl.FillTransparency = 1
+	hl.OutlineColor = Color3.fromRGB(190, 140, 255)
+	hl.OutlineTransparency = 0.25
+	hl.DepthMode = Enum.HighlightDepthMode.Occluded
+	hl.Parent = m
+	local light = Instance.new("PointLight")
+	light.Color = ELITE_TINT
+	light.Range = 14
+	light.Brightness = 1.6
+	light.Parent = e.root
+	local wisps = Instance.new("ParticleEmitter")
+	wisps.Texture = "rbxasset://textures/particles/smoke_main.dds"
+	wisps.Color = ColorSequence.new(Color3.fromRGB(120, 70, 220), Color3.fromRGB(40, 20, 80))
+	wisps.LightEmission = 0.4
+	wisps.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.2), NumberSequenceKeypoint.new(1, 3) })
+	wisps.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.6), NumberSequenceKeypoint.new(1, 1) })
+	wisps.Lifetime = NumberRange.new(0.8, 1.4)
+	wisps.Rate = 14
+	wisps.Speed = NumberRange.new(0.5, 2)
+	wisps.SpreadAngle = Vector2.new(180, 180)
+	wisps.Parent = e.root
+	-- a nameplate with its health
+	local bb = Instance.new("BillboardGui")
+	bb.Name = "Nameplate"
+	bb.Size = UDim2.fromOffset(170, 34)
+	bb.StudsOffsetWorldSpace = Vector3.new(0, 3.2 * EL.scale, 0)
+	bb.MaxDistance = 90
+	local name = Instance.new("TextLabel")
+	name.BackgroundTransparency = 1
+	name.Size = UDim2.new(1, 0, 0, 20)
+	name.FontFace = Font.new("rbxasset://fonts/families/BuilderSans.json", Enum.FontWeight.Bold)
+	name.TextSize = 18
+	name.Text = EL.name
+	name.TextColor3 = Color3.fromRGB(205, 170, 255)
+	name.TextStrokeTransparency = 0.35
+	name.Parent = bb
+	local back = Instance.new("Frame")
+	back.Size = UDim2.new(0.8, 0, 0, 7)
+	back.Position = UDim2.new(0.1, 0, 0, 23)
+	back.BackgroundColor3 = Color3.fromRGB(24, 18, 36)
+	back.BorderSizePixel = 0
+	Instance.new("UICorner", back).CornerRadius = UDim.new(1, 0)
+	local fill = Instance.new("Frame")
+	fill.Size = UDim2.fromScale(1, 1)
+	fill.BackgroundColor3 = ELITE_TINT
+	fill.BorderSizePixel = 0
+	Instance.new("UICorner", fill).CornerRadius = UDim.new(1, 0)
+	fill.Parent = back
+	back.Parent = bb
+	bb.Parent = e.root
+	m:GetAttributeChangedSignal("HP"):Connect(function()
+		fill.Size = UDim2.fromScale(math.clamp((m:GetAttribute("HP") or 0) / e.max, 0, 1), 1)
+	end)
+	Remotes.Combat:FireAllClients("poof", e.root.Position, 2.6, "Mistling")
+	e.onKill = function(dead)
+		for player in dead.hitters do
+			if player.Parent then
+				Progress.addItem(player, "GloamPlume", 1)
+				Progress.addCoins(player, EL.coins)
+				Progress.addXP(player, "Combat", EL.xp)
+				local data = DataService.get(player)
+				local first = data ~= nil and not (data.secrets and data.secrets.Gloam)
+				if first then
+					data.secrets = data.secrets or {}
+					data.secrets.Gloam = true
+					Remotes.Hub:FireClient(player, "secret", "Gloam")
+				end
+				Progress.notify(player, string.format("The Gloam Mistling fades! +1 Gloam Plume, +%d coins%s", EL.coins, if first then ".  Gloamwing cape unlocked in the Wardrobe!" else ""), "reward")
+				Progress.push(player)
+			end
+		end
+	end
+end
+Combat.spawnElite = spawnElite
+
 function Combat.init(remotes)
 	Remotes = remotes
 	-- no automatic regeneration script: health comes back out of combat (below) or by eating
@@ -1631,7 +1731,34 @@ function Combat.init(remotes)
 				if slot.e and not enemies[slot.e.model] then
 					slot.e = nil
 					slot.respawnAt = now + slot.respawn
+					if slot.kind == "Mistling" then
+						wave.kills += 1
+					end
 				end
+			end
+			if wave.kills >= Config.Raid.PracticeMistlings then
+				-- a wave cleared: the pack regroups at once, and every few waves a Gloam Mistling leads it
+				wave.kills = 0
+				wave.n += 1
+				local eliteNow = wave.n % Config.Raid.Elite.every == 0 and not (wave.elite and enemies[wave.elite.model])
+				for _, slot in practiceSlots do
+					if slot.kind == "Mistling" then
+						slot.respawnAt = math.min(slot.respawnAt, now + 3)
+					end
+				end
+				for _, player in raidPlayers() do
+					if eliteNow then
+						Progress.notify(player, "The mist darkens... a Gloam Mistling rises! It carries a Gloam Plume.", "reward")
+					else
+						local left = Config.Raid.Elite.every - wave.n % Config.Raid.Elite.every
+						Progress.notify(player, string.format("Wave cleared! The Mistlings regroup.  (%d more for the Gloam Mistling)", left), "gain")
+					end
+				end
+				if eliteNow then
+					task.delay(3, spawnElite)
+				end
+			end
+			for _, slot in practiceSlots do
 				if not slot.e and now >= slot.respawnAt then
 					slot.e = spawnEnemy(slot.kind, slot.pos, slot.pos)
 				end

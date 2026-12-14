@@ -136,8 +136,10 @@ function Secrets.find(player: Player, id: string): boolean
 	end
 	data.secrets[id] = true
 	local count = 0
-	for _ in data.secrets do
-		count += 1
+	for _, s in Config.Secrets do
+		if data.secrets[s.id] then
+			count += 1
+		end
 	end
 	Progress.notify(player, string.format("Secret found: %s!  Unlocked %s.  (%d of %d)", def.name, def.reward, count, #Config.Secrets), "reward")
 	Remotes.Hub:FireClient(player, "secret", id)

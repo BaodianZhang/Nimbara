@@ -52,10 +52,12 @@ Outfit.Face = { "Smile", "Happy", "Calm", "Cool", "Sleepy", "Wow" }
 Outfit.Hair = { "Short", "Long", "Tall", "Side", "Spiky", "Bald" }
 Outfit.Top = { "Tee", "Longsleeve", "Hoodie", "Tank" }
 Outfit.Pants = { "Trousers", "Shorts" }
-Outfit.Cape = { "None", "Aurora", "Mossweave" }
+Outfit.Cape = { "None", "Aurora", "Mossweave", "Gloamwing" }
 Outfit.PatronOnly = { Aurora = true }
 -- found, not bought: each needs a secret (Config.Secrets) to be discovered
-Outfit.SecretOnly = { Mossweave = "Ring" }
+Outfit.SecretOnly = { Mossweave = "Ring", Gloamwing = "Gloam" }
+-- what the Wardrobe says about a locked one (default: look for it on the Skills page)
+Outfit.SecretHint = { Gloamwing = "Defeat a Gloam Mistling on the Mistling isle to unlock it." }
 
 Outfit.Default = { skin = 3, face = "Smile", hair = "Short", hairColor = 2, top = "Tee", topColor = 4, pants = "Trousers", pantsColor = 10, cape = "None" }
 
@@ -366,6 +368,22 @@ function Outfit.apply(char: Model, look, perks)
 			block(f, P.UpperTorso, CFrame.new(o) * CFrame.Angles(0, 0, k * 0.9), Vector3.new(0.45, 0.25, 0.05), Color3.fromRGB(120, 170, 70), Enum.Material.Grass)
 		end
 		sparkle(c, ColorSequence.new(Color3.fromRGB(210, 255, 140), Color3.fromRGB(255, 240, 150)))
+	end
+	-- the Gloamwing: a dusk-violet cape of overlapping plumes, edged in glowing violet
+	if look.cape == "Gloamwing" then
+		local dusk = Color3.fromRGB(58, 40, 92)
+		local edge = Color3.fromRGB(160, 110, 255)
+		local c = block(f, P.UpperTorso, CFrame.new(0, -0.8, 0.6) * CFrame.Angles(0.1, 0, 0), Vector3.new(1.8, 3.1, 0.1), dusk, Enum.Material.Fabric)
+		for row = 0, 2 do
+			for k = -1, 1 do
+				local x = k * 0.62 + (row % 2) * 0.2 - 0.1
+				local y = -0.2 - row * 0.95
+				block(f, P.UpperTorso, CFrame.new(x, y, 0.67 + row * 0.02) * CFrame.Angles(0.1, 0, k * 0.12), Vector3.new(0.6, 1.1, 0.06), dusk:Lerp(edge, 0.12 + row * 0.08), Enum.Material.Fabric)
+			end
+		end
+		block(f, P.UpperTorso, CFrame.new(0, -2.36, 0.74) * CFrame.Angles(0.1, 0, 0), Vector3.new(1.75, 0.12, 0.08), edge, Enum.Material.Neon)
+		block(f, P.UpperTorso, CFrame.new(0, 0.62, 0.58), Vector3.new(2.05, 0.3, 0.28), Color3.fromRGB(40, 30, 60), Enum.Material.Fabric)
+		sparkle(c, ColorSequence.new(Color3.fromRGB(190, 150, 255), Color3.fromRGB(120, 80, 220)))
 	end
 	f.Parent = char
 	return true

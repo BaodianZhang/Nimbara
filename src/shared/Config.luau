@@ -120,7 +120,7 @@ Config.Recipes = {
 	{ out = "BrambleMail", cost = { Thornhide = 8, Wildroot = 4, Wool = 2, Stone = 20 }, level = 8, xp = 75, cat = "Gear" },
 	{ out = "StormBlade", cost = { Ore = 18, Stormray = 2, Wood = 10, MistEssence = 10 }, level = 9, xp = 80, cat = "Blades" },
 	{ out = "WardenPlate", cost = { WardenCore = 1, Stone = 50, Ore = 10 }, level = 11, xp = 120, cat = "Gear" },
-	{ out = "Voidrend", cost = { WardenCore = 3, Stormray = 4, Thornhide = 10, Skyglass = 3, Ore = 30 }, level = 14, xp = 220, cat = "Blades" },
+	{ out = "Voidrend", cost = { WardenCore = 3, GloamPlume = 2, Stormray = 4, Thornhide = 10, Skyglass = 3, Ore = 30 }, level = 14, xp = 220, cat = "Blades" },
 }
 
 -- Combat. Player health = Base + armour + PerLevel * (Combat level - 1).
@@ -190,6 +190,8 @@ Config.Raid = {
 	FirstClear = { coins = 500, shards = 8, cores = 3, xp = 250 },
 	Repeat = { coins = 80, xp = 90 },
 	PracticeMistlings = 4,
+	-- wave reset: every few cleared Mistling waves a Gloam Mistling leads the next pack
+	Elite = { name = "Gloam Mistling", every = 3, scale = 1.8, hp = 4.5, damage = 1.4, coins = 60, xp = 140 },
 }
 
 -- Sky Arena: co-op wave survival in the hub. Monsters grow tougher each wave; clearing a wave pays
@@ -290,12 +292,13 @@ local extra = {
 	Skyglass = { name = "Skyglass Gem", sell = 45, color = Color3.fromRGB(150, 230, 255) },
 	Amber = { name = "Sky Amber", sell = 30, color = Color3.fromRGB(255, 180, 70) },
 	Compost = { name = "Compost", sell = 2, color = Color3.fromRGB(110, 84, 58) },
+	GloamPlume = { name = "Gloam Plume", sell = 75, color = Color3.fromRGB(160, 110, 255), noBag = true },
 }
 for id, def in extra do
 	Config.Items[id] = def
 end
 Config.Items.WardenCore.noBag = true
-for _, id in { "Skyglass", "Amber", "Compost", "WoolRod", "GlimmerRod" } do
+for _, id in { "Skyglass", "Amber", "GloamPlume", "Compost", "WoolRod", "GlimmerRod" } do
 	table.insert(Config.ItemOrder, id)
 end
 local toolRecipes = {
