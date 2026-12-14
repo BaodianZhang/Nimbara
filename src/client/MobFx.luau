@@ -43,6 +43,39 @@ end
 local Ang = CFrame.Angles
 local SIDES = { { -1, "L" }, { 1, "R" } }
 
+-- how fast a monster is really moving over the ground (studs/s at scale 1), smoothed
+local function groundSpeed(a, m: Model, now: number): (number, number)
+	local pos = m.PrimaryPart.Position
+	local dt = if a.lastT then math.clamp(now - a.lastT, 0, 0.1) else 0
+	local speed = if a.lastPos and dt > 0 then ((pos - a.lastPos) * Vector3.new(1, 0, 1)).Magnitude / dt else 0
+	a.lastPos, a.lastT = pos, now
+	a.speed = (a.speed or 0) + (speed - (a.speed or 0)) * math.clamp(dt * 8, 0, 1)
+	return a.speed / m:GetScale(), dt
+end
+
+-- Two-legged walk: the stride follows the real ground speed (so feet don't skate), the swinging leg
+-- lifts as it comes forward, and a planted leg pushes back. Returns the gait phase and how much the
+-- monster is walking (0 standing .. 1 full stride), for arms and heads to swing in time.
+-- legLen is the leg's length at scale 1; reach is the largest swing in radians.
+local function walkLegs(a, m: Model, now: number, legLen: number, reach: number, planted: number?): (number, number)
+	local v, dt = groundSpeed(a, m, now)
+	-- below a shuffle it stands with its feet together; the stride eases in and out
+	local want = math.clamp((v - 0.8) / (legLen * 0.5), 0, 1) * (1 - (planted or 0))
+	a.move = (a.move or 0) + (want - (a.move or 0)) * math.clamp(dt * 7, 0, 1)
+	local move = a.move
+	-- one stride (two steps) covers about 4 * legLen * sin(reach) at a full swing
+	a.gait = ((a.gait or 0) + v * dt * 2 * math.pi / math.max(0.5, 4 * legLen * math.sin(reach))) % (2 * math.pi)
+	local sc = m:GetScale()
+	for i, s in SIDES do
+		local ph = a.gait + (i - 1) * math.pi
+		local swing = math.sin(ph) * reach * move
+		local lift = math.max(0, math.cos(ph)) * move
+		-- a lifted foot also bends the leg forward a touch at the hip, like a knee coming through
+		setPose(a, "Leg" .. s[2], CFrame.new(0, lift * 0.1 * legLen * sc, 0) * Ang(swing + lift * 0.15, 0, s[1] * 0.03 * move))
+	end
+	return a.gait, move
+end
+
 local function animateMob(m: Model, now: number)
 	local a = animOf(m)
 	local t = now + a.phase
@@ -75,16 +108,20 @@ local function animateMob(m: Model, now: number)
 		setPose(a, "Body", Ang(-math.abs(wob) * 0.6 + wob * 0.4, 0, wob * 0.5 * (a.hitDir or 1) + 0.015 * math.sin(t * 0.9)))
 		return
 	elseif m.Name == "Mistling" then
-		-- jaw gapes and claws rise through the wind-up, then the claws rake down and the jaw snaps shut
+		-- a hunched, quick prowl on two legs; jaw gapes and claws rise through the wind-up, then the
+		-- claws rake down and the jaw snaps shut
 		local raise = if striking then 1 - ease(sp * 1.6) else wind
 		local rake = if striking then math.sin(sp * math.pi) else 0
+		local g, move = walkLegs(a, m, now, 3.1, 0.6, math.max(wind, if striking then 1 else 0))
 		setPose(a, "Tail", Ang(math.sin(t * 2.6) * 0.22 + raise * 0.5 - hurt * 0.7, math.sin(t * 1.9) * 0.35 + hs * hurt * 0.5, 0))
 		setPose(a, "Crown", Ang(-0.08 * math.sin(t * 3.1) - raise * 0.55 + hurt * 0.6, 0, hs * hurt * 0.25))
 		setPose(a, "Jaw", Ang(-math.max(0, 0.08 + 0.05 * math.sin(t * 9) + raise * 0.65 - rake * 0.9 + hurt * 0.55), 0, 0))
 		for _, s in SIDES do
 			local side = s[1]
-			local idle = math.sin(t * 2.2 + side) * 0.15
-			setPose(a, "Claw" .. s[2], Ang(idle + raise * 1.6 - rake * 1.1 + hurt * 0.5, 0, side * (0.08 * math.sin(t * 1.7) + raise * 0.5 + hurt * 0.8)))
+			local idle = math.sin(t * 2.2 + side) * 0.15 * (1 - move)
+			-- claws swing against the legs while it walks
+			local stride = -side * math.sin(g) * 0.45 * move
+			setPose(a, "Claw" .. s[2], Ang(idle + stride + raise * 1.6 - rake * 1.1 + hurt * 0.5, 0, side * (0.08 * math.sin(t * 1.7) + raise * 0.5 + hurt * 0.8)))
 		end
 	elseif m.Name == "Bramblehog" then
 		-- gait from how fast it is really moving: a plod, a trot, and a flat-out gallop on the charge
@@ -139,13 +176,16 @@ local function animateMob(m: Model, now: number)
 		else
 			armX, squeeze, headX = 2.5 * wind, wind, 0.5 * wind
 		end
+		-- a heavy, rolling stride; the great arms swing against the legs
+		local g, move = walkLegs(a, m, now, 4, 0.42, math.max(wind, if striking then 1 else 0))
 		for _, s in SIDES do
 			local side = s[1]
 			local idle = 0.07 * math.sin(t * 1.4 + side * 0.8) * (1 - wind)
-			setPose(a, "Arm" .. s[2], Ang(armX + idle + hurt * 0.3, 0, side * (0.04 * math.sin(t * 1.1) - 0.3 * squeeze + hurt * 0.35)))
+			local stride = -side * math.sin(g) * 0.35 * move
+			setPose(a, "Arm" .. s[2], Ang(armX + idle + stride + hurt * 0.3, 0, side * (0.04 * math.sin(t * 1.1) - 0.3 * squeeze + hurt * 0.35)))
 		end
 		local growl = if wind > 0 then 0.05 * math.sin(t * 40) * wind else 0
-		setPose(a, "Head", Ang(headX + 0.05 * math.sin(t * 1.4) + hurt * 0.4, 0.12 * math.sin(t * 0.5) * (1 - wind) + hs * hurt * 0.2, growl))
+		setPose(a, "Head", Ang(headX + 0.05 * math.sin(t * 1.4) + 0.06 * math.abs(math.sin(g)) * move + hurt * 0.4, 0.12 * math.sin(t * 0.5) * (1 - wind) * (1 - move) + 0.08 * math.sin(g) * move + hs * hurt * 0.2, growl))
 	else
 		-- Gale Warden: the cloud mantle turns slowly, fists drift; moves come from bossAct
 		setPose(a, "Mantle", Ang(0, now * 0.4, 0) * Ang(0.04 * math.sin(t * 0.8), 0, 0.04 * math.cos(t * 0.8)))
@@ -156,9 +196,11 @@ local function animateMob(m: Model, now: number)
 		local ap = if act then (now - a.actAt) / a.actDur else 0
 		local after = if act then now - (a.actAt + a.actDur) else 0
 		local headX, headY = 0.05 * math.sin(t), 0.2 * math.sin(t * 0.4)
+		-- slow, ground-shaking strides while it closes in; planted while it acts
+		local g, move = walkLegs(a, m, now, 8.4, 0.32, if act then 1 else 0)
 		for _, s in SIDES do
 			local side = s[1]
-			local x = 0.12 * math.sin(t * 1.3 + side * 1.2)
+			local x = 0.12 * math.sin(t * 1.3 + side * 1.2) * (1 - move) - side * math.sin(g) * 0.3 * move
 			local y = 0
 			local z = side * 0.06 * math.sin(t * 0.9)
 			if act == "slam" then

@@ -166,9 +166,9 @@ Config.Arts = {
 }
 Config.Enemies = {
 	-- small and quick, in packs. Each spawns at a random size: bigger ones have more health and hit harder.
-	Mistling = { hp = 60, damage = 7, range = 5, cooldown = 1.8, speed = 15, dart = 1.45, accel = 9, xp = 12, coins = 3, essence = { 1, 2 }, aggro = 22, windup = 0.45, radius = 1.5, hover = 3.6, knock = 1, sizes = { 0.8, 1.35 } },
+	Mistling = { hp = 60, damage = 7, range = 5, cooldown = 1.8, speed = 15, dart = 1.45, accel = 9, xp = 12, coins = 3, essence = { 1, 2 }, aggro = 22, windup = 0.45, radius = 1.5, hover = 3.1, knock = 1, sizes = { 0.8, 1.35 }, ground = true },
 	-- big and slow: a telegraphed ground slam that hits everyone in the ring. Dodge out or through it.
-	Stormhorn = { hp = 340, damage = 18, range = 7.5, cooldown = 3.2, speed = 9.5, accel = 4, scale = 1.3, xp = 70, coins = 18, essence = { 3, 5 }, aggro = 22, windup = 1.1, radius = 3.8, hover = 5.6, knock = 0.2, poise = true, slamRadius = 7.5 },
+	Stormhorn = { hp = 340, damage = 18, range = 7.5, cooldown = 3.2, speed = 9.5, accel = 4, scale = 1.3, xp = 70, coins = 18, essence = { 3, 5 }, aggro = 22, windup = 1.1, radius = 3.8, hover = 5.6, knock = 0.2, poise = true, slamRadius = 7.5, ground = true },
 	-- thorn-backed boar of the Thornwild: paws the ground, marks a lane, then charges down it. Step
 	-- sideways out of the lane. Wanders on the ground (hover = standing height); sizes vary a lot.
 	-- straw training dummy in the plaza's Practice Yard: never fights back, mends itself, pays nothing

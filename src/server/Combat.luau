@@ -916,34 +916,39 @@ local function stepMob(e, dt: number, now: number)
 		local tilt = Vector2.new(math.clamp(lv.Z, -1, 1) * k, math.clamp(-lv.X, -1, 1) * k * 1.2)
 		e.tilt = (e.tilt or Vector2.zero):Lerp(tilt, math.clamp(dt * 6, 0, 1))
 		cf *= CFrame.Angles(e.tilt.X, 0, e.tilt.Y)
-	end
-	if def.ground then
+	else
 		-- walkers follow the slope of the ground under them, and turn smoothly rather than snapping
 		local f = face.Unit * 2.2 * e.scale
 		local dy = ground(e.pos + f).Y - ground(e.pos - f).Y
 		local pitch = math.clamp(math.atan2(dy, 4.4 * e.scale), -0.5, 0.5)
 		local want = CFrame.lookAt(e.pos, e.pos + face) * CFrame.Angles(pitch, 0, 0)
 		local cur = e.root.CFrame
-		cf = CFrame.new(e.pos) * (cur - cur.Position):Lerp(want - want.Position, math.clamp(dt * 8, 0, 1))
+		cf = CFrame.new(e.pos) * (cur - cur.Position):Lerp(want - want.Position, math.clamp(dt * (if def.poise then 5 else 9), 0, 1))
+	end
+	if def.charge then
 		if e.lunge and now - e.lunge < 0.5 then
 			-- skids to a halt at the end of the charge, haunches dropping
 			local t = (now - e.lunge) / 0.5
 			cf *= CFrame.Angles(0.18 * math.sin(t * math.pi), 0, 0)
 		end
 	elseif def.poise then
-		-- brute: rear up high, then crash down onto the marked ring
+		-- brute: rears back onto its haunches, then crashes forward onto the marked ring
 		if e.windup then
 			local t = math.clamp((now - e.windup) / def.windup, 0, 1)
-			cf *= CFrame.new(0, 2.2 * t, 1.2 * t) * CFrame.Angles(0.45 * t, 0, 0)
+			local lift = if def.ground then 0.9 else 2.2
+			cf *= CFrame.new(0, lift * t, 1.2 * t) * CFrame.Angles(0.45 * t, 0, 0)
 		elseif e.lunge and now - e.lunge < 0.35 then
 			local t = (now - e.lunge) / 0.35
-			cf *= CFrame.new(0, -1.4 * math.sin(t * math.pi), -1.5 * math.sin(t * math.pi)) * CFrame.Angles(-0.35 * math.sin(t * math.pi), 0, 0)
+			cf *= CFrame.new(0, -1.4 * math.sin(t * math.pi) * (if def.ground then 0.5 else 1), -1.5 * math.sin(t * math.pi)) * CFrame.Angles(-0.35 * math.sin(t * math.pi), 0, 0)
 		end
 	elseif e.windup then
+		-- coils: sinks low and draws back
 		local t = math.clamp((now - e.windup) / def.windup, 0, 1)
-		cf *= CFrame.new(0, 0.4 * t, 1.2 * t) * CFrame.Angles(-0.35 * t, 0, 0)
+		cf *= CFrame.new(0, (if def.ground then -0.3 else 0.4) * t * e.scale, 1.0 * t) * CFrame.Angles(-0.3 * t, 0, 0)
 	elseif e.lunge and now - e.lunge < 0.25 then
-		cf *= CFrame.new(0, 0, -math.sin((now - e.lunge) / 0.25 * math.pi) * 2.6)
+		-- pounce: a low hop forward
+		local k = math.sin((now - e.lunge) / 0.25 * math.pi)
+		cf *= CFrame.new(0, (if def.ground then 0.7 * k * e.scale else 0), -k * 2.6)
 	end
 	e.root.CFrame = cf
 end
@@ -1301,14 +1306,13 @@ local function stepBoss(b, dt: number, now: number)
 			end
 		end
 	end
-	local bob = math.sin(now * 1.3) * 0.8
-	local y = b.pos.Y
+	local y = b.pos.Y -- (it walks on its legs now, no floating bob)
 	if b.action == "slamRise" then
 		y += math.clamp((now - b.actionAt) / R.SlamTelegraph, 0, 1) * 4
 	elseif b.action == "slamDown" then
 		y += 4 * (1 - math.clamp((now - b.actionAt) / 0.18, 0, 1)) - 3 * math.clamp((now - b.actionAt) / 0.18, 0, 1)
 	end
-	local pos = Vector3.new(b.pos.X, y + bob, b.pos.Z)
+	local pos = Vector3.new(b.pos.X, y, b.pos.Z)
 	local look = if troot then flat(troot.Position - pos) else Vector3.zAxis
 	b.root.CFrame = if look.Magnitude > 0.1 then CFrame.lookAt(pos, pos + look) else CFrame.new(pos)
 	if b.rising then

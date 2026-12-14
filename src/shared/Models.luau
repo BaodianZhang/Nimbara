@@ -583,7 +583,7 @@ local MESH_SPECS = {
 	},
 	Stormhorn = {
 		rootSize = Vector3.new(7, 8, 7),
-		bones = { Head = "back", ArmL = "top", ArmR = "top" },
+		bones = { Head = "back", ArmL = "top", ArmR = "top", LegL = "top", LegR = "top" },
 		decorate = function(m, root)
 			-- storm vapour curling off its shoulders, and the odd crackle of static
 			emitter(root, { Texture = "rbxasset://textures/particles/smoke_main.dds", Color = ColorSequence.new(Color3.fromRGB(70, 74, 92)), Size = NumberSequence.new(1.5, 3), Transparency = NumberSequence.new(0.7, 1), Lifetime = NumberRange.new(1, 1.8), Rate = 5, Speed = NumberRange.new(0.5, 1.2), Acceleration = Vector3.new(0, 1.2, 0), SpreadAngle = Vector2.new(60, 60) })
@@ -592,7 +592,7 @@ local MESH_SPECS = {
 	},
 	Mistling = {
 		rootSize = Vector3.new(3, 3, 3),
-		bones = { ClawL = "top", ClawR = "top", Tail = "top" },
+		bones = { ClawL = "top", ClawR = "top", Tail = "top", LegL = "top", LegR = "top" },
 		extraBones = { Crown = Vector3.new(0, 1, 0.4), Jaw = Vector3.new(0, -0.3, -0.35) },
 		decorate = function(m, root)
 			emitter(root, { Texture = "rbxasset://textures/particles/smoke_main.dds", Color = ColorSequence.new(Color3.fromRGB(60, 58, 76)), Size = NumberSequence.new(0.9, 0.2), Transparency = NumberSequence.new(0.5, 1), Lifetime = NumberRange.new(0.6, 1.1), Rate = 14, Speed = NumberRange.new(0.6), EmissionDirection = Enum.NormalId.Bottom })
@@ -601,7 +601,7 @@ local MESH_SPECS = {
 	Warden = {
 		modelName = "GaleWarden",
 		rootSize = Vector3.new(8, 12, 8),
-		bones = { Head = "bottom", FistL = "center", FistR = "center" },
+		bones = { Head = "bottom", FistL = "center", FistR = "center", LegL = "top", LegR = "top" },
 		extraBones = { Mantle = Vector3.new(0, 3.5, 0) },
 		decorate = function(m, root)
 			local l = Instance.new("PointLight")
