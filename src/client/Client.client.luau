@@ -1737,6 +1737,7 @@ local artPose = { bonk = "bonk", line = "plunge", ring = "prism", cone = "rift",
 local dodgePose = Poses.dodge
 local hitStopUntil = 0
 local function setTrail(char: Model, on: boolean)
+	require(script.Parent.CombatFx).onTrail(char, on) -- the slash crescent follows the same window
 	local w = char:FindFirstChild("Weapon")
 	if w and w.PrimaryPart then
 		for _, trail in w.PrimaryPart:GetChildren() do
@@ -1948,6 +1949,8 @@ local function abilityFx(p: Player, id: string)
 		return
 	end
 	local color = abilityColors[id] or Color3.new(1, 1, 1)
+	-- the big set piece (afterimages, wind spirals, the Skyfall landing) lives in CombatFx
+	require(script.Parent.CombatFx).ability(p, id)
 	if id == "GaleDash" then
 		local start = root.Position
 		burstAt(start, color, 10, 0.8)
@@ -2042,6 +2045,8 @@ end)
 
 local MobFx = require(script.Parent.MobFx)
 MobFxRef = MobFx
+-- anime-style cut crescents, impact lines, rings, flashes and the ability set pieces
+require(script.Parent.CombatFx).init({ Remotes = Remotes, Poses = Poses, MobFx = MobFx, addShake = addShake, burstAt = burstAt, sparksAt = sparksAt, fxFolder = fxFolder, Moves = Moves, Sfx = Sfx, sideButton = sideButton })
 MobFx.init({ fxFolder = fxFolder, burstAt = burstAt, sparksAt = sparksAt, streak = streak })
 local SwordArts = require(script.Parent.SwordArts)
 SwordArts.init({
@@ -2136,7 +2141,7 @@ Remotes.Combat.OnClientEvent:Connect(function(kind, a, b, c, d, e)
 			end
 		end
 		if d == player then
-			hitStopUntil = math.max(hitStopUntil, os.clock() + (if e then 0.09 else 0.05))
+			hitStopUntil = math.max(hitStopUntil, os.clock() + require(script.Parent.CombatFx).hitStop(e))
 			addShake(if e then 0.35 else 0.12)
 		end
 	elseif kind == "dmgPlayer" then
@@ -2741,7 +2746,7 @@ local function toggleDraw()
 	end
 	local root = rootOf(player)
 	if root then
-		Sfx.play(if player:GetAttribute("Drawn") then "chain" else "swing", root, 0.6, 1.4)
+		Sfx.play(if player:GetAttribute("Drawn") then "chain" else "draw", root, if player:GetAttribute("Drawn") then 0.6 else 1, if player:GetAttribute("Drawn") then 1.4 else nil)
 	end
 	task.spawn(call, "Draw")
 end

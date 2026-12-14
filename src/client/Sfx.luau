@@ -17,6 +17,8 @@ local BANK = {
 	swing = { ids = { 9119749145, 9119749263, 9119749931, 9126013644, 9126014020, 9126013811 }, vol = 0.6, pitch = { 0.95, 1.1 }, range = 60, cut = 0.6 },
 	-- a hit is a meaty hack with a bone-crack crunch layered on top
 	hit = { ids = { 9116485127, 9116485130, 9116485156 }, vol = 0.85, pitch = { 0.9, 1.05 }, range = 80, with = { "crunch" } },
+	-- the blade drawn from its scabbard: a steel slide and ring
+	draw = { ids = { 9119747260 }, vol = 0.5, pitch = { 1.05, 1.15 }, range = 45, cut = 0.7 },
 	crunch = { ids = { 9113540587, 9113538757, 9113542386, 9113540757 }, vol = 0.5, pitch = { 0.85, 1.0 }, range = 60, cut = 0.5 },
 	crit = { ids = { 9116651688, 9116653976 }, vol = 0.6, pitch = { 0.85, 1.0 }, range = 90 },
 	-- getting hit by a monster: the old grunt plus a deep body thump
@@ -155,6 +157,14 @@ function Sfx.play(key: string, at: (Vector3 | BasePart)?, volume: number?, pitch
 			x:Destroy()
 		end
 	end)
+end
+
+-- a bright, glassy crack layered over a big hit: a high steel ring and a chime, pitched up
+function Sfx.glassCrack(at: Vector3, volume: number?)
+	local v = volume or 1
+	Sfx.play("crit", at, 0.55 * v, 1.55)
+	Sfx.play("sparkle", at, 0.4 * v, 1.8)
+	Sfx.play("debris", at, 0.35 * v, 1.6)
 end
 
 -- a short, deep layered hit for big moments (boss slams, heavy crits)
