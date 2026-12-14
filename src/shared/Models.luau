@@ -1123,37 +1123,149 @@ end
 
 -- opts (all optional): stripes = { colour, colour } for the awning, sign = text, crates = false
 -- to leave the counter bare
+-- Market stall: a timber booth under a puffed, striped canopy. Turned posts on stone footings, a
+-- plank deck, a planked counter with a rounded top and a scalloped cloth drape, a framed sign
+-- hung on chains, two lanterns, a back shelf of jars and sacks, a stool, and a barrel, sack and
+-- crates beside it. Front is -Z. Keeps the "Counter" (PrimaryPart) and "Sign" parts other code uses.
 function Models.stall(parent: Instance, cf: CFrame, opts: { [string]: any }?)
 	opts = opts or {}
 	local m = model("Market", nil)
-	local wood = { Material = Enum.Material.WoodPlanks, Color = Color3.fromRGB(150, 106, 68) }
-	local post = { Material = Enum.Material.Wood, Color = Color3.fromRGB(96, 68, 48) }
-	local counter = part(m, { Name = "Counter", Size = Vector3.new(7, 3, 2.2), CFrame = cf * CFrame.new(0, 1.5, 0), Material = wood.Material, Color = wood.Color })
-	part(m, { Size = Vector3.new(7.4, 0.3, 2.6), CFrame = cf * CFrame.new(0, 3.1, 0), Material = Enum.Material.Wood, Color = Color3.fromRGB(110, 78, 52) })
-	for _, x in { -3.4, 3.4 } do
-		for _, z in { -1.2, 2.8 } do
-			-- posts are sunk a stud into the ground so a dip in the paving never leaves one hovering
-			limb(m, (cf * CFrame.new(x, -1, z)).Position, (cf * CFrame.new(x, 7.2 - (z > 0 and 0.8 or 0), z)).Position, 0.22, post)
-		end
-	end
-	local stripes = opts.stripes or { Color3.fromRGB(214, 84, 72), Color3.fromRGB(246, 236, 214) }
-	for i = 0, 6 do
-		local w = part(m, {
-			Size = Vector3.new(1.05, 1.2, 4.8),
-			CFrame = cf * CFrame.new(-3.15 + i * 1.05, 7.3, 0.8) * CFrame.Angles(0, math.rad(180), 0),
-			Material = Enum.Material.Fabric,
-			Color = stripes[(i % 2) + 1],
-		}, "WedgePart")
-		w.CanCollide = false
-	end
 	local rng = Random.new(5)
-	for k, c in if opts.crates == false then {} else { Color3.fromRGB(232, 200, 110), Color3.fromRGB(170, 190, 255), Color3.fromRGB(255, 150, 60) } do
-		local crate = part(m, { Size = Vector3.new(1.6, 1.0, 1.4), CFrame = cf * CFrame.new(-2.6 + (k - 1) * 2.4, 3.75, 0.1), Material = Enum.Material.WoodPlanks, Color = Color3.fromRGB(170, 124, 80) })
-		for _ = 1, 5 do
-			part(m, { Shape = Enum.PartType.Ball, Size = Vector3.one * rnd(rng, 0.45, 0.6), CFrame = crate.CFrame * CFrame.new(rnd(rng, -0.5, 0.5), 0.6, rnd(rng, -0.4, 0.4)), Color = c, CanCollide = false })
+	local woodC = Color3.fromRGB(150, 106, 68)
+	local darkC = Color3.fromRGB(96, 68, 48)
+	local trimC = Color3.fromRGB(72, 50, 36)
+	local ironC = Color3.fromRGB(52, 50, 54)
+	local stripes = opts.stripes or { Color3.fromRGB(214, 84, 72), Color3.fromRGB(246, 236, 214) }
+	local function at(x: number, y: number, z: number): CFrame
+		return cf * CFrame.new(x, y, z)
+	end
+	local function pos(x: number, y: number, z: number): Vector3
+		return (cf * CFrame.new(x, y, z)).Position
+	end
+	-- a box spanning two points, w wide (sideways, level) and t thick
+	local function slab(a: Vector3, b: Vector3, w: number, t: number, props)
+		local len = (b - a).Magnitude
+		local q = part(m, props)
+		q.Size = Vector3.new(w, t, len)
+		q.CFrame = CFrame.lookAt((a + b) / 2, b, cf.UpVector)
+		return q
+	end
+	local function deco(q)
+		q.CanCollide = false
+		q.CastShadow = false
+		return q
+	end
+	local function wood(c: Color3?, mat: Enum.Material?)
+		return { Material = mat or Enum.Material.Wood, Color = shade(c or woodC, rng, 0.06) }
+	end
+
+	-- the deck the trader stands on, sunk so a slope in the paving never leaves it hovering
+	for k = 0, 5 do
+		part(m, { Size = Vector3.new(7.6, 1, 0.34), CFrame = at(0, -0.35, 1.32 + k * 0.36), Material = Enum.Material.WoodPlanks, Color = shade(Color3.fromRGB(128, 92, 60), rng, 0.07) })
+	end
+
+	-- posts: stone footing, turned shaft, iron bands. Front posts are lower so the canopy sheds forward
+	local tops = { [-1.35] = 7.25, [2.9] = 7.8 }
+	for _, x in { -3.5, 3.5 } do
+		for z, top in tops do
+			part(m, { Size = Vector3.new(0.62, 1.2, 0.62), CFrame = at(x, -0.3, z), Material = Enum.Material.Slate, Color = shade(Color3.fromRGB(128, 124, 118), rng, 0.05) })
+			limb(m, pos(x, -0.5, z), pos(x, top, z), 0.2, wood(darkC))
+			for _, y in { 0.45, 3.4, top - 0.45 } do
+				deco(limb(m, pos(x, y - 0.07, z), pos(x, y + 0.07, z), 0.24, { Material = Enum.Material.Metal, Color = ironC }))
+			end
+			-- knee brace from the post up to the side rail
+			local dz = if z < 0 then 0.9 else -0.9
+			local railY = 7.1 + (7.75 - 7.1) * ((z + dz) + 1.35) / 4.25
+			deco(slab(pos(x, top - 1.1, z), pos(x, railY - 0.12, z + dz), 0.16, 0.16, wood(darkC)))
 		end
 	end
-	local board = part(m, { Name = "Sign", Size = Vector3.new(5, 1.3, 0.2), CFrame = cf * CFrame.new(0, 6.0, -1.3), Material = Enum.Material.Wood, Color = Color3.fromRGB(90, 64, 44) })
+	-- the frame the canopy rests on
+	slab(pos(-3.7, 7.1, -1.35), pos(3.7, 7.1, -1.35), 0.3, 0.3, wood(darkC)).Name = "FrontBeam"
+	slab(pos(-3.7, 7.75, 2.9), pos(3.7, 7.75, 2.9), 0.3, 0.3, wood(darkC))
+	for _, x in { -3.5, 3.5 } do
+		slab(pos(x, 7.1, -1.55), pos(x, 7.75, 3.1), 0.26, 0.26, wood(darkC))
+	end
+
+	-- the canopy: stripes running front to back, puffed up a little in the middle
+	local function canopyY(z: number): number
+		local t = (z - 3.3) / (-1.9 - 3.3)
+		return 7.95 + (7.15 - 7.95) * t + 0.22 * math.sin(math.pi * t)
+	end
+	local zs = { 3.3, 2.0, 0.7, -0.6, -1.9 }
+	for k = 0, 7 do
+		local x = -3.5 + k
+		local c = stripes[(k % 2) + 1]
+		for s = 1, #zs - 1 do
+			deco(slab(pos(x, canopyY(zs[s]) + 0.1, zs[s]), pos(x, canopyY(zs[s + 1]) + 0.1, zs[s + 1] - 0.02), 1.0, 0.1, { Material = Enum.Material.Fabric, Color = c }))
+		end
+		-- front valance: a band and a rounded scallop under each stripe
+		deco(part(m, { Size = Vector3.new(1.0, 0.5, 0.06), CFrame = at(x, 6.92, -1.92), Material = Enum.Material.Fabric, Color = c }))
+		deco(blob(m, at(x, 6.67, -1.92), Vector3.new(0.98, 0.56, 0.05), { Material = Enum.Material.Fabric, Color = c }))
+	end
+	-- side valances follow the canopy's slope
+	for _, x in { -4.03, 4.03 } do
+		for s = 1, #zs - 1 do
+			for h = 0, 1 do
+				local z0 = zs[s] + (zs[s + 1] - zs[s]) * h / 2
+				local z1 = zs[s] + (zs[s + 1] - zs[s]) * (h + 1) / 2
+				local zm = (z0 + z1) / 2
+				local c = stripes[((s * 2 + h) % 2) + 1]
+				local y = canopyY(zm)
+				deco(slab(pos(x, canopyY(z0) - 0.2, z0), pos(x, canopyY(z1) - 0.2, z1), 0.06, 0.5, { Material = Enum.Material.Fabric, Color = c }))
+				deco(blob(m, at(x, y - 0.45, zm) * CFrame.Angles(0, math.rad(90), 0), Vector3.new(math.abs(z1 - z0) - 0.02, 0.5, 0.05), { Material = Enum.Material.Fabric, Color = c }))
+			end
+		end
+	end
+	-- gold rope along the canopy's front edge
+	local ropeC = Color3.fromRGB(214, 172, 90)
+	deco(limb(m, pos(-4.05, 7.17, -1.95), pos(4.05, 7.17, -1.95), 0.06, { Material = Enum.Material.Fabric, Color = ropeC }))
+	for _, x in { -4.05, 4.05 } do
+		deco(limb(m, pos(x, canopyY(-1.9) + 0.02, -1.95), pos(x, canopyY(3.3) + 0.02, 3.3), 0.06, { Material = Enum.Material.Fabric, Color = ropeC }))
+		deco(blob(m, at(x, 6.95, -1.95), Vector3.new(0.22, 0.34, 0.22), { Material = Enum.Material.Fabric, Color = ropeC })) -- tassel
+	end
+
+	-- the counter: plinth, body, planked front, corner posts, a thick rounded top
+	part(m, { Size = Vector3.new(7.2, 0.5, 2.4), CFrame = at(0, -0.05, 0), Material = Enum.Material.Wood, Color = trimC })
+	local counter = part(m, { Name = "Counter", Size = Vector3.new(6.8, 2.8, 2.0), CFrame = at(0, 1.55, 0), Material = Enum.Material.WoodPlanks, Color = Color3.fromRGB(120, 86, 56) })
+	for k = 0, 8 do
+		deco(part(m, { Size = Vector3.new(0.72, 2.7, 0.12), CFrame = at(-3.04 + k * 0.76, 1.55, -1.04), Material = Enum.Material.Wood, Color = shade(woodC, rng, 0.08) }))
+	end
+	deco(part(m, { Size = Vector3.new(7.0, 0.22, 0.1), CFrame = at(0, 0.55, -1.12), Material = Enum.Material.Wood, Color = darkC }))
+	for _, x in { -3.45, 3.45 } do
+		for _, z in { -1.0, 1.0 } do
+			part(m, { Size = Vector3.new(0.3, 2.9, 0.3), CFrame = at(x, 1.6, z), Material = Enum.Material.Wood, Color = darkC })
+		end
+	end
+	part(m, { Name = "CounterTop", Size = Vector3.new(7.4, 0.25, 2.5), CFrame = at(0, 3.125, 0), Material = Enum.Material.Wood, Color = Color3.fromRGB(110, 78, 52) })
+	deco(limb(m, pos(-3.7, 3.125, -1.25), pos(3.7, 3.125, -1.25), 0.125, { Material = Enum.Material.Wood, Color = Color3.fromRGB(110, 78, 52) }))
+	-- a striped drape under the counter's lip, scalloped like the canopy
+	for k = 0, 6 do
+		local c = stripes[(k % 2) + 1]
+		deco(part(m, { Size = Vector3.new(1.0, 0.38, 0.04), CFrame = at(-3.0 + k, 2.8, -1.17), Material = Enum.Material.Fabric, Color = c }))
+		deco(blob(m, at(-3.0 + k, 2.6, -1.17), Vector3.new(0.96, 0.48, 0.04), { Material = Enum.Material.Fabric, Color = c }))
+	end
+
+	-- produce crates on the counter (market stalls; trader stalls show their own goods)
+	for k, c in if opts.crates == false then {} else { Color3.fromRGB(232, 200, 110), Color3.fromRGB(170, 190, 255), Color3.fromRGB(255, 150, 60) } do
+		local cc = at(-2.4 + (k - 1) * 2.4, 3.7, 0.1) * CFrame.Angles(0, math.rad(rnd(rng, -6, 6)), 0)
+		part(m, { Size = Vector3.new(1.6, 0.9, 1.3), CFrame = cc, Material = Enum.Material.WoodPlanks, Color = Color3.fromRGB(170, 124, 80) })
+		for _, dz in { -0.66, 0.66 } do
+			deco(part(m, { Size = Vector3.new(1.66, 0.14, 0.06), CFrame = cc * CFrame.new(0, 0.38, dz), Material = Enum.Material.Wood, Color = darkC }))
+			deco(part(m, { Size = Vector3.new(1.66, 0.14, 0.06), CFrame = cc * CFrame.new(0, -0.1, dz), Material = Enum.Material.Wood, Color = darkC }))
+		end
+		for _ = 1, 7 do
+			deco(part(m, { Shape = Enum.PartType.Ball, Size = Vector3.one * rnd(rng, 0.42, 0.56), CFrame = cc * CFrame.new(rnd(rng, -0.55, 0.55), 0.5 + rnd(rng, 0, 0.12), rnd(rng, -0.4, 0.4)), Color = shade(c, rng, 0.1) }))
+		end
+	end
+
+	-- the sign, framed and hung on two chains from the front beam
+	local board = part(m, { Name = "Sign", Size = Vector3.new(5, 1.3, 0.2), CFrame = at(0, 5.75, -1.35), Material = Enum.Material.Wood, Color = Color3.fromRGB(90, 64, 44) })
+	for _, e in { { 5.28, 0.14, 0, 0.72 }, { 5.28, 0.14, 0, -0.72 }, { 0.14, 1.58, 2.57, 0 }, { 0.14, 1.58, -2.57, 0 } } do
+		deco(part(m, { Size = Vector3.new(e[1], e[2], 0.28), CFrame = board.CFrame * CFrame.new(e[3], e[4], 0), Material = Enum.Material.Wood, Color = trimC }))
+	end
+	for _, x in { -2.0, 2.0 } do
+		deco(limb(m, pos(x, 6.47, -1.35), pos(x, 6.97, -1.35), 0.035, { Material = Enum.Material.Metal, Color = ironC }))
+	end
 	local sg = Instance.new("SurfaceGui")
 	sg.Face = Enum.NormalId.Front
 	sg.PixelsPerStud = 40
@@ -1166,6 +1278,77 @@ function Models.stall(parent: Instance, cf: CFrame, opts: { [string]: any }?)
 	t.Font = Enum.Font.Fantasy
 	t.TextColor3 = Color3.fromRGB(255, 230, 170)
 	t.Parent = sg
+
+	-- two lanterns hanging either side of the sign
+	for _, x in { -2.95, 2.95 } do
+		deco(limb(m, pos(x, 6.3, -1.35), pos(x, 6.97, -1.35), 0.03, { Material = Enum.Material.Metal, Color = ironC }))
+		deco(limb(m, pos(x, 6.18, -1.35), pos(x, 6.32, -1.35), 0.21, { Material = Enum.Material.Metal, Color = ironC }))
+		local glass = deco(limb(m, pos(x, 5.7, -1.35), pos(x, 6.18, -1.35), 0.16, { Material = Enum.Material.Neon, Color = Color3.fromRGB(255, 196, 110), Transparency = 0.1 }))
+		deco(limb(m, pos(x, 5.62, -1.35), pos(x, 5.72, -1.35), 0.2, { Material = Enum.Material.Metal, Color = ironC }))
+		deco(part(m, { Shape = Enum.PartType.Ball, Size = Vector3.one * 0.14, CFrame = at(x, 6.38, -1.35), Material = Enum.Material.Metal, Color = ironC }))
+		local light = Instance.new("PointLight")
+		light.Color = Color3.fromRGB(255, 190, 120)
+		light.Range = 9
+		light.Brightness = 0.8
+		light.Shadows = false
+		light.Parent = glass
+	end
+
+	-- a shelf across the back: jars, pots and little sacks
+	for _, y in { 3.9, 5.3 } do
+		part(m, { Size = Vector3.new(6.8, 0.14, 0.62), CFrame = at(0, y, 2.6), Material = Enum.Material.Wood, Color = shade(woodC, rng, 0.05) })
+		for _, x in { -3.2, 0, 3.2 } do
+			deco(slab(pos(x, y - 0.5, 2.86), pos(x, y - 0.07, 2.4), 0.12, 0.12, wood(darkC)))
+		end
+		local x = -3.0
+		while x < 2.9 do
+			local kind = rng:NextInteger(1, 3)
+			if kind == 1 then -- a glass jar with a cork
+				local r, h = rnd(rng, 0.15, 0.22), rnd(rng, 0.38, 0.6)
+				deco(limb(m, pos(x + r, y + 0.07, 2.6), pos(x + r, y + 0.07 + h, 2.6), r, { Material = Enum.Material.Glass, Transparency = 0.3, Color = shade(Color3.fromRGB(150, 200, 170), rng, 0.3) }))
+				deco(limb(m, pos(x + r, y + 0.07 + h, 2.6), pos(x + r, y + 0.17 + h, 2.6), r * 0.6, { Material = Enum.Material.Wood, Color = Color3.fromRGB(180, 140, 96) }))
+				x += r * 2 + 0.18
+			elseif kind == 2 then -- a clay pot
+				local r = rnd(rng, 0.2, 0.28)
+				deco(blob(m, at(x + r, y + 0.07 + r * 0.9, 2.6), Vector3.new(r * 2, r * 1.9, r * 2), { Material = Enum.Material.Slate, Color = shade(Color3.fromRGB(176, 98, 66), rng, 0.08) }))
+				deco(limb(m, pos(x + r, y + r * 1.7, 2.6), pos(x + r, y + r * 1.7 + 0.12, 2.6), r * 0.55, { Material = Enum.Material.Slate, Color = Color3.fromRGB(160, 88, 60) }))
+				x += r * 2 + 0.2
+			else -- a little sack
+				deco(blob(m, at(x + 0.26, y + 0.3, 2.6), Vector3.new(0.52, 0.56, 0.46), { Material = Enum.Material.Fabric, Color = shade(Color3.fromRGB(184, 160, 118), rng, 0.08) }))
+				x += 0.7
+			end
+		end
+	end
+	-- the trader's stool
+	local sc = at(1.7, 0, 1.9)
+	deco(limb(m, (sc * CFrame.new(0, 1.12, 0)).Position, (sc * CFrame.new(0, 1.24, 0)).Position, 0.38, wood(woodC)))
+	for a = 0, 2 do
+		local ang = a * math.pi * 2 / 3
+		deco(limb(m, (sc * CFrame.new(math.cos(ang) * 0.36, -0.2, math.sin(ang) * 0.36)).Position, (sc * CFrame.new(math.cos(ang) * 0.2, 1.14, math.sin(ang) * 0.2)).Position, 0.06, wood(darkC)))
+	end
+
+	-- beside the stall: a hooped barrel of apples, a grain sack and stacked crates
+	local bc = at(4.6, 0, 0.3)
+	limb(m, (bc * CFrame.new(0, -0.3, 0)).Position, (bc * CFrame.new(0, 1.55, 0)).Position, 0.58, wood(Color3.fromRGB(140, 98, 60), Enum.Material.WoodPlanks))
+	limb(m, (bc * CFrame.new(0, 0.3, 0)).Position, (bc * CFrame.new(0, 0.95, 0)).Position, 0.64, wood(Color3.fromRGB(140, 98, 60), Enum.Material.WoodPlanks))
+	for _, y in { 0.12, 0.62, 1.32 } do
+		deco(limb(m, (bc * CFrame.new(0, y - 0.05, 0)).Position, (bc * CFrame.new(0, y + 0.05, 0)).Position, if y == 0.62 then 0.67 else 0.61, { Material = Enum.Material.Metal, Color = ironC }))
+	end
+	for _ = 1, 6 do
+		deco(part(m, { Shape = Enum.PartType.Ball, Size = Vector3.one * rnd(rng, 0.3, 0.36), CFrame = bc * CFrame.new(rnd(rng, -0.3, 0.3), 1.62, rnd(rng, -0.3, 0.3)), Color = shade(Color3.fromRGB(200, 56, 48), rng, 0.08) }))
+	end
+	local sk = at(-4.45, 0, -0.1)
+	blob(m, sk * CFrame.new(0, 0.5, 0), Vector3.new(1.05, 1.25, 0.9), { Material = Enum.Material.Fabric, Color = Color3.fromRGB(180, 156, 112) })
+	deco(limb(m, (sk * CFrame.new(0, 1.05, 0)).Position, (sk * CFrame.new(0, 1.18, 0)).Position, 0.22, { Material = Enum.Material.Fabric, Color = Color3.fromRGB(120, 96, 64) }))
+	deco(blob(m, sk * CFrame.new(0, 1.3, 0), Vector3.new(0.5, 0.32, 0.44), { Material = Enum.Material.Fabric, Color = Color3.fromRGB(180, 156, 112) }))
+	for n = 0, 1 do
+		local cc = at(-4.5, 0.55 + n * 1.1, 2.1) * CFrame.Angles(0, math.rad(n * 17 - 4), 0)
+		part(m, { Size = Vector3.new(1.2, 1.1, 1.2), CFrame = cc, Material = Enum.Material.WoodPlanks, Color = shade(Color3.fromRGB(170, 124, 80), rng, 0.06) })
+		for _, dy in { -0.42, 0.42 } do
+			deco(part(m, { Size = Vector3.new(1.26, 0.14, 1.26), CFrame = cc * CFrame.new(0, dy, 0), Material = Enum.Material.Wood, Color = darkC }))
+		end
+	end
+
 	m.PrimaryPart = counter
 	m.Parent = parent
 	return m

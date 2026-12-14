@@ -313,8 +313,12 @@ function Stalls.build(folder: Instance, cfs: { CFrame })
 		m.Name = "TraderStall" .. i
 		m:SetAttribute("Stall", i)
 		local sign = m:FindFirstChild("Sign", true):FindFirstChildWhichIsA("SurfaceGui"):FindFirstChildWhichIsA("TextLabel")
-		-- a chalk board hung under the awning lists what is for sale
-		local hang = Models.part(m, { Name = "Board", Size = Vector3.new(4.6, 2.2, 0.15), CFrame = cf * CFrame.new(0, 4.55, -1.15), Material = Enum.Material.Slate, Color = Color3.fromRGB(46, 52, 50), CanCollide = false })
+		-- a framed chalk board on the front of the counter lists what is for sale (below the goods,
+		-- so it never hides them)
+		local hang = Models.part(m, { Name = "Board", Size = Vector3.new(4.6, 1.8, 0.1), CFrame = cf * CFrame.new(0, 1.45, -1.27), Material = Enum.Material.Slate, Color = Color3.fromRGB(46, 52, 50), CanCollide = false })
+		for _, e in { { 4.84, 0.12, 0, 0.96 }, { 4.84, 0.12, 0, -0.96 }, { 0.12, 2.04, 2.36, 0 }, { 0.12, 2.04, -2.36, 0 } } do
+			Models.part(m, { Size = Vector3.new(e[1], e[2], 0.16), CFrame = hang.CFrame * CFrame.new(e[3], e[4], 0), Material = Enum.Material.Wood, Color = Color3.fromRGB(150, 106, 68), CanCollide = false, CastShadow = false })
+		end
 		local sg = Instance.new("SurfaceGui")
 		sg.Face = Enum.NormalId.Front
 		sg.PixelsPerStud = 50
