@@ -151,43 +151,123 @@ end
 local BODY = { "Head", "UpperTorso", "LowerTorso", "LeftUpperArm", "LeftLowerArm", "LeftHand", "RightUpperArm", "RightLowerArm", "RightHand", "LeftUpperLeg", "LeftLowerLeg", "LeftFoot", "RightUpperLeg", "RightLowerLeg", "RightFoot" }
 local INK = Color3.fromRGB(30, 26, 26)
 
--- The face: just ink marks on the front of the head (-Z), all one colour.
+-- The face: drawn on a fixed 120 x 120 canvas (a SurfaceGui on a clear plate on the front of the
+-- head), so it stays crisp at any body scale. Rounded eyes with light glints, soft brows, blush and
+-- a curved mouth; six styles.
+local EYE = Color3.fromRGB(34, 26, 32)
+local EYE_LOW = Color3.fromRGB(78, 56, 70)
+local GLINT = Color3.fromRGB(255, 255, 255)
+local BLUSH = Color3.fromRGB(255, 132, 140)
+local MOUTH = Color3.fromRGB(60, 30, 34)
+
 local function face(f: Folder, H: BasePart, style: string)
-	local Z = -0.61
-	local function mark(x: number, y: number, w: number, h: number, tilt: number?)
-		block(f, H, CFrame.new(x, y, Z) * CFrame.Angles(0, 0, tilt or 0), Vector3.new(w, h, 0.02), INK)
+	local plate = block(f, H, CFrame.new(0, 0, -(H.Size.Z / 2 + 0.012)), Vector3.new(H.Size.X * 0.98, H.Size.Y * 0.98, 0.02), INK)
+	plate.Name = "FacePlate"
+	plate.Transparency = 1
+	local gui = Instance.new("SurfaceGui")
+	gui.Name = "Face"
+	gui.Face = Enum.NormalId.Front
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
+	gui.CanvasSize = Vector2.new(120, 120)
+	gui.LightInfluence = 1
+	gui.ZOffset = 0.1
+	gui.Parent = plate
+	-- a shape: centre (cx, cy), size (w, h) in canvas pixels; r = corner roundness (0..1 of the short side)
+	local function shape(parent: Instance, cx: number, cy: number, w: number, h: number, color: Color3?, r: number?, rot: number?, alpha: number?): Frame
+		local fr = Instance.new("Frame")
+		fr.AnchorPoint = Vector2.new(0.5, 0.5)
+		fr.Position = UDim2.fromOffset(cx, cy)
+		fr.Size = UDim2.fromOffset(w, h)
+		fr.BorderSizePixel = 0
+		fr.BackgroundColor3 = color or EYE
+		fr.BackgroundTransparency = alpha or 0
+		fr.Rotation = rot or 0
+		if r and r > 0 then
+			local c = Instance.new("UICorner")
+			c.CornerRadius = UDim.new(r, 0)
+			c.Parent = fr
+		end
+		fr.Parent = parent
+		return fr
 	end
-	for _, s in { -1, 1 } do
-		local x = 0.2 * s
+	-- a curved line: the lower (smile) or upper (frown/closed lid) half of a ring
+	local function arc(cx: number, cy: number, w: number, h: number, thick: number, upper: boolean?, rot: number?)
+		local clip = Instance.new("Frame")
+		clip.BackgroundTransparency = 1
+		clip.ClipsDescendants = true
+		clip.AnchorPoint = Vector2.new(0.5, if upper then 1 else 0)
+		clip.Position = UDim2.fromOffset(cx, cy)
+		clip.Size = UDim2.fromOffset(w + thick * 2, h / 2 + thick)
+		clip.Rotation = rot or 0
+		clip.Parent = gui
+		local ring = Instance.new("Frame")
+		ring.BackgroundTransparency = 1
+		ring.AnchorPoint = Vector2.new(0.5, 0.5)
+		ring.Position = if upper then UDim2.new(0.5, 0, 1, 0) else UDim2.new(0.5, 0, 0, 0)
+		ring.Size = UDim2.fromOffset(w, h)
+		ring.Parent = clip
+		local c = Instance.new("UICorner")
+		c.CornerRadius = UDim.new(0.5, 0)
+		c.Parent = ring
+		local st = Instance.new("UIStroke")
+		st.Thickness = thick
+		st.Color = EYE
+		st.Parent = ring
+	end
+	local function eye(cx: number, cy: number, w: number, h: number, glint: number)
+		local e = shape(gui, cx, cy, w, h, EYE, 0.5)
+		local g = Instance.new("UIGradient")
+		g.Color = ColorSequence.new(EYE, EYE_LOW)
+		g.Rotation = 90
+		g.Parent = e
+		shape(e, w * 0.34, h * 0.3, glint, glint, GLINT, 0.5)
+		shape(e, w * 0.68, h * 0.72, glint * 0.45, glint * 0.45, GLINT, 0.5, 0, 0.25)
+	end
+	local EX, EY = 22, 58 -- eye spacing from the centre line, eye height
+	for _, sd in { -1, 1 } do
+		local x = 60 + EX * sd
 		if style == "Happy" then
-			mark(x - 0.04 * s, 0.1, 0.1, 0.04, 0.6 * s) -- ^ ^ eyes
-			mark(x + 0.04 * s, 0.1, 0.1, 0.04, -0.6 * s)
-		elseif style == "Cool" then
-			mark(x, 0.08, 0.22, 0.12) -- shades
+			arc(x, EY + 2, 18, 14, 3.5, true) -- ^ ^ eyes
 		elseif style == "Sleepy" then
-			mark(x, 0.06, 0.16, 0.04)
+			arc(x, EY + 2, 18, 10, 3, false) -- closed lids
+			shape(gui, x, EY - 9, 14, 3, EYE, 0.5, -8 * sd)
+		elseif style == "Cool" then
+			shape(gui, x, EY, 28, 16, Color3.fromRGB(26, 28, 40), 0.35) -- shades
+			shape(gui, x - 6 * sd, EY - 3, 10, 3, Color3.fromRGB(140, 170, 220), 0.5, -20, 0.2)
 		elseif style == "Wow" then
-			mark(x, 0.08, 0.12, 0.2)
-		else
-			mark(x, 0.08, 0.1, 0.16)
+			eye(x, EY, 20, 24, 8)
+			shape(gui, x, EY - 18, 14, 3, EYE, 0.5, 10 * sd)
+		elseif style == "Calm" then
+			local e = shape(gui, x, EY + 3, 16, 12, EYE, 0.5) -- relaxed, half-lidded
+			shape(e, 5, 4, 4, 4, GLINT, 0.5)
+			shape(gui, x, EY - 10, 15, 3, EYE, 0.5, 6 * sd)
+		else -- Smile
+			eye(x, EY, 15, 21, 6)
+			shape(gui, x, EY - 17, 14, 3, EYE, 0.5, 8 * sd)
+		end
+		if style ~= "Cool" then
+			shape(gui, 60 + 33 * sd, 76, 14, 7, BLUSH, 0.5, 0, 0.55)
 		end
 	end
 	if style == "Cool" then
-		mark(0, 0.12, 0.2, 0.03) -- bridge of the shades
-		mark(0.05, -0.25, 0.22, 0.04, -0.12)
-	elseif style == "Calm" or style == "Sleepy" then
-		mark(0, -0.25, 0.2, 0.04)
+		shape(gui, 60, EY - 3, 14, 3, Color3.fromRGB(26, 28, 40), 0.5)
+		arc(64, 80, 16, 8, 2.5, false, -10) -- a smirk
+	elseif style == "Happy" then
+		-- open grin: the lower half of a dark disc, with a tongue
+		local clip = shape(gui, 60, 83, 24, 12, MOUTH, 0, 0, 1)
+		clip.ClipsDescendants = true
+		local m = shape(clip, 12, 0, 22, 22, MOUTH, 0.5)
+		m.ClipsDescendants = true
+		shape(m, 11, 19, 12, 9, Color3.fromRGB(230, 110, 120), 0.5)
 	elseif style == "Wow" then
-		mark(0, -0.26, 0.14, 0.14)
+		local m = shape(gui, 60, 86, 12, 14, MOUTH, 0.5)
+		shape(m, 6, 10, 7, 5, Color3.fromRGB(230, 110, 120), 0.5)
+	elseif style == "Sleepy" then
+		shape(gui, 60, 84, 8, 6, MOUTH, 0.5)
+	elseif style == "Calm" then
+		arc(60, 80, 14, 7, 2.5, false)
 	else
-		-- a smile: a bar with turned-up ends
-		mark(0, -0.27, 0.22, 0.045)
-		for _, s in { -1, 1 } do
-			mark(0.13 * s, -0.24, 0.08, 0.045, 0.6 * s)
-		end
-		if style == "Happy" then
-			mark(0, -0.3, 0.14, 0.05)
-		end
+		arc(60, 79, 20, 12, 3, false)
 	end
 end
 
