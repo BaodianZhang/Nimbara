@@ -136,7 +136,7 @@ Config.Combat = {
 	RegenPerSecond = 0.04, -- fraction of max health
 	XPPerDamage = 1 / 8,
 	ComboWindow = 0.95, -- seconds after a swing in which the next one continues the chain
-	ComboMult = { 1, 1.15, 1.8 }, -- third hit is the finisher
+	ComboMult = { 1, 1.1, 1.25, 1.9 }, -- four-hit chain: the third spins all around, the fourth is the finisher
 	FinisherRecovery = 0.65,
 	DodgeCooldown = 0.8,
 	DodgeIFrames = 0.38,
@@ -259,7 +259,7 @@ Config.CameraZoom = 9 -- starting camera distance (studs) for the smaller player
 
 Config.Gather = {
 	-- hp = sword strikes with the starter blade (each tier above adds one point per strike); rich
-	-- nodes (sparkling) give double yield. A finisher (third hit of the combo) counts double.
+	-- nodes (sparkling) give double yield. A finisher (fourth hit of the combo) counts double.
 	Rock = { xp = 8, respawn = 60, hp = 4, shardChance = 0.025, gem = "Skyglass", gemChance = 0.03, richChance = 0.12 },
 	OreRock = { xp = 14, respawn = 90, hp = 6, shardChance = 0.04, gem = "Skyglass", gemChance = 0.06, richChance = 0.12 },
 	Tree = { xp = 9, respawn = 75, hp = 4, shardChance = 0.015, gem = "Amber", gemChance = 0.03, richChance = 0.12 },

@@ -465,7 +465,8 @@ local function facing(root: BasePart, dir): Vector3
 	return flat(root.CFrame.LookVector).Unit
 end
 
--- Basic attack: a three-hit chain. The third hit is a wide, heavy finisher.
+-- Basic attack: a four-hit chain. The third hit is a spinning cut that reaches all around; the
+-- fourth is a wide, heavy finisher.
 function Combat.attack(player: Player, dir)
 	local root = aliveRoot(player)
 	if not root then
@@ -477,7 +478,8 @@ function Combat.attack(player: Player, dir)
 	local now = os.clock()
 	autoDraw(player)
 	local c = combo[player] or { n = 0, at = 0 }
-	local recovery = if c.n == 3 then CC.FinisherRecovery else CC.SwingCooldown
+	local hitsInChain = #CC.ComboMult
+	local recovery = if c.n == hitsInChain then CC.FinisherRecovery else CC.SwingCooldown
 	if now - (lastSwing[player] or 0) < recovery - 0.08 then
 		return false
 	end
@@ -485,16 +487,17 @@ function Combat.attack(player: Player, dir)
 	if now - c.at > CC.ComboWindow then
 		c.n = 0
 	end
-	c.n = c.n % 3 + 1
+	c.n = c.n % hitsInChain + 1
 	c.at = now
 	combo[player] = c
-	local finisher = c.n == 3
+	local finisher = c.n == hitsInChain
+	local spin = c.n == 3
 	local w = weaponOf(player)
 	local dmg = weaponDamage(player) * CC.ComboMult[c.n]
 	local look = facing(root, dir)
 	local maxHits = (if w == "Voidrend" or w == "StormBlade" then 3 else 2) + (if finisher then 2 else 0)
 	local hits = 0
-	for _, cand in enemiesNear(root.Position, CC.Reach + (if finisher then 2 else 0), look, if finisher then -0.3 else 0.1) do
+	for _, cand in enemiesNear(root.Position, CC.Reach + (if finisher then 2 else 0), look, if spin then -1.01 elseif finisher then -0.3 else 0.1) do
 		if hits >= maxHits then
 			break
 		end

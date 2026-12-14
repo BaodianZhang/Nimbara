@@ -1,6 +1,6 @@
 -- Cutting trees and breaking rocks with the sword. On your own island the nearest tree or rock in
 -- reach lights up (client); a sword swing that hits no monster strikes it instead. No tools and no
--- timing bar: blade tier sets how hard each strike bites, combo finishers bite twice as hard and
+-- timing bar: blade tier sets how hard each strike bites, combo finishers (the fourth hit) bite twice as hard and
 -- raise the gem odds, and rich nodes double the yield.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Players = game:GetService("Players")
@@ -99,7 +99,7 @@ function Harvest.strike()
 end
 
 -- Nodes take sword strikes. Each node keeps its own health; strikes from the starter blade deal 1,
--- each blade tier above adds 1, and a finisher (third hit of the combo) deals double.
+-- each blade tier above adds 1, and a finisher (fourth hit of the combo) deals double.
 local REACH = 8.5
 local function bladeTier(player: Player): number
 	local data = DataService.get(player)

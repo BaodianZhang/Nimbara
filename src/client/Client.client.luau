@@ -1472,134 +1472,17 @@ local function combatLevel(): number
 end
 
 ---------------------------------------------------------------------------------------------------
--- Pose animator. Attacks, dodges and abilities are keyframed poses for the R15 joints, layered over
--- whatever the Animator plays (walk, idle): the waist and root are rotated on top, the arms blend
--- from the animation into the pose and back. Runs after animations, in Stepped.
-local function smooth(x: number): number
-	x = math.clamp(x, 0, 1)
-	return x * x * (3 - 2 * x)
+-- Poses: sword combos, dodges, abilities and arts are keyframed full-body moves (see Poses), layered
+-- over the Animator's walk and idle every frame before physics.
+local Poses = require(script.Parent:WaitForChild("Poses"))
+local POSES = Poses.LIB
+local COMBO = Poses.COMBO
+for i = 1, COMBO do
+	POSES["slash" .. i].combo = i
 end
--- keys: { t, fields }. Fields: ry rp rt rr = right arm yaw/pitch/twist/roll, xa xb = right wrist
--- bend (angles were fitted so the blade lies along each swing), ly lp lr = left arm,
--- wy wx = waist yaw/pitch, by bx bz bd = root yaw/pitch/roll/drop. Missing fields are 0 (rest).
-local POSES = {
-	slash1 = { dur = 0.38, keys = {
-		{ 0, {} },
-		{ 0.28, { ry = -1.65, rp = 1.2, rt = -1.2, xa = -1, xb = -0.75, wy = -0.55, lp = 0.3, ly = 0.3 } },
-		{ 0.55, { ry = 0.75, rp = 2.0, rt = -0.9, xa = -1, wy = 0.6, lp = 0.2, bd = 0.15 } },
-		{ 0.78, { ry = 0.9, rp = 1.85, rt = -0.9, xa = -0.9, wy = 0.5, bd = 0.1 } },
-		{ 1, {} },
-	} },
-	slash2 = { dur = 0.38, keys = {
-		{ 0, {} },
-		{ 0.25, { ry = 1.5, rp = 1.2, rt = 1.8, xa = -1, wy = 0.5, lp = -0.3 } },
-		{ 0.55, { ry = -0.3, rp = 1.8, rt = -0.3, xa = -1, wy = -0.65, lp = 0.3, bd = 0.15 } },
-		{ 0.78, { ry = -0.45, rp = 1.7, rt = -0.3, xa = -0.9, wy = -0.55, bd = 0.1 } },
-		{ 1, {} },
-	} },
-	slash3 = { dur = 0.6, keys = {
-		{ 0, {} },
-		{ 0.38, { rp = 2.85, lp = 2.4, lr = 0.2, wx = 0.3, bd = -0.2 } },
-		{ 0.56, { ry = 0.15, rp = 1.6, rt = -0.3, xa = -1, xb = -0.25, lp = 0.5, wx = -0.45, bx = -0.18, bd = 0.6 } },
-		{ 0.8, { ry = 0.15, rp = 1.5, rt = -0.3, xa = -0.9, lp = 0.4, wx = -0.4, bx = -0.15, bd = 0.5 } },
-		{ 1, {} },
-	} },
-	chop = { dur = 0.34, keys = {
-		{ 0, {} },
-		{ 0.35, { rp = 2.4, wx = 0.15 } },
-		{ 0.65, { rp = 0.3, wx = -0.25, bd = 0.15 } },
-		{ 1, {} },
-	} },
-	dash = { dur = 0.42, keys = {
-		{ 0, {} },
-		{ 0.18, { ry = 0.45, rp = 2.0, rt = -0.3, xa = -1, xb = -0.25, lp = -0.9, wy = -0.35, bx = -0.4, bd = 0.45 } },
-		{ 0.7, { ry = 0.4, rp = 1.9, rt = -0.3, xa = -1, xb = -0.25, lp = -0.8, wy = -0.3, bx = -0.35, bd = 0.4 } },
-		{ 1, {} },
-	} },
-	cyclone = { dur = 0.95, spin = 4 * math.pi, keys = {
-		{ 0, {} },
-		{ 0.1, { ry = -1.5, rp = 1.4, rt = 0.3, xa = -1, lp = 1.4, ly = 1.4, bd = 0.3 } },
-		{ 0.88, { ry = -1.5, rp = 1.4, rt = 0.3, xa = -1, lp = 1.4, ly = 1.4, bd = 0.3 } },
-		{ 1, {} },
-	} },
-	skyfall = { dur = 1.0, keys = {
-		{ 0, {} },
-		{ 0.15, { rp = 2.9, lp = 2.9, wx = 0.3, bx = 0.15 } },
-		{ 0.5, { rp = 2.8, lp = 2.7, wx = 0.35, bx = 0.2 } },
-		{ 0.62, { ry = 0.15, rp = 1.6, rt = -0.3, xa = -1, lp = 0.6, wx = -0.5, bx = -0.3, bd = 0.7 } },
-		{ 0.85, { ry = 0.15, rp = 1.5, rt = -0.3, xa = -0.9, lp = 0.5, wx = -0.45, bx = -0.25, bd = 0.6 } },
-		{ 1, {} },
-	} },
-	-- sword arts: a two-handed overhead smash
-	bonk = { dur = 0.62, keys = {
-		{ 0, {} },
-		{ 0.35, { rp = 2.9, lp = 2.7, wx = 0.35, bx = 0.12, bd = -0.1 } },
-		{ 0.48, { ry = 0.1, rp = 1.3, rt = -0.3, xa = -1, lp = 1.1, wx = -0.55, bx = -0.32, bd = 0.75 } },
-		{ 0.8, { ry = 0.1, rp = 1.25, rt = -0.3, xa = -0.9, lp = 1.0, wx = -0.5, bx = -0.28, bd = 0.65 } },
-		{ 1, {} },
-	} },
-	-- the blade raised high, then driven point-first into the ground
-	plunge = { dur = 0.7, keys = {
-		{ 0, {} },
-		{ 0.3, { rp = 2.6, rt = 0.4, xa = 1.2, lp = 2.2, wx = 0.25, bd = -0.15 } },
-		{ 0.45, { rp = 0.9, rt = 0.4, xa = 1.6, lp = 0.9, wx = -0.6, bx = -0.35, bd = 1.0 } },
-		{ 0.85, { rp = 0.85, rt = 0.4, xa = 1.6, lp = 0.85, wx = -0.55, bx = -0.32, bd = 0.9 } },
-		{ 1, {} },
-	} },
-	-- one fast full turn with the blade held out flat
-	prism = { dur = 0.55, spin = 2 * math.pi, keys = {
-		{ 0, {} },
-		{ 0.15, { ry = -1.5, rp = 1.5, rt = 0.3, xa = -1, lp = 1.2, ly = 1.3, bd = 0.35 } },
-		{ 0.85, { ry = -1.5, rp = 1.5, rt = 0.3, xa = -1, lp = 1.2, ly = 1.3, bd = 0.35 } },
-		{ 1, {} },
-	} },
-	-- a low crouch, then a rising diagonal rip
-	rift = { dur = 0.6, keys = {
-		{ 0, {} },
-		{ 0.3, { ry = 0.6, rp = 0.5, rt = -0.4, xa = -1, wy = 0.6, bd = 0.5, bx = 0.15 } },
-		{ 0.5, { ry = -0.9, rp = 2.5, rt = -0.9, xa = -1, wy = -0.6, lp = 0.4, bd = 0.1, bx = -0.2 } },
-		{ 0.8, { ry = -0.9, rp = 2.4, rt = -0.9, xa = -0.9, wy = -0.5, bd = 0.1 } },
-		{ 1, {} },
-	} },
-	-- the blade raised to the sky, then levelled at the target
-	invoke = { dur = 0.9, keys = {
-		{ 0, {} },
-		{ 0.3, { rp = 3.0, lp = 0.6, wx = 0.25, bx = 0.1 } },
-		{ 0.5, { rp = 3.05, lp = 0.6, wx = 0.3, bx = 0.12 } },
-		{ 0.62, { ry = 0.05, rp = 1.6, rt = -0.2, xa = -0.2, lp = 0.3, wx = -0.2, bd = 0.25 } },
-		{ 0.88, { ry = 0.05, rp = 1.55, rt = -0.2, xa = -0.2, lp = 0.3, wx = -0.15, bd = 0.2 } },
-		{ 1, {} },
-	} },
-}
 local artPose = { bonk = "bonk", line = "plunge", ring = "prism", cone = "rift", chain = "invoke", storm = "invoke", void = "invoke" }
-local FIELDS = { "ry", "rp", "rt", "rr", "xa", "xb", "ly", "lp", "lr", "wy", "wx", "by", "bx", "bz", "bd" }
-local function dodgePose(fwd: number, side: number)
-	return { dur = 0.42, keys = {
-		{ 0, {} },
-		{ 0.3, { bd = 0.9, bx = -0.5 * fwd, bz = -0.5 * side, rp = 0.4, lp = 0.4, wx = -0.2 * math.abs(fwd) } },
-		{ 0.7, { bd = 0.6, bx = -0.3 * fwd, bz = -0.3 * side, rp = 0.2, lp = 0.2 } },
-		{ 1, {} },
-	} }
-end
-
-local clips: { [Model]: any } = {}
+local dodgePose = Poses.dodge
 local hitStopUntil = 0
-local function sample(pose, t: number)
-	local keys = pose.keys
-	local out = {}
-	for i = 1, #keys - 1 do
-		local k0, k1 = keys[i], keys[i + 1]
-		if t <= k1[1] or i == #keys - 1 then
-			local a = smooth((t - k0[1]) / math.max(1e-3, k1[1] - k0[1]))
-			for _, f in FIELDS do
-				local v0, v1 = k0[2][f] or 0, k1[2][f] or 0
-				out[f] = v0 + (v1 - v0) * a
-			end
-			break
-		end
-	end
-	return out
-end
 local function setTrail(char: Model, on: boolean)
 	local w = char:FindFirstChild("Weapon")
 	if w and w.PrimaryPart then
@@ -1610,63 +1493,12 @@ local function setTrail(char: Model, on: boolean)
 		end
 	end
 end
-local function playPose(char: Model?, pose)
-	if not char or not pose then
-		return
-	end
-	clips[char] = { pose = pose, t = 0 }
-	setTrail(char, true)
-end
-local function joint(char: Model, partName: string, name: string): Motor6D?
-	local p = char:FindFirstChild(partName)
-	local j = p and p:FindFirstChild(name)
-	return if j and j:IsA("Motor6D") then j else nil
-end
-local lastStep = os.clock()
-RunService.Stepped:Connect(function()
-	local now = os.clock()
-	local dt = math.min(0.1, now - lastStep)
-	lastStep = now
-	for char, clip in clips do
-		if now >= hitStopUntil or char ~= player.Character then
-			clip.t += dt
-		end
-		local pose = clip.pose
-		local t = clip.t / pose.dur
-		if t >= 1 or not char.Parent then
-			clips[char] = nil
-			if char.Parent then
-				setTrail(char, false)
-			end
-			continue
-		end
-		local s = sample(pose, t)
-		local w = smooth(clip.t / 0.07) * smooth((pose.dur - clip.t) / 0.12)
-		local rs, ls = joint(char, "RightUpperArm", "RightShoulder"), joint(char, "LeftUpperArm", "LeftShoulder")
-		local waist, root = joint(char, "UpperTorso", "Waist"), joint(char, "LowerTorso", "Root")
-		if rs then
-			local cf = CFrame.Angles(0, s.ry, 0) * CFrame.Angles(s.rp, 0, s.rr) * CFrame.Angles(0, s.rt, 0)
-			rs.Transform = rs.Transform:Lerp(cf, w)
-		end
-		local wrist, elbow = joint(char, "RightHand", "RightWrist"), joint(char, "RightLowerArm", "RightElbow")
-		if wrist then
-			wrist.Transform = wrist.Transform:Lerp(CFrame.Angles(s.xa, 0, s.xb), w)
-		end
-		if elbow then
-			elbow.Transform = elbow.Transform:Lerp(CFrame.identity, w) -- straight arm through the swing
-		end
-		if ls then
-			local cf = CFrame.Angles(0, s.ly, 0) * CFrame.Angles(s.lp, 0, s.lr)
-			ls.Transform = ls.Transform:Lerp(cf, w)
-		end
-		if waist then
-			waist.Transform *= CFrame.Angles(s.wx, s.wy, 0)
-		end
-		if root then
-			local spin = if pose.spin then pose.spin * smooth(t) else 0
-			root.Transform = CFrame.new(0, -s.bd, 0) * CFrame.Angles(s.bx, s.by + spin, s.bz) * root.Transform
-		end
-	end
+Poses.onTrail = setTrail
+local playPose = Poses.play
+RunService.PreSimulation:Connect(function(dt)
+	Poses.step(math.min(dt, 0.1), function(char)
+		return char == player.Character and os.clock() < hitStopUntil
+	end)
 end)
 local function playSwing(p: Player)
 	playPose(p.Character, POSES.chop)
@@ -2058,10 +1890,6 @@ Remotes.Combat.OnClientEvent:Connect(function(kind, a, b, c, d, e)
 	elseif kind == "swing" then
 		if a ~= player then
 			playPose(a.Character, POSES["slash" .. (b or 1)] or POSES.slash1)
-			local r = rootOf(a)
-			if r then
-				Sfx.play("swing", r, 0.6)
-			end
 		end
 	elseif kind == "dodge" then
 		if a ~= player then
@@ -2324,8 +2152,61 @@ local function focusNode(root: BasePart): Model?
 	return best
 end
 
--- Attacks: a three-hit chain with buffered input, matching the server's combo timing.
+-- Attacks: a four-hit chain with buffered input, matching the server's combo timing.
 local comboN, lastAttack, nextAttack = 0, 0, 0
+-- each strike carries the body a short step forward as the blade lands (none when already on top
+-- of the target); the finisher lunges furthest
+local STEP = { 1, 1, 0.6, 1.8 }
+local stepNext = 0
+local GROUND_DUST = Color3.fromRGB(222, 214, 196)
+local function impactRing(pos: Vector3, radius: number, color: Color3)
+	local ring = new("Part", {
+		Shape = Enum.PartType.Cylinder, Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false,
+		Material = Enum.Material.Neon, Color = color, Transparency = 0.25,
+		Size = Vector3.new(0.08, 0.6, 0.6), CFrame = CFrame.new(pos) * CFrame.Angles(0, 0, math.rad(90)), Parent = fxFolder,
+	})
+	TweenService:Create(ring, TweenInfo.new(0.35, Enum.EasingStyle.Quad), { Size = Vector3.new(0.04, radius * 2, radius * 2), Transparency = 1 }):Play()
+	Debris:AddItem(ring, 0.4)
+end
+-- the moment a swing's blade lands: the whoosh, the step-in, and for the finisher a ground impact
+Poses.onHit = function(char: Model, pose)
+	local root = char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not root or not pose.combo then
+		return
+	end
+	local finisher = pose.combo == COMBO
+	local mine = char == player.Character
+	Sfx.play("swing", root, if mine then 1 else 0.6, if finisher then 0.85 elseif pose.combo == 3 then 1.15 else nil)
+	if not mine then
+		return
+	end
+	local look = root.CFrame.LookVector * Vector3.new(1, 0, 1)
+	if look.Magnitude < 0.1 then
+		return
+	end
+	look = look.Unit
+	if stepNext > 0 then
+		-- a short step: stop before walls and never off an edge
+		local dist = stepNext
+		stepNext = 0
+		local wall = workspace:Raycast(root.Position, look * (dist + 1), moveParams)
+		if wall then
+			dist = math.max(0, wall.Distance - 1.2)
+		end
+		if dist > 0 and workspace:Raycast(root.Position + look * dist, Vector3.new(0, -14, 0), moveParams) then
+			burst(root, look, dist, 0.1)
+		end
+	end
+	if finisher then
+		local hit = workspace:Raycast(root.Position + look * 2.2, Vector3.new(0, -8, 0), moveParams)
+		if hit then
+			burstAt(hit.Position, GROUND_DUST, 10, 0.7)
+			impactRing(hit.Position + Vector3.new(0, 0.05, 0), 4, Color3.fromRGB(255, 240, 210))
+		end
+		addShake(0.3)
+		Sfx.play("slam", root, 0.45, 1.3)
+	end
+end
 local queuedAttack = 0
 local function attack()
 	if not combatReady() or isOverGui() then
@@ -2342,9 +2223,10 @@ local function attack()
 	if now - lastAttack > CC.ComboWindow then
 		comboN = 0
 	end
-	comboN = comboN % 3 + 1
+	comboN = comboN % COMBO + 1
 	lastAttack = now
-	nextAttack = now + (if comboN == 3 then CC.FinisherRecovery else CC.SwingCooldown)
+	nextAttack = now + (if comboN == COMBO then CC.FinisherRecovery else CC.SwingCooldown)
+	stepNext = STEP[comboN]
 	local root = rootOf(player)
 	local dir = root and root.CFrame.LookVector
 	if root then
@@ -2354,6 +2236,7 @@ local function attack()
 		if not target then
 			local node = focusNode(root)
 			if node and node.PrimaryPart then
+				stepNext = 0 -- cutting a tree or rock: plant your feet
 				local to = (node.PrimaryPart.Position - root.Position) * Vector3.new(1, 0, 1)
 				if to.Magnitude > 0.5 then
 					dir = to.Unit
@@ -2370,14 +2253,14 @@ local function attack()
 				local gap = to.Magnitude - 2.5 - (target.Parent and target.Parent:GetAttribute("Radius") or 1.5)
 				if gap > 1 then
 					burst(root, dir, math.min(gap, safeDistance(root, dir, 6)), 0.12)
+					stepNext = 0 -- already closed in
+				elseif gap < 0 then
+					stepNext = 0 -- right on top of it: no step
 				end
 			end
 		end
 	end
 	playPose(player.Character, POSES["slash" .. comboN])
-	if root then
-		Sfx.play("swing", root, nil, if comboN == 3 then 0.92 else nil)
-	end
 	task.spawn(call, "Attack", dir)
 end
 local function eat()
@@ -2607,7 +2490,7 @@ local function refreshCombat()
 		slots.Art.stroke.Color = art.color
 	end
 	combatHint.Text = if touch
-		then string.format("Tap Attack for a 3-hit combo  -  Lock On to stay on one monster  -  Eat (%d food)", foodCount())
+		then string.format("Tap Attack for a 4-hit combo  -  Lock On to stay on one monster  -  Eat (%d food)", foodCount())
 		elseif pad then string.format("R2 attack  -  B dodge  -  L1 sword art  -  R3 lock on  -  D-pad left draw  -  D-pad down eat (%d)", foodCount())
 		else string.format("Click attack  -  Q dodge  -  4 sword art  -  T lock on  -  R draw/sheathe  -  F eat (%d food)", foodCount())
 	eatBtn.Text = string.format("Eat (%d)", foodCount())
