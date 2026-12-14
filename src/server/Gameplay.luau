@@ -575,13 +575,7 @@ function Gameplay.onPrompt(prompt: ProximityPrompt, player: Player)
 	if not island then
 		return
 	end
-	if kind == "Tree" or kind == "Rock" then
-		local id = prompt.Parent.Parent:GetAttribute("NodeId")
-		local node = island.nodes[id]
-		if node then
-			Harvest.begin(player, island, node)
-		end
-	elseif kind == "Fish" then
+	if kind == "Fish" then
 		castLine(player, island)
 	elseif kind == "Plot" then
 		harvest(player, island, prompt:GetAttribute("Plot"))

@@ -106,7 +106,6 @@ local function bind(char: Model)
 
 	table.insert(conns, hum.StateChanged:Connect(function(_, new)
 		if new == Enum.HumanoidStateType.Jumping then
-			ctx.Sfx.play("dodge", root, 0.3, 1.6)
 			local at, color = ground(char, root.Position, 4)
 			if at and color then
 				dust(at, color, 5, 2, 5, 1.2)
@@ -120,7 +119,9 @@ local function bind(char: Model)
 			-- an ordinary jump lands at about 50 studs/s: k is 0 there and grows with real drops
 			local k = math.clamp((drop - 50) / 80, 0, 1)
 			dipVel = -(1.4 + k * 4.5) -- push down; the spring below brings it back
-			ctx.Sfx.play("land", root, 0.35 + k * 1.2)
+			if k > 0.15 then
+				ctx.Sfx.play("land", root, 0.3 + k * 1.2) -- only real drops thud; ordinary jumps stay quiet
+			end
 			local at, color = ground(char, root.Position, 5)
 			if at and color then
 				dust(at, color, math.floor(4 + k * 26), 1.6 + k * 3.4, 5 + k * 14, 1.3 + k * 1.9)

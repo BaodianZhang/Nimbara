@@ -134,8 +134,9 @@ local function updateHeldWeapon(player: Player)
 	if not hand or not torso then
 		return
 	end
-	local want = if player:GetAttribute("InRaid") then weaponOf(player) else nil
-	local drawn = player:GetAttribute("Drawn") == true
+	-- the blade is always worn (sheathed on the back); it's drawn only where it may be used
+	local want = weaponOf(player)
+	local drawn = player:GetAttribute("Drawn") == true and player:GetAttribute("Armed") == true
 	local current = char:FindFirstChild("Weapon")
 	if current and current:GetAttribute("Id") == want and current:GetAttribute("Drawn") == drawn then
 		return
@@ -182,8 +183,8 @@ function Combat.draw(player: Player, on)
 	if type(on) ~= "boolean" then
 		on = player:GetAttribute("Drawn") ~= true
 	end
-	if on and not player:GetAttribute("InRaid") then
-		return false, "Blades come out only where there's fighting: the arena, the raid, the Thornwild or the Practice Yard"
+	if on and not player:GetAttribute("Armed") then
+		return false, "The Sky Plaza is a peaceful place - draw your blade on your island or out in the wilds"
 	end
 	player:SetAttribute("Drawn", on)
 	updateHeldWeapon(player)
@@ -466,8 +467,10 @@ function Combat.attack(player: Player, dir)
 	if not root then
 		return false
 	end
+	if not player:GetAttribute("Armed") then
+		return false -- no fighting in the Sky Plaza
+	end
 	local now = os.clock()
-	fightAt[player] = now
 	autoDraw(player)
 	local c = combo[player] or { n = 0, at = 0 }
 	local recovery = if c.n == 3 then CC.FinisherRecovery else CC.SwingCooldown
@@ -485,7 +488,7 @@ function Combat.attack(player: Player, dir)
 	local w = weaponOf(player)
 	local dmg = weaponDamage(player) * CC.ComboMult[c.n]
 	local look = facing(root, dir)
-	local maxHits = (if w == "GaleBlade" or w == "StormBlade" then 3 else 2) + (if finisher then 2 else 0)
+	local maxHits = (if w == "Voidrend" or w == "StormBlade" then 3 else 2) + (if finisher then 2 else 0)
 	local hits = 0
 	for _, cand in enemiesNear(root.Position, CC.Reach + (if finisher then 2 else 0), look, if finisher then -0.3 else 0.1) do
 		if hits >= maxHits then
@@ -494,6 +497,13 @@ function Combat.attack(player: Player, dir)
 		hits += 1
 		local crit = rollCrit(player)
 		damageEnemy(cand.e, if crit then dmg * 1.5 else dmg, player, crit or finisher)
+	end
+	if hits > 0 then
+		fightAt[player] = now -- cutting trees doesn't lock the portals, fighting does
+	end
+	if hits == 0 and Combat.swingHook then
+		-- no monster in reach: the blade bites into the tree or rock ahead instead
+		Combat.swingHook(player, root, look, finisher)
 	end
 	Remotes.Combat:FireAllClients("swing", player, c.n)
 	return true, hits, c.n
@@ -1385,20 +1395,14 @@ local function buildRaidIsland()
 	ap.MaxActivationDistance = 12
 	-- return portal on the south edge
 	local rp = ground(RAID_CENTER + Vector3.new(0, 0, 36))
-	local portal = Models.portal(decor, CFrame.lookAt(rp, Vector3.new(RAID_CENTER.X, rp.Y, RAID_CENTER.Z)), Color3.fromRGB(150, 220, 255), "Sky Plaza")
-	local pp = IslandService.prompt(portal.PrimaryPart, "Travel", "Back to the Sky Plaza", 0, "Portal")
-	pp:SetAttribute("Dest", "Plaza")
+	local portal = Models.portal(decor, CFrame.lookAt(rp, Vector3.new(RAID_CENTER.X, rp.Y, RAID_CENTER.Z)), Color3.fromRGB(150, 220, 255), "Home Island")
+	local pp = IslandService.prompt(portal.PrimaryPart, "Travel", "Back to your island", 0, "Portal")
+	pp:SetAttribute("Dest", "Home")
 	pp:SetAttribute("From", "Raid")
 	pp.MaxActivationDistance = 12
 	raidSpawn = CFrame.lookAt(rp + Vector3.new(0, 4, -8), Vector3.new(RAID_CENTER.X, rp.Y + 4, RAID_CENTER.Z))
 	-- portal on the plaza edge facing the spire
 	local pz = ground(Vector3.new(0, Config.IslandTopY, -62))
-	if workspace:GetAttribute("ServerMode") ~= "island" then -- private island servers have no plaza
-		local plazaPortal = Models.portal(decor, CFrame.lookAt(pz, Vector3.new(0, pz.Y, 0)), Color3.fromRGB(170, 150, 255), "Gale Spire  -  Raid")
-		local p2 = IslandService.prompt(plazaPortal.PrimaryPart, "Travel", "Gale Spire (raid)", 0, "Portal")
-		p2:SetAttribute("Dest", "Raid")
-		p2.MaxActivationDistance = 12
-	end
 	plazaArrival = CFrame.lookAt(pz + Vector3.new(0, 4, 8), Vector3.new(0, pz.Y + 4, 0))
 	Combat.destinations.Raid = { cf = raidSpawn, gate = plazaArrival }
 	raidFolder.Parent = workspace
@@ -1449,8 +1453,15 @@ function Combat.travel(player: Player, dest, from)
 			Progress.notify(player, d.text, "info")
 		end
 	else
-		local d = type(from) == "string" and Combat.destinations[from]
-		char:PivotTo(if d and d.gate then d.gate else plazaArrival)
+		-- home: back to your own island, or the host's island when visiting
+		local island = IslandService.get(player)
+		if not island then
+			for _, other in IslandService.all() do
+				island = other
+				break
+			end
+		end
+		char:PivotTo(if island then IslandService.spawnCFrame(island) else plazaArrival)
 	end
 	return true
 end
@@ -1465,7 +1476,10 @@ function Combat.init(remotes)
 		blank.Name = "Health"
 		blank.Parent = scripts
 	end
-	buildRaidIsland()
+	local hubOnly = workspace:GetAttribute("ServerMode") == "hub"
+	if not hubOnly then
+		buildRaidIsland() -- the Gale Spire belongs to island servers; the hub plaza is peaceful
+	end
 
 	ProximityPromptService.PromptTriggered:Connect(function(prompt, player)
 		local kind = prompt:GetAttribute("Kind")
@@ -1521,30 +1535,43 @@ function Combat.init(remotes)
 	-- zone flags, held weapons, out-of-combat regen, practice Mistlings
 	task.spawn(function()
 		local practiceSlots = {}
-		for k = 1, Config.Raid.PracticeMistlings do
+		for k = 1, if hubOnly then 0 else Config.Raid.PracticeMistlings do
 			-- spread over the north half of the island, well away from the arrival portal on the south edge
 			local a = math.pi + k / (Config.Raid.PracticeMistlings + 1) * math.pi
 			practiceSlots[k] = { kind = "Mistling", pos = RAID_CENTER + Vector3.new(math.cos(a) * 22, 0, math.sin(a) * 22), e = nil, respawnAt = 0, respawn = 20 }
 		end
 		-- one Stormhorn guards the far north rim
-		table.insert(practiceSlots, { kind = "Stormhorn", pos = RAID_CENTER + Vector3.new(0, 0, -32), e = nil, respawnAt = 0, respawn = 45 })
+		if not hubOnly then
+			table.insert(practiceSlots, { kind = "Stormhorn", pos = RAID_CENTER + Vector3.new(0, 0, -32), e = nil, respawnAt = 0, respawn = 45 })
+		end
 		while true do
 			local dt = task.wait(0.5)
 			local now = os.clock()
 			for _, player in Players:GetPlayers() do
 				local root, hum = aliveRoot(player)
 				local inside = root ~= nil and inAnyZone(root.Position)
+				-- Armed: the blade may be drawn - in combat zones and on home islands (to cut trees and
+				-- rocks), never in the Sky Plaza
+				local armed = inside
+				if root and not armed then
+					for _, island in IslandService.all() do
+						if flat(root.Position - island.center).Magnitude < IslandService.radius(island) + 8 and math.abs(root.Position.Y - island.center.Y) < 80 then
+							armed = true
+							break
+						end
+					end
+				end
+				if player:GetAttribute("Armed") ~= armed then
+					player:SetAttribute("Armed", armed)
+					if not armed then
+						player:SetAttribute("Drawn", false)
+						updateHeldWeapon(player)
+					end
+				end
 				if player:GetAttribute("InRaid") ~= inside then
 					player:SetAttribute("InRaid", inside)
-					if not inside then
-						player:SetAttribute("Drawn", false) -- leaving a combat zone puts the blade away
-					else
-						-- and stepping into one packs away the axe or pickaxe
-						player:SetAttribute("Held", nil)
-						local t = player.Character and player.Character:FindFirstChild("HeldTool")
-						if t then
-							t:Destroy()
-						end
+					if not armed then
+						player:SetAttribute("Drawn", false) -- leaving for the plaza puts the blade away
 					end
 				end
 				if root then

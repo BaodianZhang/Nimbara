@@ -74,6 +74,43 @@ local function reconcile(data, template)
 	end
 end
 
+-- Swords only (2026-12-13): the Oak Club and Gale Blade were retired and axes and pickaxes are gone
+-- (trees and rocks are cut with the sword). Old saves trade them in; everyone carries at least the
+-- starter Cloudstone Blade.
+local RETIRED = { Club = "StoneBlade", GaleBlade = "StormBlade" }
+local OLD_TOOLS = { WornPick = 0, StonePick = 15, GlimmerPick = 60, StormPick = 160, WornAxe = 0, StoneAxe = 15, GlimmerAxe = 60, StormAxe = 160 }
+function DataService.migrate(data)
+	local inv = data.inv
+	for old, new in RETIRED do
+		if (inv[old] or 0) > 0 then
+			inv[new] = math.max(inv[new] or 0, 1)
+			inv[old] = nil
+		end
+		if data.gear.weapon == old then
+			data.gear.weapon = new
+		end
+	end
+	for id, refund in OLD_TOOLS do
+		if (inv[id] or 0) > 0 then
+			data.coins += refund * inv[id]
+			inv[id] = nil
+		end
+	end
+	data.gear.pick, data.gear.axe = "", ""
+	if (inv.StoneBlade or 0) <= 0 then
+		inv.StoneBlade = 1
+	end
+	local w = data.gear.weapon
+	if w == "" or not Config.Items[w] or not Config.Items[w].weapon or (inv[w] or 0) <= 0 then
+		data.gear.weapon = "StoneBlade"
+	end
+	for id in inv do
+		if not Config.Items[id] then
+			inv[id] = nil -- anything else retired
+		end
+	end
+end
+
 function DataService.key(player: Player): string
 	return "User_" .. player.UserId
 end
@@ -120,6 +157,7 @@ function DataService.load(player: Player)
 	else
 		reconcile(data, DataService.template())
 	end
+	DataService.migrate(data)
 	local away = math.max(0, os.time() - (data.lastSeen or os.time()))
 	data.lastSeen = os.time()
 	profiles[player] = data

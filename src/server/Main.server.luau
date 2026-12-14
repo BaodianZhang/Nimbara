@@ -48,10 +48,14 @@ Harvest.init(Remotes)
 Wardrobe.init()
 if World.hasPlaza() then
 	Hub.init(Remotes)
-	Arena.init(Remotes)
-	Wilds.init(Remotes)
 else
 	Hub.startSky()
+end
+-- adventures (the Thornwild, the Sky Arena, the Gale Spire raid) live on island servers and are
+-- reached from your island's Sky Gate; the hub is a peaceful plaza
+if World.mode ~= "hub" then
+	Arena.init(Remotes)
+	Wilds.init(Remotes)
 end
 
 local function plazaSpawn(): CFrame
@@ -159,10 +163,13 @@ local handlers = {
 		if Combat.inCombat(p) then
 			return false, "You're in a fight - catch your breath first"
 		end
-		if not World.hasPlaza() then
-			return World.goPlaza(p) -- the raid portal stands in the Sky Plaza
+		if World.mode == "hub" then
+			return false, "Adventures start from the Sky Gate on your island"
 		end
-		return Combat.travel(p, if dest == "Raid" or (type(dest) == "string" and Combat.destinations[dest]) then dest else "Plaza")
+		if dest == "Raid" or (type(dest) == "string" and Combat.destinations[dest]) then
+			return Combat.travel(p, dest)
+		end
+		return Combat.travel(p, "Home")
 	end,
 	Summon = function(p)
 		return Combat.summon(p)

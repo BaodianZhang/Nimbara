@@ -81,17 +81,17 @@ local crafted = {
 	GlowCharm = { name = "Glow Charm", sell = 40, color = Color3.fromRGB(120, 240, 210) },
 	BerryTart = { name = "Berry Tart", sell = 20, color = Color3.fromRGB(180, 150, 255), heal = 35 },
 	SunStew = { name = "Sunroot Stew", sell = 50, color = Color3.fromRGB(255, 160, 70), heal = 70 },
-	Club = { name = "Oak Club", sell = 8, color = Color3.fromRGB(150, 104, 66), weapon = 7, tier = 1 },
-	StoneBlade = { name = "Cloudstone Blade", sell = 20, color = Color3.fromRGB(160, 166, 178), weapon = 12, tier = 2 },
-	GlimmerBlade = { name = "Glimmer Blade", sell = 60, color = Color3.fromRGB(120, 210, 255), weapon = 18, tier = 3 },
-	StormBlade = { name = "Storm Blade", sell = 120, color = Color3.fromRGB(110, 120, 230), weapon = 26, tier = 4 },
-	GaleBlade = { name = "Gale Blade", sell = 260, color = Color3.fromRGB(150, 240, 255), weapon = 36, tier = 5 },
-	Voidrend = { name = "Voidrend", sell = 420, color = Color3.fromRGB(80, 100, 255), weapon = 44, tier = 6 },
+	-- the five swords. Everyone starts with the Cloudstone Blade; the rest are forged at the Sky Forge.
+	-- tier also sets how hard the blade bites into trees and rocks (see Config.Gather).
+	StoneBlade = { name = "Cloudstone Blade", sell = 20, color = Color3.fromRGB(160, 166, 178), weapon = 12, tier = 1 },
+	GlimmerBlade = { name = "Glimmer Blade", sell = 60, color = Color3.fromRGB(120, 210, 255), weapon = 18, tier = 2 },
+	StormBlade = { name = "Storm Blade", sell = 120, color = Color3.fromRGB(110, 120, 230), weapon = 30, tier = 4 },
+	Voidrend = { name = "Voidrend", sell = 420, color = Color3.fromRGB(80, 100, 255), weapon = 42, tier = 5 },
 	WoolVest = { name = "Wool Vest", sell = 40, color = Color3.fromRGB(240, 240, 250), armor = 25 },
 	StoneMail = { name = "Cloudstone Mail", sell = 80, color = Color3.fromRGB(150, 156, 168), armor = 50 },
 	WardenPlate = { name = "Warden Plate", sell = 200, color = Color3.fromRGB(140, 220, 250), armor = 90 },
 	RootRoast = { name = "Wildroot Roast", sell = 34, color = Color3.fromRGB(200, 130, 70), heal = 50 },
-	ThornCleaver = { name = "Thorn Cleaver", sell = 90, color = Color3.fromRGB(150, 200, 110), weapon = 22, tier = 4 },
+	ThornCleaver = { name = "Thorn Cleaver", sell = 90, color = Color3.fromRGB(150, 200, 110), weapon = 24, tier = 3 },
 	BrambleMail = { name = "Bramble Mail", sell = 110, color = Color3.fromRGB(120, 150, 80), armor = 70 },
 }
 for id, def in crafted do
@@ -101,16 +101,14 @@ Config.ItemOrder = {
 	"Wood", "Stone", "Ore", "Mistfin", "Glowgill", "Stormray", "Skywheat", "Cloudberry", "Sunroot", "Starmelon", "Egg", "Wool",
 	"Thornberry", "Wildroot", "Thornhide",
 	"MistEssence", "WardenCore", "Bread", "FishPie", "GlowCharm", "BerryTart", "SunStew", "RootRoast",
-	"Club", "StoneBlade", "GlimmerBlade", "ThornCleaver", "StormBlade", "GaleBlade", "Voidrend", "WoolVest", "StoneMail", "BrambleMail", "WardenPlate",
+	"StoneBlade", "GlimmerBlade", "ThornCleaver", "StormBlade", "Voidrend", "WoolVest", "StoneMail", "BrambleMail", "WardenPlate",
 }
 
 -- Crafting at the island workbench. Goods are worth roughly a third more than their raw inputs.
 -- Blades (cat "Blades") are forged only at the Sky Forge in the plaza.
 Config.Recipes = {
 	{ out = "Bread", cost = { Skywheat = 4 }, level = 1, xp = 8, cat = "Goods" },
-	{ out = "Club", cost = { Wood = 10 }, level = 1, xp = 12, cat = "Blades" },
 	{ out = "BerryTart", cost = { Cloudberry = 2, Skywheat = 2, Egg = 1 }, level = 1, xp = 10, cat = "Food" },
-	{ out = "StoneBlade", cost = { Wood = 6, Stone = 18 }, level = 2, xp = 20, cat = "Blades" },
 	{ out = "WoolVest", cost = { Wool = 2, Wood = 6 }, level = 2, xp = 24, cat = "Gear" },
 	{ out = "FishPie", cost = { Mistfin = 2, Skywheat = 2, Egg = 1 }, level = 3, xp = 14, cat = "Goods" },
 	{ out = "SunStew", cost = { Sunroot = 2, Mistfin = 2 }, level = 4, xp = 18, cat = "Food" },
@@ -122,7 +120,6 @@ Config.Recipes = {
 	{ out = "BrambleMail", cost = { Thornhide = 8, Wildroot = 4, Wool = 2, Stone = 20 }, level = 8, xp = 75, cat = "Gear" },
 	{ out = "StormBlade", cost = { Ore = 18, Stormray = 2, Wood = 10, MistEssence = 10 }, level = 9, xp = 80, cat = "Blades" },
 	{ out = "WardenPlate", cost = { WardenCore = 1, Stone = 50, Ore = 10 }, level = 11, xp = 120, cat = "Gear" },
-	{ out = "GaleBlade", cost = { WardenCore = 2, Ore = 20, Glowgill = 4 }, level = 12, xp = 150, cat = "Blades" },
 	{ out = "Voidrend", cost = { WardenCore = 3, Stormray = 4, Thornhide = 10, Skyglass = 3, Ore = 30 }, level = 14, xp = 220, cat = "Blades" },
 }
 
@@ -157,6 +154,7 @@ Config.Abilities = {
 -- Sword arts: every blade has its own special move, used with 4 / L1 / the Art button. mult scales
 -- the blade's damage per hit. Rarer blades get bigger arts.
 Config.Arts = {
+	-- (retired blade, kept so old effects code still resolves)
 	Club = { name = "Skull Bonk", kind = "bonk", cooldown = 8, mult = 2.4, range = 7, stun = 1.6, color = Color3.fromRGB(255, 214, 140), desc = "An overhead smash that stuns what it hits" },
 	StoneBlade = { name = "Rockbreaker", kind = "line", cooldown = 9, mult = 1.9, range = 15, width = 4.5, color = Color3.fromRGB(210, 196, 170), desc = "Drive the blade into the ground: a fissure tears forward" },
 	GlimmerBlade = { name = "Prism Arc", kind = "ring", cooldown = 10, mult = 1.7, radius = 10, color = Color3.fromRGB(150, 225, 255), desc = "A full circle of light cuts everything around you" },
@@ -253,9 +251,10 @@ function Config.weekIndex(t: number?): number
 end
 
 Config.Gather = {
-	-- hp = strikes needed with a power-1 tool; rich nodes (sparkling) give double yield.
+	-- hp = sword strikes with the starter blade (each tier above adds one point per strike); rich
+	-- nodes (sparkling) give double yield. A finisher (third hit of the combo) counts double.
 	Rock = { xp = 8, respawn = 60, hp = 4, shardChance = 0.025, gem = "Skyglass", gemChance = 0.03, richChance = 0.12 },
-	OreRock = { xp = 14, respawn = 90, hp = 7, shardChance = 0.04, gem = "Skyglass", gemChance = 0.06, richChance = 0.12, tier = 2 },
+	OreRock = { xp = 14, respawn = 90, hp = 6, shardChance = 0.04, gem = "Skyglass", gemChance = 0.06, richChance = 0.12 },
 	Tree = { xp = 9, respawn = 75, hp = 4, shardChance = 0.015, gem = "Amber", gemChance = 0.03, richChance = 0.12 },
 }
 -- Strike meter: a marker sweeps a bar; Good hits deal the tool's power, Perfect hits double it and build a combo.
@@ -270,16 +269,8 @@ Config.Strike = {
 }
 
 -- Tools: higher power means fewer strikes; tier gates tougher nodes. Everyone starts with tier 1 tools.
-Config.ToolSlots = { pick = "WornPick", axe = "WornAxe", rod = "WornRod" }
+Config.ToolSlots = { rod = "WornRod" } -- trees and rocks are cut with your sword now; only the rod is a tool
 local tools = {
-	WornPick = { name = "Worn Pickaxe", tool = "pick", power = 1, tier = 1, sell = 0, color = Color3.fromRGB(140, 120, 100) },
-	StonePick = { name = "Cloudstone Pickaxe", tool = "pick", power = 2, tier = 2, sell = 15, color = Color3.fromRGB(160, 166, 178) },
-	GlimmerPick = { name = "Glimmer Pickaxe", tool = "pick", power = 3, tier = 3, sell = 60, color = Color3.fromRGB(120, 210, 255) },
-	StormPick = { name = "Storm Pickaxe", tool = "pick", power = 5, tier = 4, sell = 160, color = Color3.fromRGB(110, 120, 230) },
-	WornAxe = { name = "Worn Axe", tool = "axe", power = 1, tier = 1, sell = 0, color = Color3.fromRGB(140, 120, 100) },
-	StoneAxe = { name = "Cloudstone Axe", tool = "axe", power = 2, tier = 2, sell = 15, color = Color3.fromRGB(160, 166, 178) },
-	GlimmerAxe = { name = "Glimmer Axe", tool = "axe", power = 3, tier = 3, sell = 60, color = Color3.fromRGB(120, 210, 255) },
-	StormAxe = { name = "Storm Axe", tool = "axe", power = 5, tier = 4, sell = 160, color = Color3.fromRGB(110, 120, 230) },
 	WornRod = { name = "Worn Rod", tool = "rod", power = 1, tier = 1, sell = 0, color = Color3.fromRGB(140, 120, 100) },
 	WoolRod = { name = "Woolline Rod", tool = "rod", power = 2, tier = 2, sell = 40, color = Color3.fromRGB(240, 240, 250) },
 	GlimmerRod = { name = "Glimmer Rod", tool = "rod", power = 3, tier = 3, sell = 90, color = Color3.fromRGB(120, 210, 255) },
@@ -297,19 +288,13 @@ for id, def in extra do
 	Config.Items[id] = def
 end
 Config.Items.WardenCore.noBag = true
-for _, id in { "Skyglass", "Amber", "Compost", "StonePick", "StoneAxe", "WoolRod", "GlimmerPick", "GlimmerAxe", "GlimmerRod", "StormPick", "StormAxe" } do
+for _, id in { "Skyglass", "Amber", "Compost", "WoolRod", "GlimmerRod" } do
 	table.insert(Config.ItemOrder, id)
 end
 local toolRecipes = {
 	{ out = "Compost", cost = { Wood = 2, Skywheat = 2 }, level = 1, xp = 4, cat = "Farming", makes = 3 },
-	{ out = "StonePick", cost = { Wood = 8, Stone = 16 }, level = 1, xp = 18, cat = "Tools" },
-	{ out = "StoneAxe", cost = { Wood = 10, Stone = 12 }, level = 1, xp = 18, cat = "Tools" },
 	{ out = "WoolRod", cost = { Wood = 8, Wool = 2 }, level = 3, xp = 26, cat = "Tools" },
-	{ out = "GlimmerPick", cost = { Ore = 12, Wood = 10, Skyglass = 1 }, level = 5, xp = 50, cat = "Tools" },
-	{ out = "GlimmerAxe", cost = { Ore = 10, Wood = 14, Amber = 1 }, level = 5, xp = 50, cat = "Tools" },
 	{ out = "GlimmerRod", cost = { Ore = 8, Glowgill = 4, Amber = 1 }, level = 6, xp = 55, cat = "Tools" },
-	{ out = "StormPick", cost = { Ore = 24, Stormray = 2, Skyglass = 3, MistEssence = 10 }, level = 10, xp = 110, cat = "Tools" },
-	{ out = "StormAxe", cost = { Ore = 20, Stormray = 2, Amber = 3, MistEssence = 10 }, level = 10, xp = 110, cat = "Tools" },
 }
 for i, r in toolRecipes do
 	table.insert(Config.Recipes, i, r)
@@ -456,7 +441,7 @@ Config.Hub = {
 	-- Daily gift: coins grow with the streak of consecutive days (capped), Sky Shards on every 7th day.
 	Gift = { base = 40, perDay = 20, maxDay = 7, shardsEvery = 7, shards = 3 },
 	-- Cloudhop Climb: a floating parkour course; the first finish each day pays out.
-	Climb = { coins = 80, shards = 1, steps = 22, height = 90 },
+	Climb = { coins = 80, shards = 1, steps = 22, height = 90, leaveRadius = 22 }, -- leaving the spire's area cancels the timer
 	-- Starfall: every few minutes stars rain over the plaza for everyone to catch.
 	Starfall = { every = 10 * 60, duration = 50, interval = 1.1, coins = { 4, 9 }, shardChance = 0.04 },
 }

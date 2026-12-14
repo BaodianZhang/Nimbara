@@ -415,7 +415,7 @@ local function buildForge(cf: CFrame)
 		limb(m, (rackCF * CFrame.new(x, 0, 0)).Position, (rackCF * CFrame.new(x, 6.4, 0)).Position, 0.2, timber)
 	end
 	limb(m, (rackCF * CFrame.new(-5, 6.1, 0)).Position, (rackCF * CFrame.new(5, 6.1, 0)).Position, 0.16, timber)
-	for i, id in { "Club", "StoneBlade", "GlimmerBlade", "ThornCleaver", "StormBlade", "GaleBlade", "Voidrend" } do
+	for i, id in { "StoneBlade", "GlimmerBlade", "ThornCleaver", "StormBlade", "Voidrend" } do
 		local ok, w = pcall(Models.weapon, id)
 		if ok and w then
 			for _, d in w:GetDescendants() do
@@ -423,7 +423,7 @@ local function buildForge(cf: CFrame)
 					d.Anchored = true
 				end
 			end
-			w:PivotTo(rackCF * CFrame.new(-4.2 + (i - 1) * 1.4, 5.7, -0.2) * CFrame.Angles(0, math.pi, math.pi))
+			w:PivotTo(rackCF * CFrame.new(-3.6 + (i - 1) * 1.8, 5.7, -0.2) * CFrame.Angles(0, math.pi, math.pi))
 			w.Name = "Display_" .. id
 			w.Parent = m
 		end
@@ -706,6 +706,23 @@ local function buildClimb()
 		end
 	end)
 	m.Parent = folder
+	-- walking away from the spire calls the climb off, so the timer never keeps running
+	local spire = g
+	task.spawn(function()
+		while true do
+			task.wait(0.5)
+			for player in climbing do
+				local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+				local away = not root or ((root.Position - spire) * Vector3.new(1, 0, 1)).Magnitude > H.Climb.leaveRadius
+				if away or not player.Parent then
+					climbing[player] = nil
+					if player.Parent then
+						Remotes.Hub:FireClient(player, "climbStop")
+					end
+				end
+			end
+		end
+	end)
 end
 
 local function finishClimb(player: Player)
@@ -1053,12 +1070,10 @@ function Hub.init(remotes)
 		wardrobe = Vector3.new(54, 0, 22),
 		islandGate = Vector3.new(40, 0, -50),
 		forge = Vector3.new(-22, 0, -60),
-		yard = Vector3.new(-52, 0, -47),
 		climb = CLIMB_CENTER,
-		raidGate = Vector3.new(0, 0, -62),
-		arenaGate = Vector3.new(22, 0, 64),
-		wildsGate = Vector3.new(-64, 0, 8),
 	}
+	-- the plaza is peaceful: no practice dummies and no gates to the wilds, the arena or the raid -
+	-- those are reached from the Sky Gate on your own island
 	local paths = {}
 	for _, p in SPOTS do
 		table.insert(paths, p)
@@ -1074,7 +1089,6 @@ function Hub.init(remotes)
 	buildBoard(facing(SPOTS.board.X, SPOTS.board.Z))
 	buildWardrobe(facing(SPOTS.wardrobe.X, SPOTS.wardrobe.Z))
 	buildForge(facing(SPOTS.forge.X, SPOTS.forge.Z))
-	buildYard(SPOTS.yard)
 	buildClimb()
 	-- lamp posts along every path, alternating sides, and benches round the fountain
 	for _, t in paths do
@@ -1093,7 +1107,7 @@ function Hub.init(remotes)
 		local p = groundAt(math.cos(a) * 12.5, math.sin(a) * 12.5)
 		bench(CFrame.lookAt(p, Vector3.new(0, p.Y, 0))) -- facing the fountain, backrest outwards
 	end
-	buildGardens(paths, { SPOTS.market, SPOTS.gift, SPOTS.board, SPOTS.wardrobe, SPOTS.forge, SPOTS.yard, SPOTS.climb, SPOTS.islandGate, SPOTS.raidGate, SPOTS.arenaGate, SPOTS.wildsGate })
+	buildGardens(paths, { SPOTS.market, SPOTS.gift, SPOTS.board, SPOTS.wardrobe, SPOTS.forge, SPOTS.climb, SPOTS.islandGate })
 	-- the Island Gate: fly home to your private island, or join a friend's
 	local gate = Models.portal(folder, facing(SPOTS.islandGate.X, SPOTS.islandGate.Z), Color3.fromRGB(255, 214, 140), "Home Islands")
 	gate.Name = "IslandGate"

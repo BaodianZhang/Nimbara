@@ -390,6 +390,24 @@ menus.Islands = function()
 	end
 	table.insert(travelButtons, { "Invite", invite, C.gold, 62 })
 	rowButtons(r, travelButtons)
+	-- adventures leave from your island's Sky Gate (island servers); the plaza is peaceful
+	if mode == "hub" then
+		note("The Sky Plaza is peaceful. Adventures - the Thornwild, the Sky Arena and the Gale Spire raid - start from the Sky Gate on your island.")
+	else
+		UI.label({ Text = "Adventures", FontFace = UI.Bold, TextSize = 18, Size = UDim2.new(1, -8, 0, 26), Parent = content })
+		for _, dest in {
+			{ "Wilds", "The Thornwild", "Explore: wayshrines, foraging, Bramblehogs and the Cache Warden guarding today's cache", Color3.fromRGB(110, 190, 120) },
+			{ "Arena", "Sky Arena", "Co-op wave trials - every cleared wave pays everyone in the ring", Color3.fromRGB(230, 150, 90) },
+			{ "Raid", "Gale Spire", "Mistlings and Stormhorns, and the weekly Gale Warden raid at the Storm Altar", Color3.fromRGB(150, 130, 240) },
+		} do
+			local rr = row()
+			rowText(rr, dest[2], dest[3], dest[4])
+			rowButtons(rr, { { "Go", function()
+				closeWindow()
+				act("Travel", dest[1])()
+			end, dest[4] } })
+		end
+	end
 	local loading = UI.label({ Text = "Looking for islands...", TextColor3 = C.sub, Size = UDim2.new(1, 0, 0, 24), Parent = content })
 	task.spawn(function()
 		local ok, list = call("Islands")
@@ -427,7 +445,7 @@ menus.Bag = function()
 	-- tools in use
 	local tr = row(56)
 	local names = {}
-	for _, slot in { "pick", "axe", "rod" } do
+	for _, slot in { "rod" } do
 		local id = state.gear and state.gear[slot]
 		if not id or id == "" or (state.inv[id] or 0) <= 0 then
 			id = Config.ToolSlots[slot]
@@ -1879,6 +1897,10 @@ Remotes.Hub.OnClientEvent:Connect(function(kind, a, b, c)
 		climbLabel.Visible = true
 		toast("Climb started! Hop the clouds to the summit bell.", "info")
 		Sfx.play("chain")
+	elseif kind == "climbStop" then
+		climbStart = nil
+		climbLabel.Visible = false
+		toast("Climb cancelled - you left the spire. Step on the glowing pad to start again.", "info")
 	elseif kind == "climbEnd" then
 		climbStart = nil
 		climbLabel.Text = string.format("Summit  %.1fs", a)
@@ -2263,7 +2285,42 @@ end
 
 local function combatReady(): boolean
 	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
-	return inRaid() and not building and hum ~= nil and hum.Health > 0
+	return player:GetAttribute("Armed") == true and not building and hum ~= nil and hum.Health > 0
+end
+
+-- The tree or rock a sword swing would cut on your own island: the nearest one ahead within reach
+-- (the server picks the same way). Also drives the glow that marks it.
+local function focusNode(root: BasePart): Model?
+	if inRaid() then
+		return nil
+	end
+	local mine
+	for _, f in workspace.Islands:GetChildren() do
+		if f:GetAttribute("OwnerId") == player.UserId then
+			mine = f:FindFirstChild("Nodes")
+		end
+	end
+	if not mine then
+		return nil
+	end
+	local look = root.CFrame.LookVector * Vector3.new(1, 0, 1)
+	look = if look.Magnitude > 0 then look.Unit else Vector3.zAxis
+	local best, bestScore = nil, math.huge
+	for _, m in mine:GetChildren() do
+		local p = m:IsA("Model") and m:GetAttribute("NodeId") and m.PrimaryPart
+		if p then
+			local to = (p.Position - root.Position) * Vector3.new(1, 0, 1)
+			local d = to.Magnitude
+			if d <= 8.5 and math.abs(p.Position.Y - root.Position.Y) < 12 then
+				local dot = if d > 0.1 then to.Unit:Dot(look) else 1
+				local score = d - dot * 3
+				if (d < 3 or dot > -0.1) and score < bestScore then
+					best, bestScore = m, score
+				end
+			end
+		end
+	end
+	return best
 end
 
 -- Attacks: a three-hit chain with buffered input, matching the server's combo timing.
@@ -2293,6 +2350,16 @@ local function attack()
 		-- a locked-on monster takes priority when it is close enough to swing at
 		local lockedOn = SwordArts.target()
 		local target = if lockedOn and (lockedOn.PrimaryPart.Position - root.Position).Magnitude < CC.Reach + 10 then lockedOn.PrimaryPart else softTarget(root, CC.Reach + 6)
+		if not target then
+			local node = focusNode(root)
+			if node and node.PrimaryPart then
+				local to = (node.PrimaryPart.Position - root.Position) * Vector3.new(1, 0, 1)
+				if to.Magnitude > 0.5 then
+					dir = to.Unit
+					face(root, dir)
+				end
+			end
+		end
 		if target then
 			local to = (target.Position - root.Position) * Vector3.new(1, 0, 1)
 			if to.Magnitude > 0.5 then
@@ -2356,7 +2423,7 @@ end
 
 local function useAbility(i: number)
 	local def = Abilities[i]
-	if not def or not combatReady() then
+	if not def or not combatReady() or not inRaid() then
 		return
 	end
 	if combatLevel() < def.level then
@@ -2512,15 +2579,18 @@ end)
 
 local function refreshCombat()
 	local on = inRaid()
+	local armed = player:GetAttribute("Armed") == true
 	if CombatContext then
-		CombatContext.Enabled = on and not building
+		CombatContext.Enabled = armed and not building
 	end
 	combatPanel.Visible = on
 	abilityBar.Visible = on
 	local input = UserInputService.PreferredInput
 	local touch = input == Enum.PreferredInput.Touch
 	local pad = input == Enum.PreferredInput.Gamepad
-	combatTouch.Visible = on and touch
+	combatTouch.Visible = armed and touch
+	eatBtn.Visible = on
+	lockBtn.Visible = on
 	-- on touch the Attack/Eat buttons sit above the ability row
 	combatTouch.Position = UDim2.new(1, -24, 1, -110)
 	local keys = if pad then { "B", "X", "Y", "R1", "L1" } elseif touch then { "", "", "", "", "" } else { "Q", "1", "2", "3", "4" }
@@ -2542,21 +2612,20 @@ local function refreshCombat()
 	eatBtn.Text = string.format("Eat (%d)", foodCount())
 end
 player:GetAttributeChangedSignal("InRaid"):Connect(refreshCombat)
+player:GetAttributeChangedSignal("Armed"):Connect(refreshCombat)
 UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(refreshCombat)
 Remotes.State.OnClientEvent:Connect(refreshCombat)
 
 ---------------------------------------------------------------------------------------------------
--- Hotbar: the axe, the pickaxe and the blade, each shown as its real model turning slowly in its
--- slot. Pick one to hold it out; pick it again to put it away. Tools are for the islands, the blade
--- only comes out where there's fighting (in a fight 1-3 are abilities, so the blade is on R there).
+-- Hotbar: your sword, shown as its real model turning slowly in its slot. Pick it (or press R) to
+-- draw it; again to sheathe it. It comes out on your island (to cut trees and rocks) and wherever
+-- there's fighting, never in the Sky Plaza.
 do -- its own scope: the main chunk is near Luau's 200-local limit
 	local ToolContext = Inputs:FindFirstChild("ToolContext")
-	local hotbar = scaled(new("Frame", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -16), Size = UDim2.fromOffset(3 * 64 + 2 * 8, 64), Parent = gui }, { UI.list(Enum.FillDirection.Horizontal, 8, Enum.HorizontalAlignment.Center) }))
+	local hotbar = scaled(new("Frame", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -16), Size = UDim2.fromOffset(64, 64), Parent = gui }, { UI.list(Enum.FillDirection.Horizontal, 8, Enum.HorizontalAlignment.Center) }))
 	local hotSlots = {}
 	local HOT = {
-		{ id = "axe", label = "Axe", key = "1", pad = "D-L" },
-		{ id = "pick", label = "Pickaxe", key = "2", pad = "D-R" },
-		{ id = "blade", label = "Blade", key = "3", pad = "" },
+		{ id = "blade", label = "Blade", key = "R", pad = "D-L" },
 	}
 	local function ownedTool(slot: string): string?
 		if not state then
@@ -2636,9 +2705,9 @@ do -- its own scope: the main chunk is near Luau's 200-local limit
 				end
 				s.name.Text = if h.id == "blade" and id then Config.Items[id].name else h.label
 			end
-			local usable = if h.id == "blade" then fight and id ~= nil else not fight
+			local usable = player:GetAttribute("Armed") == true and id ~= nil
 			s.lock.Visible = not usable
-			s.key.Text = if touch then "" elseif h.id == "blade" and fight then (if pad then "D-L" else "R") elseif pad then h.pad else h.key
+			s.key.Text = if touch then "" elseif pad then h.pad else h.key
 			if not usable then
 				s.key.Text = ""
 			end
@@ -2649,7 +2718,7 @@ do -- its own scope: the main chunk is near Luau's 200-local limit
 			s.button.BackgroundColor3 = if on then C.panel2 else C.panel
 		end
 		if ToolContext then
-			ToolContext.Enabled = not fight and not building
+			ToolContext.Enabled = false -- R (CombatContext) draws the blade now
 		end
 	end
 
@@ -2659,8 +2728,8 @@ do -- its own scope: the main chunk is near Luau's 200-local limit
 		end
 		local root = rootOf(player)
 		if slot == "blade" then
-			if not inRaid() then
-				toast(if currentWeapon() then "Blades come out only where there's fighting: arena, raid, Thornwild or the Practice Yard" else "No blade yet - forge one at the Sky Forge in the plaza", "error")
+			if player:GetAttribute("Armed") ~= true then
+				toast("The Sky Plaza is a peaceful place - draw your blade on your island or out in the wilds", "error")
 				return
 			end
 			toggleDraw()
@@ -2696,7 +2765,7 @@ do -- its own scope: the main chunk is near Luau's 200-local limit
 			end
 		end
 	end
-	for _, attr in { "Held", "Drawn", "InRaid" } do
+	for _, attr in { "Held", "Drawn", "InRaid", "Armed" } do
 		player:GetAttributeChangedSignal(attr):Connect(refreshHotbar)
 	end
 	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(refreshHotbar)
@@ -2766,7 +2835,7 @@ end)
 
 RunService.Heartbeat:Connect(function()
 	if CombatContext then
-		CombatContext.Enabled = inRaid() and not building
+		CombatContext.Enabled = player:GetAttribute("Armed") == true and not building
 	end
 	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
 	if hum and combatPanel.Visible then
@@ -2899,7 +2968,65 @@ do
 	end)
 
 	local chipColors = { Tree = Color3.fromRGB(176, 130, 84), Rock = Color3.fromRGB(170, 172, 180) }
-	Remotes.Gather.OnClientEvent:Connect(function(kind, a, b, c, d)
+	-- the tree or rock your next swing will cut glows, with its name and health above it
+	local glow = new("Highlight", { FillColor = Color3.fromRGB(255, 236, 170), FillTransparency = 0.82, OutlineColor = Color3.fromRGB(255, 220, 130), OutlineTransparency = 0.05, DepthMode = Enum.HighlightDepthMode.Occluded, Enabled = false, Parent = workspace })
+	local tag = new("BillboardGui", { Enabled = false, AlwaysOnTop = true, Size = UDim2.fromOffset(150, 36), StudsOffsetWorldSpace = Vector3.new(0, 4, 0), LightInfluence = 0, Parent = player:WaitForChild("PlayerGui") })
+	local tagName = UI.label({ Text = "", FontFace = UI.Bold, TextSize = 15, TextXAlignment = Enum.TextXAlignment.Center, TextStrokeTransparency = 0.4, Size = UDim2.new(1, 0, 0, 18), Parent = tag })
+	local tagBack = new("Frame", { BackgroundColor3 = Color3.fromRGB(30, 30, 36), BackgroundTransparency = 0.2, BorderSizePixel = 0, Position = UDim2.new(0.15, 0, 0, 22), Size = UDim2.new(0.7, 0, 0, 7), Parent = tag }, { UI.corner(4) })
+	local tagFill = new("Frame", { BackgroundColor3 = Color3.fromRGB(255, 210, 110), BorderSizePixel = 0, Size = UDim2.fromScale(1, 1), Parent = tagBack }, { UI.corner(4) })
+	local focused = nil
+	local since = 0
+	RunService.Heartbeat:Connect(function(dt)
+		since += dt
+		if since < 0.08 then
+			return
+		end
+		since = 0
+		local root = rootOf(player)
+		local m = if root and not building and player:GetAttribute("Armed") == true then focusNode(root) else nil
+		if m ~= focused then
+			focused = m
+			glow.Adornee = m
+			glow.Enabled = m ~= nil
+			tag.Adornee = m and m.PrimaryPart
+			tag.Enabled = m ~= nil
+			if m then
+				local rich = m:GetAttribute("Rich") == true
+				tagName.Text = m:GetAttribute("Label") or ""
+				tagName.TextColor3 = if rich then C.gold else Color3.new(1, 1, 1)
+				local _, size = m:GetBoundingBox()
+				tag.StudsOffsetWorldSpace = Vector3.new(0, if m:GetAttribute("Kind") == "Tree" then 5 else math.min(size.Y, 6) * 0.5 + 2.2, 0)
+			end
+		end
+		if m then
+			tagFill.Size = UDim2.fromScale(math.clamp((m:GetAttribute("HP") or 1) / (m:GetAttribute("MaxHP") or 1), 0, 1), 1)
+		end
+	end)
+	-- a struck tree or rock shudders
+	local function shudder(m: Model?, strong: boolean)
+		if not m or not m.Parent or m:GetAttribute("Shaking") then
+			return
+		end
+		m:SetAttribute("Shaking", true)
+		local home = m:GetPivot()
+		task.spawn(function()
+			local amp = if strong then 0.035 else 0.02
+			for i = 1, 8 do
+				if not m.Parent then
+					return
+				end
+				local k = (1 - i / 8) * amp
+				m:PivotTo(home * CFrame.Angles(math.sin(i * 2.4) * k, 0, math.cos(i * 2.1) * k))
+				task.wait(0.025)
+			end
+			if m.Parent then
+				m:PivotTo(home)
+				m:SetAttribute("Shaking", nil)
+			end
+		end)
+	end
+
+	Remotes.Gather.OnClientEvent:Connect(function(kind, a, b, c, d, e)
 		if kind == "start" then
 			striking = { sweep = a.sweep, good = a.good, perfect = a.perfect, max = a.max, pos = a.pos, t0 = os.clock(), last = 0, combo = 0, center = 0.5 }
 			strikeTitle.Text = (if a.rich then "Rich " else "") .. a.name
@@ -2941,9 +3068,17 @@ do
 			if c == "perfect" then
 				Sfx.play("crit", a, 0.35 * vol, 1.4)
 			end
-			if d ~= player then
-				playSwing(d)
+			shudder(e, c == "perfect")
+			if e == focused then
+				glow.FillTransparency = 0.45
+				task.delay(0.08, function()
+					glow.FillTransparency = 0.82
+				end)
 			end
+		elseif kind == "broke" then
+			Sfx.play(if b == "Tree" then "foliage" else "crumble", a)
+			burstAt(a + Vector3.new(0, if b == "Tree" then 4 else 1.5, 0), chipColors[b] or chipColors.Rock, 26, 0.55)
+			ringAt(a + Vector3.new(0, 0.2, 0), 6, chipColors[b] or chipColors.Rock)
 		elseif kind == "gem" then
 			toast("Rare find: " .. a .. "!", "reward")
 			burstAt(b + Vector3.new(0, 2, 0), Color3.fromRGB(255, 230, 140), 24, 0.6)

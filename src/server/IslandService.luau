@@ -446,11 +446,11 @@ function IslandService.growNode(island, node)
 		for _, b in blobs do
 			Terrain:FillBall(b[1], b[2], Enum.Material.LeafyGrass)
 		end
-		prompt(m.PrimaryPart, "Chop", rich .. "Sky Oak", 0, "Tree")
+		m:SetAttribute("Label", rich .. "Sky Oak")
 	else
 		local m = Models.rock(island.folder.Nodes, node.pos, Random.new(node.rng:NextInteger(1, 1e6)), node.ore)
 		node.model = m
-		prompt(m.PrimaryPart, "Mine", rich .. (if node.ore then "Glimmer Rock (Cloudstone Pickaxe)" else "Cloudstone Rock"), 0, "Rock")
+		m:SetAttribute("Label", rich .. (if node.ore then "Glimmer Rock" else "Cloudstone Rock"))
 	end
 	if node.rich then
 		-- rich nodes glitter so they are worth seeking out
@@ -465,6 +465,12 @@ function IslandService.growNode(island, node)
 		pe.SpreadAngle = Vector2.new(180, 180)
 		pe.Parent = node.model.PrimaryPart
 	end
+	-- cut with the sword (see Harvest): the client lights up the nearest one and shows its health
+	local cfg = Config.Gather[if node.kind == "Rock" and node.ore then "OreRock" else node.kind]
+	node.hp = cfg.hp
+	node.model:SetAttribute("HP", cfg.hp)
+	node.model:SetAttribute("MaxHP", cfg.hp)
+	node.model:SetAttribute("Kind", node.kind)
 	node.model:SetAttribute("NodeId", node.id)
 	node.model:SetAttribute("Rich", node.rich == true)
 end
