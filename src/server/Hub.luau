@@ -15,6 +15,7 @@ local Progress = require(script.Parent.Progress)
 local IslandService = require(script.Parent.IslandService)
 local Combat = require(script.Parent.Combat)
 local Crafting = require(script.Parent.Crafting)
+local Stalls = require(script.Parent.Stalls)
 local CollectionService = game:GetService("CollectionService")
 
 local Hub = {}
@@ -1113,6 +1114,8 @@ function Hub.onPrompt(prompt: ProximityPrompt, player: Player)
 		Remotes.OpenMenu:FireClient(player, "Store")
 	elseif kind == "HubForge" then
 		Remotes.OpenMenu:FireClient(player, "Forge")
+	elseif kind == "HubStall" then
+		Stalls.onPrompt(player, prompt:GetAttribute("Stall"))
 	end
 end
 
@@ -1130,6 +1133,7 @@ function Hub.init(remotes)
 		islandGate = Vector3.new(40, 0, -50),
 		forge = Vector3.new(-22, 0, -60),
 		climb = CLIMB_CENTER,
+		traders = Vector3.new(-50, 0, 4), -- Traders' Row: player stalls in an arc on the west side
 	}
 	-- the plaza is peaceful: no practice dummies and no gates to the wilds, the arena or the raid -
 	-- those are reached from the Sky Gate on your own island
@@ -1149,6 +1153,29 @@ function Hub.init(remotes)
 	buildWardrobe(facing(SPOTS.wardrobe.X, SPOTS.wardrobe.Z))
 	buildForge(facing(SPOTS.forge.X, SPOTS.forge.Z))
 	buildClimb()
+	-- Traders' Row: stalls in a gentle arc round the end of the west path, all facing the fountain.
+	-- A cobbled lane is laid first, wide enough to run under every stall, so they stand on stone.
+	local stallSpots, stallCfs = {}, {}
+	local half = (Config.Stalls.Count - 1) / 2 * 13 + 6
+	for deg = 175 - half, 175 + half, 2.5 do
+		local a = math.rad(deg)
+		local g = groundAt(math.cos(a) * 52, math.sin(a) * 52)
+		local out = Vector3.new(math.cos(a), 0, math.sin(a))
+		workspace.Terrain:FillBlock(CFrame.lookAt(g - Vector3.new(0, 0.8, 0), g - Vector3.new(0, 0.8, 0) + out), Vector3.new(3.2, 1.6, 13), Enum.Material.Cobblestone)
+	end
+	for k = 1, Config.Stalls.Count do
+		local a = math.rad(175 + (k - (Config.Stalls.Count + 1) / 2) * 13)
+		table.insert(stallSpots, Vector3.new(math.cos(a) * 56, 0, math.sin(a) * 56))
+	end
+	Stalls.init(Remotes)
+	task.spawn(function()
+		task.wait() -- fresh terrain only shows up to raycasts on the next frame: wait for the cobbles
+		for _, s in stallSpots do
+			local p = groundAt(s.X, s.Z)
+			table.insert(stallCfs, CFrame.lookAt(p, Vector3.new(0, p.Y, 0)))
+		end
+		Stalls.build(folder, stallCfs)
+	end)
 	-- the plaza's own paving: a warm, mid-tone stone (the pale default glared in the midday sun)
 	workspace.Terrain:SetMaterialColor(Enum.Material.Cobblestone, Color3.fromRGB(122, 112, 100))
 	-- lamp posts along every path, alternating sides, and benches round the fountain; Christmas
@@ -1183,7 +1210,11 @@ function Hub.init(remotes)
 		local p = groundAt(math.cos(a) * 12.5, math.sin(a) * 12.5)
 		bench(CFrame.lookAt(p, Vector3.new(0, p.Y, 0))) -- facing the fountain, backrest outwards
 	end
-	buildGardens(paths, { SPOTS.market, SPOTS.gift, SPOTS.board, SPOTS.wardrobe, SPOTS.forge, SPOTS.climb, SPOTS.islandGate })
+	local keep = { SPOTS.market, SPOTS.gift, SPOTS.board, SPOTS.wardrobe, SPOTS.forge, SPOTS.climb, SPOTS.islandGate }
+	for _, p in stallSpots do
+		table.insert(keep, p)
+	end
+	buildGardens(paths, keep)
 	-- the Island Gate: fly home to your private island, or join a friend's
 	local gate = Models.portal(folder, facing(SPOTS.islandGate.X, SPOTS.islandGate.Z), Color3.fromRGB(255, 214, 140), "Home Islands")
 	gate.Name = "IslandGate"

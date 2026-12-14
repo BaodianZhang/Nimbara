@@ -535,6 +535,21 @@ function Config.sellPrice(item: string, day: number?): number
 	return if Config.demand(day)[item] then def.sell * Config.DemandMult else def.sell
 end
 
+-- Traders' Row: player stalls at the Sky Plaza (coins only). Each owner shows up to MaxListings
+-- lots; buyers take a whole lot at the owner's price.
+Config.Stalls = {
+	Count = 4,
+	MaxListings = 4,
+	MaxLot = 999,
+	MaxPrice = 100000, -- per item
+	Stripes = {
+		{ Color3.fromRGB(70, 130, 200), Color3.fromRGB(240, 236, 222) },
+		{ Color3.fromRGB(96, 160, 90), Color3.fromRGB(240, 236, 222) },
+		{ Color3.fromRGB(150, 96, 190), Color3.fromRGB(240, 236, 222) },
+		{ Color3.fromRGB(226, 160, 60), Color3.fromRGB(240, 236, 222) },
+	},
+}
+
 -- Day/night cycle: one full day every DayLength seconds, with daylight lasting DayShare of it.
 Config.Sky = { DayLength = 20 * 60, DayShare = 0.7 }
 

@@ -645,6 +645,147 @@ menus.Skills = function()
 	end
 end
 
+-- Traders' Row --------------------------------------------------------------------------------
+-- Stalls publish their owner and lots as attributes on the stall model; menus read them live.
+-- (a block of its own: the main chunk is near Luau's 200-local limit)
+do
+	local function stallInfo(i: number)
+		local plaza = workspace:FindFirstChild("Plaza")
+		local m = plaza and plaza:FindFirstChild("TraderStall" .. tostring(i))
+		if not m then
+			return nil
+		end
+		local ok, list = pcall(function()
+			return game:GetService("HttpService"):JSONDecode(m:GetAttribute("Listings") or "[]")
+		end)
+		return { model = m, ownerId = m:GetAttribute("OwnerId") or 0, owner = m:GetAttribute("OwnerName") or "", lots = if ok then list else {} }
+	end
+	local stallDraft: { item: string?, n: number, price: number } = { item = nil, n = 1, price = 1 }
+	local watchedStalls = {}
+	local function watchStall(info)
+		if info and not watchedStalls[info.model] then
+			watchedStalls[info.model] = true
+			info.model.AttributeChanged:Connect(function()
+				if window.Visible and (currentMenu == "Stall" or currentMenu == "MyStall") then
+					renderWindow()
+				end
+			end)
+		end
+	end
+
+	menus.Stall = function(i)
+		local info = stallInfo(i)
+		watchStall(info)
+		if not info or info.ownerId == 0 then
+			windowTitle.Text = "Trading Stall"
+			windowSub.Text = "This stall has closed."
+			return
+		end
+		windowTitle.Text = info.owner .. "'s Stall"
+		windowSub.Text = string.format("Buy a whole lot for coins. You have %s coins.", UI.formatNumber(state.coins))
+		if #info.lots == 0 then
+			note(info.owner .. " hasn't put anything on the counter yet.")
+		end
+		for _, lot in info.lots do
+			local item, n, price = lot[1], lot[2], lot[3]
+			local def = Config.Items[item]
+			if def then
+				local total = n * price
+				local market = Config.sellPrice(item)
+				local r = row(58)
+				rowText(r, string.format("%s  x%d", def.name, n), string.format("%s coins  (%s each, market pays %d)", UI.formatNumber(total), UI.formatNumber(price), market), def.color)
+				rowButtons(r, { { "Buy", act("StallBuy", i, item, n, price), C.gold, 84, state.coins >= total } })
+			end
+		end
+		note("Traders set their own prices. Goods go straight into your bag.")
+	end
+
+	menus.MyStall = function(i)
+		local info = stallInfo(i)
+		watchStall(info)
+		windowTitle.Text = "Your Stall"
+		windowSub.Text = string.format("Up to %d lots on the counter. Everyone in the plaza can buy them while you're here.", Config.Stalls.MaxListings)
+		if not info or info.ownerId ~= player.UserId then
+			note("This stall isn't yours any more.")
+			return
+		end
+		local listed = {}
+		for _, lot in info.lots do
+			local item, n, price = lot[1], lot[2], lot[3]
+			local def = Config.Items[item]
+			if def then
+				listed[item] = true
+				local r = row(58)
+				rowText(r, string.format("%s  x%d  -  on sale", def.name, n), string.format("%s coins for the lot (%s each)", UI.formatNumber(n * price), UI.formatNumber(price)), def.color)
+				rowButtons(r, { { "Take down", act("StallUnlist", item), C.panel2, 100 } })
+			end
+		end
+		local d = stallDraft
+		if d.item and (state.inv[d.item] or 0) > 0 then
+			-- the lot being set up: amount and price steppers, then onto the counter
+			local def = Config.Items[d.item]
+			local have = state.inv[d.item] or 0
+			d.n = math.clamp(d.n, 1, math.min(have, Config.Stalls.MaxLot))
+			d.price = math.clamp(d.price, 1, Config.Stalls.MaxPrice)
+			local function step(field: string, by: number, mult: boolean?)
+				return function()
+					if mult then
+						d[field] = math.max(1, math.floor(d[field] * by + (if by > 1 then 1 else 0)))
+					else
+						d[field] += by
+					end
+					renderWindow()
+				end
+			end
+			local hr = row(46)
+			rowText(hr, "New lot: " .. def.name, string.format("You have %d. The market pays %d each today.", have, Config.sellPrice(d.item)), def.color)
+			local ar = row(52)
+			rowText(ar, "Amount  " .. d.n, "")
+			rowButtons(ar, { { "-10", step("n", -10), C.panel2, 52 }, { "-1", step("n", -1), C.panel2, 44 }, { "+1", step("n", 1), C.panel2, 44 }, { "+10", step("n", 10), C.panel2, 52 }, { "All", function()
+				d.n = have
+				renderWindow()
+			end, C.panel2, 46 } })
+			local pr = row(52)
+			rowText(pr, string.format("Price  %s each", UI.formatNumber(d.price)), string.format("Lot total: %s coins", UI.formatNumber(d.n * d.price)))
+			rowButtons(pr, { { "-10%", step("price", 0.9, true), C.panel2, 56 }, { "-1", step("price", -1), C.panel2, 44 }, { "+1", step("price", 1), C.panel2, 44 }, { "+10%", step("price", 1.1, true), C.panel2, 56 } })
+			local lr = row(46)
+			lr.BackgroundTransparency = 1
+			rowButtons(lr, { { "Cancel", function()
+				d.item = nil
+				renderWindow()
+			end, C.panel2, 90 }, { if listed[d.item] then "Update lot" else "Put on counter", function()
+				local item, n, price = d.item, d.n, d.price
+				d.item = nil
+				act("StallList", item, n, price)()
+			end, C.good, 140, #info.lots < Config.Stalls.MaxListings or listed[d.item] } })
+		else
+			d.item = nil
+			note("Pick something from your bag to sell:")
+			for _, id in Config.ItemOrder do
+				local n = state.inv[id] or 0
+				local def = Config.Items[id]
+				if n > 0 and def.sell > 0 then
+					local r = row(50)
+					rowText(r, string.format("%s  x%d", def.name, n), string.format("market pays %d each", Config.sellPrice(id)), def.color)
+					rowButtons(r, { { if listed[id] then "Change" else "Sell here", function()
+						d.item = id
+						-- start from a fair asking price: a bit above what the market pays
+						d.price = math.max(1, math.ceil(Config.sellPrice(id) * 1.25))
+						d.n = math.min(n, 10)
+						renderWindow()
+					end, C.accent, 100, #info.lots < Config.Stalls.MaxListings or listed[id] } })
+				end
+			end
+		end
+		local cr = row(46)
+		cr.BackgroundTransparency = 1
+		rowButtons(cr, { { "Close stall", function()
+			closeWindow()
+			act("StallClose")()
+		end, C.bad or C.panel2, 120 } })
+	end
+end
+
 -- Daily Market at the Sky Plaza: the same four deals for everyone today, limited per player.
 menus.DailyMarket = function()
 	windowTitle.Text = "Daily Market"
@@ -1761,7 +1902,12 @@ RunService.RenderStepped:Connect(function()
 	end
 end)
 Remotes.Hub.OnClientEvent:Connect(function(kind, a, b, c)
-	if kind == "secret" then
+	if kind == "stallSale" then
+		-- a = stall position, b = colour of the goods: a little shower of coins over the counter
+		Sfx.play("coins", a + Vector3.new(0, 3, 0))
+		burstAt(a + Vector3.new(0, 4, 0), Color3.fromRGB(255, 214, 90), 14, 0.5)
+		burstAt(a + Vector3.new(0, 3.5, 0), b, 8, 0.4)
+	elseif kind == "secret" then
 		-- a secret found: a fanfare, a golden flash and a burst of sparkles around you
 		Sfx.play("gliss")
 		Sfx.play("level")

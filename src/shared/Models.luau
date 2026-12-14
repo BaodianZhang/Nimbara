@@ -1121,7 +1121,10 @@ function Models.dock(parent: Instance, cf: CFrame, length: number)
 	return m
 end
 
-function Models.stall(parent: Instance, cf: CFrame)
+-- opts (all optional): stripes = { colour, colour } for the awning, sign = text, crates = false
+-- to leave the counter bare
+function Models.stall(parent: Instance, cf: CFrame, opts: { [string]: any }?)
+	opts = opts or {}
 	local m = model("Market", nil)
 	local wood = { Material = Enum.Material.WoodPlanks, Color = Color3.fromRGB(150, 106, 68) }
 	local post = { Material = Enum.Material.Wood, Color = Color3.fromRGB(96, 68, 48) }
@@ -1129,10 +1132,11 @@ function Models.stall(parent: Instance, cf: CFrame)
 	part(m, { Size = Vector3.new(7.4, 0.3, 2.6), CFrame = cf * CFrame.new(0, 3.1, 0), Material = Enum.Material.Wood, Color = Color3.fromRGB(110, 78, 52) })
 	for _, x in { -3.4, 3.4 } do
 		for _, z in { -1.2, 2.8 } do
-			limb(m, (cf * CFrame.new(x, 0, z)).Position, (cf * CFrame.new(x, 7.2 - (z > 0 and 0.8 or 0), z)).Position, 0.22, post)
+			-- posts are sunk a stud into the ground so a dip in the paving never leaves one hovering
+			limb(m, (cf * CFrame.new(x, -1, z)).Position, (cf * CFrame.new(x, 7.2 - (z > 0 and 0.8 or 0), z)).Position, 0.22, post)
 		end
 	end
-	local stripes = { Color3.fromRGB(214, 84, 72), Color3.fromRGB(246, 236, 214) }
+	local stripes = opts.stripes or { Color3.fromRGB(214, 84, 72), Color3.fromRGB(246, 236, 214) }
 	for i = 0, 6 do
 		local w = part(m, {
 			Size = Vector3.new(1.05, 1.2, 4.8),
@@ -1143,7 +1147,7 @@ function Models.stall(parent: Instance, cf: CFrame)
 		w.CanCollide = false
 	end
 	local rng = Random.new(5)
-	for k, c in { Color3.fromRGB(232, 200, 110), Color3.fromRGB(170, 190, 255), Color3.fromRGB(255, 150, 60) } do
+	for k, c in if opts.crates == false then {} else { Color3.fromRGB(232, 200, 110), Color3.fromRGB(170, 190, 255), Color3.fromRGB(255, 150, 60) } do
 		local crate = part(m, { Size = Vector3.new(1.6, 1.0, 1.4), CFrame = cf * CFrame.new(-2.6 + (k - 1) * 2.4, 3.75, 0.1), Material = Enum.Material.WoodPlanks, Color = Color3.fromRGB(170, 124, 80) })
 		for _ = 1, 5 do
 			part(m, { Shape = Enum.PartType.Ball, Size = Vector3.one * rnd(rng, 0.45, 0.6), CFrame = crate.CFrame * CFrame.new(rnd(rng, -0.5, 0.5), 0.6, rnd(rng, -0.4, 0.4)), Color = c, CanCollide = false })
@@ -1157,7 +1161,7 @@ function Models.stall(parent: Instance, cf: CFrame)
 	local t = Instance.new("TextLabel")
 	t.Size = UDim2.fromScale(1, 1)
 	t.BackgroundTransparency = 1
-	t.Text = "MARKET"
+	t.Text = opts.sign or "MARKET"
 	t.TextScaled = true
 	t.Font = Enum.Font.Fantasy
 	t.TextColor3 = Color3.fromRGB(255, 230, 170)

@@ -11,6 +11,7 @@ local Combat = require(script.Parent.Combat)
 local Crafting = require(script.Parent.Crafting)
 local Harvest = require(script.Parent.Harvest)
 local Hub = require(script.Parent.Hub)
+local Stalls = require(script.Parent.Stalls)
 local World = require(script.Parent.World)
 local Arena = require(script.Parent.Arena)
 local Wilds = require(script.Parent.Wilds)
@@ -218,6 +219,18 @@ local handlers = {
 	end,
 	WaterAll = function(p)
 		return Gameplay.waterAll(p)
+	end,
+	StallList = function(p, item, n, price)
+		return Stalls.list(p, item, n, price)
+	end,
+	StallUnlist = function(p, item)
+		return Stalls.unlist(p, item)
+	end,
+	StallClose = function(p)
+		return Stalls.closeOwn(p)
+	end,
+	StallBuy = function(p, i, item, n, price)
+		return Stalls.buy(p, i, item, n, price)
 	end,
 	HubBuy = function(p, slot)
 		return Hub.buy(p, slot)
