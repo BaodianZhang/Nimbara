@@ -666,7 +666,7 @@ do
 		if info and not watchedStalls[info.model] then
 			watchedStalls[info.model] = true
 			info.model.AttributeChanged:Connect(function()
-				if window.Visible and (currentMenu == "Stall" or currentMenu == "MyStall") then
+				if window.Visible and (currentMenu == "Stall" or currentMenu == "MyStall" or currentMenu == "TradeStall") then
 					renderWindow()
 				end
 			end)
@@ -784,6 +784,86 @@ do
 			act("StallClose")()
 		end, C.bad or C.panel2, 120 } })
 	end
+
+	-- a free stall: one button to make it yours
+	menus.FreeStall = function(i)
+		windowTitle.Text = "Free Stall"
+		windowSub.Text = "Claim this stall to sell your goods to everyone in the plaza, at your own prices."
+		local mine = false
+		for k = 1, Config.Stalls.Count do
+			local other = stallInfo(k)
+			if other and other.ownerId == player.UserId then
+				mine = true
+			end
+		end
+		local r = row(58)
+		if mine then
+			rowText(r, "You already run a stall", "Close your own stall first to move here.", C.sub)
+		else
+			rowText(r, "Open this stall", "It stays yours until you close it or leave the server.", C.gold)
+			rowButtons(r, { { "Claim", act("StallClaim", i), C.good, 100 } })
+		end
+		note("Step off the mat to close this menu.")
+	end
+
+	-- the walk-in menu: whichever view fits who runs the stall right now (it switches live when
+	-- someone claims or closes the stall while you stand there)
+	menus.TradeStall = function(i)
+		local info = stallInfo(i)
+		watchStall(info)
+		if not info or info.ownerId == 0 then
+			menus.FreeStall(i)
+		elseif info.ownerId == player.UserId then
+			menus.MyStall(i)
+		else
+			menus.Stall(i)
+		end
+	end
+
+	-- Walk-in zones: standing on a stall's glowing mat opens its menu, stepping off closes it.
+	-- Closing the menu by hand keeps it shut until you step off and back on.
+	local inZone: number? = nil
+	local nextCheck = 0
+	local function zoneAt(pos: Vector3): number?
+		local plaza = workspace:FindFirstChild("Plaza")
+		if not plaza then
+			return nil
+		end
+		for k = 1, Config.Stalls.Count do
+			local m = plaza:FindFirstChild("TraderStall" .. k)
+			local z = m and m:FindFirstChild("TradeZone")
+			if z then
+				-- a little wider to stay in than to get in, so standing on the edge doesn't flicker
+				local grow = if inZone == k then 0.8 else 0
+				local lp = z.CFrame:PointToObjectSpace(pos)
+				if math.abs(lp.X) <= z.Size.X / 2 + grow and math.abs(lp.Z) <= z.Size.Z / 2 + grow and lp.Y > -2 and lp.Y < 7 then
+					return k
+				end
+			end
+		end
+		return nil
+	end
+	RunService.Heartbeat:Connect(function()
+		local now = os.clock()
+		if now < nextCheck then
+			return
+		end
+		nextCheck = now + 0.1
+		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+		local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+		local k = if root and hum and hum.Health > 0 then zoneAt(root.Position) else nil
+		if k == inZone then
+			return
+		end
+		if inZone and window.Visible and currentMenu == "TradeStall" and currentArg == inZone then
+			closeWindow()
+		end
+		inZone = k
+		if k and state then
+			stallDraft.item = nil
+			openWindow("TradeStall", k)
+		end
+	end)
 end
 
 -- Daily Market at the Sky Plaza: the same four deals for everyone today, limited per player.

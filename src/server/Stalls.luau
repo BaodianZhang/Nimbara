@@ -1,22 +1,23 @@
--- Traders' Row: player trading stalls at the Sky Plaza. Walk up to a free stall to claim it, then
+-- Traders' Row: player trading stalls at the Sky Plaza. Step onto the glowing mat in front of a
+-- stall and its menu opens (step off and it closes): claim a free stall, then
 -- put up to MaxListings lots from your bag on the counter at your own price. Anyone else in the
 -- plaza can buy a whole lot for coins. Nothing is held in escrow: the goods stay in the seller's
 -- bag until someone buys, and a lot the seller no longer has simply disappears from the counter.
 -- A stall closes when its owner leaves the server or closes it. Coins only - never Robux.
 local Players = game:GetService("Players")
 local HttpService = game:GetService("HttpService")
+local TweenService = game:GetService("TweenService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Nimbara.Config)
 local Models = require(ReplicatedStorage.Nimbara.Models)
 local DataService = require(script.Parent.DataService)
 local Progress = require(script.Parent.Progress)
-local IslandService = require(script.Parent.IslandService)
 
 local Stalls = {}
 local S = Config.Stalls
 local Remotes
-local stalls = {} -- [i] = { model, prompt, sign, board, owner, listings = { { item, n, price } } }
+local stalls = {} -- [i] = { model, zone, mat, sign, board, owner, listings = { { item, n, price } } }
 
 -- what the stall shows on its counter board and tells the clients (as attributes on the model)
 local function publish(i: number)
@@ -37,9 +38,8 @@ local function publish(i: number)
 		local def = Config.Items[l.item]
 		table.insert(lines, string.format('<font color="#%s">%s x%d</font>  %s c', def.color:ToHex(), def.name, l.n, l.price * l.n))
 	end
-	st.board.Text = if not owner then "Walk up to open your own stall" elseif #lines == 0 then "Setting up..." else table.concat(lines, "\n")
-	st.prompt.ActionText = if owner then "Browse" else "Open stall"
-	st.prompt.ObjectText = if owner then owner.DisplayName .. "'s stall" else "Free trading stall"
+	st.board.Text = if not owner then "Step on the mat to open your own stall" elseif #lines == 0 then "Setting up..." else table.concat(lines, "\n")
+	st.mat.Text = if owner then "STEP IN TO BROWSE" else "STEP IN TO CLAIM"
 	-- goods heaped on the counter in the colours of what is for sale
 	for k, ball in st.goods do
 		local l = st.listings[(k - 1) % S.MaxListings + 1]
@@ -86,26 +86,29 @@ local function prune(i: number)
 	end
 end
 
-function Stalls.onPrompt(player: Player, i: number)
-	local st = stalls[i]
+-- claims a free stall. The client opens the stall menus itself when you step onto a stall's mat;
+-- the server only checks you really are standing near it.
+function Stalls.claim(player: Player, i)
+	local st = stalls[tonumber(i) or 0]
 	if not st then
-		return
+		return false, "That stall isn't here"
+	end
+	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	if not root or (root.Position - st.zone.Position).Magnitude > S.ClaimRange then
+		return false, "Step onto the stall's mat first"
 	end
 	if st.owner == player then
-		prune(i)
-		Remotes.OpenMenu:FireClient(player, "MyStall", i)
+		return true
 	elseif st.owner then
-		prune(i)
-		Remotes.OpenMenu:FireClient(player, "Stall", i)
+		return false, st.owner.DisplayName .. " runs this stall"
 	elseif stallOf(player) then
-		Progress.notify(player, "You already run a stall on Traders' Row.", "info")
-	else
-		st.owner = player
-		st.listings = {}
-		publish(i)
-		Remotes.OpenMenu:FireClient(player, "MyStall", i)
-		Progress.notify(player, "Your stall is open! Put goods on the counter and set your prices.", "reward")
+		return false, "You already run a stall on Traders' Row"
 	end
+	st.owner = player
+	st.listings = {}
+	publish(i)
+	Progress.notify(player, "Your stall is open! Put goods on the counter and set your prices.", "reward")
+	return true
 end
 
 -- put a lot on the counter (or change one already there for the same item)
@@ -229,6 +232,76 @@ function Stalls.buy(player: Player, i, item, n, price)
 	return true
 end
 
+-- The walk-in zone: a glowing mat on the paving in front of the counter, outlined in the stall's
+-- colour. Clients open the stall menu while they stand on it (see Client "Traders' Row").
+local function buildZone(m: Model, cf: CFrame, color: Color3)
+	local size = S.Zone
+	local at = cf * CFrame.new(0, 0, -(1.1 + size.Y / 2 + 0.4))
+	-- sit the mat on the real paving under it, not on the stall's own footing
+	local rp = RaycastParams.new()
+	rp.FilterType = Enum.RaycastFilterType.Include
+	rp.FilterDescendantsInstances = { workspace.Terrain }
+	-- the paving slopes a little in places: tilt the mat to the ground under its four corners so
+	-- no edge hovers or sinks
+	local function groundY(x: number, z: number): number
+		local p = at:PointToWorldSpace(Vector3.new(x, 0, z))
+		local hit = workspace:Raycast(p + Vector3.new(0, 6, 0), Vector3.new(0, -14, 0), rp)
+		return if hit then hit.Position.Y else at.Position.Y
+	end
+	local hx, hz = size.X * 0.45, size.Y * 0.45
+	local lb, rb, lf, rf = groundY(-hx, hz), groundY(hx, hz), groundY(-hx, -hz), groundY(hx, -hz)
+	local roll = math.atan(((rb + rf) - (lb + lf)) / 2 / (2 * hx))
+	local pitch = -math.atan(((lb + rb) - (lf + rf)) / 2 / (2 * hz))
+	at = (at - Vector3.new(0, at.Position.Y - (lb + rb + lf + rf) / 4, 0)) * CFrame.Angles(pitch, 0, roll)
+	local base = { Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false }
+	local zone = Models.part(m, {
+		Name = "TradeZone", Size = Vector3.new(size.X, 0.1, size.Y), CFrame = at * CFrame.new(0, 0.08, 0),
+		Material = Enum.Material.SmoothPlastic, Color = color, Transparency = 0.72,
+	})
+	for k, v in base do
+		zone[k] = v
+	end
+	zone:SetAttribute("Stall", m:GetAttribute("Stall"))
+	-- glowing border strips, pulsing softly so the mat catches the eye from across the plaza
+	local edges = {
+		{ Vector3.new(size.X + 0.3, 0.24, 0.3), CFrame.new(0, 0, -size.Y / 2) },
+		{ Vector3.new(size.X + 0.3, 0.24, 0.3), CFrame.new(0, 0, size.Y / 2) },
+		{ Vector3.new(0.3, 0.24, size.Y), CFrame.new(-size.X / 2, 0, 0) },
+		{ Vector3.new(0.3, 0.24, size.Y), CFrame.new(size.X / 2, 0, 0) },
+	}
+	for _, e in edges do
+		local strip = Models.part(m, { Name = "ZoneEdge", Size = e[1], CFrame = at * CFrame.new(0, 0.14, 0) * e[2], Material = Enum.Material.Neon, Color = color:Lerp(Color3.new(1, 1, 1), 0.25) })
+		for k, v in base do
+			strip[k] = v
+		end
+		TweenService:Create(strip, TweenInfo.new(1.4, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Transparency = 0.55 }):Play()
+	end
+	-- words painted on the mat, readable as you walk in from the fountain. A top-face SurfaceGui
+	-- runs its text along the part's depth, so the words go on a clear sheet turned a quarter turn.
+	local sheet = Models.part(m, { Name = "MatWords", Size = Vector3.new(size.Y, 0.05, size.X), CFrame = zone.CFrame * CFrame.new(0, 0.06, 0) * CFrame.Angles(0, math.rad(90), 0), Transparency = 1 })
+	for k, v in base do
+		sheet[k] = v
+	end
+	local sg = Instance.new("SurfaceGui")
+	sg.Face = Enum.NormalId.Top
+	sg.PixelsPerStud = 40
+	sg.LightInfluence = 0.4
+	sg.Parent = sheet
+	local label = Instance.new("TextLabel")
+	label.Size = UDim2.fromScale(1, 1)
+	label.BackgroundTransparency = 1
+	label.TextScaled = true
+	label.FontFace = Font.fromEnum(Enum.Font.GothamBold)
+	label.TextColor3 = Color3.fromRGB(255, 252, 240)
+	label.TextTransparency = 0.15
+	label.Text = "STEP IN TO CLAIM"
+	label.Parent = sg
+	local pad = Instance.new("UIPadding")
+	pad.PaddingLeft, pad.PaddingRight, pad.PaddingTop, pad.PaddingBottom = UDim.new(0.1, 0), UDim.new(0.1, 0), UDim.new(0.3, 0), UDim.new(0.3, 0)
+	pad.Parent = label
+	return zone, label
+end
+
 -- Builds the row of stalls (Hub calls this with one CFrame per stall, each facing the plaza).
 function Stalls.build(folder: Instance, cfs: { CFrame })
 	for i, cf in cfs do
@@ -274,10 +347,8 @@ function Stalls.build(folder: Instance, cfs: { CFrame })
 				table.insert(goods, ball)
 			end
 		end
-		local p = IslandService.prompt(m.PrimaryPart, "Open stall", "Free trading stall", 0, "HubStall")
-		p:SetAttribute("Stall", i)
-		p.MaxActivationDistance = 10
-		stalls[i] = { model = m, prompt = p, sign = sign, board = board, goods = goods, owner = nil, listings = {} }
+		local zone, mat = buildZone(m, cf, S.Stripes[(i - 1) % #S.Stripes + 1][1])
+		stalls[i] = { model = m, zone = zone, mat = mat, sign = sign, board = board, goods = goods, owner = nil, listings = {} }
 		publish(i)
 	end
 end

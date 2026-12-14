@@ -1114,8 +1114,6 @@ function Hub.onPrompt(prompt: ProximityPrompt, player: Player)
 		Remotes.OpenMenu:FireClient(player, "Store")
 	elseif kind == "HubForge" then
 		Remotes.OpenMenu:FireClient(player, "Forge")
-	elseif kind == "HubStall" then
-		Stalls.onPrompt(player, prompt:GetAttribute("Stall"))
 	end
 end
 

@@ -220,6 +220,9 @@ local handlers = {
 	WaterAll = function(p)
 		return Gameplay.waterAll(p)
 	end,
+	StallClaim = function(p, i)
+		return Stalls.claim(p, i)
+	end,
 	StallList = function(p, item, n, price)
 		return Stalls.list(p, item, n, price)
 	end,

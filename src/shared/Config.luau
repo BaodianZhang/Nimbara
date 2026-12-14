@@ -542,6 +542,8 @@ Config.Stalls = {
 	MaxListings = 4,
 	MaxLot = 999,
 	MaxPrice = 100000, -- per item
+	Zone = Vector2.new(6.5, 4.5), -- the walk-in mat in front of each counter (width, depth)
+	ClaimRange = 9, -- how close to the mat you must be to claim a stall (server check)
 	Stripes = {
 		{ Color3.fromRGB(70, 130, 200), Color3.fromRGB(240, 236, 222) },
 		{ Color3.fromRGB(96, 160, 90), Color3.fromRGB(240, 236, 222) },
