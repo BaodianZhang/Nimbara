@@ -425,7 +425,8 @@ local function damageEnemy(e, amount: number, player: Player, crit: boolean?)
 	e.hp -= amount
 	e.hitters[player] = (e.hitters[player] or 0) + amount
 	e.model:SetAttribute("HP", math.max(0, e.hp))
-	Remotes.Combat:FireAllClients("hit", e.root.Position + Vector3.new(rng:NextNumber(-1, 1), if e.kind == "Boss" then 7 else (e.radius or 1.5) * 1.6, rng:NextNumber(-1, 1)), amount, e.model, player, crit)
+	-- (the trailing hp and max let clients dress near-kill and killing blows; damage is unchanged)
+	Remotes.Combat:FireAllClients("hit", e.root.Position + Vector3.new(rng:NextNumber(-1, 1), if e.kind == "Boss" then 7 else (e.radius or 1.5) * 1.6, rng:NextNumber(-1, 1)), amount, e.model, player, crit, math.max(0, e.hp), e.max)
 	Progress.addXP(player, "Combat", math.max(1, math.floor(amount * CC.XPPerDamage)))
 	if e.kind ~= "Boss" and not inSafe((aliveRoot(player) or e.root).Position) then
 		e.target = player -- turn on whoever hit it (unless they're poking it from a safe camp)
@@ -503,7 +504,7 @@ end
 
 -- Basic attack: a four-hit chain. The third hit is a spinning cut that reaches all around; the
 -- fourth is a wide, heavy finisher.
-function Combat.attack(player: Player, dir)
+function Combat.attack(player: Player, dir, wantLastCut)
 	local root = aliveRoot(player)
 	if not root then
 		return false
@@ -536,11 +537,18 @@ function Combat.attack(player: Player, dir)
 	local reach = if fist then CC.FistReach else CC.Reach + (if finisher then 2 else 0)
 	local cone = if fist then 0.3 elseif spin then -1.01 elseif finisher then -0.3 else 0.1
 	local hits = 0
+	-- the finishing cut: the attacker's client plays it when its own target is a real monster in its
+	-- last quarter of health; the server passes that on to every screen only if this swing really
+	-- reaches such a monster (and it is an ordinary cut, not the combo's last). Damage is unchanged.
+	local lastCut = false
 	for _, cand in enemiesNear(root.Position, reach, look, cone) do
 		if hits >= maxHits then
 			break
 		end
 		hits += 1
+		if wantLastCut == true and not fist and not finisher and not (cand.e.def and cand.e.def.dummy) then
+			lastCut = lastCut or (cand.e.hp > 0 and cand.e.hp <= cand.e.max * 0.25)
+		end
 		local crit = rollCrit(player)
 		damageEnemy(cand.e, if crit then dmg * 1.5 else dmg, player, crit or finisher)
 	end
@@ -551,7 +559,7 @@ function Combat.attack(player: Player, dir)
 		-- no monster in reach: the blade bites into the tree or rock ahead instead
 		Combat.swingHook(player, root, look, finisher)
 	end
-	Remotes.Combat:FireAllClients("swing", player, c.n, fist)
+	Remotes.Combat:FireAllClients("swing", player, c.n, fist, lastCut)
 	return true, hits, c.n
 end
 

@@ -772,6 +772,12 @@ local function finisherFor(attacker): boolean
 	return clip ~= nil and clip.pose.combo == deps.Poses.COMBO and not clip.pose.fist
 end
 
+-- true when this hit gets the full-screen impact frame (the local player's combo finisher, flashes on):
+-- other hit effects (the starter sword's strokes) stand aside so the two never stack
+function CombatFx.fullScreenFinisher(attacker): boolean
+	return flashesOn and attacker == player and finisherFor(attacker)
+end
+
 -- a = hit position, c = enemy model, d = attacker (Player), e = critical/heavy
 function CombatFx.hit(a: Vector3, c, d, e)
 	local w = typeof(d) == "Instance" and d:IsA("Player") and d.Character and d.Character:FindFirstChild("Weapon")

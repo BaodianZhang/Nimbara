@@ -21,7 +21,12 @@ local new, C = UI.new, UI.Colors
 
 task.spawn(function()
 	for _ = 1, 10 do
-		if pcall(StarterGui.SetCoreGuiEnabled, StarterGui, Enum.CoreGuiType.Backpack, false) then
+		-- no Roblox backpack, and no Roblox health display: the game has its own HP bar, and the
+		-- default one tints the screen edge red whenever you take damage
+		if
+			pcall(StarterGui.SetCoreGuiEnabled, StarterGui, Enum.CoreGuiType.Backpack, false)
+			and pcall(StarterGui.SetCoreGuiEnabled, StarterGui, Enum.CoreGuiType.Health, false)
+		then
 			break
 		end
 		task.wait(0.5)
@@ -1651,7 +1656,6 @@ local bossBar = scaled(UI.panel({ Visible = false, AnchorPoint = Vector2.new(0.5
 local bossName = UI.label({ Text = "", FontFace = UI.Bold, TextSize = 17, TextXAlignment = Enum.TextXAlignment.Center, Position = UDim2.fromOffset(0, 4), Size = UDim2.new(1, 0, 0, 20), Parent = bossBar })
 local bossBack = new("Frame", { BackgroundColor3 = Color3.fromRGB(40, 30, 40), BorderSizePixel = 0, Position = UDim2.fromOffset(12, 28), Size = UDim2.new(1, -24, 0, 16), Parent = bossBar }, { UI.corner(6) })
 local bossFill = new("Frame", { BackgroundColor3 = Color3.fromRGB(150, 220, 255), BorderSizePixel = 0, Size = UDim2.fromScale(1, 1), Parent = bossBack }, { UI.corner(6) })
-local hurtFlash = new("Frame", { BackgroundColor3 = Color3.fromRGB(200, 30, 30), BackgroundTransparency = 1, BorderSizePixel = 0, Size = UDim2.fromScale(1, 1), ZIndex = -5, Parent = gui })
 
 local function inRaid(): boolean
 	return player:GetAttribute("InRaid") == true
@@ -1733,6 +1737,7 @@ for i = 1, COMBO do
 	POSES["punch" .. i].combo = i
 end
 POSES.dashslash.combo = 1 -- opens the chain out of a run
+POSES.lastcut.combo = 2 -- the finishing cut keeps an ordinary swing's whoosh and step-in
 local artPose = { bonk = "bonk", line = "plunge", ring = "prism", cone = "rift", chain = "invoke", storm = "invoke", void = "invoke" }
 local dodgePose = Poses.dodge
 local hitStopUntil = 0
@@ -2156,8 +2161,6 @@ Remotes.Combat.OnClientEvent:Connect(function(kind, a, b, c, d, e)
 	elseif kind == "heal" then
 		worldText(a, "+" .. b, Color3.fromRGB(120, 240, 140), 22)
 	elseif kind == "hurt" then
-		hurtFlash.BackgroundTransparency = 0.6
-		TweenService:Create(hurtFlash, TweenInfo.new(0.4), { BackgroundTransparency = 1 }):Play()
 		addShake(0.6)
 		Sfx.play("hurt")
 		local root = rootOf(player)
@@ -2177,7 +2180,8 @@ Remotes.Combat.OnClientEvent:Connect(function(kind, a, b, c, d, e)
 		end
 	elseif kind == "swing" then
 		if a ~= player then
-			playPose(a.Character, POSES[(if c then "punch" else "slash") .. (b or 1)] or POSES.slash1)
+			-- d: the server saw this cut land on a monster in its last quarter of health
+			playPose(a.Character, if d == true and not c then POSES.lastcut else POSES[(if c then "punch" else "slash") .. (b or 1)] or POSES.slash1)
 		end
 	elseif kind == "dodge" then
 		if a ~= player then
@@ -2555,6 +2559,7 @@ local function attack()
 		end
 	end
 	stepNext = if fromRun then 3.6 elseif fist then STEP[comboN] * 0.5 else STEP[comboN]
+	local lastCut = false -- the swing's own target is a real monster in its last quarter of health
 	local root = rootOf(player)
 	local dir = root and root.CFrame.LookVector
 	if root then
@@ -2593,8 +2598,34 @@ local function attack()
 			end
 		end
 	end
-	playPose(player.Character, if fromRun then POSES.dashslash elseif fist then POSES["punch" .. comboN] else POSES["slash" .. comboN])
-	task.spawn(call, "Attack", dir)
+	-- the finishing cut: one of the two monsters this swing will reach (the same pick the server
+	-- makes: nearest first, in front) is a real monster in its last quarter of health
+	local folder = workspace:FindFirstChild("Raid") and workspace.Raid:FindFirstChild("Enemies")
+	if root and dir and folder and not fist and not fromRun and comboN < COMBO then
+		local near = {}
+		for _, m in folder:GetChildren() do
+			local p = m:IsA("Model") and m.PrimaryPart
+			if p and m.Name ~= "Dummy" then
+				local to = (p.Position - root.Position) * Vector3.new(1, 0, 1)
+				local d = to.Magnitude
+				if d <= CC.Reach + (m:GetAttribute("Radius") or 1.5) and math.abs(p.Position.Y - root.Position.Y) < 8
+					and (d < 3 or to.Unit:Dot(dir * Vector3.new(1, 0, 1)) > 0.1) then
+					table.insert(near, { m = m, d = d })
+				end
+			end
+		end
+		table.sort(near, function(x, y)
+			return x.d < y.d
+		end)
+		for i = 1, math.min(2, #near) do
+			local hp, top = near[i].m:GetAttribute("HP"), near[i].m:GetAttribute("MaxHP")
+			if type(hp) == "number" and type(top) == "number" and top > 0 and hp > 0 and hp <= top * 0.25 then
+				lastCut = true
+			end
+		end
+	end
+	playPose(player.Character, if fromRun then POSES.dashslash elseif fist then POSES["punch" .. comboN] elseif lastCut then POSES.lastcut else POSES["slash" .. comboN])
+	task.spawn(call, "Attack", dir, lastCut)
 end
 local function eat()
 	if not inRaid() then

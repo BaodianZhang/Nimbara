@@ -83,6 +83,19 @@ local LIB = {
 		{ 0.84, { ry = 0.3, rp = 1.54, rr = -0.16, rt = -1.24, re = 0.01, xa = -1.08, xb = -0.03, ly = -0.46, lp = 0.76, lr = 0.69, le = 0.64, wx = -0.32, bx = -0.18, bd = 0.8, bf = 0.6, fl = 1.2, fr = -1 }, "out" },
 		{ 1, {} },
 	} },
+	-- the finishing cut, for a monster in its last quarter of health: a short planted coil with the
+	-- blade low behind the left hip and the body wound away, then one decisive rising diagonal with
+	-- the torso turning through it, an overshoot, a held follow-through and a recovery. Contact lands
+	-- at about the same moment as an ordinary cut (~0.18 s), so the damage timing is unchanged.
+	lastcut = { dur = 0.66, hit = 0.27, keys = {
+		{ 0, {} },
+		{ 0.17, { ry = -1.05, rp = 0.3, rr = 0.55, rt = -1.65, re = 0.65, xa = -1, xb = -0.3, ly = 0.55, lp = 0.65, le = 1.0, wy = -0.8, by = -0.3, bx = 0.12, bd = 0.6, fl = 0.95, fr = -0.75 }, "out" },
+		{ 0.21, { ry = -1.1, rp = 0.25, rr = 0.6, rt = -1.7, re = 0.7, xa = -1, xb = -0.35, ly = 0.6, lp = 0.7, le = 1.05, wy = -0.88, by = -0.33, bx = 0.14, bd = 0.66, fl = 0.95, fr = -0.75 } },
+		{ 0.27, { ry = 0.55, rp = 2.35, rr = 0.2, rt = -1.2, re = 0.1, xa = -1.15, xb = 0.3, ly = -0.45, lp = 0.35, lr = 0.3, le = 0.35, wy = 0.8, by = 0.3, bx = -0.18, bd = 0.08, bf = 0.45, fl = 1.15, fr = -0.85 }, "snap" },
+		{ 0.36, { ry = 0.7, rp = 2.6, rr = 0.2, rt = -1.25, re = 0.05, xa = -1.1, xb = 0.45, ly = -0.55, lp = 0.3, lr = 0.35, le = 0.3, wy = 0.95, by = 0.38, bx = -0.24, bd = 0.02, bf = 0.5, fl = 1.15, fr = -0.85 }, "out" },
+		{ 0.72, { ry = 0.66, rp = 2.5, rr = 0.2, rt = -1.22, re = 0.12, xa = -1.05, xb = 0.4, ly = -0.5, lp = 0.3, lr = 0.32, le = 0.32, wy = 0.88, by = 0.34, bx = -0.2, bd = 0.06, bf = 0.5, fl = 1.15, fr = -0.85 } },
+		{ 1, {} },
+	} },
 	-- Fists (blade sheathed): jab, cross, hook, uppercut from a raised guard
 	punch1 = { dur = 0.3, hit = 0.42, keys = {
 		{ 0, {} },

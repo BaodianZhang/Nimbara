@@ -177,8 +177,8 @@ local handlers = {
 	Eat = function(p, id)
 		return Combat.eat(p, id)
 	end,
-	Attack = function(p, dir)
-		return Combat.attack(p, dir)
+	Attack = function(p, dir, lastCut)
+		return Combat.attack(p, dir, lastCut)
 	end,
 	Travel = function(p, dest)
 		if Combat.inCombat(p) then
