@@ -63,3 +63,31 @@ Atelier install (2026-12-15): imported as AtelierImport, names stripped of `_Nod
 about the survey zero so East = +X; Stage-Atelier.luau run unchanged; the 66 old Hamlet/Tea/Fence meshes, the
 old tea bench and the 96 old house proxies (all matched exactly from Old-House-Proxies.csv) were moved to
 ServerStorage.NimbaraDev.MoonveilArchive_2026-12-15, not deleted. CherryWood520 nudged +7 X out of a garden wall.
+
+## 2026-12-15 Moonveil-Living (Codex package, selective merge)
+
+LivingImport.glb (488 meshes, 25.9 MB) was split by node prefix to stay under the 20 MB limit, uploaded as Models to
+Intricate Games, inserted, unwrapped, recoloured from the GLB and aligned on the EQ_Survey datums:
+
+| Piece | Nodes | Asset id |
+|---|---|---|
+| Living_Water.glb (EQ_Brook*, EQ_Foam, Survey) | 70 | 138378567605995 |
+| Living_Scenery.glb (Keel, Reef, Grove*, Rim0-3, Survey) | 123 | 133421359990449 |
+| Living_Residents.glb (Rim4-7, LV_*, Survey) | 301 | 102301668735444 |
+
+Install (Studio, Edit mode):
+- ServerStorage.LivingKit holds Layout and Motion (Motion trimmed to BlushFox, Gardenback, MidnightDrake) and the raw
+  import. `tools/moonveil/Stage-Living.luau` built ReplicatedStorage.MoonveilArt: 305 meshes staged; the 180 LV_ meshes
+  of Petalwolf, Rootwarden, CamelliaMantis, Tidepin and Shardbat went to ServerStorage.NimbaraDev.MoonveilArchive_Living
+  so our own rigged monsters never get a second skin.
+- Client: `src/client/MoonveilLiving.client.luau` (Codex's Living.client plus: the island's old "Water mist" emitters at
+  the falls and stream heads go quiet while the new water is shown).
+- Server collision for the new rocks: MoonveilSanctuary.Safety.LivingRock, 15 invisible copies of the Shale, Wet, Ash,
+  Slate and Cliff rock layers of Foam, Brook0 and Brook1 (PreciseConvexDecomposition, CanQuery on so monster navigation
+  and ground lookups see them). The brook rocks sit at or under the old ground; the falls rocks form the new cliff and
+  ledges over the lake. Both bridges and the stream walks were rechecked.
+- Placement fixes from SpawnAudit: Gardenback home moved (+6, -1.5, -3) to Codex's clear site (MoonveilCast.Gardenback,
+  attribute MovedFrom); cherry tree CherryWood2Grove_470/471/472 moved 8 studs away from the Drake's bed at the same
+  root depth (attribute NudgedFrom); T4_11 lowered 1.5 studs on its slope together with its Layout entry (LoweredBy).
+- Not merged: Hooks.luau (sword visuals and journal portraits), pending a check that they don't stack with CombatFx and
+  StarterBladeFX.
