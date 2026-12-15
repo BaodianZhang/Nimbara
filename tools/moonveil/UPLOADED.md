@@ -89,5 +89,7 @@ Install (Studio, Edit mode):
 - Placement fixes from SpawnAudit: Gardenback home moved (+6, -1.5, -3) to Codex's clear site (MoonveilCast.Gardenback,
   attribute MovedFrom); cherry tree CherryWood2Grove_470/471/472 moved 8 studs away from the Drake's bed at the same
   root depth (attribute NudgedFrom); T4_11 lowered 1.5 studs on its slope together with its Layout entry (LoweredBy).
-- Not merged: Hooks.luau (sword visuals and journal portraits), pending a check that they don't stack with CombatFx and
-  StarterBladeFX.
+- Hooks merged by hand (not with Hooks.luau): `src/client/LivingVFX.luau` gives GlimmerBlade, ThornCleaver, StormBlade
+  and Voidrend their own hit sparks, called from CombatFx.hit; its trail ribbon is off (the smear covers it) and the
+  Cloudstone Blade is skipped (StarterBladeFX owns it). `src/client/LivingJournal.luau` draws Field Journal cards with a
+  3D portrait (MoonveilArt resident, else a live body nearby, else the card number) and a progress bar.

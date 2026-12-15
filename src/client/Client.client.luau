@@ -481,6 +481,7 @@ menus.Journal = function(page)
 	local bestiary = page ~= "Resources"
 	local seen = state.fieldJournal or {}
 	local found, count = 0, 0
+	require(script.Parent.LivingJournal).progress(row, seen, if bestiary then JOURNAL_MOBS else JOURNAL_ITEMS, state.inv, bestiary)
 	windowTitle.Text = "Field Journal"
 	local tabs = row(54)
 	rowText(tabs, if bestiary then "Creatures" else "Materials", "")
@@ -503,7 +504,7 @@ menus.Journal = function(page)
 			rowText(row(58), "Undiscovered", if bestiary then "Land a blow on it, or get close to a friendly one." else "Collect this material to identify it.", C.sub)
 		elseif bestiary then
 			found += 1
-			rowText(row(64), JOURNAL_NAMES[id] or id, JOURNAL_HINTS[id] or "", Color3.fromRGB(255, 177, 208))
+			require(script.Parent.LivingJournal).card(row, id, JOURNAL_NAMES[id] or id, JOURNAL_HINTS[id] or "", count)
 		else
 			found += 1
 			local uses = {}

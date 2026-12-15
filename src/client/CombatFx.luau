@@ -821,6 +821,9 @@ end
 
 -- a = hit position, c = enemy model, d = attacker (Player), e = critical/heavy
 function CombatFx.hit(a: Vector3, c, d, e)
+	task.defer(function()
+		require(script.Parent.LivingVFX).hit(a, d, e) -- each sword's own hit signature (Codex)
+	end)
 	local w = typeof(d) == "Instance" and d:IsA("Player") and d.Character and d.Character:FindFirstChild("Weapon")
 	local edge = edgeColor(w and w:GetAttribute("Id"))
 	local fist = not w
