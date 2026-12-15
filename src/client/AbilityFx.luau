@@ -272,6 +272,104 @@ local function buildStrip(): MeshPart
 	return mp
 end
 
+-- a flat danger fan, apex at the origin, pointing -Z, radius 1, `deg` wide: a faint fill that
+-- strengthens outward, bright feathered rims along the arc and both sides. Columns and rows crowd
+-- toward the rims, where the detail is.
+local function buildFan(deg: number): MeshPart
+	local half = math.rad(deg) / 2
+	local function rr(v: number): number
+		return 1 - (1 - v) ^ 1.8
+	end
+	local function sd(u: number): (number, number)
+		local w = u * 2 - 1
+		local side = 1 - (1 - math.abs(w)) ^ 2.2
+		return side, if w < 0 then -1 else 1
+	end
+	local em = grid(41, 16, function(u, v)
+		local side, sign = sd(u)
+		local a = sign * side * half
+		local r = rr(v)
+		return Vector3.new(math.sin(a) * r, 0, -math.cos(a) * r)
+	end, function(u, v)
+		local r = rr(v)
+		local side = sd(u)
+		local rim = math.exp(-((r - 0.94) / 0.028) ^ 2)
+		local edge = math.exp(-((side - 0.955) / 0.03) ^ 2) * math.clamp(r / 0.12, 0, 1)
+		local a = 0.12 + 0.3 * r ^ 2.5 + 0.85 * math.max(rim, edge)
+		return a * math.clamp((1 - r) / 0.03, 0, 1) * math.clamp((1 - side) / 0.02, 0, 1)
+	end, function(u, v)
+		return Vector2.new(u, rr(v))
+	end)
+	bound(em, Vector3.new(-1.05, -1.05, -1.05), Vector3.new(1.05, 1.05, 1.05))
+	local mp = freeze(em, "Fan")
+	mp.Material = Enum.Material.Neon
+	return mp
+end
+
+-- a soft round shadow, radius 1: dark in the middle, feathering to nothing at the edge
+local function buildBlob(): MeshPart
+	local em = grid(48, 9, function(u, v)
+		local th = u * math.pi * 2
+		return Vector3.new(math.cos(th) * v, 0, -math.sin(th) * v)
+	end, function(_, v)
+		return (1 - v ^ 2) ^ 1.4
+	end, function(u, v)
+		return Vector2.new(u, v)
+	end)
+	bound(em, Vector3.new(-1.05, -1.05, -1.05), Vector3.new(1.05, 1.05, 1.05))
+	local mp = freeze(em, "Blob")
+	mp.Material = Enum.Material.SmoothPlastic
+	mp.Color = Color3.new(0, 0, 0)
+	return mp
+end
+
+-- a wall of wind: an open ring, radius 1, standing 0..1 high, in streaky gusts that thin toward the
+-- top, so it reads as moving air rather than a solid band
+local function buildWall(): MeshPart
+	local cols = 72
+	local gust = {}
+	for c = 1, cols do
+		gust[c] = 0.3 + 0.7 * rng:NextNumber() ^ 1.4
+	end
+	gust[cols] = gust[1]
+	local em = grid(cols, 7, function(u, v)
+		local th = u * math.pi * 2
+		local r = 1 - 0.05 * v
+		return Vector3.new(math.cos(th) * r, v, -math.sin(th) * r)
+	end, function(u, v)
+		local c = math.clamp(math.round(u * (cols - 1)) + 1, 1, cols)
+		return (1 - v) ^ 1.3 * gust[c] * math.clamp(v / 0.06 + 0.4, 0, 1)
+	end, function(u, v)
+		return Vector2.new(u * 8, v)
+	end)
+	bound(em, Vector3.new(-1.05, -1.05, -1.05), Vector3.new(1.05, 1.05, 1.05))
+	local mp = freeze(em, "Wall")
+	mp.Material = Enum.Material.Neon
+	mp.TextureID = FxTextures.uri("wind_streak")
+	return mp
+end
+
+-- a claw crescent, 110 degrees of arc pointing -Z, radius 1: tapered at both tips, thick and hot in
+-- the middle, carrying the slash texture along its length
+local function buildCrescent(): MeshPart
+	local span = math.rad(110)
+	local em = grid(40, 4, function(u, v)
+		local a = (u - 0.5) * span
+		local w = 0.14 * math.sin(math.pi * u) ^ 0.8
+		local r = 1 - w * (1 - v)
+		return Vector3.new(math.sin(a) * r, 0, -math.cos(a) * r)
+	end, function(u, v)
+		return math.sin(math.pi * u) ^ 0.6 * (0.45 + 0.55 * v)
+	end, function(u, v)
+		return Vector2.new(u, v)
+	end)
+	bound(em, Vector3.new(-1.05, -1.05, -1.05), Vector3.new(1.05, 1.05, 1.05))
+	local mp = freeze(em, "Crescent")
+	mp.Material = Enum.Material.Neon
+	mp.TextureID = FxTextures.uri("smear_edge")
+	return mp
+end
+
 function AbilityFx.init(d)
 	deps = d
 	task.spawn(function()
@@ -285,6 +383,10 @@ function AbilityFx.init(d)
 			T.funnel = buildFunnel()
 			T.disc = buildDisc()
 			T.strip = buildStrip()
+			T.fan60, T.fan80, T.fan100 = buildFan(60), buildFan(80), buildFan(100)
+			T.blob = buildBlob()
+			T.wall = buildWall()
+			T.crescent = buildCrescent()
 			for s = 1, 3 do
 				table.insert(spikes, buildSpike(s * 7919))
 			end
@@ -318,8 +420,18 @@ local function part(props, class: string?): BasePart
 end
 
 local function tween(inst: Instance, t: number, goal, style: Enum.EasingStyle?, dir: Enum.EasingDirection?, delay: number?)
-	local tw = TweenService:Create(inst, TweenInfo.new(t, style or Enum.EasingStyle.Quad, dir or Enum.EasingDirection.Out, 0, false, delay or 0), goal)
-	tw:Play()
+	local tw = TweenService:Create(inst, TweenInfo.new(t, style or Enum.EasingStyle.Quad, dir or Enum.EasingDirection.Out), goal)
+	-- a delayed tween waits before it is played: played at once, it would cancel any tween still
+	-- running on the same property (a spike's rise, a puff's fade-in)
+	if delay and delay > 0 then
+		task.delay(delay, function()
+			if inst.Parent then
+				tw:Play()
+			end
+		end)
+	else
+		tw:Play()
+	end
 	return tw
 end
 
@@ -446,7 +558,13 @@ local function spikeAt(g: Vector3, h: number, w: number, out: Vector3, tilt: num
 	s.CFrame = down
 	s.Parent = folder
 	tween(s, rise, { CFrame = upc }, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
-	tween(s, 0.5, { CFrame = down, Transparency = 1 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In, rise + hold)
+	-- the sink starts only once the rise is done: a second tween on the same property, even a delayed
+	-- one, cancels the first the moment it is played
+	task.delay(rise + hold, function()
+		if s.Parent then
+			tween(s, 0.5, { CFrame = down, Transparency = 1 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+		end
+	end)
 	Debris:AddItem(s, rise + hold + 0.55)
 	return s
 end
@@ -899,7 +1017,8 @@ function AbilityFx.zone(g: Vector3, radius: number, dur: number, color: Color3):
 	base.Color = color
 	base.Transparency = 1
 	base.Size = base.MeshSize * Vector3.new(radius, 1, radius)
-	base.CFrame = CFrame.new(g + Vector3.new(0, 0.1, 0))
+	local cf = groundFit(g, Vector3.zAxis, -radius, radius, -radius, radius)
+	base.CFrame = cf * CFrame.new(0, 0.1, 0)
 	base.Parent = folder
 	local fill = T.disc:Clone()
 	fill.Color = Color3.new(1, 1, 1):Lerp(color, 0.6)
@@ -911,7 +1030,7 @@ function AbilityFx.zone(g: Vector3, radius: number, dur: number, color: Color3):
 		base.Transparency = 0.05 + 0.95 * (1 - math.clamp(age / 0.12, 0, 1))
 		local r = math.max(0.05, radius * k)
 		fill.Size = fill.MeshSize * Vector3.new(r, 1, r)
-		fill.CFrame = CFrame.new(g + Vector3.new(0, 0.14, 0))
+		fill.CFrame = cf * CFrame.new(0, 0.14, 0)
 		if dur - age < 0.25 then
 			-- last beat: the rim runs white
 			base.Color = color:Lerp(Color3.new(1, 1, 1), 1 - (dur - age) / 0.25)
@@ -938,7 +1057,7 @@ function AbilityFx.lane(a: Vector3, b: Vector3, width: number, dur: number, colo
 	if len < 1 then
 		return true
 	end
-	local cf = CFrame.lookAt(a, b)
+	local cf = groundFit(a, b - a, -width * 0.55, width * 0.55, 0, len)
 	local base = T.strip:Clone()
 	base.Color = color
 	base.Transparency = 1
@@ -1020,6 +1139,564 @@ function AbilityFx.blow(at: Vector3, color: Color3, size: number)
 			Debris:AddItem(d, 0.4)
 		end
 	end
+end
+
+---------------------------------------------------------------------------------------------------
+-- Monster moves. Each has its own shape of warning, so a fight never reads as one circle after
+-- another: a fan swept in front of the beast, an orb gathering in its jaws, a shadow growing where
+-- something will land, mist where it will step out, and a wall of wind you jump.
+local WHITE = Color3.new(1, 1, 1)
+local INK = Color3.fromRGB(14, 8, 20)
+
+local function groundAt(p: Vector3): Vector3?
+	return deps and deps.MobFx.groundBelow(p + Vector3.new(0, 3, 0))
+end
+
+-- Lays a flat ground marker onto uneven ground. Samples the ground on a grid over the marker's
+-- footprint (u across, v forward, in studs from `g`), fits a plane through the samples, tilts the
+-- marker to that plane (at most ~24 degrees) and lifts it just enough that no bump pokes through it
+-- (at most 1 stud, so it never floats). Without this, warnings on the Gale Spire's hills sank half
+-- out of sight. Returns the CFrame for the marker's origin at `g`, looking along `fwd`.
+local function groundFit(g: Vector3, fwd: Vector3, u0: number, u1: number, v0: number, v1: number): CFrame
+	local f = Vector3.new(fwd.X, 0, fwd.Z)
+	f = if f.Magnitude > 0.01 then f.Unit else Vector3.zAxis
+	local r = f:Cross(Vector3.yAxis) -- right, on the flat
+	local pts = {}
+	local N = 4
+	for i = 0, N do
+		for j = 0, N do
+			local u = u0 + (u1 - u0) * i / N
+			local v = v0 + (v1 - v0) * j / N
+			local hit = deps and deps.MobFx.groundBelow(g + r * u + f * v + Vector3.new(0, 4, 0))
+			if hit and math.abs(hit.Y - g.Y) < 8 then
+				table.insert(pts, { u, v, hit.Y - g.Y })
+			end
+		end
+	end
+	if #pts < 3 then
+		return CFrame.lookAt(g, g + f)
+	end
+	local mu, mv, my = 0, 0, 0
+	for _, q in pts do
+		mu += q[1]
+		mv += q[2]
+		my += q[3]
+	end
+	mu, mv, my = mu / #pts, mv / #pts, my / #pts
+	local suy, svy, suu, svv = 0, 0, 0, 0
+	for _, q in pts do
+		local du, dv, dy = q[1] - mu, q[2] - mv, q[3] - my
+		suy += du * dy
+		svy += dv * dy
+		suu += du * du
+		svv += dv * dv
+	end
+	local au = math.clamp(if suu > 0 then suy / suu else 0, -0.45, 0.45)
+	local av = math.clamp(if svv > 0 then svy / svv else 0, -0.45, 0.45)
+	local y0 = my - au * mu - av * mv -- the plane's height at the origin
+	local lift = 0
+	for _, q in pts do
+		lift = math.max(lift, q[3] - (y0 + au * q[1] + av * q[2]))
+	end
+	lift = math.min(lift, 1)
+	local rt = r + Vector3.yAxis * au
+	local ft = f + Vector3.yAxis * av
+	local up = rt:Cross(ft).Unit
+	local back = -(ft - up * ft:Dot(up)).Unit
+	return CFrame.fromMatrix(g + Vector3.new(0, y0 + lift, 0), up:Cross(back), up, back)
+end
+
+local function fanTpl(angle: number): MeshPart?
+	if angle <= 70 then
+		return T.fan60
+	elseif angle <= 90 then
+		return T.fan80
+	end
+	return T.fan100
+end
+
+-- the wind-up of a sweep or a quake: the fan shows at once, a brighter fill races out from the beast
+-- to the rim as the blow gathers, mist hangs low inside, and it runs white on the last beat
+function AbilityFx.fan(g: Vector3, dir: Vector3, radius: number, angle: number, dur: number, color: Color3): boolean
+	local tpl = fanTpl(angle)
+	if not tpl then
+		return false
+	end
+	local d = flat(dir)
+	d = if d.Magnitude > 0.01 then d.Unit else Vector3.zAxis
+	local half = math.sin(math.rad(math.min(angle, 180) / 2)) * radius
+	local cf = groundFit(g, d, -half, half, 0, radius) * CFrame.new(0, 0.12, 0)
+	local base = tpl:Clone()
+	base.Color = color
+	base.Transparency = 1
+	base.Size = base.MeshSize * Vector3.new(radius, 1, radius)
+	base.CFrame = cf
+	base.Parent = folder
+	local fill = tpl:Clone()
+	fill.Color = WHITE:Lerp(color, 0.7)
+	fill.Transparency = 0.55
+	fill.Parent = folder
+	mist((cf * CFrame.new(0, 0.5, -radius * 0.55)).Position, Vector3.new(radius * 0.8, 0.5, radius * 0.85), WHITE:Lerp(color, 0.45), dur, 3 + radius * 1.4)
+	run(function(age)
+		local k = math.clamp(age / dur, 0, 1)
+		-- see-through: the ground stays readable under the warning, only the rims really glow
+		base.Transparency = 0.35 + 0.65 * (1 - math.clamp(age / 0.1, 0, 1))
+		local r = math.max(0.05, radius * (1 - (1 - k) ^ 1.6))
+		fill.Size = fill.MeshSize * Vector3.new(r, 1, r)
+		fill.CFrame = cf * CFrame.new(0, 0.03, 0)
+		if dur - age < 0.22 then
+			base.Color = color:Lerp(WHITE, 1 - (dur - age) / 0.22)
+		end
+		return k < 1
+	end, function()
+		fill.Color, base.Color = WHITE, WHITE
+		for _, p in { base, fill } do
+			tween(p, 0.22, { Transparency = 1 })
+			Debris:AddItem(p, 0.25)
+		end
+	end)
+	return true
+end
+
+-- a loose, faceted chunk of stone (for rocks torn up, thrown or shattered); nil before the meshes load
+function AbilityFx.chunk(size: number, color: Color3?): MeshPart?
+	local tpl = spikes[rng:NextInteger(1, math.max(1, #spikes))]
+	if not tpl then
+		return nil
+	end
+	local c = tpl:Clone()
+	c.Size = c.MeshSize * Vector3.new(size * 0.55, size * 0.5, size * 0.55)
+	c.Color = (color or Color3.fromRGB(100, 94, 88)):Lerp(Color3.new(0, 0, 0), rng:NextNumber(0, 0.2))
+	c.Parent = folder
+	return c
+end
+
+-- a shadow on the ground that darkens and spreads as something falls toward it
+function AbilityFx.shadow(g: Vector3, radius: number, dur: number): boolean
+	if not T.blob then
+		return false
+	end
+	local s = T.blob:Clone()
+	s.Transparency = 1
+	s.Parent = folder
+	local cf = groundFit(g, Vector3.zAxis, -radius, radius, -radius, radius)
+	run(function(age)
+		local k = math.clamp(age / dur, 0, 1)
+		local r = radius * (0.3 + 0.75 * k ^ 0.8)
+		s.Size = s.MeshSize * Vector3.new(r, 1, r)
+		s.CFrame = cf * CFrame.new(0, 0.1, 0)
+		s.Transparency = 0.85 - 0.6 * k
+		return k < 1
+	end, function()
+		tween(s, 0.25, { Transparency = 1 })
+		Debris:AddItem(s, 0.3)
+	end)
+	return true
+end
+
+-- the Warden's slam: a wall of wind rolls out across the arena, tearing up dust where it passes
+function AbilityFx.wave(center: Vector3, reach: number, speed: number, color: Color3): boolean
+	if not T.wall then
+		return false
+	end
+	local outer = T.wall:Clone()
+	outer.Color = WHITE:Lerp(color, 0.35)
+	outer.Parent = folder
+	local inner = T.wall:Clone()
+	inner.Color = color
+	inner.Parent = folder
+	local dur = reach / speed
+	local lastDust = -1
+	flare(center + Vector3.new(0, 2, 0), color, 30, 3, 0.5)
+	groundWave(center, 1, 7, 0.35, color, 6)
+	smoke(center + Vector3.new(0, 0.8, 0), 14, 3, Color3.fromRGB(214, 220, 230), 22, Vector2.new(180, 12))
+	run(function(age)
+		local k = math.clamp(age / dur, 0, 1)
+		local r = math.max(0.6, speed * age)
+		outer.Size = outer.MeshSize * Vector3.new(r, 2.8, r)
+		outer.CFrame = CFrame.new(center + Vector3.new(0, 0.05, 0)) * CFrame.Angles(0, age * 1.4, 0)
+		outer.Transparency = 0.05 + 0.95 * math.clamp((k - 0.7) / 0.3, 0, 1)
+		local r2 = math.max(0.4, r - 1.4)
+		inner.Size = inner.MeshSize * Vector3.new(r2, 1.7, r2)
+		inner.CFrame = CFrame.new(center + Vector3.new(0, 0.05, 0)) * CFrame.Angles(0, -age * 2.2, 0)
+		inner.Transparency = 0.3 + 0.7 * k
+		if age - lastDust > 0.08 and near(center, 160) then
+			lastDust = age
+			for _ = 1, count(4) do
+				local a = rng:NextNumber(0, math.pi * 2)
+				local p = center + Vector3.new(math.cos(a) * r, 0.7, math.sin(a) * r)
+				smoke(p, 1, 1.6, Color3.fromRGB(220, 224, 232), 4, Vector2.new(40, 40))
+			end
+		end
+		return k < 1
+	end, function()
+		outer:Destroy()
+		inner:Destroy()
+	end)
+	return true
+end
+
+-- one claw crescent laid across the fan: a dark ink copy sits just under the bright one, so the cut
+-- reads crisply against pale ground and bright sky alike
+local function crescentAt(cf: CFrame, radius: number, color: Color3, delay: number, life: number)
+	task.delay(delay, function()
+		local ink = T.crescent:Clone()
+		ink.Material = Enum.Material.SmoothPlastic
+		ink.Color = INK
+		ink.Parent = folder
+		local hot = T.crescent:Clone()
+		hot.Color = WHITE:Lerp(color, 0.35)
+		hot.Parent = folder
+		run(function(age)
+			local k = math.clamp(age / life, 0, 1)
+			local grow = 0.75 + 0.3 * (1 - (1 - k) ^ 3)
+			local r = radius * grow
+			hot.Size = hot.MeshSize * Vector3.new(r, 1, r)
+			hot.CFrame = cf
+			ink.Size = ink.MeshSize * Vector3.new(r * 1.05, 1, r * 1.05)
+			ink.CFrame = cf * CFrame.new(0, -0.06, 0)
+			hot.Transparency = k ^ 1.5
+			ink.Transparency = 0.25 + 0.75 * k ^ 1.2
+			return k < 1
+		end, function()
+			hot:Destroy()
+			ink:Destroy()
+		end)
+	end)
+end
+
+-- a claw rake: three crescents raked across the fan one after another, sparks and torn mist
+function AbilityFx.claw(g: Vector3, dir: Vector3, radius: number, color: Color3): boolean
+	if not T.crescent then
+		return false
+	end
+	local d = flat(dir)
+	d = if d.Magnitude > 0.01 then d.Unit else Vector3.zAxis
+	local at = g + Vector3.new(0, 1.6, 0)
+	local base = CFrame.lookAt(at, at + d)
+	for i = -1, 1 do
+		local cf = base * CFrame.new(i * 0.55, i * 0.25, 0) * CFrame.Angles(0, 0, math.rad(-24 + i * 6))
+		crescentAt(cf, radius * (0.9 + 0.06 * i), color, (i + 1) * 0.035, 0.28)
+	end
+	local hitAt = (base * CFrame.new(0, -0.6, -radius * 0.7)).Position
+	sparks(hitAt, 10, color, 22, Vector2.new(50, 30))
+	smoke(hitAt, 4, 1.4, WHITE:Lerp(color, 0.4), 8, Vector2.new(60, 20))
+	flare(hitAt, color, 10, 2, 0.2)
+	return true
+end
+
+-- a quake: rows of stone spikes burst up through the fan, front to back, with dust and glowing chips
+function AbilityFx.quake(g: Vector3, dir: Vector3, radius: number, angle: number, color: Color3): boolean
+	if #spikes == 0 then
+		return false
+	end
+	local d = flat(dir)
+	d = if d.Magnitude > 0.01 then d.Unit else Vector3.zAxis
+	local half = math.rad(angle / 2)
+	local rows = math.max(3, math.floor(radius / 2.2))
+	local stone = Color3.fromRGB(104, 96, 90)
+	for i = 1, rows do
+		local dist = radius * (i - 0.4) / rows
+		task.delay(dist / 42, function()
+			local width = 2 * dist * math.sin(half)
+			local n = math.max(1, math.floor(width / 2.3))
+			for j = 1, n do
+				local a = (if n == 1 then 0 else (j - 1) / (n - 1) * 2 - 1) * half * 0.85 + rng:NextNumber(-0.08, 0.08)
+				local dirA = CFrame.Angles(0, -a, 0):VectorToWorldSpace(d)
+				local p = groundAt(g + dirA * (dist + rng:NextNumber(-0.6, 0.6)))
+				if p then
+					local h = (2.6 - 1.2 * i / rows) * rng:NextNumber(0.8, 1.2)
+					spikeAt(p, h, rng:NextNumber(0.7, 1.05), dirA, rng:NextNumber(0.2, 0.45), stone, 0.09, 0.55 + 0.2 * (1 - i / rows))
+				end
+			end
+			local mid = groundAt(g + d * dist)
+			if mid then
+				smoke(mid + Vector3.new(0, 0.8, 0), 3, 2, Color3.fromRGB(176, 164, 150), 9, Vector2.new(80, 30))
+				if i % 2 == 1 then
+					chips(mid + Vector3.new(0, 0.5, 0), 4, stone, 18, 1.4)
+					sparks(mid + Vector3.new(0, 0.5, 0), 5, color, 20, Vector2.new(60, 60))
+				end
+			end
+		end)
+	end
+	flare(g + d * 3 + Vector3.new(0, 1.5, 0), color, 16, 2.5, 0.4)
+	return true
+end
+
+-- an orb of mist gathering in a monster's jaws through its wind-up
+function AbilityFx.charge(m: Model, dur: number, color: Color3)
+	local root = m.PrimaryPart
+	if not root then
+		return
+	end
+	local scale = m:GetScale()
+	local core = part({ Shape = Enum.PartType.Ball, Material = Enum.Material.Neon, Color = WHITE, Size = Vector3.one * 0.1 })
+	local shell = part({ Shape = Enum.PartType.Ball, Material = Enum.Material.ForceField, Color = color, Size = Vector3.one * 0.2 })
+	local pe = Instance.new("ParticleEmitter")
+	pe.Texture = FxTextures.uri("spark_flipbook")
+	pe.FlipbookLayout = Enum.ParticleFlipbookLayout.Grid4x4
+	pe.FlipbookMode = Enum.ParticleFlipbookMode.OneShot
+	pe.Color = ColorSequence.new(WHITE, color)
+	pe.LightEmission = 1
+	pe.Shape = Enum.ParticleEmitterShape.Sphere
+	pe.ShapeInOut = Enum.ParticleEmitterShapeInOut.Inward
+	pe.ShapeStyle = Enum.ParticleEmitterShapeStyle.Surface
+	pe.Size = seq(0.35, 0.05)
+	pe.Lifetime = NumberRange.new(0.18, 0.26)
+	pe.Speed = NumberRange.new(9, 12)
+	pe.Rate = 70 * quality()
+	pe.Orientation = Enum.ParticleOrientation.VelocityParallel
+	pe.Parent = shell
+	run(function(age)
+		if not root.Parent then
+			return false
+		end
+		local k = math.clamp(age / dur, 0, 1)
+		local at = (root.CFrame * CFrame.new(0, 0.3 * scale, -1.4 * scale)).Position
+		core.Size = Vector3.one * (0.15 + 0.55 * k) * scale
+		shell.Size = Vector3.one * (0.4 + 1.1 * k) * scale
+		core.CFrame = CFrame.new(at)
+		shell.CFrame = CFrame.new(at) * CFrame.Angles(age * 3, age * 5, 0)
+		return k < 1
+	end, function()
+		core:Destroy()
+		shell:Destroy()
+	end)
+end
+
+-- a bolt of mist in flight: a white-hot core in a swirling shell, trailing mist and light
+local shots: { [number]: any } = {}
+function AbilityFx.shot(id: number, from: Vector3, dir: Vector3, speed: number, dist: number, color: Color3)
+	local core = part({ Shape = Enum.PartType.Ball, Material = Enum.Material.Neon, Color = WHITE, Size = Vector3.one * 0.7, Position = from })
+	local glow = part({ Shape = Enum.PartType.Ball, Material = Enum.Material.Neon, Color = color, Transparency = 0.55, Size = Vector3.one * 1.25, Position = from })
+	local shell = part({ Shape = Enum.PartType.Ball, Material = Enum.Material.ForceField, Color = color, Size = Vector3.one * 1.9, Position = from })
+	local a0, a1 = Instance.new("Attachment"), Instance.new("Attachment")
+	a0.Position, a1.Position = Vector3.new(0, 0.45, 0), Vector3.new(0, -0.45, 0)
+	a0.Parent, a1.Parent = core, core
+	local tr = Instance.new("Trail")
+	tr.Attachment0, tr.Attachment1 = a0, a1
+	tr.Lifetime = 0.22
+	tr.LightEmission = 1
+	tr.FaceCamera = true
+	tr.Color = ColorSequence.new(WHITE, color)
+	tr.Transparency = NumberSequence.new(0.1, 1)
+	tr.WidthScale = NumberSequence.new(1, 0.1)
+	tr.Parent = core
+	local pe = Instance.new("ParticleEmitter")
+	pe.Texture = FxTextures.uri("smoke_flipbook")
+	pe.FlipbookLayout = Enum.ParticleFlipbookLayout.Grid4x4
+	pe.FlipbookMode = Enum.ParticleFlipbookMode.OneShot
+	pe.Color = ColorSequence.new(WHITE:Lerp(color, 0.5))
+	pe.LightEmission = 0.4
+	pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.7), NumberSequenceKeypoint.new(1, 1.8) })
+	pe.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.4), NumberSequenceKeypoint.new(1, 1) })
+	pe.Lifetime = NumberRange.new(0.35, 0.5)
+	pe.Speed = NumberRange.new(0.5, 1.5)
+	pe.Rotation = NumberRange.new(0, 360)
+	pe.RotSpeed = NumberRange.new(-90, 90)
+	pe.Rate = 45 * quality()
+	pe.Parent = core
+	local light = Instance.new("PointLight")
+	light.Color, light.Range, light.Brightness = color, 10, 2.2
+	light.Parent = core
+	local st = { done = false, at = nil }
+	shots[id] = st
+	run(function(age)
+		if st.done then
+			return false
+		end
+		local dd = math.min(speed * age, dist)
+		local p = from + dir * dd
+		local cf = CFrame.lookAt(p, p + dir)
+		core.CFrame = cf
+		glow.CFrame = cf
+		shell.CFrame = cf * CFrame.Angles(0, 0, age * 9)
+		return dd < dist
+	end, function()
+		shots[id] = nil
+		local at = st.at or core.Position
+		AbilityFx.blow(at, color, 0.8)
+		glow:Destroy()
+		shell:Destroy()
+		pe.Enabled = false
+		core.Transparency = 1
+		light.Enabled = false
+		Debris:AddItem(core, 0.6)
+	end)
+end
+function AbilityFx.shotEnd(id: number, at: Vector3)
+	local st = shots[id]
+	if st then
+		st.done, st.at = true, at
+	end
+end
+
+-- the Stormhorn tears a boulder out of the ground and heaves it overhead; it stays held until thrown
+local held: { [Model]: Model } = {}
+local function makeBoulder(at: Vector3, size: number): Model
+	local m = Instance.new("Model")
+	m.Name = "Boulder"
+	local core = part({ Shape = Enum.PartType.Ball, Material = Enum.Material.Slate, Color = Color3.fromRGB(92, 86, 82), Size = Vector3.one * size, CFrame = CFrame.new(at) })
+	core.Parent = m
+	m.PrimaryPart = core
+	-- jagged faces pushed out of the core, so it reads as rough rock, not a ball
+	for i = 1, 6 do
+		local tpl = spikes[(i - 1) % #spikes + 1]
+		if tpl then
+			local s = tpl:Clone()
+			s.Color = Color3.fromRGB(110, 102, 96):Lerp(Color3.new(0, 0, 0), rng:NextNumber(0, 0.25))
+			s.Size = s.MeshSize * Vector3.new(size * 0.42, size * 0.48, size * 0.42)
+			local out = rng:NextUnitVector()
+			s.CFrame = CFrame.lookAt(at, at + out) * CFrame.Angles(-math.pi / 2, 0, 0) * CFrame.new(0, size * 0.12, 0)
+			s.Parent = m
+		end
+	end
+	-- glowing seams where the rock tore loose
+	local seam = part({ Shape = Enum.PartType.Ball, Material = Enum.Material.Neon, Color = Color3.fromRGB(255, 120, 50), Transparency = 0.55, Size = Vector3.one * size * 0.92, CFrame = CFrame.new(at) })
+	seam.Parent = m
+	m.Parent = folder
+	return m
+end
+function AbilityFx.hoist(mob: Model, dur: number)
+	local root = mob.PrimaryPart
+	if not root or #spikes == 0 then
+		return
+	end
+	local scale = mob:GetScale()
+	local g = groundAt((root.CFrame * CFrame.new(0, 0, -3 * scale)).Position) or root.Position
+	local rock = makeBoulder(g, 2.6 * scale)
+	held[mob] = rock
+	chips(g + Vector3.new(0, 0.4, 0), 8, Color3.fromRGB(110, 100, 92), 16, 1.6)
+	smoke(g + Vector3.new(0, 0.6, 0), 6, 2.2, Color3.fromRGB(170, 160, 148), 8, Vector2.new(180, 20))
+	run(function(age)
+		if not root.Parent or held[mob] ~= rock then
+			return false
+		end
+		local k = math.clamp(age / (dur * 0.7), 0, 1)
+		local e = 1 - (1 - k) ^ 3
+		local top = (root.CFrame * CFrame.new(0, 4.5 * scale, 0.3 * scale)).Position
+		local p = g:Lerp(top, e)
+		rock:PivotTo(CFrame.new(p) * CFrame.Angles(age * 1.2, age * 0.7, 0))
+		return age < dur + 0.5
+	end, function()
+		if held[mob] == rock then
+			held[mob] = nil
+			rock:Destroy()
+		end
+	end)
+end
+
+-- the throw: the boulder arcs to its mark while its shadow spreads there; it lands in a burst of rock
+function AbilityFx.lob(mob: Model, from: Vector3, to: Vector3, flight: number, radius: number, color: Color3)
+	local rock = held[mob]
+	held[mob] = nil
+	if not rock and #spikes > 0 then
+		rock = makeBoulder(from, 2.6)
+	end
+	if not rock then
+		return
+	end
+	AbilityFx.shadow(to, radius, flight)
+	local lift = 8 + (to - from).Magnitude * 0.3
+	local spin = rng:NextUnitVector()
+	run(function(age)
+		local k = math.clamp(age / flight, 0, 1)
+		local p = from:Lerp(to + Vector3.new(0, 1.2, 0), k) + Vector3.new(0, lift * 4 * k * (1 - k), 0)
+		rock:PivotTo(CFrame.new(p) * CFrame.fromAxisAngle(spin, age * 7))
+		return k < 1
+	end, function()
+		rock:Destroy()
+		AbilityFx.blow(to + Vector3.new(0, 1, 0), color, 1.5)
+		chips(to + Vector3.new(0, 0.8, 0), 16, Color3.fromRGB(104, 96, 90), 26, 1.2)
+		smoke(to + Vector3.new(0, 1, 0), 10, 3, Color3.fromRGB(170, 160, 148), 18, Vector2.new(180, 15))
+		for i = 1, count(7) do
+			local a = i / 7 * math.pi * 2 + rng:NextNumber(-0.3, 0.3)
+			local out = Vector3.new(math.cos(a), 0, math.sin(a))
+			local p = groundAt(to + out * radius * rng:NextNumber(0.4, 0.75))
+			if p then
+				spikeAt(p, rng:NextNumber(1.2, 2.2), rng:NextNumber(0.6, 0.9), out, rng:NextNumber(0.4, 0.7), Color3.fromRGB(100, 92, 86), 0.08, 0.6)
+			end
+		end
+		groundWave(to, 1, radius * 1.1, 0.3, color, 5)
+	end)
+end
+
+-- a Mistling fades into mist; where it will step out, a swirl of mist and a dark mark gather
+local function fadeModel(m: Model, from: number, to: number, dur: number)
+	local parts = {}
+	for _, d in m:GetDescendants() do
+		if d:IsA("BasePart") then
+			table.insert(parts, d)
+		end
+	end
+	run(function(age)
+		local k = math.clamp(age / math.max(dur, 0.01), 0, 1)
+		local v = from + (to - from) * k
+		for _, p in parts do
+			if p.Parent then
+				p.LocalTransparencyModifier = v
+			end
+		end
+		return k < 1
+	end)
+end
+function AbilityFx.blinkOut(m: Model, dur: number, dest: Vector3, color: Color3)
+	local root = m.PrimaryPart
+	if root then
+		smoke(root.Position, 8, 2, WHITE:Lerp(color, 0.4), 6, Vector2.new(180, 180))
+		sparks(root.Position, 8, color, 14)
+	end
+	fadeModel(m, 0, 1, dur * 0.6)
+	AbilityFx.shadow(dest, 2.6, dur)
+	mist(dest + Vector3.new(0, 1.4, 0), Vector3.new(2.4, 2.4, 2.4), WHITE:Lerp(color, 0.5), dur, 22)
+	task.delay(dur * 0.4, function()
+		sparks(dest + Vector3.new(0, 1.2, 0), 6, color, 10)
+	end)
+end
+function AbilityFx.blinkIn(m: Model, at: Vector3, color: Color3)
+	smoke(at + Vector3.new(0, 1.2, 0), 10, 2.2, WHITE:Lerp(color, 0.4), 10, Vector2.new(180, 60))
+	sparks(at + Vector3.new(0, 1.2, 0), 12, color, 20)
+	flare(at + Vector3.new(0, 1.5, 0), color, 12, 2.5, 0.3)
+	task.delay(0.05, function()
+		fadeModel(m, 1, 0, 0.12)
+	end)
+end
+
+-- a storm shard plunging out of the sky into its mark, bursting into crystal
+function AbilityFx.shardFall(g: Vector3, radius: number, color: Color3): boolean
+	if #spikes == 0 then
+		return false
+	end
+	local s = spikes[rng:NextInteger(1, #spikes)]:Clone()
+	s.Material = Enum.Material.Glass
+	s.Color = color
+	s.Transparency = 0.15
+	s.Size = s.MeshSize * Vector3.new(1.1, 6, 1.1)
+	s.Parent = folder
+	local tilt = CFrame.Angles(math.pi, rng:NextNumber(0, 6), 0) -- point first
+	run(function(age)
+		local k = math.clamp(age / 0.2, 0, 1)
+		s.CFrame = CFrame.new(g + Vector3.new(0, 40 * (1 - k) + 5.5, 0)) * tilt
+		return k < 1
+	end, function()
+		tween(s, 0.5, { Transparency = 1 }, nil, nil, 0.3)
+		Debris:AddItem(s, 0.85)
+		AbilityFx.blow(g + Vector3.new(0, 1, 0), color, 1.2)
+		for i = 1, count(6) do
+			local a = i / 6 * math.pi * 2 + rng:NextNumber(-0.3, 0.3)
+			local out = Vector3.new(math.cos(a), 0, math.sin(a))
+			local p = groundAt(g + out * radius * rng:NextNumber(0.3, 0.7))
+			if p then
+				local c = spikeAt(p, rng:NextNumber(1.4, 2.6), rng:NextNumber(0.5, 0.8), out, rng:NextNumber(0.3, 0.6), color, 0.07, 0.5)
+				if c then
+					c.Material = Enum.Material.Glass
+					c.Transparency = 0.15
+				end
+			end
+		end
+		chips(g + Vector3.new(0, 0.6, 0), 10, color, 22, 1.2)
+	end)
+	return true
 end
 
 return AbilityFx

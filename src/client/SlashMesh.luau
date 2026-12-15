@@ -24,7 +24,8 @@ local SlashMesh = {}
 local COLS = 28 -- samples along the cut
 local ROWS = 3 -- inner edge, middle, outer edge
 local BOUND = 14 -- half size of the fixed bounding box (studs): keeps MeshSize constant
-local POOL = 8
+local POOL = 14 -- each cut uses two: the bright smear and its ink rim
+local INK = Color3.fromRGB(16, 10, 24)
 
 type Smear = {
 	em: EditableMesh,
@@ -299,6 +300,7 @@ type Trail = {
 	inner: number,
 	ending: number?,
 	life: number,
+	ink: Trail?,
 }
 local live: { [any]: Trail } = {}
 
@@ -373,6 +375,9 @@ function SlashMesh.start(key: any, tip: Attachment, base: Attachment, color: Col
 		live[key] = nil
 		old.ending = old.ending or os.clock()
 		live[old] = old
+		if old.ink then
+			old.ink.ending = old.ink.ending or os.clock()
+		end
 	end
 	if not ready then
 		return false
@@ -384,6 +389,8 @@ function SlashMesh.start(key: any, tip: Attachment, base: Attachment, color: Col
 	hide(s)
 	local origin = CFrame.new(base.WorldPosition)
 	s.mp.CFrame = origin
+	s.mp.Material = Enum.Material.Neon
+	s.mp.Transparency = 0.02
 	s.mp.Color = Color3.new(1, 1, 1):Lerp(color, 0.35)
 	s.mp.Parent = folder
 	local sc = scale or 1
@@ -394,6 +401,25 @@ function SlashMesh.start(key: any, tip: Attachment, base: Attachment, color: Col
 	}
 	live[key] = t
 	sampleTrail(t)
+	-- the ink rim: a thin, near-black band riding just outside the bright edge, like the dry edge of
+	-- a brush stroke. It outlasts the glow a little, so each cut leaves a dark afterimage that sits
+	-- the white into the scene instead of floating on it.
+	local s2 = take()
+	if s2 then
+		hide(s2)
+		s2.mp.CFrame = origin
+		s2.mp.Material = Enum.Material.SmoothPlastic
+		s2.mp.Color = INK
+		s2.mp.Transparency = 0.1
+		s2.mp.Parent = folder
+		local ink: Trail = {
+			s = s2, tip = tip, base = base, origin = origin, hist = {},
+			reach = t.reach + 0.1 * sc, inner = t.reach - 0.04 * sc, life = 0.3,
+		}
+		t.ink = ink
+		live[ink] = ink
+		sampleTrail(ink)
+	end
 	return true
 end
 
@@ -402,6 +428,9 @@ function SlashMesh.stop(key: any)
 	local t = live[key]
 	if t and not t.ending then
 		t.ending = os.clock()
+		if t.ink and not t.ink.ending then
+			t.ink.ending = os.clock()
+		end
 	end
 end
 
@@ -434,9 +463,14 @@ function SlashMesh.crescent(cf: CFrame, radius: number, color: Color3, dur: numb
 	local layers = {
 		{ part = glow:Clone(), color = Color3.new(1, 1, 1):Lerp(color, 0.75), r = radius, lead = 0, life = dur },
 		{ part = core:Clone(), color = Color3.new(1, 1, 1), r = radius * 1.02, lead = 0.06, life = dur * 0.8 },
+		-- a dark ink copy just behind and a touch larger: a crisp black edge round the light
+		{ part = glow:Clone(), color = INK, r = radius * 1.06, lead = -0.08, life = dur * 1.1, ink = true },
 	}
 	for _, l in layers do
 		l.part.Color = l.color
+		if l.ink then
+			l.part.Material = Enum.Material.SmoothPlastic
+		end
 		l.part.Parent = folder
 	end
 	local t0 = os.clock()
@@ -452,7 +486,7 @@ function SlashMesh.crescent(cf: CFrame, radius: number, color: Color3, dur: numb
 			-- the template is a unit arc: scale it by the part's size against the mesh's own size
 			m.Size = m.MeshSize * grow
 			m.CFrame = cf * CFrame.new(0, 0, -travel * e - l.lead)
-			m.Transparency = 0.02 + 0.98 * k ^ 1.4
+			m.Transparency = if l.ink then 0.3 + 0.7 * k ^ 1.2 else 0.02 + 0.98 * k ^ 1.4
 			if k < 1 then
 				alive = true
 			end

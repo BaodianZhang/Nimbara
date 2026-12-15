@@ -122,7 +122,21 @@ local function weaponOf(player: Player): string?
 	if w ~= "" and (data.inv[w] or 0) > 0 then
 		return w
 	end
-	return nil
+	-- never empty-handed: the equipped blade is gone (sold, traded, unequipped), so take up the best
+	-- blade still in the bag, and if there's none at all, a fresh Cloudstone Blade
+	local best, bestTier = nil, -1
+	for id, n in data.inv do
+		local def = Config.Items[id]
+		if n > 0 and def and def.weapon and (def.tier or 0) > bestTier then
+			best, bestTier = id, def.tier or 0
+		end
+	end
+	if not best then
+		best = "StoneBlade"
+		data.inv.StoneBlade = 1
+	end
+	data.gear.weapon = best
+	return best
 end
 
 local function applyHealth(player: Player)
@@ -237,6 +251,9 @@ function Combat.equip(player: Player, id)
 		return false, "You don't have one"
 	end
 	local slot = if def.weapon then "weapon" elseif def.tool then def.tool else "armor"
+	if def.weapon and data.gear.weapon == id then
+		return false, "Your blade stays with you - equip another one to swap"
+	end
 	data.gear[slot] = if data.gear[slot] == id then "" else id
 	applyHealth(player)
 	updateHeldWeapon(player)
@@ -844,6 +861,185 @@ local function turnToward(from: Vector3, to: Vector3, maxAng: number): Vector3
 	return Vector3.new(math.cos(a), 0, math.sin(a))
 end
 
+---------------------------------------------------------------------------------------------------
+-- Monster moves. A monster with a move set (Config.Enemies[kind].moves) picks what to do from how far
+-- off its prey is, so a fight mixes close blows, shots from range and surprises, and each has its own
+-- tell: a fan swept in front of it, an orb gathering in its jaws, mist where it will reappear, a
+-- boulder held overhead whose shadow marks where it lands.
+local shotId = 0
+local shotParams = RaycastParams.new()
+shotParams.FilterType = Enum.RaycastFilterType.Exclude
+
+local function inCone(pos: Vector3, origin: Vector3, dir: Vector3, radius: number, half: number): boolean
+	local d = flat(pos - origin)
+	if d.Magnitude > radius then
+		return false
+	end
+	return d.Magnitude < 1.5 or d.Unit:Dot(dir) >= math.cos(half)
+end
+
+local function moveRadius(e, m): number
+	return m.radius * (0.7 + 0.3 * e.scale)
+end
+
+-- weighs up what it can do from here; far off it may also just keep closing in
+local function pickMove(e, dist: number): string?
+	local choices, total = {}, 0
+	local melee = false
+	for id, m in e.def.moves do
+		if dist >= (m.min or 0) and dist <= (m.max or e.def.range + 0.5) then
+			local w = (m.weight or 1) * (if e.lastMove == id then 0.35 else 1)
+			table.insert(choices, { id, w })
+			total += w
+			if not m.min then
+				melee = true
+			end
+		end
+	end
+	if not melee then
+		table.insert(choices, { false, 2.2 }) -- keep coming
+		total += 2.2
+	end
+	local r = rng:NextNumber() * total
+	for _, c in choices do
+		r -= c[2]
+		if r <= 0 then
+			return c[1] or nil
+		end
+	end
+	return nil
+end
+
+local function startMove(e, id: string, targetRoot: BasePart, now: number, windup: number?)
+	local m = e.def.moves[id]
+	local to = flat(targetRoot.Position - e.pos)
+	local dir = if to.Magnitude > 0.1 then to.Unit else Vector3.zAxis
+	local dur = windup or m.windup
+	e.move, e.moveDir, e.moveFrom = id, dir, e.pos
+	e.windup, e.windupDur, e.lastMove = now, dur, id
+	e.nextAttack = now + e.def.cooldown * (e.cooldownMult or 1)
+	mobTurn[e.target] = now + CC.PackSpacing
+	Remotes.Combat:FireAllClients("windup", e.model, dur)
+	if m.angle then
+		Remotes.Combat:FireAllClients("mobTell", e.model, "fan", dur, ground(e.pos), dir, moveRadius(e, m), m.angle)
+	elseif id == "blink" then
+		-- it will come out of the mist beside or behind its prey
+		local back = -dir
+		local turn = (if rng:NextNumber() < 0.5 then 1 else -1) * rng:NextNumber(1.9, 2.7)
+		local dest = targetRoot.Position + CFrame.Angles(0, turn, 0):VectorToWorldSpace(back) * 4.5
+		if not inZone(dest, e.zone) or inSafe(dest) then
+			dest = targetRoot.Position + back * 4.5
+		end
+		e.blinkTo = dest
+		Remotes.Combat:FireAllClients("mobTell", e.model, "blink", dur, ground(dest))
+	else
+		Remotes.Combat:FireAllClients("mobTell", e.model, id, dur)
+	end
+end
+
+local function releaseMove(e, targetRoot: BasePart?, now: number)
+	local id = e.move
+	local m = e.def.moves[id]
+	e.move, e.windupDur = nil, nil
+	local dmg = math.floor(e.damage * (m.damage or 1) + 0.5)
+	if m.angle then
+		-- a rake or a quake: everyone inside the fan is struck (a quake travels, so it lands a beat
+		-- later the further out you stand)
+		local origin, dir = e.moveFrom, e.moveDir
+		local radius = moveRadius(e, m)
+		local half = math.rad(m.angle / 2)
+		Remotes.Combat:FireAllClients("strike", e.model, ground(origin + dir * radius * 0.55), id, dir, radius, m.angle)
+		for _, p in Players:GetPlayers() do
+			local r = aliveRoot(p)
+			if r and math.abs(r.Position.Y - origin.Y) < 9 and inCone(r.Position, origin, dir, radius + 0.6, half) then
+				local delay = if id == "quake" then flat(r.Position - origin).Magnitude / 42 else 0
+				task.delay(delay, function()
+					local r2 = aliveRoot(p)
+					if r2 and inCone(r2.Position, origin, dir, radius + 0.6, half) then
+						hurtPlayer(p, dmg, origin)
+					end
+				end)
+			end
+		end
+	elseif id == "bolt" and targetRoot then
+		-- a bolt of mist spat at where its prey stands now: step aside and it flies past
+		local from = e.pos + Vector3.new(0, 0.4 * e.scale, 0) + e.moveDir * 1.2 * e.scale
+		local dir = targetRoot.Position - from
+		dir = if dir.Magnitude > 0.1 then dir.Unit else e.moveDir
+		shotId += 1
+		local sid = shotId
+		Remotes.Combat:FireAllClients("strike", e.model, targetRoot.Position, "bolt")
+		Remotes.Combat:FireAllClients("mobShot", sid, from, dir, m.speed, m.dist, e.kind)
+		local ignore = { enemyFolder }
+		for _, pl in Players:GetPlayers() do
+			if pl.Character then
+				table.insert(ignore, pl.Character)
+			end
+		end
+		shotParams.FilterDescendantsInstances = ignore
+		task.spawn(function()
+			local t0 = os.clock()
+			local prev = from
+			while true do
+				task.wait()
+				local travelled = math.min(m.speed * (os.clock() - t0), m.dist)
+				local pos = from + dir * travelled
+				for _, pl in Players:GetPlayers() do
+					local r = aliveRoot(pl)
+					if r and segDist(r.Position, prev, pos) <= 2.1 and math.abs(r.Position.Y - pos.Y) < 4.5 then
+						hurtPlayer(pl, dmg, pos)
+						Remotes.Combat:FireAllClients("shotEnd", sid, pos)
+						return
+					end
+				end
+				local wall = workspace:Raycast(prev, pos - prev, shotParams)
+				if wall then
+					Remotes.Combat:FireAllClients("shotEnd", sid, wall.Position)
+					return
+				end
+				if travelled >= m.dist then
+					Remotes.Combat:FireAllClients("shotEnd", sid, pos)
+					return
+				end
+				prev = pos
+			end
+		end)
+	elseif id == "blink" and e.blinkTo then
+		-- out of the mist beside its prey, and straight into a quick rake
+		local to = e.blinkTo
+		e.blinkTo = nil
+		e.pos = Vector3.new(to.X, floatHeight(to, e.hover), to.Z)
+		e.vel = Vector3.zero
+		Remotes.Combat:FireAllClients("mobTell", e.model, "appear", 0, ground(e.pos))
+		if targetRoot and e.def.moves.rake then
+			startMove(e, "rake", targetRoot, now, 0.38)
+			mobTurn[e.target] = now + 0.38 -- the follow-up belongs to the same turn
+			e.lastMove = "blink"
+		end
+		return
+	elseif id == "boulder" and targetRoot then
+		-- hurled in a high arc at where its prey stands, leading a little if they're running
+		local from = e.pos + Vector3.new(0, 4.5 * e.scale, 0)
+		local vel = flat(targetRoot.AssemblyLinearVelocity)
+		local to = ground(targetRoot.Position + vel * math.min(0.35, m.flight * 0.35))
+		local radius = m.radius
+		Remotes.Combat:FireAllClients("strike", e.model, to, "boulder")
+		Remotes.Combat:FireAllClients("mobLob", e.model, from, to, m.flight, radius)
+		task.delay(m.flight, function()
+			for _, pl in Players:GetPlayers() do
+				local r = aliveRoot(pl)
+				if r and flat(r.Position - to).Magnitude <= radius and math.abs(r.Position.Y - to.Y) < 9 then
+					hurtPlayer(pl, dmg, to)
+				end
+			end
+		end)
+	end
+	e.backoffUntil = now + rng:NextNumber(0.5, 0.9)
+	if rng:NextNumber() < 0.5 then
+		e.orbit = -e.orbit
+	end
+end
+
 local function stepMob(e, dt: number, now: number)
 	local def = e.def
 	if def.dummy then
@@ -864,6 +1060,7 @@ local function stepMob(e, dt: number, now: number)
 			e.lane = nil
 		end
 		e.windup, e.chargeTo, e.slamAt, e.stompAt = nil, nil, nil, nil
+		e.move, e.windupDur, e.blinkTo = nil, nil, nil
 		return
 	end
 	if stepStomp(e, now) then
@@ -938,7 +1135,22 @@ local function stepMob(e, dt: number, now: number)
 		end
 		-- wind up (flash and rear back), then lunge: a clear tell that can be dodged
 		-- a pack takes turns: attacks on the same player are spaced out, so a crowd stays readable
-		if not e.windup and to.Magnitude <= def.range + 0.5 and now >= e.nextAttack and now >= (mobTurn[e.target] or 0) then
+		if def.moves and not e.windup and now >= e.nextAttack and now >= (mobTurn[e.target] or 0) and now >= (e.moveRollAt or 0) then
+			local id = pickMove(e, to.Magnitude)
+			if id then
+				startMove(e, id, targetRoot, now)
+			else
+				e.moveRollAt = now + 0.5
+			end
+		elseif e.windup and e.move then
+			-- planted through the wind-up, so the tell on the ground stays true
+			goal = nil
+			if now - e.windup >= e.windupDur then
+				e.windup = nil
+				e.lunge = now
+				releaseMove(e, targetRoot, now)
+			end
+		elseif not def.moves and not e.windup and to.Magnitude <= def.range + 0.5 and now >= e.nextAttack and now >= (mobTurn[e.target] or 0) then
 			e.windup = now
 			e.nextAttack = now + def.cooldown * (e.cooldownMult or 1)
 			mobTurn[e.target] = now + CC.PackSpacing
@@ -1023,6 +1235,12 @@ local function stepMob(e, dt: number, now: number)
 			-- lost its prey mid wind-up: stand down
 			e.lane:Destroy()
 			e.lane, e.windup, e.chargeTo = nil, nil, nil
+		end
+		if e.move then
+			if e.move == "blink" then
+				Remotes.Combat:FireAllClients("mobTell", e.model, "appear", 0, ground(e.pos))
+			end
+			e.move, e.windup, e.windupDur, e.blinkTo = nil, nil, nil, nil
 		end
 	end
 	if def.charge and e.windup then
@@ -1523,7 +1741,6 @@ local function stepBoss(b, dt: number, now: number)
 	if not b.action and now >= b.nextSlam then
 		b.action, b.actionAt = "slamRise", now
 		b.slamAt = flat(b.pos) + Vector3.new(0, RAID_CENTER.Y, 0)
-		telegraphAt(b.slamAt, R.SlamRadius, R.SlamTelegraph)
 		Remotes.Combat:FireAllClients("bossAct", b.model, "slam", R.SlamTelegraph)
 	elseif b.action == "slamRise" and now - b.actionAt >= R.SlamTelegraph then
 		b.action, b.actionAt = "slamDown", now
@@ -1531,13 +1748,43 @@ local function stepBoss(b, dt: number, now: number)
 		b.action = "recover"
 		b.actionAt = now
 		b.nextSlam = now + R.SlamEvery * pace
-		Remotes.Combat:FireAllClients("shock", ground(b.slamAt), R.SlamRadius, "boss")
+		-- the fists land: a crushing blow right under it, and a wall of wind rolls outwards across
+		-- the arena. Jump it or dodge through it; anyone standing on the ground as it passes is hit.
+		local at = ground(b.slamAt)
+		Remotes.Combat:FireAllClients("shock", at, 6, "boss")
+		Remotes.Combat:FireAllClients("wave", at, R.SlamRadius * 2, 26)
+		local struck = {}
 		for _, p in present do
 			local root = aliveRoot(p)
-			if root and flat(root.Position - b.slamAt).Magnitude <= R.SlamRadius then
-				hurtPlayer(p, R.SlamDamage, b.slamAt)
+			if root and flat(root.Position - at).Magnitude <= 6 then
+				struck[p] = true
+				hurtPlayer(p, R.SlamDamage, at)
 			end
 		end
+		task.spawn(function()
+			local t0 = os.clock()
+			local reach = R.SlamRadius * 2
+			while boss == b do
+				local front = (os.clock() - t0) * 26
+				if front > reach + 2 then
+					break
+				end
+				for _, p in Players:GetPlayers() do
+					local root = aliveRoot(p)
+					if root and not struck[p] and math.abs(flat(root.Position - at).Magnitude - front) < 1.8 then
+						local rp = RaycastParams.new()
+						rp.FilterType = Enum.RaycastFilterType.Exclude
+						rp.FilterDescendantsInstances = { root.Parent, enemyFolder }
+						local below = workspace:Raycast(root.Position, Vector3.new(0, -4.2, 0), rp)
+						if below then
+							struck[p] = true
+							hurtPlayer(p, math.floor(R.SlamDamage * 0.7 + 0.5), at)
+						end
+					end
+				end
+				task.wait()
+			end
+		end)
 	elseif b.action == "recover" and now - b.actionAt > 0.8 then
 		b.action = nil
 	end
@@ -1551,7 +1798,7 @@ local function stepBoss(b, dt: number, now: number)
 			local root = aliveRoot(p)
 			if root then
 				local at = root.Position
-				telegraphAt(at, R.VolleyRadius, 1.6)
+				Remotes.Combat:FireAllClients("mobTell", b.model, "shadow", 1.6, ground(at), R.VolleyRadius)
 				task.delay(1.6, function()
 					local g = ground(at)
 					Remotes.Combat:FireAllClients("shard", g, R.VolleyRadius)
@@ -1571,7 +1818,11 @@ local function stepBoss(b, dt: number, now: number)
 		-- fist swipe: marked on the ground first, lands after a short wind-up
 		b.nextMelee = now + 3 * pace
 		local at = troot.Position
-		telegraphAt(at, 6, CC.BossSwipeWindup)
+		local origin = ground(b.pos)
+		local sdir = flat(at - b.pos)
+		sdir = if sdir.Magnitude > 0.1 then sdir.Unit else Vector3.zAxis
+		local sreach = flat(at - b.pos).Magnitude + 6
+		Remotes.Combat:FireAllClients("mobTell", b.model, "fan", CC.BossSwipeWindup, origin, sdir, sreach, 80)
 		Remotes.Combat:FireAllClients("bossAct", b.model, "swipe", CC.BossSwipeWindup, at)
 		task.delay(CC.BossSwipeWindup, function()
 			if boss ~= b then
@@ -1580,7 +1831,7 @@ local function stepBoss(b, dt: number, now: number)
 			Remotes.Combat:FireAllClients("swipe", b.root.Position, at)
 			for _, p in Players:GetPlayers() do
 				local r = aliveRoot(p)
-				if r and flat(r.Position - at).Magnitude <= 6 then
+				if r and inCone(r.Position, origin, sdir, sreach, math.rad(40)) then
 					hurtPlayer(p, R.MeleeDamage, b.pos)
 				end
 			end

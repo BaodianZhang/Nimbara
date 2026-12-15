@@ -33,8 +33,18 @@ local function fxPart(props, class: string?): BasePart
 	return p
 end
 local function tween(i: Instance, t: number, props, style: Enum.EasingStyle?, dir: Enum.EasingDirection?, delay: number?)
-	local tw = TweenService:Create(i, TweenInfo.new(t, style or Enum.EasingStyle.Quad, dir or Enum.EasingDirection.Out, 0, false, delay or 0), props)
-	tw:Play()
+	local tw = TweenService:Create(i, TweenInfo.new(t, style or Enum.EasingStyle.Quad, dir or Enum.EasingDirection.Out), props)
+	-- a delayed tween waits before it is played: played at once, it would cancel any tween still
+	-- running on the same property (a slab's rise, a puff's fade-in)
+	if delay and delay > 0 then
+		task.delay(delay, function()
+			if i.Parent then
+				tw:Play()
+			end
+		end)
+	else
+		tw:Play()
+	end
 	return tw
 end
 local function seq(...)

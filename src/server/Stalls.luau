@@ -130,6 +130,22 @@ function Stalls.list(player: Player, item, n, price)
 	if (data.inv[item] or 0) < n then
 		return false, "You don't have that many"
 	end
+	if def.weapon then
+		-- a blade is never sold out of your hands: keep at least one, and not the one you hold
+		local blades = 0
+		for id, c in data.inv do
+			local d = Config.Items[id]
+			if d and d.weapon then
+				blades += c
+			end
+		end
+		if blades - n < 1 then
+			return false, "That's your only blade - keep at least one"
+		end
+		if data.gear.weapon == item and (data.inv[item] or 0) - n < 1 then
+			return false, "You're holding that blade - equip another one before selling it"
+		end
+	end
 	local st = stalls[i]
 	for _, l in st.listings do
 		if l.item == item then

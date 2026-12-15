@@ -4,8 +4,21 @@
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
+
+-- Plays a tween after `delay` seconds. A tween given its delay through TweenInfo counts down from the
+-- moment it is played and cancels any tween already running on the same property, so a "rise, then
+-- sink later" pair would never rise; this starts the later tween only when its time comes.
+local function playLater(inst: Instance, info: TweenInfo, goal, delay: number)
+	task.delay(delay, function()
+		if inst.Parent then
+			TweenService:Create(inst, info, goal):Play()
+		end
+	end)
+end
 local Debris = game:GetService("Debris")
 local CollectionService = game:GetService("CollectionService")
+
+local AbilityFx = require(script.Parent.AbilityFx)
 
 local MobFx = {}
 -- shared effect helpers from the client script, set by MobFx.init
@@ -359,7 +372,7 @@ local function groundCracks(at: Vector3, radius: number, glow: Color3, count: nu
 			local dark = fxPart({ Material = Enum.Material.Slate, Color = Color3.fromRGB(36, 32, 30), Size = Vector3.new(w, 0.12, len + w * 0.5), CFrame = cf })
 			local hot = fxPart({ Material = Enum.Material.Neon, Color = glow, Size = Vector3.new(w * 0.4, 0.14, len), CFrame = cf * CFrame.new(0, 0.02, 0) })
 			TweenService:Create(hot, TweenInfo.new(1.3, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Transparency = 1 }):Play()
-			TweenService:Create(dark, TweenInfo.new(1, Enum.EasingStyle.Quad, Enum.EasingDirection.In, 0, false, 1.4), { Transparency = 1 }):Play()
+			playLater(dark, TweenInfo.new(1, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Transparency = 1 }, 1.4)
 			Debris:AddItem(hot, 1.4)
 			Debris:AddItem(dark, 2.5)
 		end
@@ -370,13 +383,14 @@ local function flingDebris(at: Vector3, count: number, color: Color3, speed: num
 	local classes = { "Part", "WedgePart" }
 	for i = 1, count do
 		local sz = fxRng:NextNumber(0.5, 1) * size
-		local p = fxPart({ Material = Enum.Material.Slate, Color = color, Size = Vector3.new(sz, sz * 0.75, sz * 1.1), CFrame = CFrame.new(at + Vector3.new(0, 0.8, 0)) * Ang(fxRng:NextNumber(0, 6), fxRng:NextNumber(0, 6), 0) }, classes[i % 2 + 1])
+		local p = AbilityFx.chunk(sz * 1.2, color) or fxPart({ Material = Enum.Material.Slate, Color = color, Size = Vector3.new(sz, sz * 0.75, sz * 1.1) }, classes[i % 2 + 1])
+		p.CFrame = CFrame.new(at + Vector3.new(0, 0.8, 0)) * Ang(fxRng:NextNumber(0, 6), fxRng:NextNumber(0, 6), 0)
 		p.Anchored = false
 		p.Massless = true
 		local ang = fxRng:NextNumber(0, math.pi * 2)
 		p.AssemblyLinearVelocity = Vector3.new(math.cos(ang), 0, math.sin(ang)) * fxRng:NextNumber(speed * 0.4, speed) + Vector3.new(0, fxRng:NextNumber(16, 30), 0)
 		p.AssemblyAngularVelocity = fxRng:NextUnitVector() * 12
-		TweenService:Create(p, TweenInfo.new(0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.In, 0, false, 0.6), { Transparency = 1 }):Play()
+		playLater(p, TweenInfo.new(0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Transparency = 1 }, 0.6)
 		Debris:AddItem(p, 1.2)
 	end
 end
@@ -389,7 +403,6 @@ end
 -- A danger marker on the ground: a dark scorch shows the whole area at once, a crisp segmented
 -- rim outlines it, warning dashes turn slowly round the rim, and a glowing fill swells from the
 -- centre - when the fill reaches the rim, the blow lands. The rim flares white for the last beat.
-local AbilityFx = require(script.Parent.AbilityFx)
 local function telegraph(pos: Vector3, radius: number, dur: number, color: Color3?)
 	local col = color or Color3.fromRGB(255, 84, 60)
 	local g = groundBelow(pos + Vector3.new(0, 3, 0)) or pos
@@ -571,7 +584,7 @@ local function leaves(at: Vector3, count: number, spread: number)
 		local fall = fxRng:NextNumber(1.2, 2)
 		local drift = Vector3.new(fxRng:NextNumber(-2, 2), -fxRng:NextNumber(2.5, 4), fxRng:NextNumber(-2, 2))
 		TweenService:Create(leaf, TweenInfo.new(fall, Enum.EasingStyle.Sine), { CFrame = CFrame.new(p + drift) * Ang(fxRng:NextNumber(0, 12), fxRng:NextNumber(0, 12), fxRng:NextNumber(0, 12)) }):Play()
-		TweenService:Create(leaf, TweenInfo.new(0.4, Enum.EasingStyle.Linear, Enum.EasingDirection.In, 0, false, fall - 0.4), { Transparency = 1 }):Play()
+		playLater(leaf, TweenInfo.new(0.4, Enum.EasingStyle.Linear, Enum.EasingDirection.In), { Transparency = 1 }, fall - 0.4)
 		Debris:AddItem(leaf, fall + 0.05)
 	end
 end
@@ -587,7 +600,7 @@ local function thornSpike(base: Vector3, out: Vector3, h: number)
 	TweenService:Create(spike, TweenInfo.new(0.12, Enum.EasingStyle.Back), { CFrame = shown }):Play()
 	TweenService:Create(tip, TweenInfo.new(0.12, Enum.EasingStyle.Back), { CFrame = shown * CFrame.new(0, 0, -h * 0.65) }):Play()
 	for _, p in { spike, tip } do
-		TweenService:Create(p, TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.In, 0, false, 0.9), { CFrame = (if p == tip then hidden * CFrame.new(0, 0, -h * 0.65) else hidden), Transparency = 1 }):Play()
+		playLater(p, TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { CFrame = (if p == tip then hidden * CFrame.new(0, 0, -h * 0.65) else hidden), Transparency = 1 }, 0.9)
 		Debris:AddItem(p, 1.45)
 	end
 end
@@ -598,7 +611,7 @@ local function furrow(a: Vector3, b: Vector3, width: number)
 		return
 	end
 	local scar = fxPart({ Material = Enum.Material.Ground, Color = Color3.fromRGB(70, 52, 38), Size = Vector3.new(width, 0.1, len), CFrame = CFrame.lookAt((a + b) / 2 + Vector3.new(0, 0.05, 0), b + Vector3.new(0, 0.05, 0)) })
-	TweenService:Create(scar, TweenInfo.new(1.2, Enum.EasingStyle.Quad, Enum.EasingDirection.In, 0, false, 2.2), { Transparency = 1 }):Play()
+	playLater(scar, TweenInfo.new(1.2, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Transparency = 1 }, 2.2)
 	Debris:AddItem(scar, 3.5)
 end
 
@@ -617,7 +630,6 @@ local function windupFx(m: Model, dur: number)
 	if m.Name == "Mistling" then
 		-- static crackles over its body and the core brightens as it charges
 		brighten(m, 3.5, dur)
-		telegraph(root.Position, 3.2 * scale + 2, dur, VIOLET)
 		task.spawn(function()
 			local t0 = os.clock()
 			while os.clock() - t0 < dur and root.Parent do
@@ -675,7 +687,8 @@ local function windupFx(m: Model, dur: number)
 				local r = fxRng:NextNumber(2.5, 5) * scale
 				local p = g + Vector3.new(math.cos(ang) * r, 0.2, math.sin(ang) * r)
 				local sz = fxRng:NextNumber(0.6, 1.3)
-				local rock = fxPart({ Material = Enum.Material.Slate, Color = Color3.fromRGB(96, 90, 84), Size = Vector3.new(sz, sz * 0.8, sz * 1.1), CFrame = CFrame.new(p) * Ang(fxRng:NextNumber(0, 6), fxRng:NextNumber(0, 6), 0) }, if i % 2 == 0 then "WedgePart" else "Part")
+				local rock = AbilityFx.chunk(sz * 1.3) or fxPart({ Material = Enum.Material.Slate, Color = Color3.fromRGB(96, 90, 84), Size = Vector3.new(sz, sz * 0.8, sz * 1.1) }, if i % 2 == 0 then "WedgePart" else "Part")
+				rock.CFrame = CFrame.new(p) * Ang(fxRng:NextNumber(0, 6), fxRng:NextNumber(0, 6), 0)
 				TweenService:Create(rock, TweenInfo.new(dur, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { CFrame = CFrame.new(p + Vector3.new(0, fxRng:NextNumber(1.5, 4) * scale, 0)) * Ang(fxRng:NextNumber(0, 6), fxRng:NextNumber(0, 6), 0) }):Play()
 				Debris:AddItem(rock, dur + 1.5)
 				table.insert(rocks, rock)
@@ -685,12 +698,43 @@ local function windupFx(m: Model, dur: number)
 	end
 end
 
-local function strikeFx(m: Model, at: Vector3?)
+local function strikeFx(m: Model, at: Vector3?, move: string?, dir: Vector3?, radius: number?, angle: number?)
 	local root = m.PrimaryPart
 	if not root or not at then
 		return
 	end
 	local scale = m:GetScale()
+	if m.Name == "Mistling" and move == "rake" and dir and AbilityFx.claw(groundBelow(root.Position) or at, dir, radius or 6, VIOLET) then
+		return
+	elseif m.Name == "Mistling" and move == "bolt" then
+		-- the bolt leaves its jaws in a spray of sparks (the bolt itself is drawn as it flies)
+		local mouth = (root.CFrame * CFrame.new(0, 0.3 * scale, -1.4 * scale)).Position
+		sparksAt(mouth, VIOLET, 10)
+		AbilityFx.blow(mouth, VIOLET, 0.5 * scale)
+		return
+	elseif m.Name == "Stormhorn" and (move == "quake" or move == "boulder") then
+		if move == "quake" and dir then
+			local g = groundBelow(root.Position) or at
+			AbilityFx.quake(g, dir, radius or 16, angle or 60, EMBER)
+			flingDebris(g + dir * 3, 6, Color3.fromRGB(90, 84, 78), 22, 1)
+		end
+		-- the stones it tore loose are flung out along the blow
+		for _, rock in mobRocks[m] or {} do
+			if rock.Parent then
+				local out = (rock.Position - root.Position) * Vector3.new(1, 0, 1)
+				out = if out.Magnitude > 0.1 then out.Unit else Vector3.xAxis
+				if dir then
+					out = (out + dir * 1.5).Unit
+				end
+				rock.Anchored = false
+				rock.AssemblyLinearVelocity = out * fxRng:NextNumber(24, 40) + Vector3.new(0, 12, 0)
+				rock.AssemblyAngularVelocity = fxRng:NextUnitVector() * 10
+				playLater(rock, TweenInfo.new(0.4, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Transparency = 1 }, 0.5)
+			end
+		end
+		mobRocks[m] = nil
+		return
+	end
 	if m.Name == "Mistling" then
 		-- the lunge discharges as a forked bolt into its prey
 		local from = root.Position + root.CFrame.LookVector * scale
@@ -749,7 +793,6 @@ local function strikeFx(m: Model, at: Vector3?)
 		end)
 	elseif m.Name == "Stormhorn" then
 		-- fists split the ground: burning fissures, thrown rubble and the hovering stones flung out
-		groundCracks(at, 6.8, EMBER, 8)
 		AbilityFx.blow(at + Vector3.new(0, 1, 0), EMBER, 1.6)
 		flingDebris(at, 10, Color3.fromRGB(90, 84, 78), 30, 1.1)
 		sparksAt(at + Vector3.new(0, 1, 0), EMBER, 24)
@@ -760,7 +803,7 @@ local function strikeFx(m: Model, at: Vector3?)
 				rock.Anchored = false
 				rock.AssemblyLinearVelocity = out * fxRng:NextNumber(24, 40) + Vector3.new(0, 14, 0)
 				rock.AssemblyAngularVelocity = fxRng:NextUnitVector() * 10
-				TweenService:Create(rock, TweenInfo.new(0.4, Enum.EasingStyle.Quad, Enum.EasingDirection.In, 0, false, 0.5), { Transparency = 1 }):Play()
+				playLater(rock, TweenInfo.new(0.4, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Transparency = 1 }, 0.5)
 			end
 		end
 		mobRocks[m] = nil
@@ -774,24 +817,15 @@ local function bossActFx(m: Model, act: string, dur: number, at: Vector3?)
 	end
 	if act == "slam" then
 		brighten(m, 2, dur)
-		-- wind is drawn in towards the Warden as it rises
-		task.spawn(function()
-			for _ = 1, 6 do
-				if not root.Parent then
-					break
-				end
-				local dir = fxRng:NextUnitVector() * Vector3.new(1, 0.3, 1)
-				streak(root.Position + dir.Unit * 16, root.Position + dir.Unit * 5, Color3.fromRGB(230, 245, 255))
-				task.wait(dur / 6)
-			end
-		end)
+		-- the storm gathers in its core as it sinks into the crouch
+		AbilityFx.charge(m, dur, GALE)
 	elseif act == "volley" then
 		-- storm shards are hurled skywards from the core before they rain down on the marks
 		brighten(m, 3, dur)
 		sparksAt(root.Position, GALE, 24)
 		for i = 1, 3 do
 			local s = fxPart({ Material = Enum.Material.Neon, Color = GALE, Size = Vector3.new(1, 4, 1), CFrame = root.CFrame * CFrame.new((i - 2) * 2.5, 2, -3) })
-			TweenService:Create(s, TweenInfo.new(0.7, Enum.EasingStyle.Quad, Enum.EasingDirection.In, 0, false, dur * 0.6), { CFrame = root.CFrame * CFrame.new((i - 2) * 8, 45, -6) * Ang(0, 0, math.rad(45)), Transparency = 0.6 }):Play()
+			playLater(s, TweenInfo.new(0.7, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { CFrame = root.CFrame * CFrame.new((i - 2) * 8, 45, -6) * Ang(0, 0, math.rad(45)), Transparency = 0.6 }, dur * 0.6)
 			Debris:AddItem(s, dur * 0.6 + 0.75)
 		end
 	elseif act == "swipe" and at then
@@ -837,15 +871,38 @@ local function wardenSlamFx(at: Vector3, radius: number)
 		local tilt = CFrame.Angles(0, -ang, 0) * CFrame.Angles(0, 0, math.rad(fxRng:NextNumber(-25, -10)))
 		local spike = fxPart({ Material = Enum.Material.Glass, Color = GALE, Transparency = 0.2, Size = Vector3.new(0.9, h, 0.9), CFrame = CFrame.new(base - Vector3.new(0, h * 0.6, 0)) * tilt })
 		TweenService:Create(spike, TweenInfo.new(0.12, Enum.EasingStyle.Back), { CFrame = CFrame.new(base + Vector3.new(0, h * 0.3, 0)) * tilt }):Play()
-		TweenService:Create(spike, TweenInfo.new(0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.In, 0, false, 0.7), { CFrame = CFrame.new(base - Vector3.new(0, h * 0.7, 0)) * tilt, Transparency = 1 }):Play()
+		playLater(spike, TweenInfo.new(0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { CFrame = CFrame.new(base - Vector3.new(0, h * 0.7, 0)) * tilt, Transparency = 1 }, 0.7)
 		Debris:AddItem(spike, 1.3)
 	end
-	for i = 1, 14 do
-		local ang = i / 14 * math.pi * 2
-		local dir = Vector3.new(math.cos(ang), 0, math.sin(ang))
-		streak(at + dir * 2 + Vector3.new(0, 0.8, 0), at + dir * radius * 1.3 + Vector3.new(0, 0.8, 0), Color3.fromRGB(235, 248, 255))
+	AbilityFx.blow(at + Vector3.new(0, 1.5, 0), GALE, 2)
+end
+
+-- the wind-up of a monster's chosen move (see Combat's move sets)
+local function colorOf(m: Model): Color3
+	return if m.Name == "Stormhorn" then EMBER elseif m.Name == "Mistling" then VIOLET else GALE
+end
+local function tellFx(m: Model, move: string, dur: number, a, b, c, d)
+	if typeof(m) ~= "Instance" then
+		return
 	end
-	groundCracks(at, radius * 0.7, GALE, 6)
+	local col = colorOf(m)
+	if move == "fan" then
+		if not AbilityFx.fan(a, b, c, d, dur, col) then
+			telegraph(a + b * c * 0.5, c * 0.5, dur, col)
+		end
+	elseif move == "bolt" then
+		AbilityFx.charge(m, dur, col)
+	elseif move == "blink" then
+		AbilityFx.blinkOut(m, dur, a, col)
+	elseif move == "appear" then
+		AbilityFx.blinkIn(m, a, col)
+	elseif move == "boulder" then
+		AbilityFx.hoist(m, dur)
+	elseif move == "shadow" then
+		if not AbilityFx.shadow(a, b, dur) then
+			telegraph(a, b, dur, col)
+		end
+	end
 end
 
 function MobFx.init(deps)
@@ -858,6 +915,7 @@ MobFx.lane = laneFx
 MobFx.alert = alert
 MobFx.windup = windupFx
 MobFx.strike = strikeFx
+MobFx.tell = tellFx
 MobFx.bossAct = bossActFx
 MobFx.crescent = crescent
 MobFx.leaves = leaves

@@ -168,9 +168,21 @@ Config.Arts = {
 }
 Config.Enemies = {
 	-- small and quick, in packs. Each spawns at a random size: bigger ones have more health and hit harder.
-	Mistling = { hp = 60, damage = 7, range = 5, cooldown = 1.8, speed = 15, dart = 1.45, accel = 9, xp = 12, coins = 3, essence = { 1, 2 }, aggro = 22, windup = 0.45, radius = 1.5, hover = 3.1, knock = 1, sizes = { 0.8, 1.35 }, ground = true },
+	Mistling = { hp = 60, damage = 7, range = 5, cooldown = 1.8, speed = 15, dart = 1.45, accel = 9, xp = 12, coins = 3, essence = { 1, 2 }, aggro = 22, windup = 0.45, radius = 1.5, hover = 3.1, knock = 1, sizes = { 0.8, 1.35 }, ground = true,
+		-- what it can do, picked by distance: a claw rake in a wide fan, a mist bolt spat from range,
+		-- or a blink that carries it through the mist to strike from behind
+		moves = {
+			rake = { max = 5.5, windup = 0.45, radius = 6.5, angle = 100, weight = 3 },
+			bolt = { min = 7, max = 20, windup = 0.65, speed = 38, dist = 28, damage = 0.85, weight = 1.6 },
+			blink = { min = 9, max = 22, windup = 0.5, weight = 1.1 },
+		} },
 	-- big and slow: a telegraphed ground slam that hits everyone in the ring. Dodge out or through it.
-	Stormhorn = { hp = 340, damage = 18, range = 7.5, cooldown = 3.2, speed = 9.5, accel = 4, scale = 1.3, xp = 70, coins = 18, essence = { 3, 5 }, aggro = 22, windup = 1.1, radius = 3.8, hover = 5.6, knock = 0.2, poise = true, slamRadius = 7.5, ground = true },
+	Stormhorn = { hp = 340, damage = 18, range = 7.5, cooldown = 3.2, speed = 9.5, accel = 4, scale = 1.3, xp = 70, coins = 18, essence = { 3, 5 }, aggro = 22, windup = 1.1, radius = 3.8, hover = 5.6, knock = 0.2, poise = true, slamRadius = 7.5, ground = true,
+		-- a quake that splits the ground in a narrow cone, or a boulder torn up and hurled
+		moves = {
+			quake = { max = 12, windup = 1.0, radius = 16, angle = 60, weight = 3 },
+			boulder = { min = 9, max = 32, windup = 1.1, flight = 0.95, radius = 5.5, damage = 1.15, weight = 2 },
+		} },
 	-- thorn-backed boar of the Thornwild: paws the ground, marks a lane, then charges down it. Step
 	-- sideways out of the lane. Wanders on the ground (hover = standing height); sizes vary a lot.
 	-- straw training dummy in the plaza's Practice Yard: never fights back, mends itself, pays nothing

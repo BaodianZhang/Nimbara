@@ -3,6 +3,17 @@
 -- digging up the daily cache bursts gold out of the earth.
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
+
+-- Plays a tween after `delay` seconds. A tween given its delay through TweenInfo counts down from the
+-- moment it is played and cancels any tween already running on the same property, so a "rise, then
+-- sink later" pair would never rise; this starts the later tween only when its time comes.
+local function playLater(inst: Instance, info: TweenInfo, goal, delay: number)
+	task.delay(delay, function()
+		if inst.Parent then
+			TweenService:Create(inst, info, goal):Play()
+		end
+	end)
+end
 local Debris = game:GetService("Debris")
 
 local WildsFx = {}
@@ -61,7 +72,7 @@ local function pillar(at: Vector3)
 	-- a column of light pours up out of the basin, runes ring outward over the ground
 	local beam = fxPart({ Shape = Enum.PartType.Cylinder, Material = Enum.Material.Neon, Color = JADE, Transparency = 0.3, Size = Vector3.new(0.5, 3, 3), CFrame = CFrame.new(at) * CFrame.Angles(0, 0, math.rad(90)) })
 	TweenService:Create(beam, TweenInfo.new(0.5, Enum.EasingStyle.Quad), { Size = Vector3.new(60, 2.2, 2.2), CFrame = CFrame.new(at + Vector3.new(0, 30, 0)) * CFrame.Angles(0, 0, math.rad(90)) }):Play()
-	TweenService:Create(beam, TweenInfo.new(1.2, Enum.EasingStyle.Quad, Enum.EasingDirection.In, 0, false, 0.6), { Transparency = 1, Size = Vector3.new(60, 0.2, 0.2) }):Play()
+	playLater(beam, TweenInfo.new(1.2, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Transparency = 1, Size = Vector3.new(60, 0.2, 0.2) }, 0.6)
 	Debris:AddItem(beam, 1.9)
 	local g = at - Vector3.new(0, 2.8, 0)
 	for k = 0, 2 do
@@ -92,7 +103,7 @@ local function healSwirl(at: Vector3)
 			local mote = fxPart({ Shape = Enum.PartType.Ball, Material = Enum.Material.Neon, Color = JADE, Size = Vector3.one * 0.35, CFrame = CFrame.new(at) })
 			local to = root.Position + Vector3.new(math.cos(a) * 1.5, -2 + i * 0.3, math.sin(a) * 1.5)
 			TweenService:Create(mote, TweenInfo.new(0.45, Enum.EasingStyle.Quad), { CFrame = CFrame.new(to) }):Play()
-			TweenService:Create(mote, TweenInfo.new(0.4, Enum.EasingStyle.Quad, Enum.EasingDirection.In, 0, false, 0.45), { Transparency = 1, Size = Vector3.one * 0.1 }):Play()
+			playLater(mote, TweenInfo.new(0.4, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Transparency = 1, Size = Vector3.one * 0.1 }, 0.45)
 			Debris:AddItem(mote, 0.9)
 		end)
 	end
@@ -129,7 +140,7 @@ local function cacheBurst(at: Vector3?)
 		coin.Anchored = false
 		coin.AssemblyLinearVelocity = Vector3.new(rng:NextNumber(-8, 8), rng:NextNumber(18, 26), rng:NextNumber(-8, 8))
 		coin.AssemblyAngularVelocity = rng:NextUnitVector() * 15
-		TweenService:Create(coin, TweenInfo.new(0.4, Enum.EasingStyle.Linear, Enum.EasingDirection.In, 0, false, 1.1), { Transparency = 1 }):Play()
+		playLater(coin, TweenInfo.new(0.4, Enum.EasingStyle.Linear, Enum.EasingDirection.In), { Transparency = 1 }, 1.1)
 		Debris:AddItem(coin, 1.6)
 	end
 end

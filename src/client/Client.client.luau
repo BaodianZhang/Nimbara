@@ -1652,10 +1652,9 @@ if CombatContext then
 	end
 end
 
-local bossBar = scaled(UI.panel({ Visible = false, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 10), Size = UDim2.fromOffset(560, 54), Parent = gui }))
-local bossName = UI.label({ Text = "", FontFace = UI.Bold, TextSize = 17, TextXAlignment = Enum.TextXAlignment.Center, Position = UDim2.fromOffset(0, 4), Size = UDim2.new(1, 0, 0, 20), Parent = bossBar })
-local bossBack = new("Frame", { BackgroundColor3 = Color3.fromRGB(40, 30, 40), BorderSizePixel = 0, Position = UDim2.fromOffset(12, 28), Size = UDim2.new(1, -24, 0, 16), Parent = bossBar }, { UI.corner(6) })
-local bossFill = new("Frame", { BackgroundColor3 = Color3.fromRGB(150, 220, 255), BorderSizePixel = 0, Size = UDim2.fromScale(1, 1), Parent = bossBack }, { UI.corner(6) })
+-- the boss bar is drawn by MobBars: slanted gold-rimmed blade, phase notches, enrage pulse
+local bossBar = require(script.Parent:WaitForChild("MobBars")).boss(gui)
+scaled(bossBar.root)
 
 local function inRaid(): boolean
 	return player:GetAttribute("InRaid") == true
@@ -2063,6 +2062,7 @@ Remotes.Hub.OnClientEvent:Connect(function(kind, a, b, c)
 end)
 
 local MobFx = require(script.Parent.MobFx)
+local AbilityFx = require(script.Parent.AbilityFx)
 MobFxRef = MobFx
 -- anime-style cut crescents, impact lines, rings, flashes and the ability set pieces
 require(script.Parent.CombatFx).init({ Remotes = Remotes, Poses = Poses, MobFx = MobFx, addShake = addShake, burstAt = burstAt, sparksAt = sparksAt, fxFolder = fxFolder, Moves = Moves, Sfx = Sfx, sideButton = sideButton })
@@ -2138,7 +2138,7 @@ require(script.Parent.WildsFx).init({ Remotes = Remotes, fxFolder = fxFolder, bu
 	return state
 end })
 
-Remotes.Combat.OnClientEvent:Connect(function(kind, a, b, c, d, e)
+Remotes.Combat.OnClientEvent:Connect(function(kind, a, b, c, d, e, f, g)
 	if kind == "hit" then
 		-- a = pos, b = amount, c = enemy model, d = attacker, e = critical/heavy
 		worldText(a, if e then b .. "!" else tostring(b), if e then Color3.fromRGB(255, 170, 70) else Color3.fromRGB(255, 236, 140), if e then 32 else 26)
@@ -2249,7 +2249,7 @@ Remotes.Combat.OnClientEvent:Connect(function(kind, a, b, c, d, e)
 		if typeof(a) == "Instance" and a.Parent then
 			local anim = MobFx.anim(a)
 			anim.strikeAt, anim.strikeDur = os.clock(), if a.Name == "Stormhorn" then 0.9 elseif a.Name == "Bramblehog" then 0.7 else 0.4
-			MobFx.strike(a, b)
+			MobFx.strike(a, b, c, d, e, f)
 			local at = if typeof(b) == "Vector3" then b else (a.PrimaryPart and a.PrimaryPart.Position)
 			local body = a.PrimaryPart or a:FindFirstChildWhichIsA("BasePart")
 			if body then
@@ -2271,6 +2271,32 @@ Remotes.Combat.OnClientEvent:Connect(function(kind, a, b, c, d, e)
 		end
 	elseif kind == "tele" then
 		MobFx.telegraph(a, b, c, d)
+	elseif kind == "mobTell" then
+		-- a = monster, b = move, c = wind-up, d.. = the move's own data
+		MobFx.tell(a, b, c, d, e, f, g)
+	elseif kind == "mobShot" then
+		-- a = id, b = from, c = direction, d = speed, e = range, f = kind
+		AbilityFx.shot(a, b, c, d, e, if f == "Stormhorn" then Color3.fromRGB(255, 110, 40) else Color3.fromRGB(214, 92, 255))
+		Sfx.play("wings", b, 0.8, 1.3)
+	elseif kind == "shotEnd" then
+		AbilityFx.shotEnd(a, b)
+		Sfx.play("crit", b, 0.6, 1.4)
+	elseif kind == "mobLob" then
+		-- a = monster, b = from, c = to, d = flight, e = radius
+		AbilityFx.lob(a, b, c, d, e, Color3.fromRGB(255, 110, 40))
+		Sfx.play("mobSwing", b, 1, 0.5)
+		task.delay(d, function()
+			Sfx.play("thunder", c, 0.6)
+			Sfx.heavy(c)
+			local root = rootOf(player)
+			if root and (root.Position - c).Magnitude < 22 then
+				addShake(0.45)
+			end
+		end)
+	elseif kind == "wave" then
+		-- a = centre, b = reach, c = speed: the Warden's wall of wind
+		AbilityFx.wave(a, b, c, Color3.fromRGB(140, 225, 255))
+		Sfx.play("rumble", a)
 	elseif kind == "lane" then
 		MobFx.lane(a, b, c, d, e)
 	elseif kind == "bossAct" then
@@ -2310,6 +2336,12 @@ Remotes.Combat.OnClientEvent:Connect(function(kind, a, b, c, d, e)
 		if root and (root.Position - a).Magnitude < b * 3 then
 			addShake(0.5)
 		end
+	elseif kind == "shard" and AbilityFx.ready() then
+		AbilityFx.shardFall(a, b, Color3.fromRGB(140, 220, 255))
+		task.delay(0.2, function()
+			Sfx.play("crit", a, 0.9, 0.7)
+			Sfx.play("gliss", a, 0.7)
+		end)
 	elseif kind == "shard" then
 		local spike = new("Part", { Anchored = true, CanCollide = false, CanQuery = false, Material = Enum.Material.Neon, Color = Color3.fromRGB(140, 220, 255), Size = Vector3.new(1.4, 7, 1.4), CFrame = CFrame.new(a + Vector3.new(0, 40, 0)) * CFrame.Angles(0, 0, math.rad(45)), Parent = fxFolder })
 		TweenService:Create(spike, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { CFrame = CFrame.new(a + Vector3.new(0, 2.5, 0)) * CFrame.Angles(0, 0, math.rad(45)) }):Play()
@@ -2324,8 +2356,11 @@ Remotes.Combat.OnClientEvent:Connect(function(kind, a, b, c, d, e)
 	elseif kind == "swipe" then
 		-- a = boss position, b = where the swipe lands
 		local at = b or a
-		ringAt(at, 6, Color3.fromRGB(255, 120, 90))
-		MobFx.crescent(at, a, 6, Color3.fromRGB(255, 214, 190))
+		local sdir = (at - a) * Vector3.new(1, 0, 1)
+		if not (sdir.Magnitude > 0.1 and AbilityFx.claw(MobFx.groundBelow(a) or a, sdir, sdir.Magnitude + 6, Color3.fromRGB(140, 225, 255))) then
+			ringAt(at, 6, Color3.fromRGB(255, 120, 90))
+			MobFx.crescent(at, a, 6, Color3.fromRGB(255, 214, 190))
+		end
 		Sfx.play("swing", at, 1, 0.6)
 		Sfx.play("debris", at, 0.7)
 		burstAt(at + Vector3.new(0, 1, 0), Color3.fromRGB(200, 200, 210), 14, 1.6)
@@ -2351,10 +2386,17 @@ local function safeDistance(root: BasePart, dir: Vector3, want: number): number
 	-- sweep a ball the width of your body at chest and at knee height, so a tree trunk you would
 	-- only clip with a shoulder (or a root at your feet) still stops the dash short of it - running
 	-- into it at dash speed is what threw you up into the air
+	-- The low sweep rides just above a step's height off the ground under you, not at a fixed depth
+	-- below the body: on a small (scaled) character a fixed one sat inside bumpy terrain and "hit" the
+	-- ground itself, so dashes and dodges on the Gale Spire's hills sometimes went nowhere. Hits on
+	-- walkable slopes, and bumps low enough to step over, don't count as walls.
 	local limit = want
-	for _, h in { 0.6, -1.6 } do
-		local wall = workspace:Spherecast(root.Position + Vector3.new(0, h, 0), 1.1, dir * (want + 1.5), moveParams)
-		if wall then
+	local floor = workspace:Raycast(root.Position, Vector3.new(0, -12, 0), moveParams)
+	local floorY = if floor then floor.Position.Y else root.Position.Y - 3
+	local knee = math.min(-0.4, floorY + 1.0 + 0.9 - root.Position.Y)
+	for _, h in { 0.6, knee } do
+		local wall = workspace:Spherecast(root.Position + Vector3.new(0, h, 0), 0.9, dir * (want + 1.5), moveParams)
+		if wall and wall.Normal.Y < 0.55 and wall.Position.Y > floorY + 1.1 then
 			limit = math.min(limit, math.max(0, wall.Distance - 1.2))
 		end
 	end
@@ -3140,14 +3182,8 @@ RunService.Heartbeat:Connect(function()
 	local bossModel = raid and raid:FindFirstChild("Enemies") and raid.Enemies:FindFirstChild("Boss")
 	local myRoot = rootOf(player)
 	local show = bossModel ~= nil and inRaid() and (bossModel:GetAttribute("HP") or 0) > 0 and bossModel.PrimaryPart ~= nil and myRoot ~= nil and (bossModel.PrimaryPart.Position - myRoot.Position).Magnitude < 140
-	bossBar.Visible = show
-	toastHolder.Position = UDim2.new(0.5, 0, 0, if show then 72 else 12)
-	if show then
-		local hp, max = bossModel:GetAttribute("HP"), bossModel:GetAttribute("MaxHP")
-		bossName.Text = string.format("%s  -  %s / %s", bossModel:GetAttribute("BossName") or "Boss", UI.formatNumber(hp), UI.formatNumber(max))
-		bossFill.Size = UDim2.fromScale(math.clamp(hp / max, 0, 1), 1)
-		bossFill.BackgroundColor3 = if hp < max * 0.25 then Color3.fromRGB(255, 120, 100) else Color3.fromRGB(150, 220, 255)
-	end
+	bossBar.update(bossModel, show)
+	toastHolder.Position = UDim2.new(0.5, 0, 0, if show then 98 else 12)
 end)
 
 -- animate spinning gems on the raid island too

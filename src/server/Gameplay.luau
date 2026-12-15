@@ -596,6 +596,22 @@ function Gameplay.sell(player: Player, item: string, amount)
 	if def.sell <= 0 then
 		return false, "That can't be sold"
 	end
+	if def.weapon then
+		-- a blade is never sold out of your hands: keep at least one, and not the one you hold
+		local blades = 0
+		for id, c in data.inv do
+			local d = Config.Items[id]
+			if d and d.weapon then
+				blades += c
+			end
+		end
+		if blades - n < 1 then
+			return false, "That's your only blade - keep at least one"
+		end
+		if data.gear.weapon == item and have - n < 1 then
+			return false, "You're holding that blade - equip another one before selling it"
+		end
+	end
 	local price = Config.sellPrice(item)
 	local earned = n * price
 	Progress.addItem(player, item, -n)
