@@ -389,9 +389,14 @@ end
 -- A danger marker on the ground: a dark scorch shows the whole area at once, a crisp segmented
 -- rim outlines it, warning dashes turn slowly round the rim, and a glowing fill swells from the
 -- centre - when the fill reaches the rim, the blow lands. The rim flares white for the last beat.
+local AbilityFx = require(script.Parent.AbilityFx)
 local function telegraph(pos: Vector3, radius: number, dur: number, color: Color3?)
 	local col = color or Color3.fromRGB(255, 84, 60)
 	local g = groundBelow(pos + Vector3.new(0, 3, 0)) or pos
+	-- the smooth, soft-edged version (meshes); the part-built one below is the fallback
+	if AbilityFx.ready() and AbilityFx.zone(g, radius, dur, col) then
+		return
+	end
 	local base = CFrame.new(g + Vector3.new(0, 0.12, 0))
 	local flatDisc = Ang(0, 0, math.rad(90))
 	local shade = fxPart({ Shape = Enum.PartType.Cylinder, Material = Enum.Material.SmoothPlastic, Color = Color3.fromRGB(26, 10, 10), Transparency = 1, Size = Vector3.new(0.06, radius * 2, radius * 2), CFrame = base * flatDisc })
@@ -453,6 +458,9 @@ local function laneFx(a: Vector3, b: Vector3, width: number, dur: number, lane: 
 	end
 	local cf = CFrame.lookAt(a, b)
 	local col = Color3.fromRGB(255, 120, 80)
+	if AbilityFx.ready() and AbilityFx.lane(a, b, width, dur, col, lane) then
+		return
+	end
 	local parts = {}
 	-- a dark strip shows the whole path at once; a warm fill sweeps down it as the charge builds
 	local shade = fxPart({ Material = Enum.Material.SmoothPlastic, Color = Color3.fromRGB(30, 12, 10), Transparency = 1, Size = Vector3.new(width * 2, 0.05, len), CFrame = cf * CFrame.new(0, 0.02, -len / 2) })
@@ -689,7 +697,11 @@ local function strikeFx(m: Model, at: Vector3?)
 		bolt(from, at, Color3.fromRGB(226, 150, 255), 0.24 * scale, 0.2)
 		bolt(from, at, Color3.new(1, 1, 1), 0.09, 0.12)
 		sparksAt(at, VIOLET, 14)
+		AbilityFx.blow(at, VIOLET, scale)
 		local g = groundBelow(at)
+		if g and AbilityFx.scorch(g, 1.8 * scale, Color3.fromRGB(150, 70, 200), Color3.fromRGB(30, 20, 40)) then
+			g = nil
+		end
 		if g then
 			local scorch = fxPart({ Shape = Enum.PartType.Cylinder, Material = Enum.Material.Neon, Color = Color3.fromRGB(120, 50, 160), Transparency = 0.3, Size = Vector3.new(0.08, 3.4 * scale, 3.4 * scale), CFrame = CFrame.new(g + Vector3.new(0, 0.06, 0)) * Ang(0, 0, math.rad(90)) })
 			TweenService:Create(scorch, TweenInfo.new(1.2, Enum.EasingStyle.Quad), { Transparency = 1, Color = Color3.fromRGB(30, 20, 40) }):Play()
@@ -738,6 +750,7 @@ local function strikeFx(m: Model, at: Vector3?)
 	elseif m.Name == "Stormhorn" then
 		-- fists split the ground: burning fissures, thrown rubble and the hovering stones flung out
 		groundCracks(at, 6.8, EMBER, 8)
+		AbilityFx.blow(at + Vector3.new(0, 1, 0), EMBER, 1.6)
 		flingDebris(at, 10, Color3.fromRGB(90, 84, 78), 30, 1.1)
 		sparksAt(at + Vector3.new(0, 1, 0), EMBER, 24)
 		for _, rock in mobRocks[m] or {} do

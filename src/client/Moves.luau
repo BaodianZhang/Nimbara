@@ -80,7 +80,10 @@ local function dust(pos: Vector3, color: Color3, count: number, spread: number, 
 	p.Size = Vector3.new(spread, 0.2, spread)
 	p.CFrame = CFrame.new(pos + Vector3.new(0, 0.15, 0))
 	local pe = Instance.new("ParticleEmitter")
-	pe.Texture = "rbxasset://textures/particles/smoke_main.dds"
+	pe.Texture = require(script.Parent.FxTextures).uri("smoke_flipbook")
+	pe.FlipbookLayout = Enum.ParticleFlipbookLayout.Grid4x4
+	pe.FlipbookMode = Enum.ParticleFlipbookMode.OneShot
+	pe.Rotation = NumberRange.new(0, 360)
 	pe.Color = ColorSequence.new(color)
 	pe.LightEmission = 0
 	pe.LightInfluence = 1

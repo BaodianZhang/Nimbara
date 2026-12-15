@@ -1789,7 +1789,12 @@ end
 local function burstAt(pos: Vector3, color: Color3, count: number, size: number)
 	local p = new("Part", { Anchored = true, CanCollide = false, CanQuery = false, Transparency = 1, Size = Vector3.one, Position = pos, Parent = fxFolder })
 	local pe = new("ParticleEmitter", {
-		Texture = "rbxasset://textures/particles/smoke_main.dds",
+		-- Nimbara's own high-resolution smoke flipbook (the built-in smoke is a small, blurry sheet)
+		Texture = require(script.Parent.FxTextures).uri("smoke_flipbook"),
+		FlipbookLayout = Enum.ParticleFlipbookLayout.Grid4x4,
+		FlipbookMode = Enum.ParticleFlipbookMode.OneShot,
+		Rotation = NumberRange.new(0, 360),
+		RotSpeed = NumberRange.new(-50, 50),
 		Color = ColorSequence.new(color),
 		Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, size), NumberSequenceKeypoint.new(1, size * 2.2) }),
 		Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.3), NumberSequenceKeypoint.new(1, 1) }),
@@ -1807,7 +1812,10 @@ local function sparksAt(pos: Vector3, color: Color3, count: number)
 	local p = new("Part", { Anchored = true, CanCollide = false, CanQuery = false, Transparency = 1, Size = Vector3.one, Position = pos, Parent = fxFolder })
 	local pe = new("ParticleEmitter", {
 		-- hot metal sparks: small, white-orange, thrown out and dropping under their own weight
-		Texture = "rbxasset://textures/particles/sparkles_main.dds",
+		Texture = require(script.Parent.FxTextures).uri("spark_flipbook"),
+		FlipbookLayout = Enum.ParticleFlipbookLayout.Grid4x4,
+		FlipbookMode = Enum.ParticleFlipbookMode.OneShot,
+		Orientation = Enum.ParticleOrientation.VelocityParallel,
 		Color = ColorSequence.new(Color3.fromRGB(255, 244, 220), color:Lerp(Color3.fromRGB(255, 150, 60), 0.6)),
 		LightEmission = 0.6,
 		Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.22), NumberSequenceKeypoint.new(1, 0) }),
@@ -2340,8 +2348,16 @@ local function safeDistance(root: BasePart, dir: Vector3, want: number): number
 		table.insert(filter, raid.Enemies)
 	end
 	moveParams.FilterDescendantsInstances = filter
-	local wall = workspace:Raycast(root.Position, dir * (want + 1.5), moveParams)
-	local limit = if wall then math.max(0, wall.Distance - 2) else want
+	-- sweep a ball the width of your body at chest and at knee height, so a tree trunk you would
+	-- only clip with a shoulder (or a root at your feet) still stops the dash short of it - running
+	-- into it at dash speed is what threw you up into the air
+	local limit = want
+	for _, h in { 0.6, -1.6 } do
+		local wall = workspace:Spherecast(root.Position + Vector3.new(0, h, 0), 1.1, dir * (want + 1.5), moveParams)
+		if wall then
+			limit = math.min(limit, math.max(0, wall.Distance - 1.2))
+		end
+	end
 	-- walk the path in steps and stop before the first spot with no ground below
 	local safe = 0
 	local step = 2
@@ -2372,11 +2388,33 @@ local function burst(root: BasePart, dir: Vector3, dist: number, time: number)
 		MaxForce = 1e6,
 		Parent = root,
 	})
+	-- whatever the dash runs into, it never launches you: upward speed is capped while it runs,
+	-- and a dash that gets blocked (an edge the sweep missed) ends on the spot
+	local startY = root.Position.Y
+	local want = dist / time
+	local t0 = os.clock()
+	local guard
+	guard = RunService.Heartbeat:Connect(function()
+		if not lv.Parent or not root.Parent then
+			guard:Disconnect()
+			return
+		end
+		local v = root.AssemblyLinearVelocity
+		local blocked = os.clock() - t0 > 0.05 and Vector3.new(v.X, 0, v.Z):Dot(dir) < want * 0.35
+		if v.Y > 6 or root.Position.Y > startY + 2.5 or blocked then
+			root.AssemblyLinearVelocity = Vector3.new(v.X, math.min(v.Y, 0), v.Z)
+		end
+		if blocked then
+			lv.PlaneVelocity = Vector2.zero
+		end
+	end)
 	task.delay(time, function()
+		guard:Disconnect()
 		lv:Destroy()
 		att:Destroy()
 		if root.Parent then
 			local v = root.AssemblyLinearVelocity
+			v = Vector3.new(v.X, math.min(v.Y, 6), v.Z)
 			local hum = root.Parent:FindFirstChildOfClass("Humanoid")
 			if hum and hum.MoveDirection.Magnitude > 0.5 then
 				-- still holding a direction: flow straight back into the run instead of braking

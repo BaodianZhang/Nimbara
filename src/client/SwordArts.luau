@@ -13,8 +13,10 @@ local deps -- fxFolder, burstAt, sparksAt, ringAt, streak, arc, addShake, Sfx, M
 
 local Ang = CFrame.Angles
 local UP = Vector3.yAxis
-local SMOKE = "rbxasset://textures/particles/smoke_main.dds"
-local SPARK = "rbxasset://textures/particles/sparkles_main.dds"
+-- Nimbara's own high-resolution flipbooks (4x4 sheets: emit() sets the layout for them)
+local FxTextures = require(script.Parent.FxTextures)
+local SMOKE = FxTextures.uri("smoke_flipbook")
+local SPARK = FxTextures.uri("spark_flipbook")
 
 local function fxPart(props, class: string?): BasePart
 	local p = Instance.new(class or "Part")
@@ -49,6 +51,10 @@ local function emit(pos: Vector3, count: number, props)
 	local pe = Instance.new("ParticleEmitter")
 	pe.Enabled = false
 	pe.SpreadAngle = Vector2.new(180, 180)
+	if props.Texture == SMOKE or props.Texture == SPARK then
+		pe.FlipbookLayout = Enum.ParticleFlipbookLayout.Grid4x4
+		pe.FlipbookMode = Enum.ParticleFlipbookMode.OneShot
+	end
 	for k, v in props do
 		pe[k] = v
 	end
@@ -100,6 +106,12 @@ end
 -- Rockbreaker: the blade drives into the ground and a fissure tears forward, slabs of stone jutting
 -- up on both sides of it.
 function FX.line(_, a: Vector3, def, b: Vector3)
+	-- the detailed version: faceted stone, a molten seam, flipbook dust (AbilityFx); this one is the
+	-- fallback for devices that can't build its meshes
+	local AbilityFx = require(script.Parent.AbilityFx)
+	if AbilityFx.ready() and AbilityFx.rockbreaker(a, b, def.color) then
+		return
+	end
 	local dir = (b - a) * Vector3.new(1, 0, 1)
 	local len = dir.Magnitude
 	if len < 1 then
@@ -343,6 +355,8 @@ function FX.void(_, at: Vector3, def, radius: number)
 	local smokeHolder = fxPart({ Transparency = 1, Size = Vector3.new(radius * 1.6, 0.2, radius * 1.6), CFrame = CFrame.new(at + Vector3.new(0, 0.3, 0)) })
 	local smoke = Instance.new("ParticleEmitter")
 	smoke.Texture = SMOKE
+	smoke.FlipbookLayout = Enum.ParticleFlipbookLayout.Grid4x4
+	smoke.FlipbookMode = Enum.ParticleFlipbookMode.OneShot
 	smoke.Shape = Enum.ParticleEmitterShape.Box
 	smoke.Color = ColorSequence.new(Color3.fromRGB(10, 10, 26), Color3.fromRGB(30, 40, 110))
 	smoke.Size = seq(1, 2.4)

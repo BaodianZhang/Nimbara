@@ -145,7 +145,7 @@ Config.Combat = {
 	MistlingWindup = 0.5, -- enemies flash before they strike, so attacks can be dodged
 	BossSwipeWindup = 0.75,
 	PackSpacing = 1.1, -- seconds between Mistling attacks on the same player
-	MaxChasers = 2, -- at most this many monsters hunt one player at once; the rest keep to their patch
+	MaxChasers = 3, -- at most this many monsters hunt one player at once (spread round them); the rest keep to their patch
 	BoredTime = 7, -- a monster that gives up on its prey ignores players this long while it wanders home
 }
 -- Combat abilities, unlocked by Combat level. mult scales the weapon's damage.

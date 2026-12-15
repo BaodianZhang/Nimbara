@@ -4,6 +4,9 @@
 -- the body drops into a lunge or a crouch.
 --
 -- A pose is { dur, hit?, spin?, noIK?, keys = { { t, fields, ease? }, ... } }.
+--   spin: extra root yaw (radians) turned between spinFrom and spinTo (fractions of dur, default
+--   0.15 and 0.75) with ease spinEase (default "out"). flip: extra root pitch the same way
+--   (negative = a front flip), between flipFrom and flipTo, ease flipEase (default "smooth").
 --   t is 0..1 of dur; ease shapes the segment that ENDS at this key:
 --     "smooth" (default) ease in-out   "out" fast start, soft landing   "in" slow start
 --     "snap" explosive (a strike)      "linear"
@@ -148,20 +151,26 @@ local LIB = {
 		{ 0.7, { ry = -1.0, rp = 0.55, rr = 0.6, rt = -0.4, xa = -1, lp = 1.1, ly = 0.4, le = 0.4, wy = 0.35, wx = -0.2, bx = -0.4, bd = 0.45 } },
 		{ 1, {} },
 	} },
-	-- Cyclone: two fast turns with the blade held out
-	cyclone = { dur = 0.95, spin = 4 * math.pi, noIK = true, keys = {
+	-- Cyclone: a coil, then three fast turns with the blade levelled out wide (one per hit), leaning
+	-- into the spin, and a flourish that sweeps the blade down across the body
+	cyclone = { dur = 0.95, spin = 6 * math.pi, spinFrom = 0.09, spinTo = 0.72, spinEase = "linear", noIK = true, keys = {
 		{ 0, {} },
-		{ 0.1, { ry = -1.5, rp = 1.4, rt = 0.3, xa = -1, lp = 1.4, ly = 1.4, bd = 0.4 }, "out" },
-		{ 0.88, { ry = -1.5, rp = 1.4, rt = 0.3, xa = -1, lp = 1.4, ly = 1.4, bd = 0.4 }, "linear" },
+		{ 0.08, { ry = 0.9, rp = 0.5, rr = 0.3, rt = -1.2, re = 0.8, xa = -1, ly = 0.8, lp = 0.6, le = 0.8, wy = 0.8, by = 0.3, bd = 0.55 }, "out" },
+		{ 0.15, { ry = -1.5, rp = 1.45, rt = 0.3, re = 0.1, xa = -1, ly = 1.4, lp = 1.3, le = 0.2, wy = -0.3, wz = 0.15, bz = -0.12, bd = 0.45 }, "snap" },
+		{ 0.7, { ry = -1.45, rp = 1.35, rt = 0.3, re = 0.15, xa = -1, ly = 1.4, lp = 1.2, le = 0.25, wy = -0.35, wz = 0.18, bz = -0.14, bd = 0.5 }, "linear" },
+		{ 0.82, { ry = 0.6, rp = 0.9, rr = 0.2, rt = -1.0, re = 0.4, xa = -1.2, ly = 0.5, lp = 0.5, le = 0.6, wy = 0.5, by = 0.2, bd = 0.5, bf = 0.2 }, "out" },
 		{ 1, {} },
 	} },
-	-- Skyfall: leap with the blade raised in both hands, then crash down
-	skyfall = { dur = 1, hit = 0.6, keys = {
+	-- Skyfall: a deep crouch, a launch with the blade thrown overhead, a tucked front flip at the top,
+	-- then the dive with the blade raised in both hands and the crash down into a kneeling cut
+	skyfall = { dur = 1, hit = 0.6, flip = -2 * math.pi, flipFrom = 0.17, flipTo = 0.45, keys = {
 		{ 0, {} },
-		{ 0.15, { ry = 0.41, rp = 1.75, rr = -0.4, rt = 0.6, re = 1.66, xa = -1.22, xb = -0.66, ly = -0.75, lp = 1.53, lr = 0.76, le = 1.03, wx = 0.2, bx = 0.08 }, "out" },
-		{ 0.5, { ry = 0.4, rp = 1.68, rr = -0.39, rt = 0.56, re = 1.64, xa = -1.18, xb = -0.68, ly = -0.72, lp = 1.49, lr = 0.73, le = 1.02, wx = 0.25, bx = 0.1 } },
-		{ 0.62, { ry = 0.25, rp = 1.5, rr = -0.37, rt = -1.03, re = 0.28, xa = -1.13, xb = -0.17, ly = -0.43, lp = 0.87, lr = 0.68, le = 0.5, wx = -0.35, bx = -0.2, bd = 0.85, bf = 0.3, fl = 1.1, fr = -0.9 }, "snap" },
-		{ 0.85, { ry = 0.21, rp = 1.56, rr = -0.29, rt = -1.19, re = 0.05, xa = -1.06, xb = 0.05, ly = -0.43, lp = 0.81, lr = 0.68, le = 0.55, wx = -0.32, bx = -0.18, bd = 0.78, bf = 0.3, fl = 1.1, fr = -0.9 }, "out" },
+		{ 0.07, { ry = 0.2, rp = -0.5, rr = 0.2, re = 0.4, xa = -1, ly = 0.2, lp = -0.5, le = 0.4, wx = -0.3, bx = -0.15, bd = 0.65, fl = 0.4, fr = -0.4 }, "out" },
+		{ 0.16, { ry = 0.41, rp = 2.6, rr = -0.3, rt = 0.6, re = 0.5, xa = -1.22, xb = -0.66, ly = -0.6, lp = 2.5, lr = 0.6, le = 0.4, wx = 0.3, bx = 0.12, bd = -0.2 }, "snap" },
+		{ 0.3, { ry = 0.3, rp = 1.3, rr = -0.2, rt = 0.4, re = 1.7, xa = -1.2, ly = -0.5, lp = 1.3, lr = 0.5, le = 1.6, wx = -0.45, bx = -0.2, bd = -0.3 }, "smooth" },
+		{ 0.48, { ry = 0.4, rp = 1.68, rr = -0.39, rt = 0.56, re = 1.64, xa = -1.18, xb = -0.68, ly = -0.72, lp = 1.49, lr = 0.73, le = 1.02, wx = 0.25, bx = 0.1 }, "out" },
+		{ 0.6, { ry = 0.25, rp = 1.5, rr = -0.37, rt = -1.03, re = 0.28, xa = -1.13, xb = -0.17, ly = -0.43, lp = 0.87, lr = 0.68, le = 0.5, wx = -0.35, bx = -0.2, bd = 0.95, bf = 0.3, fl = 1.1, fr = -0.9 }, "snap" },
+		{ 0.85, { ry = 0.21, rp = 1.56, rr = -0.29, rt = -1.19, re = 0.05, xa = -1.06, xb = 0.05, ly = -0.43, lp = 0.81, lr = 0.68, le = 0.55, wx = -0.32, bx = -0.18, bd = 0.85, bf = 0.3, fl = 1.1, fr = -0.9 }, "out" },
 		{ 1, {} },
 	} },
 	-- sword arts: a two-handed overhead smash
@@ -336,7 +345,7 @@ end
 
 -- Apply sampled fields `s` at weight `w` (arms and trunk) and `legW` (legs, IK) to a character.
 -- `spin` is extra root yaw. Call after the Animator has written its Transforms for this frame.
-function Poses.apply(char: Model, s, w: number, legW: number, spin: number?)
+function Poses.apply(char: Model, s, w: number, legW: number, spin: number?, flip: number?)
 	local sc = char:GetScale()
 	local rs, ls = joint(char, "RightUpperArm", "RightShoulder"), joint(char, "LeftUpperArm", "LeftShoulder")
 	if rs then
@@ -375,7 +384,7 @@ function Poses.apply(char: Model, s, w: number, legW: number, spin: number?)
 	if not root then
 		return
 	end
-	local rootT = CFrame.new(s.bs * sc * w, -s.bd * sc * w, -s.bf * sc * w) * CFrame.Angles(s.bx * w, (s.by * w) + (spin or 0), s.bz * w)
+	local rootT = CFrame.new(s.bs * sc * w, -s.bd * sc * w, -s.bf * sc * w) * CFrame.Angles(s.bx * w + (flip or 0), (s.by * w) + (spin or 0), s.bz * w)
 	root.Transform = rootT * root.Transform
 	if legW <= 0.001 then
 		return
@@ -511,7 +520,16 @@ function Poses.step(dt: number, frozen: (Model) -> boolean)
 		elseif from then
 			clip.from = nil
 		end
-		local spin = if pose.spin then pose.spin * EASE.out(math.clamp((t / ts - 0.15) / 0.6, 0, 1)) else 0
+		local spin = 0
+		if pose.spin then
+			local a, b = pose.spinFrom or 0.15, pose.spinTo or 0.75
+			spin = pose.spin * EASE[pose.spinEase or "out"](math.clamp((t / ts - a) / (b - a), 0, 1))
+		end
+		local flip = 0
+		if pose.flip then
+			local a, b = pose.flipFrom or 0.2, pose.flipTo or 0.5
+			flip = pose.flip * EASE[pose.flipEase or "smooth"](math.clamp((t / ts - a) / (b - a), 0, 1))
+		end
 		if from and fade < 1 then
 			spin = from.spin + (spin - from.spin) * fade
 		end
@@ -519,7 +537,7 @@ function Poses.step(dt: number, frozen: (Model) -> boolean)
 		if held then
 			s, w, legW = overRest(r, s, w, legW)
 		end
-		Poses.apply(char, s, w, legW, spin)
+		Poses.apply(char, s, w, legW, spin, flip)
 		posed[char] = true
 	end
 	-- held poses for characters with no clip running (including one that just ended)

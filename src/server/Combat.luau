@@ -783,6 +783,67 @@ local function stepStomp(e, now: number): boolean
 	return false
 end
 
+-- Pack tactics: the monsters hunting one player share the circle round them. Every so often each
+-- hunter is given its own direction to come from (evenly spaced, in the order they already stand
+-- round their prey, so they never cross over one another): with two they come from opposite sides,
+-- with three they close a triangle. So a pack surrounds you instead of queueing up in a clump, and
+-- the next blow can come from behind.
+local slotsAt = 0
+local function assignSlots(now: number)
+	if now - slotsAt < 0.3 then
+		return
+	end
+	slotsAt = now
+	local packs: { [Player]: { any } } = {}
+	for _, e in enemies do
+		if e.kind ~= "Boss" and e.target and not e.def.dummy and e.hp > 0 then
+			packs[e.target] = packs[e.target] or {}
+			table.insert(packs[e.target], e)
+		else
+			e.slot = nil
+		end
+	end
+	for p, pack in packs do
+		local r = aliveRoot(p)
+		if not r then
+			for _, e in pack do
+				e.slot = nil
+			end
+			continue
+		end
+		local c = r.Position
+		local n = #pack
+		for _, e in pack do
+			local d = flat(e.pos - c)
+			e.slotAngNow = math.atan2(d.Z, d.X)
+		end
+		table.sort(pack, function(a, b)
+			return a.slotAngNow < b.slotAngNow
+		end)
+		-- rotate the evenly spaced set to sit as close as possible to where they already are
+		local sx, sz = 0, 0
+		for k, e in pack do
+			local off = e.slotAngNow - (k - 1) * 2 * math.pi / n
+			sx += math.cos(off)
+			sz += math.sin(off)
+		end
+		local base = math.atan2(sz, sx)
+		for k, e in pack do
+			local a = base + (k - 1) * 2 * math.pi / n
+			e.slot = Vector3.new(math.cos(a), 0, math.sin(a))
+		end
+	end
+end
+
+-- turn unit vector `from` toward `to` by at most `maxAng` radians (both flat)
+local function turnToward(from: Vector3, to: Vector3, maxAng: number): Vector3
+	local a1 = math.atan2(from.Z, from.X)
+	local a2 = math.atan2(to.Z, to.X)
+	local d = (a2 - a1 + math.pi) % (2 * math.pi) - math.pi
+	local a = a1 + math.clamp(d, -maxAng, maxAng)
+	return Vector3.new(math.cos(a), 0, math.sin(a))
+end
+
 local function stepMob(e, dt: number, now: number)
 	local def = e.def
 	if def.dummy then
@@ -848,6 +909,19 @@ local function stepMob(e, dt: number, now: number)
 			local side = Vector3.new(-away.Z, 0, away.X) * e.orbit
 			goal = e.pos + (away * 0.8 + side).Unit * 6
 			e.circling = true
+		elseif e.slot and to.Magnitude > 0.1 and (waiting or to.Magnitude > def.range - 1) then
+			-- pack tactics: work round to its own side of the prey along an arc (never through it),
+			-- weaving a little; it holds just outside reach until its turn, then steps in from there
+			local from = -to.Unit
+			local dist = to.Magnitude
+			local dir = turnToward(from, e.slot, 0.9)
+			local wobble = math.sin(now * 1.7 + e.phase) * 0.18
+			dir = CFrame.Angles(0, wobble, 0):VectorToWorldSpace(dir)
+			local hold = if waiting then def.range + 2.5 + math.sin(now * 0.9 + e.phase) * 0.8 else def.range - 1.5
+			-- far off it closes the distance first, sweeping round as it comes
+			local r = math.max(hold, math.min(dist - 3, dist * 0.75))
+			goal = targetRoot.Position + dir * r
+			e.circling = waiting and dist < def.range + 5
 		elseif to.Magnitude > def.range - 1 then
 			-- each monster closes in along its own line, so a pack fans out around its prey instead
 			-- of queueing up behind one another
@@ -924,8 +998,23 @@ local function stepMob(e, dt: number, now: number)
 			if not e.idleUntil then
 				e.idleUntil = now + rng:NextNumber(0.8, 3.2)
 			elseif now >= e.idleUntil then
-				local a = rng:NextNumber(0, math.pi * 2)
-				e.wanderTo = e.home + Vector3.new(math.cos(a), 0, math.sin(a)) * rng:NextNumber(3, e.roam)
+				-- of a few spots on its patch, it picks the one furthest from the others, so idle
+				-- monsters spread over the ground instead of bunching up
+				local best, bestRoom = nil, -1
+				for _ = 1, 4 do
+					local a = rng:NextNumber(0, math.pi * 2)
+					local spot = e.home + Vector3.new(math.cos(a), 0, math.sin(a)) * rng:NextNumber(3, e.roam)
+					local room = math.huge
+					for _, o in enemies do
+						if o ~= e and o.zone == e.zone then
+							room = math.min(room, flat(o.pos - spot).Magnitude)
+						end
+					end
+					if room > bestRoom then
+						best, bestRoom = spot, room
+					end
+				end
+				e.wanderTo = best
 				e.idleUntil = nil
 			end
 		end
@@ -961,7 +1050,8 @@ local function stepMob(e, dt: number, now: number)
 	for _, o in enemies do
 		if o ~= e and o.kind ~= "Boss" and o.zone == e.zone then
 			local d = flat(e.pos - o.pos)
-			local room = (e.radius + o.radius) * 0.9 + 1
+			-- hunters of the same prey keep a wider berth, so a pack spreads round its prey
+			local room = (e.radius + o.radius) * 0.9 + (if e.target and o.target == e.target then 4 else 1)
 			if d.Magnitude < room then
 				local push = if d.Magnitude > 0.01 then d.Unit else Vector3.new(math.cos(e.phase), 0, math.sin(e.phase))
 				e.pos += push * math.min(room - d.Magnitude, 8 * dt)
@@ -1915,6 +2005,7 @@ function Combat.init(remotes)
 
 	RunService.Heartbeat:Connect(function(dt)
 		local now = os.clock()
+		assignSlots(now)
 		for _, e in enemies do
 			if e.kind ~= "Boss" then
 				stepMob(e, dt, now)

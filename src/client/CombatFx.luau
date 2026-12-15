@@ -14,6 +14,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage:WaitForChild("Nimbara"):WaitForChild("Config"))
 local SlashMesh = require(script.Parent.SlashMesh)
+local FxTextures = require(script.Parent.FxTextures)
+local AbilityFx = require(script.Parent.AbilityFx)
 
 local CombatFx = {}
 local player = Players.LocalPlayer
@@ -197,10 +199,29 @@ function CombatFx.speedLines(dur: number, color: Color3?)
 	end)
 end
 
--- Impact frame, for the biggest hits only: two frames of stark black-and-white (everything a
--- silhouette), then a red flash with white shards and light streaks bursting from the hit, then
--- back to normal - about a quarter of a second in all. At most once every 1.2 seconds.
+-- Impact frame, for the biggest hits only. About a quarter of a second in three beats:
+--   1. ink: two frames of stark black-and-white (everything a silhouette) with black speed lines
+--      converging on the hit
+--   2. burst: colour floods back warm and bright, the lines flip to white and rush outward, a
+--      white-gold core and a four-point glint open on the hit, and long tapered light streaks fly
+--      out from it
+--   3. settle: everything fades back to normal
+-- Every piece is a smooth, filtered texture (no flat rectangles, which turn jagged when rotated),
+-- sized from the real screen so it stays sharp at any resolution. At most once every 1.2 seconds.
 local lastImpactFrame = 0
+local function screenImage(name: string, z: number): ImageLabel
+	local im = Instance.new("ImageLabel")
+	im.BackgroundTransparency = 1
+	im.AnchorPoint = Vector2.new(0.5, 0.5)
+	im.Image = FxTextures.uri(name)
+	im.ImageTransparency = 1
+	im.ResampleMode = Enum.ResamplerMode.Default
+	im.ZIndex = z
+	im.Visible = false
+	im.Parent = screen
+	return im
+end
+local ifLines, ifCore, ifStar
 function CombatFx.impactFrame(at: Vector3)
 	local now = os.clock()
 	local cam = workspace.CurrentCamera
@@ -211,74 +232,91 @@ function CombatFx.impactFrame(at: Vector3)
 	lastFlash = now
 	flashToken += 1
 	local token = flashToken
+	ifLines = ifLines or screenImage("focus_lines", 3)
+	ifCore = ifCore or screenImage("core_glow", 4)
+	ifStar = ifStar or screenImage("glint_star", 5)
 	local vp = cam.ViewportSize
+	local big = math.max(vp.X, vp.Y)
 	local sp, onScreen = cam:WorldToViewportPoint(at)
 	local cx, cy = if onScreen then sp.X else vp.X / 2, if onScreen then sp.Y else vp.Y / 2
-	local red = Color3.fromRGB(200, 24, 44)
-	local shards = {}
-	for i = 1, count(14) do
-		local ang = (i / count(14)) * 360 + rng:NextNumber(-12, 12)
-		local f = Instance.new("Frame")
-		-- centred on its own ray (frames turn about their middle), so every piece points at the hit
-		f.AnchorPoint = Vector2.new(0.5, 0.5)
-		f.BorderSizePixel = 0
-		f.BackgroundColor3 = Color3.new(1, 1, 1)
-		f.Visible = false
-		f.Rotation = ang
-		-- streaks are long hairlines of light; shards are short, thick slivers
-		local streak = i % 3 == 0
-		local l = if streak then rng:NextNumber(0.35, 0.6) * vp.X else rng:NextNumber(0.05, 0.12) * vp.X
-		local w = if streak then 3 else rng:NextInteger(6, 11)
-		f.Size = UDim2.fromOffset(l, w)
-		-- both taper: faint at the end nearest the hit, bright at the leading tip
-		local grad = Instance.new("UIGradient")
-		grad.Transparency = if streak
-			then NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.6, 0.15), NumberSequenceKeypoint.new(1, 0) })
-			else NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.6), NumberSequenceKeypoint.new(1, 0) })
-		grad.Parent = f
-		f.Parent = screen
-		local r = math.rad(ang)
-		table.insert(shards, { f = f, dx = math.cos(r), dy = math.sin(r), l = l, start = rng:NextNumber(10, 40) })
+	for _, im in { ifLines, ifCore, ifStar } do
+		im.Position = UDim2.fromOffset(cx, cy)
+		im.Visible = true
 	end
-	local BW, RED, OUT = 0.045, 0.1, 0.12
+	local starRot = rng:NextNumber(-20, 20)
+	local streaks = {}
+	for i = 1, count(12) do
+		local ang = (i / count(12)) * 360 + rng:NextNumber(-10, 10)
+		local im = screenImage("light_streak", 6)
+		local l = rng:NextNumber(0.22, 0.5) * big
+		im.Size = UDim2.fromOffset(l, math.max(8, l * 0.07))
+		im.Rotation = ang
+		im.ImageColor3 = if i % 3 == 0 then Color3.fromRGB(255, 226, 160) else Color3.new(1, 1, 1)
+		local r = math.rad(ang)
+		table.insert(streaks, { im = im, dx = math.cos(r), dy = math.sin(r), l = l, start = rng:NextNumber(0.02, 0.06) * big })
+	end
+	local INK, BURST, OUT = 0.05, 0.09, 0.14
 	run(function(age)
 		if token ~= flashToken then
 			return false
 		end
-		if age < BW then
-			-- the silhouette frame
+		if age < INK then
 			grade.Saturation = -1
-			grade.Contrast = 3.5
-			grade.Brightness = 0.1
+			grade.Contrast = 2.6
+			grade.Brightness = 0.04
+			grade.TintColor = Color3.new(1, 1, 1)
 			flashFrame.BackgroundTransparency = 1
-		elseif age < BW + RED + OUT then
-			local k = math.clamp((age - BW) / RED, 0, 1)
-			local o = math.clamp((age - BW - RED) / OUT, 0, 1)
-			grade.Saturation = -0.4 * (1 - o)
-			grade.Contrast = 0.6 * (1 - o)
-			grade.Brightness = 0
-			flashFrame.BackgroundColor3 = red
-			flashFrame.BackgroundTransparency = 0.1 + 0.9 * o
-			for _, sh in shards do
-				local d = sh.start + (vp.X * 0.45) * (1 - (1 - k) ^ 2) + o * 60 + sh.l / 2
-				sh.f.Visible = true
-				sh.f.Position = UDim2.fromOffset(cx + sh.dx * d, cy + sh.dy * d)
-				sh.f.BackgroundTransparency = o
+			ifLines.ImageColor3 = Color3.new(0, 0, 0)
+			ifLines.ImageTransparency = 0.05
+			ifLines.Size = UDim2.fromOffset(big * 1.5, big * 1.5)
+			ifLines.Rotation = 0
+		elseif age < INK + BURST + OUT then
+			local k = math.clamp((age - INK) / BURST, 0, 1)
+			local o = math.clamp((age - INK - BURST) / OUT, 0, 1)
+			local e = 1 - (1 - k) ^ 3
+			grade.Saturation = -0.35 * (1 - o)
+			grade.Contrast = 0.45 * (1 - o)
+			grade.Brightness = 0.06 * (1 - o)
+			grade.TintColor = Color3.new(1, 1, 1):Lerp(Color3.fromRGB(255, 240, 214), 1 - o)
+			flashFrame.BackgroundColor3 = Color3.new(1, 1, 1)
+			flashFrame.BackgroundTransparency = 0.82 + 0.18 * math.max(e, o)
+			ifLines.ImageColor3 = Color3.new(1, 1, 1)
+			ifLines.ImageTransparency = 0.15 + 0.85 * o
+			ifLines.Size = UDim2.fromOffset(big * (1.5 + 0.7 * e), big * (1.5 + 0.7 * e))
+			ifLines.Rotation = 4 * e
+			local core = big * (0.08 + 0.32 * e)
+			ifCore.Size = UDim2.fromOffset(core, core)
+			ifCore.ImageColor3 = Color3.fromRGB(255, 244, 220)
+			ifCore.ImageTransparency = 0.05 + 0.95 * o
+			local star = big * (0.12 + 0.26 * e) * (1 - 0.4 * o)
+			ifStar.Size = UDim2.fromOffset(star, star)
+			ifStar.Rotation = starRot + 25 * e
+			ifStar.ImageTransparency = o
+			for _, st in streaks do
+				local d = st.start + big * 0.5 * e + o * big * 0.06 + st.l / 2
+				st.im.Visible = true
+				st.im.Position = UDim2.fromOffset(cx + st.dx * d, cy + st.dy * d)
+				st.im.ImageTransparency = 0.05 + 0.95 * o
 			end
 		else
 			return false
 		end
 		return true
 	end, function()
-		for _, sh in shards do
-			sh.f:Destroy()
+		for _, st in streaks do
+			st.im:Destroy()
 		end
 		if token == flashToken then
+			for _, im in { ifLines, ifCore, ifStar } do
+				im.Visible = false
+				im.ImageTransparency = 1
+			end
 			flashFrame.BackgroundTransparency = 1
 			flashFrame.BackgroundColor3 = Color3.new(1, 1, 1)
 			grade.Saturation = 0
 			grade.Contrast = 0
 			grade.Brightness = 0
+			grade.TintColor = Color3.new(1, 1, 1)
 		end
 	end)
 end
@@ -455,7 +493,10 @@ function CombatFx.dustRing(ground: Vector3, radius: number, color: Color3?)
 		a.CFrame = CFrame.lookAt(dir * radius * 0.2, dir * radius)
 		a.Parent = holder
 		local pe = Instance.new("ParticleEmitter")
-		pe.Texture = "rbxasset://textures/particles/smoke_main.dds"
+		pe.Texture = FxTextures.uri("smoke_flipbook")
+		pe.FlipbookLayout = Enum.ParticleFlipbookLayout.Grid4x4
+		pe.FlipbookMode = Enum.ParticleFlipbookMode.OneShot
+		pe.Rotation = NumberRange.new(0, 360)
 		pe.Color = ColorSequence.new(dust)
 		pe.EmissionDirection = Enum.NormalId.Front
 		pe.SpreadAngle = Vector2.new(14, 8)
@@ -1103,6 +1144,34 @@ function CombatFx.ability(p: Player, id: string)
 				CombatFx.dustRing(g1, 1.3)
 			end
 		end)
+	elseif id == "Cyclone" and AbilityFx.ready() and quality > 0.3 then
+		-- the mesh set piece: blade rings on the real tip, a tornado, dust, leaves and the release
+		AbilityFx.cyclone(char, color, mine)
+		for i = 0, 2 do
+			task.delay(i * 0.3, function()
+				if mine and root.Parent then
+					deps.addShake(0.16)
+				end
+			end)
+		end
+	elseif id == "Skyfall" and AbilityFx.ready() and quality > 0.3 then
+		AbilityFx.skyfall(char, color, mine)
+		if mine then
+			task.delay(0.42, function()
+				CombatFx.speedLines(0.2, color)
+			end)
+		end
+		task.delay(0.6, function()
+			if not root.Parent then
+				return
+			end
+			local g = deps.MobFx.groundBelow(root.Position) or (root.Position - Vector3.new(0, 3, 0))
+			deps.MobFx.groundCracks(g, 8, color, count(9))
+			deps.Sfx.glassCrack(g, if mine then 1 else 0.6)
+			if mine then
+				CombatFx.impactFrame(g + Vector3.new(0, 1, 0))
+			end
+		end)
 	elseif id == "Cyclone" then
 		-- wind ribbons spiral up around you while air rushes in; each of the three hits cuts a
 		-- full ring through everything around you
@@ -1168,6 +1237,7 @@ end
 function CombatFx.init(d)
 	deps = d
 	SlashMesh.init()
+	AbilityFx.init(d)
 	if d.sideButton then
 		local btn
 		btn = d.sideButton("Flashes", if flashesOn then "on" else "off", 8, function()
