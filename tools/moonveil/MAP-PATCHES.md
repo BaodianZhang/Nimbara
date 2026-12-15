@@ -95,6 +95,38 @@ Foam, Brook0 and Brook1 are client-only art.
   seam rays, 0 misses. Drops onto every former hole land standing. Fall, push, swim, respawn and server-only rescue
   playtests all passed.
 
+## 7. Codex InspectorV3 follow-up (tasks 009, 010, 017)
+
+- **Cliff edges over the sea (`Seal-Edges.luau`, replaces the notch pass of `Seal-Notches.luau`):** Codex's six
+  reachable drops (#22, #233, #297, #299, #302, #303) were cliff edges inside the Rim with sea below. The whole
+  island inside the Rim outline is now surveyed (4 studs, then 2 around open-sky edges). Every open-sky cell
+  with any solid surface within 4 studs (steep faces too) gets a wall from 6 below the lowest of them to 12
+  above the highest ground within 12 studs. Runs are merged: 3,496 cells in 2,241 parts. Same folder and
+  part names as before (`Safety.Notches`, `NotchWall`).
+- **Cliff tops into dead ends (`Seal-Cliffs.luau`):** where walkable ground is more than 10 studs above a
+  neighbour that is within 6 studs of open sky, the lower cell gets a wall up to 12 above the cliff top
+  (165 columns, attribute `Kind = "Cliff"`). Before this, players slid down onto steep rock beside the edge
+  walls, wedged and were rescued, again and again.
+- **Floating floors (`Trim-Beds.luau`):** 1,417 two-stud cells of the old Bed / StreamBed floors had open sky
+  above, no art within 4 studs and no water (#233 landed on one, 18 studs down, standing on air). 162 beds
+  were rebuilt without them (599 parts). The originals are in `ServerStorage.NimbaraDev.TrimmedBeds`.
+- **Sword at the rim (010):** `Combat.onMoonveil` now uses Codex's BoundaryCandidate polygon (the Rim's centre
+  line). The old nearest-segment test fell 6-29 studs short at all 35 flagged spots. The bearing test is kept
+  as the fallback if fewer than 90 Rim parts are found.
+- **First arrival (MoonveilSafety):** coming into range with no previous position (the first trip from another
+  island, a new character) now counts as a teleport, so the ground-loading hold and the arrival rescue spot
+  apply to it too.
+- **Tree trunk pilot (017, `Safety.TreePilot`):** Codex's draft boxes for T2_13, T3_01 and T3_02 were installed
+  and walked. They barely changed walk-through depth (T3_02 average 6.5 to 5.4 studs past the bark), because the
+  visible trunks are 8+ studs across and the boxes 2.8-5.4. Each pilot tree now has an invisible copy of its
+  bark mesh with PreciseConvexDecomposition (`BarkCollider`; invisible so the camera doesn't pop in under
+  canopies). T3_02 average 1.3, T3_01 -0.7 (stops before the bark). Known gaps: a few directions still reach
+  4-5 studs in where the convex shape has holes, and one root crotch on T3_02 snags sideways movement.
+  T2_07 and T1_05 (Petalwolf and Rootwarden areas) have colliders too, for monster tests. The draft boxes are
+  kept, switched off. Monster ground lookups skip `TreePilot`. CollisionFidelity can only be set in Edit.
+- **Cost measured (Studio, one machine):** with skins 0.29 ms client physics step, without 0.18; physics memory
+  tag +0.7 MB; frame time unchanged (Studio's 15 fps unfocused cap). Island collidable parts 16,381 to 18,420.
+
 ## Untouched and still open
 
 - **Untouched:** the island's mesh art, the Atelier geometry (apart from the wheel), global lighting and all sounds.

@@ -44,7 +44,7 @@ return function(Combat)
 			if w.Name == "Rim" then
 				local d = w.Position - ORIGIN
 				table.insert(rim, { math.atan2(d.Z, d.X), Vector3.new(d.X, 0, d.Z).Magnitude })
-			else
+			elseif w.Name ~= "TreePilot" then -- trunk collision copies reach up into the branches: never a floor
 				table.insert(solid, w)
 			end
 		end
@@ -63,15 +63,42 @@ return function(Combat)
 		return hit and hit.Position
 	end
 
-	-- On the island: inside the rim wall at that bearing (the island's own outline, 616 to 940 studs
-	-- out) and between below the lowest floor and well above the highest hill. The blade can be drawn
-	-- anywhere on it; the monsters still keep to their own small zones below.
+	-- On the island: inside the rim wall (the island's own outline, 616 to 940 studs out) and between
+	-- below the lowest floor and well above the highest hill. The blade can be drawn anywhere on it; the
+	-- monsters still keep to their own small zones below.
+	-- The outline is the rim wall's centre line: one end of each 30-stud segment (they overlap by 3),
+	-- sorted round the island (Codex's BoundaryCandidate). The nearest segment's centre alone fell up to
+	-- 29 studs short at the wall's corners, so 35 walkable spots by the rim had no sword.
+	local outline = {}
+	if safety then
+		for _, w in safety:GetChildren() do
+			if w.Name == "Rim" and w:IsA("BasePart") then
+				local e = w.Position + w.CFrame.LookVector * (w.Size.Z - 3) * 0.5 - ORIGIN
+				table.insert(outline, { x = e.X, z = e.Z, angle = math.atan2(e.Z, e.X) })
+			end
+		end
+	end
+	table.sort(outline, function(a, b)
+		return a.angle < b.angle
+	end)
 	Combat.onMoonveil = function(p: Vector3): boolean
 		local d = Vector3.new(p.X - ORIGIN.X, 0, p.Z - ORIGIN.Z)
 		local dist = d.Magnitude
 		if dist > 960 or p.Y < ORIGIN.Y - 90 or p.Y > ORIGIN.Y + 420 then
 			return false
 		end
+		if #outline >= 90 then
+			local inside = false
+			local a = outline[#outline]
+			for _, b in outline do
+				if (a.z > d.Z) ~= (b.z > d.Z) and d.X < a.x + (d.Z - a.z) * (b.x - a.x) / (b.z - a.z) then
+					inside = not inside
+				end
+				a = b
+			end
+			return inside
+		end
+		-- the rim is missing or half gone: fall back to the nearest segment at that bearing
 		if #rim == 0 then
 			return true
 		end

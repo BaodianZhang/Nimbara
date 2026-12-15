@@ -1,5 +1,7 @@
 -- Seal-Notches: the last places a player could drop out of Moonveil after the Highland skins (SkinMesh.luau).
 -- Studio, Edit mode; rebuilds Safety.Cracks and Safety.Notches only.
+-- Superseded for Notches: Seal-Edges.luau (then Seal-Cliffs.luau) now rebuilds Safety.Notches over the whole
+-- island. Rerunning this file would bring back the old notch-only walls; run those two after it.
 --
 -- 1. Cracks: 2-stud holes with ground within 12 studs on all four sides (a 2-stud enclosed-gap scan of the
 --    whole island). Each gets a 2x2 invisible block whose top is the LOWEST neighbouring ground, so it can

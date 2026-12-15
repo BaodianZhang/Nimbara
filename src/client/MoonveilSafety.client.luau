@@ -11,7 +11,8 @@
 --    used. The server (Moonveil.luau) has its own backstop further down.
 --  * No stuck rescues while swimming, climbing or seated. A teleport (travel, the crossing, respawn) resets
 --    the stuck timers, holds the character still (up to 5 s) until the ground under it has streamed in, and
---    makes the arrival spot the rescue point until the player has stood somewhere safe there.
+--    makes the arrival spot the rescue point until the player has stood somewhere safe there. Coming into
+--    range (the first trip here, a new character) counts as a teleport.
 -- The invisible floors, skins and walls themselves are place parts (Workspace.MoonveilSanctuary.Safety,
 -- see tools/moonveil/MAP-PATCHES.md).
 local Players = game:GetService("Players")
@@ -159,8 +160,10 @@ RunService.Heartbeat:Connect(function(dt)
 	hum.MaxSlopeAngle = CLIMB_LIMIT
 
 	-- teleported (travel, a crossing, a respawn on the island): start the stuck checks over; the spot we
-	-- left is somewhere else now, so the arrival spot stands in for it until we've stood somewhere here
-	if lastPos and (root.Position - lastPos).Magnitude > WARP then
+	-- left is somewhere else now, so the arrival spot stands in for it until we've stood somewhere here.
+	-- No lastPos means we've only just come into range (travel from another island, a new character):
+	-- that is an arrival too, or the first trip here would skip the wait for the ground to load.
+	if not lastPos or (root.Position - lastPos).Magnitude > WARP then
 		stuckAir, stuckPush, pushFrom = 0, 0, nil
 		grace = 1.0
 		lastSafe = nil
