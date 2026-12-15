@@ -49,10 +49,14 @@ return function(Combat)
 			end
 		end
 	end
+	-- Terrain too: the holes in the grotto and the hills were filled with Terrain rock, and without it a
+	-- monster over that fill finds no floor and is put on the hilltop above. Water is never a floor.
+	table.insert(solid, workspace.Terrain)
 	local filter = RaycastParams.new()
 	filter.FilterType = Enum.RaycastFilterType.Include
 	filter.FilterDescendantsInstances = solid
 	filter.RespectCanCollide = true
+	filter.IgnoreWater = true
 	Combat.MoonveilGround = function(p: Vector3): Vector3?
 		local hit = workspace:Raycast(p + Vector3.new(0, 12, 0), Vector3.new(0, -80, 0), filter)
 			or workspace:Raycast(Vector3.new(p.X, 560, p.Z), Vector3.new(0, -500, 0), filter)
@@ -95,6 +99,41 @@ return function(Combat)
 		end
 	end
 
+	-- each beast fights its own way (see Combat's move engine: a move with an angle is a fan in front of
+	-- it, "bolt" a shot that can be side-stepped, "blink" a vanish and reappear beside you, "boulder"
+	-- a lob whose shadow marks where it lands; leap springs along the fan, travel makes it roll outward)
+	local MOVES = {
+		-- a pack hunter: snapping bites up close, and a long low pounce straight down a marked line
+		Petalwolf = {
+			bite = { max = 5.5, windup = 0.42, radius = 5.2, angle = 90, weight = 3 },
+			pounce = { min = 6, max = 14, windup = 0.65, radius = 12, angle = 26, leap = 9, damage = 1.2, weight = 2 },
+		},
+		-- an old tree: a wide sweep of its branch arms, roots that burst out along the ground in a
+		-- line, and a mossy stone torn up and thrown
+		Rootwarden = {
+			sweep = { max = 7.5, windup = 0.95, radius = 8.5, angle = 130, weight = 2.4 },
+			roots = { min = 5, max = 17, windup = 1.1, radius = 17, angle = 34, travel = true, weight = 2.4 },
+			boulder = { min = 9, max = 28, windup = 1.15, flight = 1.0, radius = 5, damage = 1.1, weight = 1.3 },
+		},
+		-- a duellist: scythe rakes, a thin slash that reaches far, and a vanish that ends behind you
+		CamelliaMantis = {
+			rake = { max = 6, windup = 0.45, radius = 6.4, angle = 110, weight = 3 },
+			slash = { min = 5, max = 13, windup = 0.7, radius = 13, angle = 18, damage = 1.15, weight = 1.8 },
+			blink = { min = 8, max = 20, windup = 0.5, weight = 1.2 },
+		},
+		-- a shore scorpion: pincer snaps, a stinger stabbed over its back, and venom spat from range
+		Tidepin = {
+			pinch = { max = 5, windup = 0.5, radius = 5.4, angle = 72, weight = 3 },
+			sting = { max = 8.5, windup = 0.78, radius = 8.8, angle = 22, damage = 1.35, weight = 2 },
+			bolt = { min = 7, max = 20, windup = 0.7, speed = 34, dist = 26, damage = 0.8, weight = 1.4 },
+		},
+		-- a cave bat: crystal shards shot from the dark, a diving rake, and a flit to your back
+		Shardbat = {
+			bolt = { min = 4, max = 18, windup = 0.55, speed = 44, dist = 26, weight = 2.5 },
+			rake = { max = 5, windup = 0.4, radius = 5, angle = 100, weight = 2 },
+			blink = { min = 6, max = 16, windup = 0.45, weight = 1 },
+		},
+	}
 	-- hp, damage, speed, windup, radius
 	local STATS = {
 		Petalwolf = { 85, 9, 13, 0.55, 2.5 },
@@ -110,7 +149,9 @@ return function(Combat)
 		local row = STATS[kind]
 		if row then
 			local small = template:GetAttribute("Region") == "Cave"
-			local zone = { center = home, radius = if small then 15 else 30, leash = if small then 10 else 23 }
+			-- the leash (how far it will follow you from home) is longer than it ever wanders, or it
+			-- would lose interest the moment it turned on you
+			local zone = { center = home, radius = if small then 15 else 30, leash = if small then 15 else 25, nav = true }
 			Combat.Zones[kind] = zone
 			Config.Enemies[kind] = {
 				name = kind,
@@ -124,6 +165,9 @@ return function(Combat)
 				aggro = zone.radius,
 				hover = template:GetAttribute("Height"),
 				ground = kind ~= "Shardbat",
+				moves = MOVES[kind],
+				-- how tall a ledge it can hop onto (the wolves are springy, the tree is not)
+				jump = if kind == "Petalwolf" then 3.2 elseif kind == "Rootwarden" then 1.6 else 2.4,
 				knock = 0.65,
 				scale = 1,
 				xp = 0,
@@ -143,6 +187,7 @@ return function(Combat)
 						local offset = if i == 1 then Vector3.zero else Vector3.new(if i == 2 then -6 else 6, 0, 5)
 						local e = Combat.spawnEnemy(kind, home + offset, home, { zone = zone, hp = if i == 1 then 1 else 0.72, damage = if i == 1 then 1 else 0.6 })
 						if e then
+							e.roam = math.min(e.roam or 8, zone.leash - 5)
 							table.insert(pack, e)
 						end
 					end

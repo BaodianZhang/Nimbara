@@ -47,3 +47,19 @@ through. Parts 2 and 5 were never created as assets.
 
 After insertion Studio shows translucent white boxes in place of meshes that are still downloading; they
 clear within a minute or so.
+
+## 2026-12-15 uploads (group Intricate Games)
+
+| Asset | Id |
+|---|---|
+| Petalwolf rig mesh | 76203483253557 |
+| Rootwarden rig mesh | 130291820679377 |
+| CamelliaMantis rig mesh | 129848459447947 |
+| Tidepin rig mesh | 109623153945307 |
+| Shardbat rig mesh | 80803545469155 |
+| Moonveil Village and Shore (Atelier, VillageAndShore.glb) | 79148353270504 |
+
+Atelier install (2026-12-15): imported as AtelierImport, names stripped of `_Node`, recoloured, turned 180 deg
+about the survey zero so East = +X; Stage-Atelier.luau run unchanged; the 66 old Hamlet/Tea/Fence meshes, the
+old tea bench and the 96 old house proxies (all matched exactly from Old-House-Proxies.csv) were moved to
+ServerStorage.NimbaraDev.MoonveilArchive_2026-12-15, not deleted. CherryWood520 nudged +7 X out of a garden wall.

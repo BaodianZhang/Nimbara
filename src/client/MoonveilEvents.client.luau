@@ -34,7 +34,7 @@ local function track(a)
  local name=a.Name
  local span=name:match("^Span(%d)_")
  local sleep=name:match("^Sleeper_")
- local glow=name:match("^Glade") or name:match("^Lotus") or name:match("^Hamlet%d_Amber")
+ local glow=name:match("^Glade") or name:match("^Lotus") or name:match("^Hamlet%d_Amber") or (name:match("^MV2_") and (name:find("_Paper") or name:find("_Amber")))
  if span or sleep or glow then
   parts[a]={cf=a.CFrame,mat=a.Material,span=span and tonumber(span)+1,sleep=sleep,glow=glow and not name:find("Fern") and not name:find("Teal")}
  end

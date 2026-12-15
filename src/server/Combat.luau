@@ -13,6 +13,7 @@ local Models = require(ReplicatedStorage.Nimbara.Models)
 local DataService = require(script.Parent.DataService)
 local Progress = require(script.Parent.Progress)
 local IslandService = require(script.Parent.IslandService)
+local MobNav = require(script.Parent.MobNav)
 
 local Combat = {}
 Combat.destinations = {} -- extra portal destinations: [name] = { cf = CFrame, text = string?, gate = CFrame? }
@@ -62,6 +63,23 @@ end
 local function flat(v: Vector3): Vector3
 	return Vector3.new(v.X, 0, v.Z)
 end
+
+-- walls, trees and players' bodies block a monster's way; monsters, effects and loose bits don't
+MobNav.init(ground, function()
+	local list: { Instance } = { enemyFolder }
+	for _, pl in Players:GetPlayers() do
+		if pl.Character then
+			table.insert(list, pl.Character)
+		end
+	end
+	for _, name in { "Fx", "AbilityFx", "CombatFx", "Drops" } do
+		local f = workspace:FindFirstChild(name)
+		if f then
+			table.insert(list, f)
+		end
+	end
+	return list
+end)
 
 -- Fight zones: monsters stay inside their zone and only chase players standing in it.
 local ZONES = {
@@ -949,6 +967,12 @@ local function startMove(e, id: string, targetRoot: BasePart, now: number, windu
 		if not inZone(dest, e.zone) or inSafe(dest) then
 			dest = targetRoot.Position + back * 4.5
 		end
+		if e.zone.nav then
+			-- out of the mist on open ground, never inside a wall or a rock
+			local chest = targetRoot.Position
+			local spot = MobNav.clearTo(chest, Vector3.new(dest.X, chest.Y, dest.Z), 1.2)
+			dest = Vector3.new(spot.X, dest.Y, spot.Z)
+		end
 		e.blinkTo = dest
 		Remotes.Combat:FireAllClients("mobTell", e.model, "blink", dur, ground(dest))
 	else
@@ -966,13 +990,23 @@ local function releaseMove(e, targetRoot: BasePart?, now: number)
 		-- later the further out you stand)
 		local origin, dir = e.moveFrom, e.moveDir
 		e.holdDir, e.holdUntil = dir, now + 0.45 -- follow through the way it swung
+		if m.leap then
+			-- a pounce: it springs along the marked line (stopping short of anything solid)
+			local to = e.pos + dir * m.leap * (0.8 + 0.2 * e.scale)
+			if e.zone.nav then
+				local up = Vector3.new(0, 2.5 * e.scale, 0)
+				to = MobNav.clearTo(e.pos + up, to + up, 1) - up
+			end
+			e.leapUntil = now + 0.32
+			e.vel = flat(to - e.pos) / 0.32
+		end
 		local radius = moveRadius(e, m)
 		local half = math.rad(m.angle / 2)
 		Remotes.Combat:FireAllClients("strike", e.model, ground(origin + dir * radius * 0.55), id, dir, radius, m.angle)
 		for _, p in Players:GetPlayers() do
 			local r = aliveRoot(p)
 			if r and math.abs(r.Position.Y - origin.Y) < 9 and inCone(r.Position, origin, dir, radius + 0.6, half) then
-				local delay = if id == "quake" then flat(r.Position - origin).Magnitude / 42 else 0
+				local delay = if id == "quake" or m.travel then flat(r.Position - origin).Magnitude / 42 else 0
 				task.delay(delay, function()
 					local r2 = aliveRoot(p)
 					if r2 and inCone(r2.Position, origin, dir, radius + 0.6, half) then
@@ -1030,6 +1064,7 @@ local function releaseMove(e, targetRoot: BasePart?, now: number)
 		e.blinkTo = nil
 		e.pos = Vector3.new(to.X, floatHeight(to, e.hover), to.Z)
 		e.vel = Vector3.zero
+		e.navPrev = nil -- a jump through the mist, not a walk: nothing to sweep
 		Remotes.Combat:FireAllClients("mobTell", e.model, "appear", 0, ground(e.pos))
 		if targetRoot and e.def.moves.rake then
 			startMove(e, "rake", targetRoot, now, 0.38)
@@ -1282,7 +1317,12 @@ local function stepMob(e, dt: number, now: number)
 			want = to.Unit * math.min(speed, dist * 5)
 		end
 	end
-	e.vel = (e.vel or Vector3.zero):Lerp(want, math.clamp(dt * (def.accel or 8), 0, 1))
+	if e.zone.nav and want.Magnitude > 0.1 then
+		want = MobNav.steer(e, want, now)
+	end
+	if not (e.leapUntil and now < e.leapUntil) then
+		e.vel = (e.vel or Vector3.zero):Lerp(want, math.clamp(dt * (def.accel or 8), 0, 1))
+	end
 	e.pos += e.vel * dt
 	-- keep a little room between monsters so they never stack inside each other
 	for _, o in enemies do
@@ -1330,8 +1370,22 @@ local function stepMob(e, dt: number, now: number)
 			e.pos = safe.center + dir * keep + Vector3.new(0, e.pos.Y - safe.center.Y, 0)
 		end
 	end
+	if e.zone.nav then
+		-- swept against walls, rocks and trees: it slides along them and hops onto low ledges, but
+		-- never passes through (this also covers knock-back and lunges)
+		MobNav.resolve(e, now)
+	end
 	local bob = if def.ground then 0 else math.sin(now * (if def.poise then 1.2 else 2.2) + e.phase) * (if def.poise then 0.25 else 0.5)
 	local y = floatHeight(e.pos, e.hover) + bob
+	if e.zone.nav then
+		if def.ground then
+			y += MobNav.lift(e, now)
+		else
+			-- a flier keeps under a cave roof
+			local floorY = ground(e.pos).Y
+			y = math.max(floorY + 1.2, math.min(y, MobNav.ceiling(e.pos, floorY) - 1.6 * e.scale))
+		end
+	end
 	e.pos = Vector3.new(e.pos.X, y, e.pos.Z)
 	-- a sweep or quake is aimed when its warning appears: the beast stays turned to that warning through
 	-- the wind-up and the blow, so it strikes where the ground was marked, not where you ran to
@@ -2319,6 +2373,22 @@ Combat.telegraphAt = function(pos: Vector3, radius: number, duration: number)
 end
 function Combat.isAlive(e): boolean
 	return e ~= nil and enemies[e.model] ~= nil
+end
+-- Studio test probe (reached through ServerStorage.NimbaraDebug "call"): one line per monster of a kind.
+function Combat.debugEnemies(player: Player, kind: string): string
+	local now, out = os.clock(), {}
+	local root = aliveRoot(player)
+	for _, e in enemies do
+		if e.kind == kind then
+			table.insert(out, string.format(
+				"%s pos %s home %s target %s chasersOfMe %d dHome %.1f dPlayer %.1f inZone %s safe %s nextAttack %+.1f calm %+.1f windup %s move %s",
+				e.kind, tostring(e.pos), tostring(e.home), tostring(e.target), chasers(player),
+				e.home and flat(e.pos - e.home).Magnitude or -1, root and (root.Position - e.pos).Magnitude or -1,
+				tostring(root and inZone(root.Position, e.zone)), tostring(root and inSafe(root.Position)),
+				(e.nextAttack or 0) - now, (e.calmUntil or 0) - now, tostring(e.windup), tostring(e.move)))
+		end
+	end
+	return table.concat(out, "\n")
 end
 function Combat.clearZone(zone)
 	for _, e in enemies do

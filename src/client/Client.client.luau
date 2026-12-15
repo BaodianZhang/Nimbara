@@ -2323,7 +2323,7 @@ Remotes.Combat.OnClientEvent:Connect(function(kind, a, b, c, d, e, f, g)
 		-- a = monster, b = where the blow lands
 		if typeof(a) == "Instance" and a.Parent then
 			local anim = MobFx.anim(a)
-			anim.strikeAt, anim.strikeDur = os.clock(), if a.Name == "Stormhorn" then 0.9 elseif a.Name == "Bramblehog" then 0.7 else 0.4
+			anim.strikeAt, anim.strikeDur = os.clock(), if a.Name == "Stormhorn" or a.Name == "Rootwarden" then 0.9 elseif a.Name == "Bramblehog" then 0.7 elseif a.Name == "Petalwolf" or a.Name == "CamelliaMantis" or a.Name == "Tidepin" or a.Name == "Shardbat" then 0.5 else 0.4
 			MobFx.strike(a, b, c, d, e, f)
 			local at = if typeof(b) == "Vector3" then b else (a.PrimaryPart and a.PrimaryPart.Position)
 			local body = a.PrimaryPart or a:FindFirstChildWhichIsA("BasePart")
@@ -2351,14 +2351,14 @@ Remotes.Combat.OnClientEvent:Connect(function(kind, a, b, c, d, e, f, g)
 		MobFx.tell(a, b, c, d, e, f, g)
 	elseif kind == "mobShot" then
 		-- a = id, b = from, c = direction, d = speed, e = range, f = kind
-		AbilityFx.shot(a, b, c, d, e, if f == "Stormhorn" then Color3.fromRGB(255, 110, 40) else Color3.fromRGB(214, 92, 255))
+		AbilityFx.shot(a, b, c, d, e, MobFx.kindColor(f))
 		Sfx.play("wings", b, 0.8, 1.3)
 	elseif kind == "shotEnd" then
 		AbilityFx.shotEnd(a, b)
 		Sfx.play("crit", b, 0.6, 1.4)
 	elseif kind == "mobLob" then
 		-- a = monster, b = from, c = to, d = flight, e = radius
-		AbilityFx.lob(a, b, c, d, e, Color3.fromRGB(255, 110, 40))
+		AbilityFx.lob(a, b, c, d, e, if typeof(a) == "Instance" then MobFx.colorOf(a) else Color3.fromRGB(255, 110, 40))
 		Sfx.play("mobSwing", b, 1, 0.5)
 		task.delay(d, function()
 			Sfx.play("thunder", c, 0.6)
