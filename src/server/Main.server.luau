@@ -59,6 +59,8 @@ if World.mode ~= "hub" then
 	Arena.init(Remotes)
 	Wilds.init(Remotes)
 end
+-- Moonveil Sanctuary is imported scenery in the place: alive on island servers, removed on the hub
+require(script.Parent.Moonveil).init(Combat, World.mode ~= "hub")
 -- secrets: the plaza's where there is a plaza, the adventure ones on island servers
 local adventures = World.mode ~= "hub"
 Secrets.init(Remotes, {

@@ -565,6 +565,6 @@ Config.Stalls = {
 }
 
 -- Day/night cycle: one full day every DayLength seconds, with daylight lasting DayShare of it.
-Config.Sky = { DayLength = 20 * 60, DayShare = 0.7 }
+Config.Sky = { DayLength = 20 * 60, DayShare = 0.5 }
 
 return Config

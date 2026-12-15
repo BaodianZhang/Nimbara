@@ -12,6 +12,9 @@ local Sfx = {}
 
 -- key = { ids, volume, pitch range, hearing range (3D) }
 local BANK = {
+	cloudAir = { ids = {9126013811,9126014020}, vol = .24, pitch = {1.24,1.42}, range = 45, cut = .29 },
+	cloudSnap = { ids = {9113540587,9113540757}, vol = .42, pitch = {1.24,1.38}, range = 60, cut = .21 },
+	cloudBreak = { ids = {9113542386,9113538757}, vol = .55, pitch = {.68,.78}, range = 70, cut = .36 },
 	-- combat
 	-- a real blade cutting air, not a magic whoosh
 	swing = { ids = { 9119749145, 9119749263, 9119749931, 9126013644, 9126014020, 9126013811 }, vol = 0.6, pitch = { 0.95, 1.1 }, range = 60, cut = 0.6 },
@@ -111,9 +114,10 @@ function Sfx.play(key: string, at: (Vector3 | BasePart)?, volume: number?, pitch
 		return
 	end
 	lastPlay[key] = now
-	local p = player(def.ids[rng:NextInteger(1, #def.ids)], folder)
+	local override = if key:sub(1,5) == "cloud" then script.Parent.StarterBladeFX:GetAttribute(key) else nil
+	local p = player(tonumber(override) or def.ids[rng:NextInteger(1, #def.ids)], folder)
 	p.Volume = def.vol * (volume or 1)
-	p.PlaybackSpeed = pitch or rng:NextNumber(def.pitch[1], def.pitch[2])
+	p.PlaybackSpeed = pitch or (if override then rng:NextNumber(.97,1.03) else rng:NextNumber(def.pitch[1], def.pitch[2]))
 	local trash: { Instance } = { p }
 	if at then
 		local anchor: BasePart
@@ -185,11 +189,15 @@ local function fade(p: AudioPlayer, vol: number, time: number)
 	TweenService:Create(p, TweenInfo.new(time), { Volume = vol }):Play()
 end
 
+-- true while a place's own soundtrack (Moonveil, the Thornwild) has taken over from the playlist
+local zoneActive = false
 local function startMusic()
 	music.Asset = "rbxassetid://" .. MUSIC[musicIndex]
 	music.Volume = 0
 	music:Play()
-	fade(music, 0.22, 6)
+	if not zoneActive then
+		fade(music, 0.22, 6)
+	end
 end
 
 function Sfx.setMusic(on: boolean)
@@ -227,6 +235,7 @@ function Sfx.init(opts)
 	musicBus.Name = "Music"
 	musicBus.Parent = folder
 	wire(musicBus, out, musicBus)
+	task.defer(function() require(script.Parent.StarterBladeFX).start(Sfx) end)
 
 	for name, def in BEDS do
 		local p = player(def.id, folder)
@@ -273,6 +282,78 @@ function Sfx.init(opts)
 		beds.night.Volume = BEDS.night.vol * n * dampen
 		beds.wind.Volume = BEDS.wind.vol * (0.7 + high * 1.2)
 	end)
+end
+
+-- Place soundtracks (Moonveil package). Each track is an uploaded audio asset whose id sits in a
+-- numeric Workspace attribute (<Key>Id, e.g. MoonveilDayId). Sfx.moonZone(key) fades the playlist out
+-- and the place's track in; Sfx.moonZone(nil) fades back to the playlist. A missing id or a track
+-- that hasn't loaded yet just leaves the playlist playing. All of it runs through the music fader,
+-- so the music setting still mutes it.
+local zoneTracks: { [string]: AudioPlayer } = {}
+local zoneWarned: { [string]: boolean } = {}
+local liveTrack: AudioPlayer? = nil
+local function zoneTrack(key: string): AudioPlayer?
+	local asset = workspace:GetAttribute(key .. "Id")
+	if typeof(asset) ~= "number" or asset <= 0 then
+		if not zoneWarned[key] then
+			zoneWarned[key] = true
+			warn("Music needs the numeric Workspace attribute " .. key .. "Id")
+		end
+		return nil
+	end
+	local p = zoneTracks[key]
+	if p and p.Asset == "rbxassetid://" .. asset then
+		return p
+	end
+	if p then
+		p:Destroy()
+	end
+	p = player(asset, folder)
+	p.Name = key
+	p.AutoLoad = true
+	p.Volume = 0
+	p.Looping = true
+	wire(p, musicBus, p)
+	zoneTracks[key] = p
+	return p
+end
+function Sfx.moonZone(zone: string?)
+	if not music or not musicBus or not folder then
+		return
+	end
+	local target: AudioPlayer? = nil
+	if zone then
+		local keys = if zone:sub(1, 9) == "Thornwild" then { "ThornwildDay", "ThornwildNight" } else { "MoonveilDay", "MoonveilNight", "MoonveilCave" }
+		for _, k in keys do
+			local p = zoneTrack(k) -- (loads the others too, so crossings don't wait)
+			if k == zone and p and p.IsReady then
+				target = p
+			end
+		end
+	end
+	if target == liveTrack then
+		return
+	end
+	local old = liveTrack
+	liveTrack = target
+	zoneActive = target ~= nil
+	if old and old.Parent then
+		fade(old, 0, 1.35)
+		task.delay(1.45, function()
+			if old and old.Parent and liveTrack ~= old then
+				old:Stop()
+			end
+		end)
+	end
+	if target then
+		if not target.IsPlaying then
+			target:Play()
+		end
+		fade(target, 0.22, 1.5)
+		fade(music, 0, 1.25)
+	else
+		fade(music, 0.22, 1.5)
+	end
 end
 
 return Sfx

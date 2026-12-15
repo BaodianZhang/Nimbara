@@ -25,6 +25,7 @@ local function snapshot(data)
 		coins = data.coins,
 		shards = data.shards,
 		inv = data.inv,
+		fieldJournal = data.fieldJournal or {},
 		skills = data.skills,
 		tier = island.tier,
 		blockCount = #island.blocks,
@@ -108,6 +109,10 @@ function Progress.addItem(player: Player, item: string, n: number): number
 		end
 	end
 	data.inv[item] = (data.inv[item] or 0) + n
+	if n > 0 then
+		data.fieldJournal = data.fieldJournal or {}
+		data.fieldJournal["item:" .. item] = true
+	end
 	if data.inv[item] <= 0 then
 		data.inv[item] = nil
 	end

@@ -1,0 +1,167 @@
+-- MoonveilWildlife: the residents of Moonveil Sanctuary (from the Moonveil package, integrated).
+--
+-- Five encounters fight with the normal combat system: a pack of three Petalwolves, the Rootwarden,
+-- the Camellia Mantis, and in the grotto the Shardbat and the Tidepin. Each holds its own small zone
+-- and respawns 32 seconds after its group falls. Two friendly residents, the Blush Fox and the
+-- Gardenback, turn to watch players and are recorded in the Field Journal when you come within 12
+-- studs; they're never targeted. The sleeping Midnight Drake is scenery only (no collision, no
+-- targeting, never wakes).
+--
+-- Templates come from ServerStorage.MoonveilCast (welded meshes, moved there by the place installer
+-- tools/moonveil/Install-Moonveil-Place.luau). Called once from Main with the Combat module.
+
+local Players = game:GetService("Players")
+local ServerStorage = game:GetService("ServerStorage")
+
+local ORIGIN = Vector3.new(1480, 184.954, -990.5)
+
+return function(Combat)
+	local shared = game:GetService("ReplicatedStorage").Nimbara
+	local Config = require(shared.Config)
+	local Models = require(shared.Models)
+	local DataService = require(script.Parent.DataService)
+	local Progress = require(script.Parent.Progress)
+	local island = workspace:FindFirstChild("MoonveilSanctuary")
+	local cast = ServerStorage:FindFirstChild("MoonveilCast")
+	if not island or not cast then
+		return
+	end
+
+	-- Moonveil's land is imported mesh: ground lookups ray-cast against the Highland meshes only
+	local floors = {}
+	for _, p in island:GetDescendants() do
+		if p:IsA("MeshPart") and p.Name:match("^Highland") then
+			table.insert(floors, p)
+		end
+	end
+	local filter = RaycastParams.new()
+	filter.FilterType = Enum.RaycastFilterType.Include
+	filter.FilterDescendantsInstances = floors
+	Combat.MoonveilGround = function(p: Vector3): Vector3?
+		local hit = workspace:Raycast(Vector3.new(p.X, 420, p.Z), Vector3.new(0, -400, 0), filter)
+		return hit and hit.Position
+	end
+
+	-- The whole island counts as adventure ground: the blade can be drawn anywhere on it (the
+	-- monsters still keep to their own small zones below)
+	Combat.Zones.Moonveil = { center = ORIGIN + Vector3.new(0, 40, 0), radius = 600 }
+
+	local function record(player: Player, kind: string)
+		local data = DataService.get(player)
+		if not data then
+			return
+		end
+		data.fieldJournal = data.fieldJournal or {}
+		local key = "mob:" .. kind
+		if not data.fieldJournal[key] then
+			data.fieldJournal[key] = true
+			Progress.push(player)
+		end
+	end
+
+	-- hp, damage, speed, windup, radius
+	local STATS = {
+		Petalwolf = { 85, 9, 13, 0.55, 2.5 },
+		Rootwarden = { 170, 14, 6, 1.1, 3.6 },
+		CamelliaMantis = { 95, 11, 10, 0.7, 2.6 },
+		Tidepin = { 116, 11, 8, 0.8, 2.2 },
+		Shardbat = { 60, 7, 12, 0.5, 1.6 },
+	}
+	for _, template in cast:GetChildren() do
+		local kind = template.Name
+		local pivot = template:GetPivot()
+		local home = pivot.Position
+		local row = STATS[kind]
+		if row then
+			local small = template:GetAttribute("Region") == "Cave"
+			local zone = { center = home, radius = if small then 15 else 30, leash = if small then 10 else 23 }
+			Combat.Zones[kind] = zone
+			Config.Enemies[kind] = {
+				name = kind,
+				hp = row[1],
+				damage = row[2],
+				speed = row[3],
+				windup = row[4],
+				radius = row[5],
+				range = 4 + row[5],
+				cooldown = 2,
+				aggro = zone.radius,
+				hover = template:GetAttribute("Height"),
+				ground = kind ~= "Shardbat",
+				knock = 0.65,
+				scale = 1,
+				xp = 0,
+				coins = 0,
+				essence = { 0, 0 },
+			}
+			Models[string.lower(kind)] = function(parent, cf)
+				local m = template:Clone()
+				m:PivotTo(cf * pivot.Rotation)
+				m.Parent = parent
+				return m
+			end
+			task.spawn(function()
+				while island.Parent do
+					local pack = {}
+					for i = 1, (if kind == "Petalwolf" then 3 else 1) do
+						local offset = if i == 1 then Vector3.zero else Vector3.new(if i == 2 then -6 else 6, 0, 5)
+						local e = Combat.spawnEnemy(kind, home + offset, home, { zone = zone, hp = if i == 1 then 1 else 0.72, damage = if i == 1 then 1 else 0.6 })
+						if e then
+							table.insert(pack, e)
+						end
+					end
+					-- the pack follows its leader while idle; if the leader falls the next one leads
+					repeat
+						task.wait(0.45)
+						for i = #pack, 1, -1 do
+							if not Combat.isAlive(pack[i]) then
+								table.remove(pack, i)
+							end
+						end
+						if #pack > 1 then
+							local leader = pack[1]
+							local dest = if leader.target then leader.pos else (leader.wanderTo or leader.pos)
+							for i = 2, #pack do
+								local e = pack[i]
+								if not e.target then
+									local q = dest + Vector3.new(if i == 2 then -6 else 6, 0, 4)
+									local delta = (q - home) * Vector3.new(1, 0, 1)
+									e.wanderTo = home + delta * math.min(1, 19 / math.max(1, delta.Magnitude))
+									if (e.pos - e.wanderTo).Magnitude > 5 then
+										e.idleUntil = nil
+									end
+								end
+							end
+						end
+					until #pack == 0 or not island.Parent
+					task.wait(32)
+				end
+			end)
+		else
+			-- a friendly resident: turns to watch the nearest player, recorded at 12 studs
+			local friend = template:Clone()
+			friend.Parent = island
+			task.spawn(function()
+				while friend.Parent do
+					local nearest, dist = nil, 16
+					for _, pl in Players:GetPlayers() do
+						local root = pl.Character and pl.Character:FindFirstChild("HumanoidRootPart")
+						if root then
+							local offset = root.Position - home
+							if offset.Magnitude < dist then
+								nearest, dist = offset, offset.Magnitude
+							end
+							if offset.Magnitude < 12 then
+								record(pl, kind)
+							end
+						end
+					end
+					local dir = nearest and Vector3.new(nearest.X, 0, nearest.Z)
+					local facing = if dir and dir.Magnitude > 0.1 then CFrame.lookAt(home, home + dir) else pivot
+					friend:PivotTo(friend:GetPivot():Lerp(facing, 0.19))
+					task.wait(0.12)
+				end
+			end)
+		end
+	end
+end

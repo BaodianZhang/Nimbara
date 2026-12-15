@@ -413,6 +413,7 @@ menus.Islands = function()
 		for _, dest in {
 			{ "Wilds", "The Thornwild", "Explore: wayshrines, foraging, Bramblehogs and the Cache Warden guarding today's cache", Color3.fromRGB(110, 190, 120) },
 			{ "Arena", "Sky Arena", "Co-op wave trials - every cleared wave pays everyone in the ring", Color3.fromRGB(230, 150, 90) },
+			{ "Moonveil", "Moonveil Sanctuary", "Blossom valley, Moonlake and the crystal grotto", Color3.fromRGB(245, 174, 211) },
 			{ "Raid", "Gale Spire", "Mistlings and Stormhorns, and the weekly Gale Warden raid at the Storm Altar", Color3.fromRGB(150, 130, 240) },
 		} do
 			local rr = row()
@@ -453,7 +454,77 @@ menus.Islands = function()
 	end)
 end
 
+-- Field Journal: every creature met and material gathered. A creature is recorded at your first blow
+-- (or, for Moonveil's friendly residents, when you come close); a material when it first enters your
+-- bag. Materials list what they're used for.
+local JOURNAL_MOBS = { "Petalwolf", "Rootwarden", "CamelliaMantis", "Tidepin", "Shardbat", "BlushFox", "Gardenback", "Mistling", "Stormhorn", "Bramblehog", "Boss" }
+local JOURNAL_ITEMS = { "Wood", "Stone", "Ore", "Mistfin", "Glowgill", "Stormray", "Skywheat", "Cloudberry", "Sunroot", "Starmelon", "Egg", "Wool", "Thornberry", "Wildroot", "Thornhide", "MistEssence", "WardenCore" }
+local JOURNAL_HINTS = {
+	Petalwolf = "Moonveil - the bend beyond the flowers. Hunts in threes.",
+	Rootwarden = "Moonveil - the descent to the lagoon.",
+	CamelliaMantis = "Moonveil - the west shore.",
+	Tidepin = "Moonveil - deep in the grotto.",
+	Shardbat = "Moonveil - under the crystal arches.",
+	BlushFox = "Friendly - look in the tall grass near the landing.",
+	Gardenback = "Friendly - watch for the flowering shell near the lagoon.",
+	Mistling = "Gale Spire - watch for its dash.",
+	Stormhorn = "Gale Spire - move clear of the stomp.",
+	Bramblehog = "Thornwild - step out of its charge.",
+	Boss = "Gale Spire - the Storm Altar.",
+}
+local JOURNAL_NAMES = { CamelliaMantis = "Camellia Mantis", BlushFox = "Blush Fox", Boss = "Gale Warden" }
+menus.Journal = function(page)
+	local bestiary = page ~= "Resources"
+	local seen = state.fieldJournal or {}
+	local found, count = 0, 0
+	windowTitle.Text = "Field Journal"
+	local tabs = row(54)
+	rowText(tabs, if bestiary then "Creatures" else "Materials", "")
+	rowButtons(tabs, {
+		{ if bestiary then "Materials" else "Creatures", function()
+			openWindow("Journal", if bestiary then "Resources" else "Mobs")
+		end, C.accent, 100 },
+		{ "Bag", function()
+			openWindow("Bag")
+		end, C.panel2 },
+	})
+	for _, id in (if bestiary then JOURNAL_MOBS else JOURNAL_ITEMS) do
+		local def = Config.Items[id]
+		if not bestiary and not def then
+			continue
+		end
+		count += 1
+		local discovered = seen[(if bestiary then "mob:" else "item:") .. id] or (not bestiary and (state.inv[id] or 0) > 0)
+		if not discovered then
+			rowText(row(58), "Undiscovered", if bestiary then "Land a blow on it, or get close to a friendly one." else "Collect this material to identify it.", C.sub)
+		elseif bestiary then
+			found += 1
+			rowText(row(64), JOURNAL_NAMES[id] or id, JOURNAL_HINTS[id] or "", Color3.fromRGB(255, 177, 208))
+		else
+			found += 1
+			local uses = {}
+			for _, recipe in Config.Recipes do
+				if recipe.cost and recipe.cost[id] and Config.Items[recipe.out] then
+					table.insert(uses, Config.Items[recipe.out].name)
+				end
+			end
+			local purpose = if #uses > 0 then "Used in " .. table.concat(uses, ", ") elseif (def.sell or 0) > 0 then "Merchant value - " .. def.sell .. " coins" else "Collected on your travels"
+			local card = row(64 + math.ceil(#purpose / 44) * 17)
+			rowText(card, def.name .. "  x" .. tostring(state.inv[id] or 0), "", def.color)
+			UI.label({ Text = purpose, TextColor3 = C.sub, TextSize = 14, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, Size = UDim2.new(1, -24, 1, -32), Position = UDim2.fromOffset(12, 30), Parent = card })
+		end
+	end
+	windowSub.Text = string.format("%d / %d discovered   -   %s", found, count, if bestiary then "first encounters" else "materials and their uses")
+end
+
 menus.Bag = function()
+	do
+		local card = row(64)
+		rowText(card, "Field Journal", "Creatures you've met and materials you've gathered")
+		rowButtons(card, { { "Journal", function()
+			openWindow("Journal", "Mobs")
+		end, C.accent } })
+	end
 	windowTitle.Text = "Bag"
 	local s = state.stats
 	windowSub.Text = string.format("Bag %d / %d   -   rocks %d  -  trees %d  -  fish %d  -  harvests %d", Config.bagUsed(state.inv), Config.Bag[state.bag or 1].size, s.mined, s.chopped, s.fished, s.harvested)

@@ -49,6 +49,13 @@ local boss = nil -- active boss record
 local bossCooldownUntil = 0
 
 local function ground(p: Vector3): Vector3
+	-- Moonveil's land is imported mesh, not terrain: it supplies its own ground lookup
+	if Combat.MoonveilGround and math.abs(p.X - 1480) < 550 and math.abs(p.Z + 990.5) < 550 then
+		local hit = Combat.MoonveilGround(p)
+		if hit then
+			return hit
+		end
+	end
 	return IslandService.groundAt(p)
 end
 
@@ -441,6 +448,18 @@ local function damageEnemy(e, amount: number, player: Player, crit: boolean?)
 	end
 	e.hp -= amount
 	e.hitters[player] = (e.hitters[player] or 0) + amount
+	-- Field Journal: the first blow on a kind of monster records it (practice dummies returned above)
+	if amount > 0 then
+		local record = DataService.get(player)
+		if record then
+			record.fieldJournal = record.fieldJournal or {}
+			local key = "mob:" .. tostring(e.kind)
+			if not record.fieldJournal[key] then
+				record.fieldJournal[key] = true
+				Progress.push(player)
+			end
+		end
+	end
 	e.model:SetAttribute("HP", math.max(0, e.hp))
 	-- (the trailing hp and max let clients dress near-kill and killing blows; damage is unchanged)
 	Remotes.Combat:FireAllClients("hit", e.root.Position + Vector3.new(rng:NextNumber(-1, 1), if e.kind == "Boss" then 7 else (e.radius or 1.5) * 1.6, rng:NextNumber(-1, 1)), amount, e.model, player, crit, math.max(0, e.hp), e.max)

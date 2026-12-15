@@ -46,6 +46,7 @@ function DataService.template()
 		coins = Config.StartingCoins,
 		shards = 0,
 		inv = {},
+		fieldJournal = {},
 		skills = skills,
 		island = { tier = 1, blocks = {}, plots = {}, creatures = {} },
 		daily = { day = -1, list = {}, bonus = false },
@@ -81,6 +82,16 @@ end
 local RETIRED = { Club = "StoneBlade", GaleBlade = "StormBlade" }
 local OLD_TOOLS = { WornPick = 0, StonePick = 15, GlimmerPick = 60, StormPick = 160, WornAxe = 0, StoneAxe = 15, GlimmerAxe = 60, StormAxe = 160 }
 function DataService.migrate(data)
+	-- Field Journal (Moonveil): optional, so old saves keep everything; whatever is already in the
+	-- bag counts as discovered
+	if type(data.fieldJournal) ~= "table" then
+		data.fieldJournal = {}
+	end
+	for id, count in data.inv or {} do
+		if type(count) == "number" and count > 0 then
+			data.fieldJournal["item:" .. id] = true
+		end
+	end
 	local inv = data.inv
 	for old, new in RETIRED do
 		if (inv[old] or 0) > 0 then
