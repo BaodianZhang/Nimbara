@@ -44,7 +44,7 @@ local expected={["01"]=14,["05"]=14,["04"]=11,["16"]=6,["09"]=9,["17"]=9,["18"]=
 for id,n in expected do assert(parts[id] and #parts[id]==n,"Check import for MV"..id) end
 
 local history=game:GetService("ChangeHistoryService")
-local rec=assert(history:TryBeginRecording("MoonveilPlace","Set up Moonveil Sanctuary"))
+local rec=history:TryBeginRecording("MoonveilPlace","Set up Moonveil Sanctuary") -- nil when Studio has a recording open (e.g. live editing); still installs
 local ok,err=pcall(function()
  island:ScaleTo(island:GetScale()*340/diff.Magnitude)
  local center=(west.Position+east.Position)*.5+Vector3.yAxis*42.5
@@ -219,6 +219,6 @@ local ok,err=pcall(function()
   m.Parent=cast
  end
 end)
-history:FinishRecording(rec,if ok then Enum.FinishRecordingOperation.Commit else Enum.FinishRecordingOperation.Cancel)
+if rec then history:FinishRecording(rec,if ok then Enum.FinishRecordingOperation.Commit else Enum.FinishRecordingOperation.Cancel) end
 if not ok then error(err) end
 return "Moonveil placed"
