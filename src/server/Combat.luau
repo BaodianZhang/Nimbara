@@ -50,7 +50,7 @@ local bossCooldownUntil = 0
 
 local function ground(p: Vector3): Vector3
 	-- Moonveil's land is imported mesh, not terrain: it supplies its own ground lookup
-	if Combat.MoonveilGround and math.abs(p.X - 1480) < 550 and math.abs(p.Z + 990.5) < 550 then
+	if Combat.MoonveilGround and Combat.onMoonveil and Combat.onMoonveil(p) then
 		local hit = Combat.MoonveilGround(p)
 		if hit then
 			return hit
@@ -2215,7 +2215,8 @@ function Combat.init(remotes)
 				local inside = root ~= nil and inAnyZone(root.Position)
 				-- Armed: the blade may be drawn - in combat zones and on home islands (to cut trees and
 				-- rocks), never in the Sky Plaza
-				local armed = inside
+				-- Moonveil: the whole island, by its own footprint (its enemy areas stay small)
+				local armed = inside or (root ~= nil and Combat.onMoonveil ~= nil and Combat.onMoonveil(root.Position))
 				if root and not armed then
 					for _, island in IslandService.all() do
 						if flat(root.Position - island.center).Magnitude < IslandService.radius(island) + 8 and math.abs(root.Position.Y - island.center.Y) < 80 then

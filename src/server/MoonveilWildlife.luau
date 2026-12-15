@@ -27,24 +27,60 @@ return function(Combat)
 		return
 	end
 
-	-- Moonveil's land is imported mesh: ground lookups ray-cast against the Highland meshes only
-	local floors = {}
-	for _, p in island:GetDescendants() do
-		if p:IsA("MeshPart") and p.Name:match("^Highland") then
-			table.insert(floors, p)
+	-- Moonveil's land is imported mesh. Ground lookups use everything solid on the island (hills,
+	-- bridges, stairs, cave floors, the invisible lake and stream beds) but not the invisible rim wall.
+	-- They look down from just above the actor first, so a monster in the grotto or under a bridge
+	-- finds the floor it stands on, not the roof over it; only then from the sky.
+	local solid = {}
+	for _, c in island:GetChildren() do
+		if c.Name ~= "Safety" then
+			table.insert(solid, c)
+		end
+	end
+	local safety = island:FindFirstChild("Safety")
+	local rim = {} -- { bearing, distance } of each rim-wall segment
+	if safety then
+		for _, w in safety:GetChildren() do
+			if w.Name == "Rim" then
+				local d = w.Position - ORIGIN
+				table.insert(rim, { math.atan2(d.Z, d.X), Vector3.new(d.X, 0, d.Z).Magnitude })
+			else
+				table.insert(solid, w)
+			end
 		end
 	end
 	local filter = RaycastParams.new()
 	filter.FilterType = Enum.RaycastFilterType.Include
-	filter.FilterDescendantsInstances = floors
+	filter.FilterDescendantsInstances = solid
+	filter.RespectCanCollide = true
 	Combat.MoonveilGround = function(p: Vector3): Vector3?
-		local hit = workspace:Raycast(Vector3.new(p.X, 420, p.Z), Vector3.new(0, -400, 0), filter)
+		local hit = workspace:Raycast(p + Vector3.new(0, 12, 0), Vector3.new(0, -80, 0), filter)
+			or workspace:Raycast(Vector3.new(p.X, 560, p.Z), Vector3.new(0, -500, 0), filter)
 		return hit and hit.Position
 	end
 
-	-- The whole island counts as adventure ground: the blade can be drawn anywhere on it (the
-	-- monsters still keep to their own small zones below)
-	Combat.Zones.Moonveil = { center = ORIGIN + Vector3.new(0, 40, 0), radius = 600 }
+	-- On the island: inside the rim wall at that bearing (the island's own outline, 616 to 940 studs
+	-- out) and between below the lowest floor and well above the highest hill. The blade can be drawn
+	-- anywhere on it; the monsters still keep to their own small zones below.
+	Combat.onMoonveil = function(p: Vector3): boolean
+		local d = Vector3.new(p.X - ORIGIN.X, 0, p.Z - ORIGIN.Z)
+		local dist = d.Magnitude
+		if dist > 960 or p.Y < ORIGIN.Y - 90 or p.Y > ORIGIN.Y + 420 then
+			return false
+		end
+		if #rim == 0 then
+			return true
+		end
+		local a = math.atan2(d.Z, d.X)
+		local best, r = math.huge, 960
+		for _, w in rim do
+			local da = math.abs((w[1] - a + math.pi) % (2 * math.pi) - math.pi)
+			if da < best then
+				best, r = da, w[2]
+			end
+		end
+		return dist < r + 6
+	end
 
 	local function record(player: Player, kind: string)
 		local data = DataService.get(player)
