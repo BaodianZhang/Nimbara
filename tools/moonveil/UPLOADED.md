@@ -41,6 +41,9 @@ through. Parts 2 and 5 were never created as assets.
 4. Install-Moonveil-Place.luau.
 5. Precise collision (PreciseConvexDecomposition) on Highland, Belvedere, Ruin, Ledge, CherryWood, Beacon,
    Pipes, Chimes (583 parts); DoubleSided on thin foliage and water (4,316 parts). The upload drops both.
+6. Performance: RenderFidelity Performance (distance LOD) on the small, numerous decoration and the MR
+   tree/variant sets (6,353 parts), CastShadow off on lotus, vines, wisteria, glow fans, moon glass, stems
+   and sprigs (2,103 more). Looks the same up close.
 
 After insertion Studio shows translucent white boxes in place of meshes that are still downloading; they
 clear within a minute or so.
