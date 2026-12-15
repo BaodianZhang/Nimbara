@@ -101,7 +101,7 @@ end
 local lighting=game:GetService("Lighting")
 local saved=nil
 local hidden={}
-local depth=92
+local depth=150
 local rose=Color3.fromRGB(235,179,213)
 local violet=Color3.fromRGB(143,134,195)
 local function leaveFog()
@@ -121,7 +121,8 @@ local function mist(dt,root)
  local p=(root.Position-origin)/1.7
  local cave=math.clamp((-p.Z-148)/16,0,1)*math.clamp((26-math.abs(p.X+90))/10,0,1)*math.clamp((33-p.Y)/10,0,1)
  local shore=math.clamp((1.33-math.sqrt(((p.X-3)/135)^2+((p.Z+16)/123)^2))/.33,0,1)
- local goal=92+54*shore-30*cave
+ -- the package's 92..146 stud mist hid too much; about 1.6x further, still misty at a distance
+ local goal=150+86*shore-45*cave
  if not saved then
   saved={start=lighting.FogStart,finish=lighting.FogEnd,tint=lighting.FogColor}
   depth=goal
@@ -130,7 +131,7 @@ local function mist(dt,root)
  local a=lighting:FindFirstChildOfClass("Atmosphere")
  if a then hidden[a]=true a.Parent=nil end
  depth+=(goal-depth)*(1-math.exp(-dt*3))
- lighting.FogStart=12
+ lighting.FogStart=30
  lighting.FogEnd=depth
  lighting.FogColor=rose:Lerp(violet,cave)
 end
