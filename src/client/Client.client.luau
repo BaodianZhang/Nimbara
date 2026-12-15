@@ -416,6 +416,9 @@ menus.Islands = function()
 			{ "Moonveil", "Moonveil Sanctuary", "Blossom valley, Moonlake and the crystal grotto", Color3.fromRGB(245, 174, 211) },
 			{ "Raid", "Gale Spire", "Mistlings and Stormhorns, and the weekly Gale Warden raid at the Storm Altar", Color3.fromRGB(150, 130, 240) },
 		} do
+			if dest[1] == "Moonveil" and not workspace:GetAttribute("MoonveilOpen") then
+				continue -- only where the island is installed and running
+			end
 			local rr = row()
 			rowText(rr, dest[2], dest[3], dest[4])
 			rowButtons(rr, { { "Go", function()
@@ -457,23 +460,24 @@ end
 -- Field Journal: every creature met and material gathered. A creature is recorded at your first blow
 -- (or, for Moonveil's friendly residents, when you come close); a material when it first enters your
 -- bag. Materials list what they're used for.
-local JOURNAL_MOBS = { "Petalwolf", "Rootwarden", "CamelliaMantis", "Tidepin", "Shardbat", "BlushFox", "Gardenback", "Mistling", "Stormhorn", "Bramblehog", "Boss" }
-local JOURNAL_ITEMS = { "Wood", "Stone", "Ore", "Mistfin", "Glowgill", "Stormray", "Skywheat", "Cloudberry", "Sunroot", "Starmelon", "Egg", "Wool", "Thornberry", "Wildroot", "Thornhide", "MistEssence", "WardenCore" }
-local JOURNAL_HINTS = {
-	Petalwolf = "Moonveil - the bend beyond the flowers. Hunts in threes.",
-	Rootwarden = "Moonveil - the descent to the lagoon.",
-	CamelliaMantis = "Moonveil - the west shore.",
-	Tidepin = "Moonveil - deep in the grotto.",
-	Shardbat = "Moonveil - under the crystal arches.",
-	BlushFox = "Friendly - look in the tall grass near the landing.",
-	Gardenback = "Friendly - watch for the flowering shell near the lagoon.",
-	Mistling = "Gale Spire - watch for its dash.",
-	Stormhorn = "Gale Spire - move clear of the stomp.",
-	Bramblehog = "Thornwild - step out of its charge.",
-	Boss = "Gale Spire - the Storm Altar.",
-}
-local JOURNAL_NAMES = { CamelliaMantis = "Camellia Mantis", BlushFox = "Blush Fox", Boss = "Gale Warden" }
 menus.Journal = function(page)
+	-- (kept inside the function: Client is at the 200 top-level locals limit)
+	local JOURNAL_MOBS = { "Petalwolf", "Rootwarden", "CamelliaMantis", "Tidepin", "Shardbat", "BlushFox", "Gardenback", "Mistling", "Stormhorn", "Bramblehog", "Boss" }
+	local JOURNAL_ITEMS = { "Wood", "Stone", "Ore", "Mistfin", "Glowgill", "Stormray", "Skywheat", "Cloudberry", "Sunroot", "Starmelon", "Egg", "Wool", "Thornberry", "Wildroot", "Thornhide", "MistEssence", "WardenCore" }
+	local JOURNAL_HINTS = {
+		Petalwolf = "Moonveil - the bend beyond the flowers. Hunts in threes.",
+		Rootwarden = "Moonveil - the descent to the lagoon.",
+		CamelliaMantis = "Moonveil - the west shore.",
+		Tidepin = "Moonveil - deep in the grotto.",
+		Shardbat = "Moonveil - under the crystal arches.",
+		BlushFox = "Friendly - look in the tall grass near the landing.",
+		Gardenback = "Friendly - watch for the flowering shell near the lagoon.",
+		Mistling = "Gale Spire - watch for its dash.",
+		Stormhorn = "Gale Spire - move clear of the stomp.",
+		Bramblehog = "Thornwild - step out of its charge.",
+		Boss = "Gale Spire - the Storm Altar.",
+	}
+	local JOURNAL_NAMES = { CamelliaMantis = "Camellia Mantis", BlushFox = "Blush Fox", Boss = "Gale Warden" }
 	local bestiary = page ~= "Resources"
 	local seen = state.fieldJournal or {}
 	local found, count = 0, 0

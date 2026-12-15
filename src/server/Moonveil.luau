@@ -107,6 +107,7 @@ function Moonveil.init(Combat, onAdventureServer: boolean)
 		cf = ARRIVAL,
 		text = "Moonveil Sanctuary. Follow the water to the crystal grotto.",
 	}
+	workspace:SetAttribute("MoonveilOpen", true) -- shows Moonveil in the Sky Gate list
 	local home = sanctuary:FindFirstChild("MoonveilHome", true)
 	if home and home:IsA("ProximityPrompt") then
 		home.Triggered:Connect(function(pl)
