@@ -93,3 +93,15 @@ Install (Studio, Edit mode):
   and Voidrend their own hit sparks, called from CombatFx.hit; its trail ribbon is off (the smear covers it) and the
   Cloudstone Blade is skipped (StarterBladeFX owns it). `src/client/LivingJournal.luau` draws Field Journal cards with a
   3D portrait (MoonveilArt resident, else a live body nearby, else the card number) and a progress bar.
+
+## 2026-12-15 Lagoon swimming (Codex repair brief)
+
+- Terrain Water fills every open-water cell of the lagoon (7772 cells on a 4-stud grid, where the Lake mesh is below and
+  nothing solid stands above the surface), from rel -14 up to rel -0.9, just under the painted Lake surface (rel -0.58).
+- The lake mesh already has a floor 8 to 12 studs down; the invisible lake strips (MoonveilSanctuary.Safety.Bed, the 123
+  with Size.Z 6) were lowered from top rel -3.57 to rel -13.5 so they only catch the mesh's holes (attribute LoweredFor).
+  The 51 hole patches elsewhere (Size.Z 10) are at their original rule: lowest ground nearby less half a stud.
+- MobNav: a beast won't step into water deeper than 3.5 studs (it can still climb out if it's already in).
+- `src/client/MoonveilUnderwater.client.luau`: local teal tint and light blur while the camera is under that water.
+- Tested: drop in -> Swimming at the surface; swum out at the north and west shores; tint on under, off above; all
+  five monster homes are dry.

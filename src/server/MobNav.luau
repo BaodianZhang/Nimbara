@@ -15,6 +15,20 @@ params.FilterType = Enum.RaycastFilterType.Exclude
 params.RespectCanCollide = true
 params.IgnoreWater = true -- monsters wade and swim; a water surface is neither a wall nor a ledge
 
+-- deep water: the Moonveil lagoon is real Terrain water a player swims in; beasts keep to the shallows
+local water = RaycastParams.new()
+water.FilterType = Enum.RaycastFilterType.Include
+water.FilterDescendantsInstances = { workspace.Terrain }
+water.IgnoreWater = false
+local DEEP = 3.5
+local function depthAt(feet: Vector3): number
+	local hit = workspace:Raycast(feet + Vector3.new(0, 30, 0), Vector3.new(0, -30.2, 0), water)
+	if hit and hit.Material == Enum.Material.Water then
+		return hit.Position.Y - feet.Y
+	end
+	return 0
+end
+
 local groundFn: (Vector3) -> Vector3
 local ignoreFn: () -> { Instance }
 
@@ -64,6 +78,10 @@ local function probe(e, dir: Vector3, dist: number): boolean
 		local rise = ahead.Y - feet.Y
 		-- a ledge too tall to hop, or a drop off a cliff
 		if rise > step + 0.3 or rise < -(e.def.drop or 12) then
+			return false
+		end
+		-- no wading out into water over its head (unless it's already there, so it can climb back out)
+		if depthAt(ahead) > DEEP and depthAt(feet) <= DEEP then
 			return false
 		end
 	end
