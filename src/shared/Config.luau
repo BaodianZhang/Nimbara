@@ -141,6 +141,9 @@ Config.Combat = {
 	FinisherRecovery = 0.65,
 	DodgeCooldown = 1.1,
 	DodgeIFrames = 0.38,
+	-- one ability at a time: a sword art holds the other abilities this long (its move and recovery; a
+	-- tornado or rift it leaves behind doesn't count). Abilities give their own `busy` below.
+	ArtBusy = 0.6,
 	PerfectDodgeBuff = 2.5, -- seconds: the next hit after a last-moment dodge is a guaranteed critical
 	MistlingWindup = 0.5, -- enemies flash before they strike, so attacks can be dodged
 	BossSwipeWindup = 0.75,
@@ -149,10 +152,12 @@ Config.Combat = {
 	BoredTime = 7, -- a monster that gives up on its prey ignores players this long while it wanders home
 }
 -- Combat abilities, unlocked by Combat level. mult scales the weapon's damage.
+-- busy: seconds the move and its recovery take. Until then no other ability or sword art starts
+-- (each keeps its own cooldown); presses meanwhile are ignored and cost nothing.
 Config.Abilities = {
-	{ id = "GaleDash", name = "Gale Dash", level = 1, cooldown = 6, mult = 2.0, range = 18, desc = "Dash through enemies, cutting everything in your path" },
-	{ id = "Cyclone", name = "Cyclone", level = 4, cooldown = 12, mult = 0.9, ticks = 3, radius = 11, desc = "Spin into a whirlwind that pulls in and hits nearby enemies three times" },
-	{ id = "Skyfall", name = "Skyfall", level = 8, cooldown = 16, mult = 3.0, radius = 10, desc = "Leap up and crash down, striking everything where you land" },
+	{ id = "GaleDash", name = "Gale Dash", level = 1, cooldown = 6, mult = 2.0, range = 18, busy = 0.55, desc = "Dash through enemies, cutting everything in your path" },
+	{ id = "Cyclone", name = "Cyclone", level = 4, cooldown = 12, mult = 0.9, ticks = 3, radius = 11, busy = 1.0, desc = "Spin into a whirlwind that pulls in and hits nearby enemies three times" },
+	{ id = "Skyfall", name = "Skyfall", level = 8, cooldown = 16, mult = 3.0, radius = 10, busy = 0.95, desc = "Leap up and crash down, striking everything where you land" },
 }
 -- Sword arts: every blade has its own special move, used with 4 / L1 / the Art button. mult scales
 -- the blade's damage per hit. Rarer blades get bigger arts.

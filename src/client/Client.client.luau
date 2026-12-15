@@ -2251,7 +2251,7 @@ Remotes.Combat.OnClientEvent:Connect(function(kind, a, b, c, d, e, f, g)
 		if root and b then
 			local push = (root.Position - b) * Vector3.new(1, 0, 1)
 			if push.Magnitude > 0.1 then
-				root.AssemblyLinearVelocity += push.Unit * 34 + Vector3.new(0, 20, 0)
+				require(script.Parent.CombatBalance).hit(root, push)
 			end
 		end
 	elseif kind == "perfect" then
@@ -2490,60 +2490,8 @@ local function safeDistance(root: BasePart, dir: Vector3, want: number): number
 	end
 	return math.min(safe, limit)
 end
-local function burst(root: BasePart, dir: Vector3, dist: number, time: number)
-	if dist < 0.5 then
-		return
-	end
-	local att = new("Attachment", { Name = "BurstAttachment", Parent = root })
-	local lv = new("LinearVelocity", {
-		Attachment0 = att,
-		RelativeTo = Enum.ActuatorRelativeTo.World,
-		VelocityConstraintMode = Enum.VelocityConstraintMode.Plane,
-		PrimaryTangentAxis = Vector3.xAxis,
-		SecondaryTangentAxis = Vector3.zAxis,
-		-- never slower than you're already moving that way: a step-in mid-run must not brake you
-		PlaneVelocity = Vector2.new(dir.X, dir.Z) * math.max(dist / time, root.AssemblyLinearVelocity:Dot(dir)),
-		MaxForce = 1e6,
-		Parent = root,
-	})
-	-- whatever the dash runs into, it never launches you: upward speed is capped while it runs,
-	-- and a dash that gets blocked (an edge the sweep missed) ends on the spot
-	local startY = root.Position.Y
-	local want = dist / time
-	local t0 = os.clock()
-	local guard
-	guard = RunService.Heartbeat:Connect(function()
-		if not lv.Parent or not root.Parent then
-			guard:Disconnect()
-			return
-		end
-		local v = root.AssemblyLinearVelocity
-		local blocked = os.clock() - t0 > 0.05 and Vector3.new(v.X, 0, v.Z):Dot(dir) < want * 0.35
-		if v.Y > 6 or root.Position.Y > startY + 2.5 or blocked then
-			root.AssemblyLinearVelocity = Vector3.new(v.X, math.min(v.Y, 0), v.Z)
-		end
-		if blocked then
-			lv.PlaneVelocity = Vector2.zero
-		end
-	end)
-	task.delay(time, function()
-		guard:Disconnect()
-		lv:Destroy()
-		att:Destroy()
-		if root.Parent then
-			local v = root.AssemblyLinearVelocity
-			v = Vector3.new(v.X, math.min(v.Y, 6), v.Z)
-			local hum = root.Parent:FindFirstChildOfClass("Humanoid")
-			if hum and hum.MoveDirection.Magnitude > 0.5 then
-				-- still holding a direction: flow straight back into the run instead of braking
-				local m = hum.MoveDirection * hum.WalkSpeed
-				root.AssemblyLinearVelocity = Vector3.new(m.X, v.Y, m.Z)
-			else
-				root.AssemblyLinearVelocity = Vector3.new(v.X * 0.2, v.Y, v.Z * 0.2)
-			end
-		end
-	end)
-end
+local burst = require(script.Parent:WaitForChild("CombatBalance")).burst
+require(script.Parent.CombatBalance).watch(player)
 local function face(root: BasePart, dir: Vector3)
 	if dir.Magnitude > 0.1 then
 		root.CFrame = CFrame.lookAt(root.Position, root.Position + Vector3.new(dir.X, 0, dir.Z))
@@ -2850,13 +2798,16 @@ local function useAbility(i: number)
 		return
 	end
 	local now = os.clock()
-	if now < (cdUntil[def.id] or 0) then
+	-- one ability at a time: while another ability or art plays out, the press is ignored (no move, no
+	-- effect, no cooldown); the server keeps the same rule (Combat.luau reserve)
+	if now < (cdUntil[def.id] or 0) or now < (cdUntil.Busy or 0) then
 		return
 	end
 	local root = rootOf(player)
 	if not root then
 		return
 	end
+	cdUntil.Busy = now + (def.busy or 0.6)
 	cdUntil[def.id] = now + def.cooldown
 	local dir = intendedDir(root)
 	local lockedOn = SwordArts.target()
@@ -2888,7 +2839,7 @@ local function useAbility(i: number)
 		local ok, msg = call("Ability", def.id, dir)
 		if not ok then
 			cdUntil[def.id] = 0
-			if type(msg) == "string" then
+			if type(msg) == "string" and msg ~= "busy" then
 				toast(msg, "error")
 			end
 		end
@@ -2911,13 +2862,14 @@ local function useArt()
 		return
 	end
 	local now = os.clock()
-	if now < (cdUntil.Art or 0) then
+	if now < (cdUntil.Art or 0) or now < (cdUntil.Busy or 0) then
 		return
 	end
 	local root = rootOf(player)
 	if not root then
 		return
 	end
+	cdUntil.Busy = now + (Config.Combat.ArtBusy or 0.6)
 	cdUntil.Art = now + def.cooldown
 	cdLength.Art = def.cooldown
 	local lockedOn = SwordArts.target()
@@ -2938,7 +2890,7 @@ local function useArt()
 		local ok, msg = call("Art", dir, targetModel)
 		if not ok then
 			cdUntil.Art = 0
-			if type(msg) == "string" then
+			if type(msg) == "string" and msg ~= "busy" then
 				toast(msg, "error")
 			end
 		end
@@ -3246,15 +3198,20 @@ RunService.RenderStepped:Connect(function()
 			s.cd.Text = ""
 		else
 			local left = (cdUntil[id] or 0) - now
+			-- another ability is playing out: this one waits, dimmed, until it's over
+			local waiting = id ~= "Dodge" and left <= 0 and (cdUntil.Busy or 0) > now
 			if left > 0 then
 				s.shade.Size = UDim2.fromScale(1, math.clamp(left / cdLength[id], 0, 1))
 				s.cd.Text = if left >= 1 then tostring(math.ceil(left)) else string.format("%.1f", left)
+			elseif waiting then
+				s.shade.Size = UDim2.fromScale(1, 1)
+				s.cd.Text = ""
 			else
 				s.shade.Size = UDim2.fromScale(1, 0)
 				s.cd.Text = ""
 			end
 		end
-		s.stroke.Transparency = if locked or (cdUntil[id] or 0) > now then 0.7 else 0.2
+		s.stroke.Transparency = if locked or (cdUntil[id] or 0) > now or (id ~= "Dodge" and (cdUntil.Busy or 0) > now) then 0.7 else 0.2
 	end
 end)
 
@@ -3606,17 +3563,9 @@ do
 					lastLift = os.clock()
 					root.AssemblyLinearVelocity = push
 					Sfx.play("dodge")
-					-- hold the sideways push for a moment: the humanoid would brake it to a stop
+					-- Use the same wall stop as combat so lift cannot keep pushing into a cliff.
 					local flat = push * Vector3.new(1, 0, 1)
-					local t0 = os.clock()
-					local hold
-					hold = RunService.Heartbeat:Connect(function()
-						if not root.Parent or os.clock() - t0 > 0.55 then
-							hold:Disconnect()
-							return
-						end
-						root.AssemblyLinearVelocity = flat + Vector3.new(0, root.AssemblyLinearVelocity.Y, 0)
-					end)
+					burst(root, flat, flat.Magnitude * 0.55, 0.55)
 				end
 			end)
 		end

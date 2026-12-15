@@ -40,6 +40,19 @@ local invulnUntil: { [Player]: number } = {}
 local dodgeReady: { [Player]: number } = {}
 local critBuffUntil: { [Player]: number } = {}
 local abilityReady: { [Player]: { [string]: number } } = {}
+-- One ability at a time: an ability or sword art reserves the player until its move and recovery are over
+-- (Config busy times). The reservation just runs out, so no late callback can free a newer one; it is
+-- cleared on respawn. Checked before any cooldown, damage or effect, so a refused press costs nothing.
+local busyUntil: { [Player]: number } = {}
+local function reserve(player: Player, seconds: number): boolean
+	local now = os.clock()
+	-- a little slack for the client's own clock and network jitter: the client keeps the same rule
+	if now < (busyUntil[player] or 0) - 0.08 then
+		return false
+	end
+	busyUntil[player] = now + seconds
+	return true
+end
 local mobTurn: { [Player]: number } = {}
 local fightAt: { [Player]: number } = {} -- last swing, ability or hit taken
 local AbilityById = {}
@@ -647,6 +660,9 @@ function Combat.ability(player: Player, id, dir)
 	abilityReady[player] = ready
 	if now < (ready[id] or 0) - 0.1 then
 		return false
+	end
+	if not reserve(player, def.busy or 0.6) then
+		return false, "busy"
 	end
 	ready[id] = now + def.cooldown
 	fightAt[player] = now
@@ -1473,6 +1489,9 @@ function Combat.art(player: Player, dir, target)
 	if now < (artReady[player] or 0) - 0.1 then
 		return false
 	end
+	if not reserve(player, CC.ArtBusy or 0.6) then
+		return false, "busy"
+	end
 	artReady[player] = now + def.cooldown
 	fightAt[player] = now
 	autoDraw(player)
@@ -2214,6 +2233,7 @@ function Combat.init(remotes)
 	end)
 
 	local function onCharacter(player: Player, char: Model)
+		busyUntil[player] = nil -- a new life starts free
 		local hum = char:WaitForChild("Humanoid", 10)
 		if not hum then
 			return
@@ -2238,7 +2258,7 @@ function Combat.init(remotes)
 	Players.PlayerRemoving:Connect(function(p)
 		lastSwing[p], lastEat[p], lastHurt[p], fightAt[p] = nil, nil, nil, nil
 		combo[p], invulnUntil[p], dodgeReady[p], critBuffUntil[p], abilityReady[p], mobTurn[p] = nil, nil, nil, nil, nil, nil
-		artReady[p] = nil
+		artReady[p], busyUntil[p] = nil, nil
 		if boss then
 			boss.hitters[p] = nil
 		end
