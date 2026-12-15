@@ -16,6 +16,7 @@ local Config = require(ReplicatedStorage:WaitForChild("Nimbara"):WaitForChild("C
 local SlashMesh = require(script.Parent.SlashMesh)
 local FxTextures = require(script.Parent.FxTextures)
 local AbilityFx = require(script.Parent.AbilityFx)
+local CombatFlipbook = require(script.Parent.CombatFlipbook)
 
 local CombatFx = {}
 local player = Players.LocalPlayer
@@ -821,9 +822,12 @@ end
 
 -- a = hit position, c = enemy model, d = attacker (Player), e = critical/heavy
 function CombatFx.hit(a: Vector3, c, d, e)
-	task.defer(function()
-		require(script.Parent.LivingVFX).hit(a, d, e) -- each sword's own hit signature (Codex)
-	end)
+	-- each sword's own drawn hit (Codex's Combat40 flipbooks); the older spark burst only if a sheet can't load
+	if not CombatFlipbook.swordHit(a, d, e) then
+		task.defer(function()
+			require(script.Parent.LivingVFX).hit(a, d, e)
+		end)
+	end
 	local w = typeof(d) == "Instance" and d:IsA("Player") and d.Character and d.Character:FindFirstChild("Weapon")
 	local edge = edgeColor(w and w:GetAttribute("Id"))
 	local fist = not w
@@ -1240,6 +1244,7 @@ end
 function CombatFx.init(d)
 	deps = d
 	SlashMesh.init()
+	CombatFlipbook.init(d.Remotes)
 	AbilityFx.init(d)
 	if d.sideButton then
 		local btn
