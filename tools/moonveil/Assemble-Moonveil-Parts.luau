@@ -1,8 +1,9 @@
 -- Assemble-Moonveil-Parts: joins the three uploaded Moonveil region models into Workspace.MoonveilImport,
 -- ready for Install-Moonveil-Place.luau. Studio Edit mode, run once.
--- The island GLB was split into Moonveil_Part1..3 (each under the 20 MB upload limit). Every part carries
--- both datum nodes (WestDatum, EastDatum), so whatever scale/turn/offset the importer gave each part,
--- parts 2 and 3 are moved, scaled and turned so their datums land exactly on part 1's. Node names are kept.
+-- The island GLB was split into Moonveil_Part1..3 (2 re-split into 4 and 5) (each under the 20 MB upload limit). Every part carries
+-- both datum nodes (WestDatum, EastDatum), so whatever scale/turn/offset the upload gave each part, every
+-- part is scaled and turned so its datums land on the same two points, east along +X. Run
+-- Normalize-Moonveil-Part.luau on each part first. Node names are kept.
 assert(not game:GetService("RunService"):IsRunning(), "Use Edit mode")
 assert(not workspace:FindFirstChild("MoonveilImport"), "MoonveilImport already exists")
 
@@ -14,9 +15,11 @@ for _, m in workspace:GetChildren() do
 		found[tonumber(k)] = m
 	end
 end
-for k = 1, 3 do
-	assert(found[k], "Insert Moonveil_Part" .. k .. " into Workspace first")
-end
+-- The parts that went up: 1 and 3, plus 2 as two halves (4 and 5) after its whole upload kept failing.
+local order = {}
+for k in found do table.insert(order, k) end
+table.sort(order)
+assert(found[1], "Insert Moonveil_Part1 into Workspace first")
 
 local function datums(m)
 	local w, e
@@ -38,34 +41,35 @@ end
 local history = game:GetService("ChangeHistoryService")
 local rec = assert(history:TryBeginRecording("MoonveilAssemble", "Assemble Moonveil parts"))
 local ok, err = pcall(function()
+	-- target: part 1's west datum stays put; east lies along +X (the installer needs GLB axes: +X east)
 	local w1, e1 = datums(found[1])
-	local span1 = e1.Position - w1.Position
-	local flat1 = Vector3.new(span1.X, 0, span1.Z)
-	for k = 2, 3 do
+	local W = w1.Position
+	local E = W + Vector3.new((e1.Position - w1.Position).Magnitude, 0, 0)
+	local flatT = Vector3.new(1, 0, 0)
+	for _, k in order do
 		local m = found[k]
 		local w, e = datums(m)
-		local span = e.Position - w.Position
-		-- 1) scale about the pivot so the datum spans match
-		m:ScaleTo(m:GetScale() * span1.Magnitude / span.Magnitude)
+		-- 1) scale so the datum span matches
+		m:ScaleTo(m:GetScale() * (E - W).Magnitude / (e.Position - w.Position).Magnitude)
 		w, e = datums(m)
-		-- 2) turn about the west datum so east points the same way (yaw only: the GLB is upright)
-		local flat = Vector3.new((e.Position - w.Position).X, 0, (e.Position - w.Position).Z)
-		local yaw = math.atan2(flat.X, flat.Z) - math.atan2(flat1.X, flat1.Z)
+		-- 2) turn about the west datum so east points along +X (yaw only: the GLB is upright)
+		local span = e.Position - w.Position
+		local yaw = math.atan2(span.X, span.Z) - math.atan2(flatT.X, flatT.Z)
 		local about = CFrame.new(w.Position)
 		m:PivotTo(about * CFrame.Angles(0, -yaw, 0) * about:Inverse() * m:GetPivot())
-		-- 3) move west datum onto part 1's
+		-- 3) move the west datum onto the target
 		w, e = datums(m)
-		m:PivotTo(m:GetPivot() + (w1.Position - w.Position))
+		m:PivotTo(m:GetPivot() + (W - w.Position))
 		w, e = datums(m)
-		local errW = (w.Position - w1.Position).Magnitude
-		local errE = (e.Position - e1.Position).Magnitude
+		local errW = (w.Position - W).Magnitude
+		local errE = (e.Position - E).Magnitude
 		assert(errW < 0.05 and errE < 0.05, ("%s misaligned: west %.3f, east %.3f studs"):format(m.Name, errW, errE))
 	end
 
 	local island = Instance.new("Model")
 	island.Name = "MoonveilImport"
 	island.Parent = workspace
-	for k = 1, 3 do
+	for _, k in order do
 		local m = found[k]
 		if k > 1 then
 			-- one pair of datums is enough; the others go (they're invisible markers, not geometry)
