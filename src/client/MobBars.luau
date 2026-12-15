@@ -109,7 +109,13 @@ local function add(m: Instance)
 	if not m:IsA("Model") or bars[m] then
 		return
 	end
-	local root = m.PrimaryPart or m:WaitForChild("Root", 5)
+	-- A monster far away streams in without its body; wait for it however long that takes (giving up
+	-- after a few seconds left whole islands of monsters with no bar).
+	local root = m.PrimaryPart or m:FindFirstChild("Root")
+	while not root and m.Parent do
+		task.wait(0.5)
+		root = m.PrimaryPart or m:FindFirstChild("Root")
+	end
 	if not root or not m.Parent then
 		return
 	end
@@ -199,6 +205,14 @@ local function add(m: Instance)
 		local b = bars[m]
 		if b then
 			b.hurtAt = os.clock()
+		end
+	end)
+	-- the body streams out and back in as you move away and return: follow the new one
+	m.ChildAdded:Connect(function(c)
+		local b = bars[m]
+		if b and c.Name == "Root" and c:IsA("BasePart") then
+			b.root = c
+			b.bb.Adornee = c
 		end
 	end)
 	m.AncestryChanged:Connect(function(_, parent)
