@@ -127,6 +127,22 @@ Foam, Brook0 and Brook1 are client-only art.
 - **Cost measured (Studio, one machine):** with skins 0.29 ms client physics step, without 0.18; physics memory
   tag +0.7 MB; frame time unchanged (Studio's 15 fps unfocused cap). Island collidable parts 16,381 to 18,420.
 
+## 8. The thin dark wall (task 012, pilot)
+
+- **What it is:** the tall dark surface in Codex's Wall-reference.png matches the Chimes sets (five of them:
+  `Chimes_Jade_1160`, `_1211`, `_1262`, `_1303`, `_1399`). The Jade part is a crescent arch about 40 studs tall,
+  dark GardenJade (17, 81, 98), with Gold edge trims and hanging chime tubes. Its mesh is closed and about 5
+  studs thick (median), with only pinpoint openings at the two tips (32 open edges, rings about 0.1 studs
+  across). It is single-sided, and it and its trims had CanCollide off. Players walked straight through it
+  (4 of 8 approach directions, 44 studs end to end), and the camera could enter it, where the culled back faces
+  make the arch look like a hollow, paper-thin sheet.
+- **Pilot repair, `Chimes_Jade_1262` and `Chimes_Gold_1263` only:** PreciseConvexDecomposition collision,
+  CanCollide and CanQuery on (attribute `WallPilot` records the old values). Walking at it from 8 directions:
+  no pass-through; where the crescent's low tip meets the ground the player steps onto the Gold trim and
+  stands on visible art. Being solid and opaque, it should also stop the camera at its surface instead of
+  letting it inside; that is not checked by eye yet (Studio's 3D view renders blank here).
+- **Not done yet:** the other four Chimes sets, pending Codex's check of the pilot.
+
 ## Untouched and still open
 
 - **Untouched:** the island's mesh art, the Atelier geometry (apart from the wheel), global lighting and all sounds.
