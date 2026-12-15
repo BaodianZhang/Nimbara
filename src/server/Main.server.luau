@@ -60,7 +60,8 @@ if World.mode ~= "hub" then
 	Wilds.init(Remotes)
 end
 -- Moonveil Sanctuary is imported scenery in the place: alive on island servers, removed on the hub
-require(script.Parent.Moonveil).init(Combat, World.mode ~= "hub")
+local Moonveil = require(script.Parent.Moonveil)
+Moonveil.init(Combat, World.mode ~= "hub")
 -- secrets: the plaza's where there is a plaza, the adventure ones on island servers
 local adventures = World.mode ~= "hub"
 Secrets.init(Remotes, {
@@ -450,7 +451,7 @@ task.spawn(function()
 					root.AssemblyLinearVelocity = Vector3.zero
 				end
 			end
-			if root and root.Position.Y < Config.CloudSeaY then
+			if root and root.Position.Y < Config.CloudSeaY and not Moonveil.covers(root.Position) then
 				local cf = spawnFor(player)
 				if cf then
 					char:PivotTo(cf)

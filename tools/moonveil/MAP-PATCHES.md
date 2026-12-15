@@ -74,6 +74,27 @@ Foam, Brook0 and Brook1 are client-only art.
   - the waterwheel moved -7 X and -0.8 Y so it hangs in the stream (it dips about 1 stud into the water)
   - CherryWood520 moved +7 X out of the garden wall
 
+## 6. Floor everywhere and recovery (task 009)
+
+- **Mesh skins (`SkinMesh.luau`):** Highland's precise collision drops whole areas of its own surface. The tool reads each
+  Highland tile's triangles with EditableMesh and tests 7 points on every triangle (centre, near each corner and edge
+  middle) with rays. Where the real collision doesn't hold a point, it lays an invisible 2-stud wedge pair under that
+  triangle. Lake bed under deep water and faces hidden under other ground are skipped. Result: `Safety.Skin_<tile>`,
+  13,026 wedges, most on Highland00_280 (5,294) and Highland95_280 (3,086). CanCollide and CanQuery on, CanTouch off.
+  `tools/inspector/MeshProbe.luau` is the small triangle lookup it uses (a checker only, not an inspector).
+- **Cracks (`Seal-Notches.luau`):** 33 small blocks fill 2-stud gaps the skins left between tiles; each block's top sits
+  at its lowest neighbour's ground.
+- **Notches:** where the rim art has gaps over the void, 809 invisible 2.2-stud columns (`Safety.Notches`, attribute
+  `Notch`) stand on void cells within 4 studs of walkable ground, inside the Rim polygon only.
+- **Recovery:** `MoonveilSafety.client` puts a player who falls, gets wedged or keeps pushing into nothing back on the
+  last safe spot they stood on, then the arrival spot, then `MoonveilSafePoint`. Teleports are detected and never count
+  as falls. The server (`Moonveil.guardFalls`) is the backstop 65 studs under the island: it asks the area to stream in,
+  then puts the player on their last safe floor. Main's cloud-sea check skips players Moonveil covers, so a fall no
+  longer sends anyone home. Crossings also stream the far side in before moving the player.
+- **Checks run:** Codex's Recheck after the skins: 184 S, 94 V (V = rim notches with no art, now walled). 18,011 dense
+  seam rays, 0 misses. Drops onto every former hole land standing. Fall, push, swim, respawn and server-only rescue
+  playtests all passed.
+
 ## Untouched and still open
 
 - **Untouched:** the island's mesh art, the Atelier geometry (apart from the wheel), global lighting and all sounds.

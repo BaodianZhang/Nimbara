@@ -12,7 +12,101 @@ local Progress = require(script.Parent.Progress)
 
 local Moonveil = {}
 
+local guarding = false -- the fall backstop below is running (an adventure server with the island)
+
 local ARRIVAL = CFrame.new(1480, 226, -625)
+local ORIGIN = Vector3.new(1480, 184.954, -990.5)
+local REACH = 1050 -- horizontal reach of the island (same as the Moonveil client scripts)
+local RESCUE_Y = ORIGIN.Y - 65 -- the client puts players back at ORIGIN.Y - 50; this is the backstop (Main's
+-- cloud-sea rule, which sends players home below Config.CloudSeaY = 110, leaves Moonveil to this)
+local SAFE_SLOPE = math.cos(math.rad(38))
+
+-- Server backstop for falls: remembers where each player last stood on real island ground (or solid
+-- Terrain, never water), checked here on the server with room to stand, and puts anyone found well below the
+-- island back there, or at the arrival point if they never stood anywhere yet. Normally the MoonveilSafety
+-- client rescues long before this; this covers a client that didn't (lag, a missed frame, a fresh arrival).
+local function guardFalls(sanctuary: Instance)
+	local rp = RaycastParams.new()
+	rp.FilterType = Enum.RaycastFilterType.Exclude
+	rp.RespectCanCollide = true
+	rp.IgnoreWater = false
+	local notches = sanctuary:FindFirstChild("Safety") and sanctuary.Safety:FindFirstChild("Notches")
+
+	-- where a player may safely be put: ground under `at` that is island art, its Safety floors or solid
+	-- Terrain, gentle, not a notch wall or the rim, with headroom; returns the spot to stand on
+	local function standable(at: Vector3, ignore: { Instance }): Vector3?
+		rp.FilterDescendantsInstances = ignore
+		local hit = workspace:Raycast(at + Vector3.new(0, 2, 0), Vector3.new(0, -12, 0), rp)
+		if not hit or hit.Normal.Y < SAFE_SLOPE or hit.Material == Enum.Material.Water then
+			return nil
+		end
+		local inst = hit.Instance
+		local ok = inst == workspace.Terrain or inst:IsDescendantOf(sanctuary)
+		if not ok or inst.Name == "Rim" or (notches and inst:IsDescendantOf(notches)) then
+			return nil
+		end
+		if workspace:Raycast(hit.Position + Vector3.new(0, 0.2, 0), Vector3.new(0, 4, 0), rp) then
+			return nil -- no room to stand
+		end
+		return hit.Position
+	end
+
+	guarding = true
+	local arrival = standable(ARRIVAL.Position + Vector3.new(0, 4, 0), {}) or ARRIVAL.Position
+	workspace:SetAttribute("MoonveilSafePoint", arrival) -- the client's fallback before its first safe spot
+
+	local lastSafe: { [Player]: Vector3 } = {}
+	local rescuing: { [Player]: boolean } = {}
+	Players.PlayerRemoving:Connect(function(pl)
+		lastSafe[pl] = nil
+		rescuing[pl] = nil
+	end)
+	task.spawn(function()
+		while sanctuary.Parent do
+			task.wait(0.5)
+			for _, pl in Players:GetPlayers() do
+				local char = pl.Character
+				local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+				local hum = char and char:FindFirstChildOfClass("Humanoid")
+				if not root or not hum or hum.Health <= 0 then
+					lastSafe[pl] = nil
+					continue
+				end
+				local flat = (root.Position - ORIGIN) * Vector3.new(1, 0, 1)
+				if flat.Magnitude > REACH then
+					lastSafe[pl] = nil -- elsewhere (travelled away): start fresh next visit
+					continue
+				end
+				if root.Position.Y < RESCUE_Y then
+					if not rescuing[pl] then
+						rescuing[pl] = true
+						local to = lastSafe[pl] or arrival
+						task.spawn(function()
+							pcall(function()
+								pl:RequestStreamAroundAsync(to, 4) -- the ground there must be loaded first
+							end)
+							if char.Parent and root.Parent then
+								root.AssemblyLinearVelocity = Vector3.zero
+								char:PivotTo(CFrame.new(to + Vector3.new(0, 3.5, 0)) * root.CFrame.Rotation)
+							end
+							rescuing[pl] = nil
+						end)
+					end
+				elseif hum.FloorMaterial ~= Enum.Material.Air then
+					local spot = standable(root.Position, { char })
+					if spot then
+						lastSafe[pl] = spot
+					end
+				end
+			end
+		end
+	end)
+end
+
+-- Moonveil's own fall backstop looks after this position (Main skips its cloud-sea rule for it)
+function Moonveil.covers(p: Vector3): boolean
+	return guarding and ((p - ORIGIN) * Vector3.new(1, 0, 1)).Magnitude <= REACH
+end
 
 local function nearPrompt(player: Player, prompt: ProximityPrompt, range: number): boolean
 	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
@@ -31,6 +125,7 @@ function Moonveil.init(Combat, onAdventureServer: boolean)
 	end
 
 	require(script.Parent.MoonveilWildlife)(Combat)
+	guardFalls(sanctuary)
 
 	-- the last lamplighter paces the village street; he and the cellar door each have a line
 	local keeper = sanctuary:FindFirstChild("VillageKeeper")
@@ -94,6 +189,13 @@ function Moonveil.init(Combat, onAdventureServer: boolean)
 				end
 				if not v[3 - i] then
 					Progress.notify(pl, "Discover " .. other.Name .. " first.", "info")
+					return
+				end
+				-- let the far station's ground stream in first, or the player drops through unloaded ground
+				pcall(function()
+					pl:RequestStreamAroundAsync(other.Position, 4)
+				end)
+				if not char.Parent then
 					return
 				end
 				char:PivotTo(CFrame.lookAt(other.Position + Vector3.new(0, 2, 7), other.Position + Vector3.new(0, 2, 15)))
