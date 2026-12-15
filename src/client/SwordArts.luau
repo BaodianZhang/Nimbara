@@ -516,6 +516,11 @@ end
 ---------------------------------------------------------------------------------------------------
 -- Lock-on
 local locked: Model? = nil
+-- Lock-on is a mode: once on it stays on until it's turned off again. While it's on, the nearest
+-- monster that comes close is locked automatically; when it falls or gets away, the next one that
+-- comes close is picked up. With nothing near, nothing is locked and you move freely.
+local lockMode = false
+local AUTO_RANGE = 28 -- studs: how close a monster must come to be picked up
 local reticle: BillboardGui? = nil
 local ringA, ringB, hpFill
 local LOCK_RANGE = 70
@@ -641,50 +646,67 @@ local function setLocked(m: Model?)
 		end
 	end
 	if deps.onLockChanged then
-		deps.onLockChanged(locked)
+		deps.onLockChanged(locked, lockMode)
 	end
 end
 
 function SwordArts.toggleLock()
-	if locked then
-		setLocked(nil)
-		return
-	end
-	local m = pickTarget(LOCK_RANGE)
-	if m then
-		setLocked(m)
+	lockMode = not lockMode
+	if lockMode then
+		-- take the monster in sight now if there is one; otherwise wait for one to come close
+		setLocked(pickTarget(LOCK_RANGE))
+		deps.toast(if locked then "Lock-on: on" else "Lock-on: on - it locks onto the next monster that comes close", "info")
 	else
-		deps.toast("No monster in sight to lock on to", "error")
+		setLocked(nil)
+		deps.toast("Lock-on: off", "info")
 	end
 end
 
 function SwordArts.unlock()
+	lockMode = false
 	if locked then
 		setLocked(nil)
+	elseif deps.onLockChanged then
+		deps.onLockChanged(nil, false)
 	end
+end
+
+function SwordArts.lockOn(): boolean
+	return lockMode
 end
 
 function SwordArts.target(): Model?
 	return if alive(locked) then locked else nil
 end
 
+local nextScan = 0
 local function stepLock(dt: number)
-	if not locked then
+	if not lockMode then
 		return
 	end
 	local root = myRoot()
 	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
 	if not root or not hum or hum.Health <= 0 or player:GetAttribute("InRaid") ~= true then
-		setLocked(nil)
+		-- dead, or out of a combat zone: hold nothing, but the mode stays on
+		if locked then
+			setLocked(nil)
+		end
 		return
 	end
-	if not alive(locked) or (locked.PrimaryPart.Position - root.Position).Magnitude > LOCK_RANGE then
-		-- the target fell: hop to the next one close by, or let go
-		local nextOne = pickTarget(28, locked)
-		setLocked(nextOne)
-		if not nextOne then
+	if locked and (not alive(locked) or (locked.PrimaryPart.Position - root.Position).Magnitude > LOCK_RANGE) then
+		setLocked(nil) -- the target fell or got away: the next one that comes close is picked up
+	end
+	if not locked then
+		local now = os.clock()
+		if now < nextScan then
 			return
 		end
+		nextScan = now + 0.15
+		local m = pickTarget(AUTO_RANGE)
+		if not m then
+			return
+		end
+		setLocked(m)
 	end
 	local tp = locked.PrimaryPart.Position
 	-- reticle: two diamonds turning against each other, and the target's health
@@ -721,7 +743,7 @@ function SwordArts.init(d)
 	deps = d
 	RunService:BindToRenderStep("NimbaraLockOn", Enum.RenderPriority.Camera.Value + 1, stepLock)
 	player.CharacterAdded:Connect(function()
-		locked = nil
+		locked = nil -- the mode itself stays as it was
 		if reticle then
 			reticle.Parent = nil
 		end

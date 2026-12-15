@@ -921,19 +921,20 @@ function AbilityFx.rockbreaker(a: Vector3, b: Vector3, color: Color3)
 		groundWave(a, 0.5, 5, 0.35, color, 4)
 		smoke(a + Vector3.new(0, 0.5, 0), 8, 2.6, Color3.fromRGB(220, 210, 190), 16, Vector2.new(30, 180))
 		sparks(a + Vector3.new(0, 0.5, 0), 10, seamColor, 30, Vector2.new(40, 180))
-		-- the molten seam: a dark scar with a glowing core that races to the end
-		local mid = a:Lerp(b, 0.5)
-		local look = CFrame.lookAt(mid + Vector3.new(0, 0.06, 0), mid + Vector3.new(0, 0.06, 0) + dir)
-		local scar = part({ Material = Enum.Material.Slate, Color = Color3.fromRGB(36, 30, 28), Size = Vector3.new(1.3, 0.1, len), CFrame = look })
-		local glowA = part({ Color = seamColor, Size = Vector3.new(0.5, 0.12, 0.1), CFrame = CFrame.lookAt(a + Vector3.new(0, 0.1, 0), a + Vector3.new(0, 0.1, 0) + dir) })
-		local glowB = part({ Color = Color3.fromRGB(255, 240, 210), Size = Vector3.new(0.16, 0.14, 0.1), CFrame = glowA.CFrame })
-		for _, gp in { glowA, glowB } do
-			tween(gp, steps * 0.022, { Size = Vector3.new(gp.Size.X, gp.Size.Y, len), CFrame = CFrame.lookAt(mid + Vector3.new(0, 0.1, 0), mid + Vector3.new(0, 0.1, 0) + dir) }, Enum.EasingStyle.Linear)
-			tween(gp, 0.9, { Transparency = 1 }, nil, Enum.EasingDirection.In, 0.6)
-			Debris:AddItem(gp, 1.6)
+		-- the molten seam: a jagged fissure that follows the ground and races to the end, with
+		-- short forks splitting off it, a light running along its head
+		local Mob = deps.MobFx
+		local stepT = 0.022 / 1.25 -- keeps pace with the spike wave
+		local seamPts = Mob.jaggedPath(a + dir * 0.4, dir, math.max(1, len - 0.4), 1.0, 0.45)
+		local laid = Mob.crackPath(seamPts, seamColor, 0.62, 0.22, stepT, 1.5, 0)
+		for k = 3, #laid - 1, 3 do
+			local sgn = if rng:NextNumber() < 0.5 then -1 else 1
+			local fdir = (dir + side * sgn * rng:NextNumber(0.7, 1.2)).Unit
+			Mob.crackPath(Mob.jaggedPath(laid[k], fdir, rng:NextNumber(1.6, 3), 0.8, 0.7), seamColor, 0.26, 0.06, 0.03, 1.1, (k - 1) * stepT)
 		end
-		tween(scar, 1, { Transparency = 1 }, nil, Enum.EasingDirection.In, 1.8)
-		Debris:AddItem(scar, 2.9)
+		local glowB = part({ Transparency = 1, Size = Vector3.new(0.2, 0.2, 0.2), CFrame = CFrame.new(a + Vector3.new(0, 0.6, 0)) })
+		tween(glowB, len * stepT, { CFrame = CFrame.new(b + Vector3.new(0, 0.6, 0)) }, Enum.EasingStyle.Linear)
+		Debris:AddItem(glowB, 1.6)
 		local light = Instance.new("PointLight")
 		light.Color = seamColor
 		light.Range = 10

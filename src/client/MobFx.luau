@@ -356,27 +356,98 @@ local function bolt(a: Vector3, b: Vector3, color: Color3, width: number, life: 
 		prev = p
 	end
 end
--- glowing fissures that split the ground outwards from a point
-local function groundCracks(at: Vector3, radius: number, glow: Color3, count: number)
-	for i = 1, count do
-		local ang = i / count * math.pi * 2 + fxRng:NextNumber(-0.25, 0.25)
-		local dir = Vector3.new(math.cos(ang), 0, math.sin(ang))
-		local perp = Vector3.new(-dir.Z, 0, dir.X)
-		local total = radius * fxRng:NextNumber(0.6, 1.05)
-		local pts = { at, at + dir * total * 0.45 + perp * fxRng:NextNumber(-0.7, 0.7), at + dir * total + perp * fxRng:NextNumber(-0.9, 0.9) }
-		for k = 1, 2 do
-			local a, b = pts[k] + Vector3.new(0, 0.07, 0), pts[k + 1] + Vector3.new(0, 0.07, 0)
-			local len = (b - a).Magnitude
-			local cf = CFrame.lookAt((a + b) / 2, b)
-			local w = if k == 1 then 0.55 else 0.32
-			local dark = fxPart({ Material = Enum.Material.Slate, Color = Color3.fromRGB(36, 32, 30), Size = Vector3.new(w, 0.12, len + w * 0.5), CFrame = cf })
-			local hot = fxPart({ Material = Enum.Material.Neon, Color = glow, Size = Vector3.new(w * 0.4, 0.14, len), CFrame = cf * CFrame.new(0, 0.02, 0) })
-			TweenService:Create(hot, TweenInfo.new(1.3, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Transparency = 1 }):Play()
-			playLater(dark, TweenInfo.new(1, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Transparency = 1 }, 1.4)
-			Debris:AddItem(hot, 1.4)
-			Debris:AddItem(dark, 2.5)
+-- the ground under a point, with its slope (nil off the edge)
+local function groundHit(pos: Vector3): RaycastResult?
+	groundBelow(pos) -- refreshes the filter
+	return workspace:Raycast(pos + Vector3.new(0, 2, 0), Vector3.new(0, -60, 0), fxParams)
+end
+local CRACK_DARK = Color3.fromRGB(28, 24, 22)
+local CRACK_EMBER = Color3.fromRGB(96, 34, 12)
+-- A fissure drawn along `pts`, every point snapped to the ground so it follows slopes and bumps.
+-- It tapers from w0 to w1, runs outwards one segment every `step` seconds, burns white-hot near
+-- the start and dimmer towards the tip, then cools to an ember and leaves a dark scar that fades.
+local function crackPath(pts: { Vector3 }, glow: Color3, w0: number, w1: number, step: number, life: number, startDelay: number)
+	local gp, gn = {}, {}
+	for i, p in pts do
+		local h = groundHit(p + Vector3.new(0, 3, 0))
+		if not h or (i > 1 and math.abs(h.Position.Y - gp[i - 1].Y) > 2.5) then
+			break
+		end
+		gp[i], gn[i] = h.Position, h.Normal
+	end
+	local n = #gp
+	for k = 1, n - 1 do
+		local t = (k - 1) / math.max(1, n - 2)
+		local w = w0 + (w1 - w0) * t
+		local up = (gn[k] + gn[k + 1]).Unit
+		local a, b = gp[k] + up * 0.05, gp[k + 1] + up * 0.05
+		local len = (b - a).Magnitude
+		if len > 0.05 then
+			local cf = CFrame.lookAt((a + b) / 2, b, up)
+			task.delay(startDelay + (k - 1) * step, function()
+				local dark = fxPart({ Material = Enum.Material.Slate, Color = CRACK_DARK, Transparency = 0.08, Size = Vector3.new(w * 2, 0.06, len + w * 0.9), CFrame = cf })
+				local hot = fxPart({
+					Material = Enum.Material.Neon,
+					Color = Color3.new(1, 1, 1):Lerp(glow, 0.3 + 0.7 * t),
+					Transparency = 0.05 + 0.35 * t,
+					Size = Vector3.new(w * 0.5, 0.08, len + w * 0.3),
+					CFrame = cf * CFrame.new(0, 0.012, 0),
+				})
+				local cool = life * (1 - 0.45 * t)
+				TweenService:Create(hot, TweenInfo.new(cool, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+					Transparency = 1,
+					Size = Vector3.new(w * 0.15, 0.08, len),
+					Color = glow:Lerp(CRACK_EMBER, 0.65),
+				}):Play()
+				playLater(dark, TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Transparency = 1 }, life + 0.7)
+				Debris:AddItem(hot, cool + 0.05)
+				Debris:AddItem(dark, life + 1.7)
+			end)
 		end
 	end
+	return gp
+end
+-- a wandering line: heads along `dir`, turning a little at each step
+local function jaggedPath(from: Vector3, dir: Vector3, length: number, segLen: number, jag: number): { Vector3 }
+	local pts = { from }
+	local n = math.max(2, math.floor(length / segLen + 0.5))
+	local d, p = dir, from
+	for _ = 1, n do
+		local perp = Vector3.new(-d.Z, 0, d.X)
+		local turned = d + perp * fxRng:NextNumber(-jag, jag)
+		-- pull back towards the main heading so it zigzags instead of curling away
+		d = (turned + dir * 0.6).Unit
+		p += d * (length / n) * fxRng:NextNumber(0.8, 1.2)
+		table.insert(pts, p)
+	end
+	return pts
+end
+-- glowing fissures that split the ground outwards from a point: jagged, forking, following the
+-- ground, hottest at the centre, over a scorched pool that ties them into the impact
+local function groundCracks(at: Vector3, radius: number, glow: Color3, count: number)
+	count = math.max(3, count)
+	local step = 0.02
+	for i = 1, count do
+		local ang = i / count * math.pi * 2 + fxRng:NextNumber(-0.3, 0.3)
+		local dir = Vector3.new(math.cos(ang), 0, math.sin(ang))
+		local total = radius * fxRng:NextNumber(0.55, 1.05)
+		local pts = jaggedPath(at + dir * fxRng:NextNumber(0.3, 0.9), dir, total, 1.1, 0.7)
+		local laid = crackPath(pts, glow, 0.4, 0.08, step, 1.2, 0)
+		-- a fork from partway along, thinner and shorter
+		if #laid >= 4 and fxRng:NextNumber() < 0.7 then
+			local j = fxRng:NextInteger(2, #laid - 2)
+			local along = laid[j + 1] - laid[j]
+			along = Vector3.new(along.X, 0, along.Z)
+			if along.Magnitude > 0.01 then
+				along = along.Unit
+				local sgn = if fxRng:NextNumber() < 0.5 then -1 else 1
+				local fdir = (along + Vector3.new(-along.Z, 0, along.X) * sgn * 0.85).Unit
+				crackPath(jaggedPath(laid[j], fdir, total * fxRng:NextNumber(0.3, 0.5), 0.8, 0.8), glow, 0.2, 0.06, step, 0.95, (j - 1) * step)
+			end
+		end
+	end
+	-- the blend: a scorched pool under the cracks that glows and cools with them
+	AbilityFx.scorch(at, radius * 0.6, glow, Color3.fromRGB(40, 34, 30))
 end
 -- loose chunks thrown outwards that tumble and fade
 local function flingDebris(at: Vector3, count: number, color: Color3, speed: number, size: number)
@@ -922,6 +993,8 @@ MobFx.leaves = leaves
 MobFx.wardenSlam = wardenSlamFx
 MobFx.bolt = bolt
 MobFx.groundCracks = groundCracks
+MobFx.crackPath = crackPath
+MobFx.jaggedPath = jaggedPath
 MobFx.flingDebris = flingDebris
 MobFx.thornSpike = thornSpike
 MobFx.groundBelow = groundBelow

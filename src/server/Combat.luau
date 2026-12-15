@@ -946,6 +946,7 @@ local function releaseMove(e, targetRoot: BasePart?, now: number)
 		-- a rake or a quake: everyone inside the fan is struck (a quake travels, so it lands a beat
 		-- later the further out you stand)
 		local origin, dir = e.moveFrom, e.moveDir
+		e.holdDir, e.holdUntil = dir, now + 0.45 -- follow through the way it swung
 		local radius = moveRadius(e, m)
 		local half = math.rad(m.angle / 2)
 		Remotes.Combat:FireAllClients("strike", e.model, ground(origin + dir * radius * 0.55), id, dir, radius, m.angle)
@@ -1313,7 +1314,13 @@ local function stepMob(e, dt: number, now: number)
 	local bob = if def.ground then 0 else math.sin(now * (if def.poise then 1.2 else 2.2) + e.phase) * (if def.poise then 0.25 else 0.5)
 	local y = floatHeight(e.pos, e.hover) + bob
 	e.pos = Vector3.new(e.pos.X, y, e.pos.Z)
-	local face = if e.windup and e.chargeDir then e.chargeDir elseif targetRoot then flat(targetRoot.Position - e.pos) else flat((goal or e.pos + e.root.CFrame.LookVector) - e.pos)
+	-- a sweep or quake is aimed when its warning appears: the beast stays turned to that warning through
+	-- the wind-up and the blow, so it strikes where the ground was marked, not where you ran to
+	local aimed = e.move and e.def.moves and e.def.moves[e.move] and e.def.moves[e.move].angle and e.moveDir
+	if not aimed and e.holdDir and now < (e.holdUntil or 0) then
+		aimed = e.holdDir
+	end
+	local face = if aimed then aimed elseif e.windup and e.chargeDir then e.chargeDir elseif targetRoot then flat(targetRoot.Position - e.pos) else flat((goal or e.pos + e.root.CFrame.LookVector) - e.pos)
 	if def.ground and face.Magnitude < 0.1 then
 		face = flat(e.root.CFrame.LookVector)
 	end
@@ -1733,6 +1740,9 @@ local function stepBoss(b, dt: number, now: number)
 	end
 	local pos = Vector3.new(b.pos.X, y, b.pos.Z)
 	local look = if troot then flat(troot.Position - pos) else Vector3.zAxis
+	if b.holdDir and now < (b.holdUntil or 0) then
+		look = b.holdDir -- mid-swipe: stays turned to the marked ground
+	end
 	b.root.CFrame = if look.Magnitude > 0.1 then CFrame.lookAt(pos, pos + look) else CFrame.new(pos)
 	if b.rising then
 		return
@@ -1822,6 +1832,7 @@ local function stepBoss(b, dt: number, now: number)
 		local sdir = flat(at - b.pos)
 		sdir = if sdir.Magnitude > 0.1 then sdir.Unit else Vector3.zAxis
 		local sreach = flat(at - b.pos).Magnitude + 6
+		b.holdDir, b.holdUntil = sdir, now + CC.BossSwipeWindup + 0.45
 		Remotes.Combat:FireAllClients("mobTell", b.model, "fan", CC.BossSwipeWindup, origin, sdir, sreach, 80)
 		Remotes.Combat:FireAllClients("bossAct", b.model, "swipe", CC.BossSwipeWindup, at)
 		task.delay(CC.BossSwipeWindup, function()

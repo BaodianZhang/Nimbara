@@ -2080,8 +2080,8 @@ SwordArts.init({
 	MobFx = MobFx,
 	toast = toast,
 	Config = Config,
-	onLockChanged = function(m)
-		lockBtn.Text = if m then "Unlock" else "Lock On"
+	onLockChanged = function(_, on)
+		lockBtn.Text = if on then "Lock: On" else "Lock On"
 	end,
 })
 local Ambience = require(script.Parent.Ambience)
@@ -2474,14 +2474,29 @@ local function face(root: BasePart, dir: Vector3)
 	end
 end
 
--- Soft lock: the nearest enemy roughly in front (or very close), so swings turn toward it.
-local function softTarget(root: BasePart, range: number): BasePart?
+-- Where the player means to go right now: the direction they're pressing, else the way they face.
+-- The body turns toward a new input over a few frames, so reading its facing on the frame you turn
+-- sent abilities off toward where you were facing before.
+local function intendedDir(root: BasePart): Vector3
+	local hum = root.Parent and root.Parent:FindFirstChildOfClass("Humanoid")
+	local mv = if hum then hum.MoveDirection * Vector3.new(1, 0, 1) else Vector3.zero
+	if mv.Magnitude > 0.1 then
+		return mv.Unit
+	end
+	local look = root.CFrame.LookVector * Vector3.new(1, 0, 1)
+	return if look.Magnitude > 0 then look.Unit else Vector3.zAxis
+end
+
+-- Soft lock: the nearest enemy roughly in front (or very close), so swings turn toward it. With
+-- `strict`, only enemies inside a cone round `look` count (or ones right against you), so an ability
+-- never swings round to one behind you when you've just turned away from it.
+local function softTarget(root: BasePart, range: number, look: Vector3?, strict: boolean?): BasePart?
 	local raid = workspace:FindFirstChild("Raid")
 	local folder = raid and raid:FindFirstChild("Enemies")
 	if not folder then
 		return nil
 	end
-	local look = root.CFrame.LookVector * Vector3.new(1, 0, 1)
+	look = look or root.CFrame.LookVector * Vector3.new(1, 0, 1)
 	look = if look.Magnitude > 0 then look.Unit else Vector3.zAxis
 	local best, bestScore = nil, math.huge
 	for _, m in folder:GetChildren() do
@@ -2492,8 +2507,8 @@ local function softTarget(root: BasePart, range: number): BasePart?
 			local dist = to.Magnitude - reachExtra
 			if dist < range and math.abs(p.Position.Y - root.Position.Y) < 16 then
 				local dot = if to.Magnitude > 0.1 then to.Unit:Dot(look) else 1
-				local score = dist - dot * 6
-				if score < bestScore then
+				local score = dist - dot * (if strict then 10 else 6)
+				if score < bestScore and (not strict or dot > 0.45 or dist < 3.5) then
 					best, bestScore = p, score
 				end
 			end
@@ -2767,16 +2782,16 @@ local function useAbility(i: number)
 		return
 	end
 	cdUntil[def.id] = now + def.cooldown
-	local dir = (root.CFrame.LookVector * Vector3.new(1, 0, 1)).Unit
+	local dir = intendedDir(root)
 	local lockedOn = SwordArts.target()
-	local target = if lockedOn then lockedOn.PrimaryPart else softTarget(root, def.range or def.radius or 12)
+	local target = if lockedOn then lockedOn.PrimaryPart else softTarget(root, def.range or def.radius or 12, dir, true)
 	if target then
 		local to = (target.Position - root.Position) * Vector3.new(1, 0, 1)
 		if to.Magnitude > 0.5 then
 			dir = to.Unit
-			face(root, dir)
 		end
 	end
+	face(root, dir) -- snap round at once: the move leaves in the direction it shows
 	playPose(player.Character, POSES[abilityPose[def.id]])
 	abilityFx(player, def.id)
 	if def.id == "GaleDash" then
@@ -2830,15 +2845,15 @@ local function useArt()
 	cdUntil.Art = now + def.cooldown
 	cdLength.Art = def.cooldown
 	local lockedOn = SwordArts.target()
-	local tp = if lockedOn then lockedOn.PrimaryPart else softTarget(root, def.range or def.radius or 12)
-	local dir = (root.CFrame.LookVector * Vector3.new(1, 0, 1)).Unit
+	local dir = intendedDir(root)
+	local tp = if lockedOn then lockedOn.PrimaryPart else softTarget(root, def.range or def.radius or 12, dir, true)
 	if tp then
 		local to = (tp.Position - root.Position) * Vector3.new(1, 0, 1)
 		if to.Magnitude > 0.5 then
 			dir = to.Unit
-			face(root, dir)
 		end
 	end
+	face(root, dir) -- snap round at once: the art leaves in the direction it shows
 	playPose(player.Character, POSES[artPose[def.kind]])
 	Sfx.play("swing", root, 1, 0.8)
 	nextAttack = math.max(nextAttack, now + 0.45)
