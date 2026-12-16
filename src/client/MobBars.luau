@@ -4,6 +4,7 @@
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local CollectionService = game:GetService("CollectionService")
+local HealthTrail = require(script.Parent:WaitForChild("HealthTrail"))
 
 local MobBars = {}
 
@@ -200,7 +201,9 @@ local function add(m: Instance)
 	local sub = label(group, if st.sub then string.upper(st.sub) else "", FONT_SMALL, 10, st.light:Lerp(Color3.fromRGB(240, 240, 240), 0.55), UDim2.fromOffset(x0 + 4, 41), UDim2.fromOffset(W, 12), Enum.TextXAlignment.Left)
 	sub.TextTransparency = 0.1
 	bb.Parent = player:WaitForChild("PlayerGui")
-	bars[m] = { bb = bb, group = group, fill = fill, st = st, lag = lag, num = num, root = root, lagFrac = 1, hurtAt = -100, lastHP = m:GetAttribute("HP"), i0 = i0, i1 = i1, edge = edge, gem = gem }
+	local hp0 = m:GetAttribute("HP") or 1
+	local trail = HealthTrail.new(math.clamp(hp0 / math.max(m:GetAttribute("MaxHP") or 1, 1), 0, 1))
+	bars[m] = { bb = bb, group = group, fill = fill, st = st, lag = lag, num = num, root = root, trail = trail, critAt = -100, hurtAt = -100, i0 = i0, i1 = i1, edge = edge, gem = gem }
 	m:GetAttributeChangedSignal("HP"):Connect(function()
 		local b = bars[m]
 		if b then
@@ -318,20 +321,26 @@ function MobBars.boss(parent: Instance)
 	local num = label(root, "", FONT, 16, Color3.fromRGB(240, 240, 244), UDim2.fromOffset(x0, 60), UDim2.fromOffset(BW - 14, 18), Enum.TextXAlignment.Right)
 	local sub = label(root, "", FONT, 14, GOLD, UDim2.fromOffset(x0 + 18, 60), UDim2.fromOffset(BW / 2, 18), Enum.TextXAlignment.Left)
 
-	local lagFrac, shown, lastHP, hurtAt = 1, 1, nil, -100
+	local trail = HealthTrail.new(1)
+	local lastModel, lastHP, hurtAt, lastStep = nil, nil, -100, os.clock()
 	local wasEnraged = false
 	local api = { root = root }
 	function api.update(model: Model?, show: boolean)
 		root.Visible = show
 		if not show or not model then
-			lastHP = nil
+			lastHP, lastModel = nil, nil
 			return
 		end
 		local hp = model:GetAttribute("HP") or 0
 		local max = math.max(1, model:GetAttribute("MaxHP") or 1)
 		local frac = math.clamp(hp / max, 0, 1)
 		local now = os.clock()
-		if lastHP and hp < lastHP then
+		local dt = math.min(now - lastStep, 0.1)
+		lastStep = now
+		if model ~= lastModel then
+			lastModel = model -- a new boss, or back in sight: no animation from stale values
+			trail:reset(frac)
+		elseif lastHP and hp < lastHP then
 			hurtAt = now
 		end
 		lastHP = hp
@@ -339,11 +348,8 @@ function MobBars.boss(parent: Instance)
 		sub.Text = if frac <= 1 / 3 then "FINAL PHASE" elseif frac <= 2 / 3 then "PHASE II" else "PHASE I"
 		num.Text = string.format("%s / %s", tostring(math.max(0, math.ceil(hp))), tostring(math.floor(max)))
 		-- the fill eases to its new length; the pale sliver waits a moment, then drains after it
-		shown += (frac - shown) * 0.35
-		if now - hurtAt > 0.45 then
-			lagFrac = math.max(shown, lagFrac - 0.012)
-		end
-		lagFrac = math.max(lagFrac, shown)
+		trail:set(frac, now)
+		local shown, lagFrac = trail:step(now, dt)
 		placeBand(fill, i0, i0 + (i1 - i0) * shown)
 		placeBand(lag, i0, i0 + (i1 - i0) * lagFrac)
 		-- the glint runs along the filled part every 2.4 s
@@ -380,6 +386,14 @@ function MobBars.boss(parent: Instance)
 	return api
 end
 
+-- a true critical on this monster: its bar's edge lights up once (the caller checks Flashes)
+function MobBars.crit(m: Instance?)
+	local b = m and bars[m :: any]
+	if b then
+		b.critAt = os.clock()
+	end
+end
+
 function MobBars.init()
 	for _, m in CollectionService:GetTagged("Monster") do
 		task.spawn(add, m)
@@ -394,30 +408,32 @@ function MobBars.init()
 		for m, b in bars do
 			local hp, max = m:GetAttribute("HP") or 1, m:GetAttribute("MaxHP") or 1
 			local frac = math.clamp(hp / math.max(max, 1), 0, 1)
-			if b.fillAt ~= frac then -- rows are only moved when the value changes
-				b.fillAt = frac
-				placeBand(b.fill, b.i0, b.i0 + (b.i1 - b.i0) * frac)
+			-- the fill eases to the confirmed health and the pale bar shows the recent loss, then
+			-- drains after it (HealthTrail: 120 ms ease, 180 ms hold, 280 ms drain)
+			b.trail:set(frac, now)
+			local shown, behind = b.trail:step(now, dt)
+			if b.fillAt ~= shown then -- rows are only moved when the value changes
+				b.fillAt = shown
+				placeBand(b.fill, b.i0, b.i0 + (b.i1 - b.i0) * shown)
 			end
 			-- below a third, the colour bleeds to ember red
+			-- a critical lights the bar's edge once, briefly (crit(); skipped with Flashes off)
+			local glow = math.clamp(1 - (now - b.critAt) / 0.22, 0, 1)
 			local low = math.clamp((0.34 - frac) / 0.2, 0, 1)
-			if b.low ~= low then
+			if b.low ~= low or glow > 0 or b.glowing then
 				b.low = low
+				b.glowing = glow > 0
 				paint(b.fill, b.st.light:Lerp(EMBER:Lerp(Color3.new(1, 1, 1), 0.3), low), b.st.deep:Lerp(EMBER, low))
 				-- the edge and the badge burn red with it
 				local fr = b.st.frame:Lerp(EMBER, low)
-				paint(b.edge, b.st.light:Lerp(fr, 0.4):Lerp(EMBER, low * 0.5), fr:Lerp(INK, 0.35))
+				local hot = Color3.fromRGB(255, 214, 150)
+				paint(b.edge, b.st.light:Lerp(fr, 0.4):Lerp(EMBER, low * 0.5):Lerp(hot, glow * 0.8), fr:Lerp(INK, 0.35):Lerp(hot, glow * 0.5))
 				b.gem.BackgroundColor3 = b.st.light:Lerp(EMBER, low)
 			end
 			b.num.Text = string.format("%d/%d", math.max(0, math.ceil(hp)), max)
-			-- the pale bar waits a moment, then drains down to the real one
-			if b.lagFrac < frac then
-				b.lagFrac = frac
-			elseif now - b.hurtAt > 0.35 then
-				b.lagFrac = math.max(frac, b.lagFrac - dt * 1.2)
-			end
-			if b.lagAt ~= b.lagFrac then
-				b.lagAt = b.lagFrac
-				placeBand(b.lag, b.i0, b.i0 + (b.i1 - b.i0) * b.lagFrac)
+			if b.lagAt ~= behind then
+				b.lagAt = behind
+				placeBand(b.lag, b.i0, b.i0 + (b.i1 - b.i0) * behind)
 			end
 			local dist = if me then (b.root.Position - me.Position).Magnitude else math.huge
 			local want = if (dist < SHOW_NEAR or (frac < 1 and dist < 60) or now - b.hurtAt < 4) and hp > 0 then 0 else 1

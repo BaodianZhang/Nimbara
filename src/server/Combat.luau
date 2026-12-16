@@ -460,7 +460,7 @@ end
 
 local finishBoss -- forward
 
-local function damageEnemy(e, amount: number, player: Player, crit: boolean?)
+local function damageEnemy(e, amount: number, player: Player, crit: boolean?, realCrit: boolean?)
 	if e.hp <= 0 then
 		return
 	end
@@ -474,7 +474,7 @@ local function damageEnemy(e, amount: number, player: Player, crit: boolean?)
 		end
 		e.lastHit = os.clock()
 		e.model:SetAttribute("HP", e.hp)
-		Remotes.Combat:FireAllClients("hit", e.root.Position + Vector3.new(rng:NextNumber(-0.6, 0.6), 1.5, rng:NextNumber(-0.6, 0.6)), amount, e.model, player, crit)
+		Remotes.Combat:FireAllClients("hit", e.root.Position + Vector3.new(rng:NextNumber(-0.6, 0.6), 1.5, rng:NextNumber(-0.6, 0.6)), amount, e.model, player, crit, nil, nil, realCrit == true)
 		return
 	end
 	e.hp -= amount
@@ -492,8 +492,10 @@ local function damageEnemy(e, amount: number, player: Player, crit: boolean?)
 		end
 	end
 	e.model:SetAttribute("HP", math.max(0, e.hp))
-	-- (the trailing hp and max let clients dress near-kill and killing blows; damage is unchanged)
-	Remotes.Combat:FireAllClients("hit", e.root.Position + Vector3.new(rng:NextNumber(-1, 1), if e.kind == "Boss" then 7 else (e.radius or 1.5) * 1.6, rng:NextNumber(-1, 1)), amount, e.model, player, crit, math.max(0, e.hp), e.max)
+	-- (the trailing hp and max let clients dress near-kill and killing blows, and the last flag says
+	-- whether it was a true critical - `crit` above also marks finishers and ability blows as heavy -
+	-- for the damage numbers; damage is unchanged)
+	Remotes.Combat:FireAllClients("hit", e.root.Position + Vector3.new(rng:NextNumber(-1, 1), if e.kind == "Boss" then 7 else (e.radius or 1.5) * 1.6, rng:NextNumber(-1, 1)), amount, e.model, player, crit, math.max(0, e.hp), e.max, realCrit == true)
 	Progress.addXP(player, "Combat", math.max(1, math.floor(amount * CC.XPPerDamage)))
 	if e.kind ~= "Boss" and not inSafe((aliveRoot(player) or e.root).Position) then
 		e.target = player -- turn on whoever hit it (unless they're poking it from a safe camp)
@@ -617,7 +619,7 @@ function Combat.attack(player: Player, dir, wantLastCut)
 			lastCut = lastCut or (cand.e.hp > 0 and cand.e.hp <= cand.e.max * 0.25)
 		end
 		local crit = rollCrit(player)
-		damageEnemy(cand.e, if crit then dmg * 1.5 else dmg, player, crit or finisher)
+		damageEnemy(cand.e, if crit then dmg * 1.5 else dmg, player, crit or finisher, crit)
 	end
 	if hits > 0 then
 		fightAt[player] = now -- cutting trees doesn't lock the portals, fighting does
@@ -680,7 +682,7 @@ function Combat.ability(player: Player, id, dir)
 			local side = (rel - dir * along).Magnitude
 			if along > -2 and along < def.range + 3 and side < (if e.kind == "Boss" then 9 else 5) and math.abs(e.root.Position.Y - start.Y) < 16 then
 				local crit = rollCrit(player)
-				damageEnemy(e, if crit then dmg * 1.5 else dmg, player, true)
+				damageEnemy(e, if crit then dmg * 1.5 else dmg, player, true, crit)
 			end
 		end
 	elseif id == "Cyclone" then
@@ -714,7 +716,7 @@ function Combat.ability(player: Player, id, dir)
 			Remotes.Combat:FireAllClients("shock", at, def.radius)
 			for _, cand in enemiesNear(at, def.radius) do
 				local crit = rollCrit(player)
-				damageEnemy(cand.e, if crit then dmg * 1.5 else dmg, player, true)
+				damageEnemy(cand.e, if crit then dmg * 1.5 else dmg, player, true, crit)
 			end
 		end)
 	end
@@ -1509,7 +1511,7 @@ function Combat.art(player: Player, dir, target)
 	local function strike(e, amount: number)
 		if enemies[e.model] then
 			local crit = rollCrit(player)
-			damageEnemy(e, if crit then amount * 1.5 else amount, player, crit)
+			damageEnemy(e, if crit then amount * 1.5 else amount, player, crit, crit)
 		end
 	end
 	local kind = def.kind

@@ -1709,6 +1709,37 @@ local combatPanel = scaled(new("Frame", { Visible = false, BackgroundTransparenc
 local hpBack = UI.panel({ Size = UDim2.new(1, 0, 0, 30), Position = UDim2.fromOffset(0, 0), Parent = combatPanel })
 local hpFill = new("Frame", { BackgroundColor3 = Color3.fromRGB(110, 220, 120), BorderSizePixel = 0, Position = UDim2.fromOffset(4, 4), Size = UDim2.new(1, -8, 1, -8), Parent = hpBack }, { UI.corner(8) })
 local hpText = UI.label({ Text = "", FontFace = UI.Bold, TextSize = 16, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromScale(1, 1), ZIndex = 3, Parent = hpBack })
+-- Smooth health loss (task 016): the fill eases to the confirmed health, and a white segment shows
+-- what was just lost before draining after it (HealthTrail). Kept in a block so its locals don't
+-- count against the script's limit.
+do
+	local trail = require(script.Parent:WaitForChild("HealthTrail")).new(1)
+	local hpTrail = new("Frame", { Name = "Trail", BackgroundColor3 = Color3.fromRGB(255, 250, 240), BorderSizePixel = 0, Position = UDim2.fromOffset(4, 4), Size = UDim2.new(1, -8, 1, -8), ZIndex = 1, Parent = hpBack }, { UI.corner(8) })
+	hpFill.ZIndex = 2
+	local lastHum: Humanoid? = nil
+	RunService.Heartbeat:Connect(function(dt)
+		local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+		if not hum then
+			return
+		end
+		local now = os.clock()
+		local f = math.clamp(hum.Health / math.max(1, hum.MaxHealth), 0, 1)
+		if hum ~= lastHum then
+			lastHum = hum -- respawned: start clean
+			trail:reset(f)
+		end
+		trail:set(f, now)
+		local shown, behind = trail:step(now, dt)
+		if combatPanel.Visible then
+			hpFill.Size = UDim2.new(shown, -8 * shown, 1, -8)
+			hpFill.Visible = shown > 0.004
+			hpTrail.Size = UDim2.new(behind, -8 * behind, 1, -8)
+			hpTrail.Visible = behind > shown + 0.002
+			hpFill.BackgroundColor3 = if f > 0.5 then Color3.fromRGB(110, 220, 120) elseif f > 0.25 then Color3.fromRGB(240, 200, 80) else Color3.fromRGB(240, 90, 80)
+			hpText.Text = string.format("%d / %d", math.max(0, math.ceil(hum.Health)), hum.MaxHealth)
+		end
+	end)
+end
 local combatHint = UI.label({ Text = "", TextSize = 14, TextColor3 = Color3.fromRGB(235, 240, 250), TextStrokeTransparency = 0.45, TextXAlignment = Enum.TextXAlignment.Center, Position = UDim2.fromOffset(0, 36), Size = UDim2.new(1, 0, 0, 20), Parent = combatPanel })
 local combatTouch = scaled(new("Frame", { Visible = false, BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -16, 1, -150), Size = UDim2.fromOffset(120, 206), Parent = gui }, { UI.list(nil, 8, Enum.HorizontalAlignment.Right) }))
 local lockBtn = UI.button("Lock On", Color3.fromRGB(200, 90, 80), nil, { Size = UDim2.fromOffset(110, 36), TextSize = 15, LayoutOrder = -2, Parent = combatTouch })
@@ -1730,6 +1761,10 @@ end
 
 -- the boss bar is drawn by MobBars: slanted gold-rimmed blade, phase notches, enrage pulse
 local bossBar = require(script.Parent:WaitForChild("MobBars")).boss(gui)
+-- damage and heal numbers keep clear of the health bar, ability slots and the boss bar
+require(script.Parent:WaitForChild("DamageNumbers")).init(function()
+	return { combatPanel, bossBar.root }
+end)
 scaled(bossBar.root)
 
 local function inRaid(): boolean
@@ -2214,10 +2249,14 @@ require(script.Parent.WildsFx).init({ Remotes = Remotes, fxFolder = fxFolder, bu
 	return state
 end })
 
-Remotes.Combat.OnClientEvent:Connect(function(kind, a, b, c, d, e, f, g)
+Remotes.Combat.OnClientEvent:Connect(function(kind, a, b, c, d, e, f, g, h)
 	if kind == "hit" then
-		-- a = pos, b = amount, c = enemy model, d = attacker, e = critical/heavy
-		worldText(a, if e then b .. "!" else tostring(b), if e then Color3.fromRGB(255, 170, 70) else Color3.fromRGB(255, 236, 140), if e then 32 else 26)
+		-- a = pos, b = amount, c = enemy model, d = attacker, e = critical/heavy, f/g = hp/max after,
+		-- h = a true critical (only those get the orange number and the bar highlight)
+		require(script.Parent.DamageNumbers).show(a, b, if h then "crit" else "hit", c)
+		if h and require(script.Parent.CombatFx).flashesOn() then
+			require(script.Parent.MobBars).crit(c)
+		end
 		flash(c, Color3.new(1, 1, 1), if e then 0.05 else 0.3, if e then 0.22 else 0.14, "HitFlash")
 		sparksAt(a - Vector3.new(0, 1, 0), if e then Color3.fromRGB(255, 200, 120) else Color3.fromRGB(255, 255, 230), if e then 16 else 8)
 		Sfx.play("hit", a, if d == player then 1 else 0.6)
@@ -2240,10 +2279,10 @@ Remotes.Combat.OnClientEvent:Connect(function(kind, a, b, c, d, e, f, g)
 			addShake(if e then 0.35 else 0.12)
 		end
 	elseif kind == "dmgPlayer" then
-		worldText(a, "-" .. b, Color3.fromRGB(255, 110, 100), 20)
+		require(script.Parent.DamageNumbers).show(a, b, "hurt", "p" .. math.floor(a.X / 4) .. "," .. math.floor(a.Z / 4))
 		Sfx.play("bodyHit", a, 0.5)
 	elseif kind == "heal" then
-		worldText(a, "+" .. b, Color3.fromRGB(120, 240, 140), 22)
+		require(script.Parent.DamageNumbers).show(a, b, "heal", "p" .. math.floor(a.X / 4) .. "," .. math.floor(a.Z / 4))
 	elseif kind == "hurt" then
 		addShake(0.6)
 		Sfx.play("hurt")
@@ -3218,13 +3257,6 @@ end)
 RunService.Heartbeat:Connect(function()
 	if CombatContext then
 		CombatContext.Enabled = player:GetAttribute("Armed") == true and not building
-	end
-	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
-	if hum and combatPanel.Visible then
-		local f = math.clamp(hum.Health / math.max(1, hum.MaxHealth), 0, 1)
-		hpFill.Size = UDim2.new(f, -8 * f, 1, -8)
-		hpFill.BackgroundColor3 = if f > 0.5 then Color3.fromRGB(110, 220, 120) elseif f > 0.25 then Color3.fromRGB(240, 200, 80) else Color3.fromRGB(240, 90, 80)
-		hpText.Text = string.format("%d / %d", math.ceil(hum.Health), hum.MaxHealth)
 	end
 	local raid = workspace:FindFirstChild("Raid")
 	local bossModel = raid and raid:FindFirstChild("Enemies") and raid.Enemies:FindFirstChild("Boss")
