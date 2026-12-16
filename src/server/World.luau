@@ -1,9 +1,12 @@
--- Server roles. Nimbara runs one place in three modes:
---   "hub"      public servers: the Sky Plaza and the Gale Spire raid, shared by everyone.
+-- Server roles. Nimbara runs one place file in these modes:
+--   "hub"      public servers: the Sky Plaza, shared by everyone.
 --   "island"   reserved (private) servers: one player's home island; their friends may visit.
+--   "moonveil" / "wilds"  public servers of an adventure's own place (Config.Places): only that
+--              island, so no server carries every map at once. An adventure with no place of its
+--              own (id 0) runs on island servers instead.
 --   "combined" Studio playtests: plaza and every player's island in one server, because teleports
---              don't work in Studio. Set ServerStorage attribute NimbaraMode to "hub" or "island"
---              before a playtest to try a single role.
+--              don't work in Studio. Set ServerStorage attribute NimbaraMode to "hub", "island",
+--              "moonveil" or "wilds" before a playtest to try a single role.
 -- A reserved island server finds its owner from a data store entry the hub wrote when it reserved
 -- the server, so teleport data (which the client could alter) is never trusted for ownership.
 -- Open islands are listed in a MemoryStore sorted map so friends anywhere can find and join them.
@@ -13,6 +16,9 @@ local TeleportService = game:GetService("TeleportService")
 local DataStoreService = game:GetService("DataStoreService")
 local MemoryStoreService = game:GetService("MemoryStoreService")
 local ServerStorage = game:GetService("ServerStorage")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage.Nimbara.Config)
 
 local DataService = require(script.Parent.DataService)
 local Progress = require(script.Parent.Progress)
@@ -23,10 +29,29 @@ World.ownerId = 0
 local OPEN_TTL = 600 -- seconds an open-island listing lives without a refresh
 local REFRESH = 120
 
+-- adventure destination name (as Travel uses it) -> server mode on its own place
+local ADVENTURES = { Moonveil = "moonveil", Wilds = "wilds" }
+-- the start place: reserved island servers and the plaza live here, whichever place we're in
+local MAIN_PLACE = if (Config.Places.Main or 0) ~= 0 then Config.Places.Main else game.PlaceId
+
 local function detectMode(): string
 	if RunService:IsStudio() then
 		local forced = ServerStorage:GetAttribute("NimbaraMode")
-		return if forced == "hub" or forced == "island" then forced else "combined"
+		if forced == "hub" or forced == "island" then
+			return forced
+		end
+		for _, mode in ADVENTURES do
+			if forced == mode then
+				return mode
+			end
+		end
+		return "combined"
+	end
+	for dest, mode in ADVENTURES do
+		local id = Config.Places[dest] or 0
+		if id ~= 0 and game.PlaceId == id then
+			return mode
+		end
 	end
 	if game.PrivateServerId ~= "" and game.PrivateServerOwnerId == 0 then
 		return "island"
@@ -45,7 +70,41 @@ pcall(function()
 end)
 
 function World.hasPlaza(): boolean
-	return World.mode ~= "island"
+	return World.mode == "hub" or World.mode == "combined"
+end
+
+-- An adventure's own server (Moonveil or the Thornwild, nothing else on it)?
+function World.isAdventure(): boolean
+	return World.mode == "moonveil" or World.mode == "wilds"
+end
+
+-- The adventure this server exists for, as a Travel destination name ("Moonveil", "Wilds"), or nil.
+function World.adventure(): string?
+	for dest, mode in ADVENTURES do
+		if World.mode == mode then
+			return dest
+		end
+	end
+	return nil
+end
+
+-- Does this server run the island behind destination `dest`? Adventures with a place of their own
+-- run only there (and in Studio's combined mode); the rest - Arena, Raid - run on island servers.
+function World.hosts(dest: string): boolean
+	if World.mode == "combined" then
+		return true
+	elseif World.mode == "hub" then
+		return false
+	elseif World.isAdventure() then
+		return ADVENTURES[dest] == World.mode
+	end
+	-- island server
+	return ADVENTURES[dest] == nil or (Config.Places[dest] or 0) == 0
+end
+
+-- Is `dest` an adventure that lives in another place, reached by teleport?
+function World.isRemote(dest: any): boolean
+	return type(dest) == "string" and ADVENTURES[dest] ~= nil and not World.hosts(dest) and (Config.Places[dest] or 0) ~= 0
 end
 
 -- Does this player's own island belong in this server?
@@ -121,11 +180,11 @@ end
 
 ---------------------------------------------------------------------------------------------------
 -- Teleports
-local function teleport(player: Player, options: TeleportOptions?)
+local function teleport(player: Player, options: TeleportOptions?, placeId: number?)
 	-- write the save first; the next server waits for this one to release the profile
 	DataService.save(player)
 	local ok, err = pcall(function()
-		TeleportService:TeleportAsync(game.PlaceId, { player }, options)
+		TeleportService:TeleportAsync(placeId or MAIN_PLACE, { player }, options)
 	end)
 	if not ok then
 		warn("[Nimbara] Teleport failed: " .. tostring(err))
@@ -140,7 +199,7 @@ local function islandCode(player: Player): string?
 		return data.home.code
 	end
 	local ok, code, psid = pcall(function()
-		return TeleportService:ReserveServer(game.PlaceId)
+		return TeleportService:ReserveServer(MAIN_PLACE)
 	end)
 	if not ok then
 		warn("[Nimbara] ReserveServer failed: " .. tostring(code))
@@ -183,6 +242,48 @@ function World.goPlaza(player: Player)
 	end
 	Progress.notify(player, "Flying to the Sky Plaza...", "info")
 	return teleport(player, nil)
+end
+
+-- To an adventure's own place: a public server of it, shared with whoever else is exploring there.
+function World.goAdventure(player: Player, dest: string)
+	if not World.isRemote(dest) then
+		return nil -- caller moves them on this server
+	end
+	if RunService:IsStudio() then
+		return false, "Teleports don't work in Studio playtests"
+	end
+	local options = Instance.new("TeleportOptions")
+	options:SetTeleportData({ dest = dest })
+	Progress.notify(player, if dest == "Wilds" then "Heading into the Thornwild..." else "Heading to Moonveil Sanctuary...", "info")
+	return teleport(player, options, Config.Places[dest])
+end
+
+-- Portals call Combat.travel. On an adventure's own server, "home" (and any adventure that lives in
+-- another place) is a teleport, not a move within this server, so route those trips here.
+function World.routeTravel(Combat)
+	local base = Combat.travel
+	Combat.travel = function(player: Player, dest, from)
+		local leaving = World.isRemote(dest) or (World.isAdventure() and not Combat.destinations[dest] and dest ~= "Raid")
+		if not leaving then
+			return base(player, dest, from)
+		end
+		local root = player.Character and player.Character.PrimaryPart
+		if Combat.inCombat(player) and not (root and Combat.inSafe(root.Position)) then
+			local msg = string.format("You're in a fight - portals open %ds after your last blow.", Combat.fightLockLeft(player))
+			Progress.notify(player, msg, "error")
+			return false, msg
+		end
+		local ok, err
+		if World.isRemote(dest) then
+			ok, err = World.goAdventure(player, dest)
+		else
+			ok, err = World.goHome(player)
+		end
+		if ok == false and err then
+			Progress.notify(player, err, "error")
+		end
+		return ok, err
+	end
 end
 
 ---------------------------------------------------------------------------------------------------

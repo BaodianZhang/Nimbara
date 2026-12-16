@@ -6,6 +6,15 @@ Config.OfflineCapSeconds = 2 * 60 * 60 -- offline growth/production is capped at
 Config.AutosaveSeconds = 120
 Config.StartingCoins = 60
 
+-- Places in the experience. The same place file is published to each; World picks the server's
+-- role from game.PlaceId. An adventure set to 0 has no place of its own yet and keeps running on
+-- island servers, as before. Main is the start place (Sky Plaza and home islands).
+Config.Places = {
+	Main = 106252022626833,
+	Moonveil = 0, -- Moonveil Sanctuary
+	Wilds = 0, -- the Thornwild
+}
+
 -- Robux game passes: looks and convenience only, never power, and nothing random. gamePassId 0
 -- means the pass hasn't been created on Roblox yet; its Buy button then explains that. In Studio,
 -- the workspace attribute TestPasses = true grants every pass for testing.

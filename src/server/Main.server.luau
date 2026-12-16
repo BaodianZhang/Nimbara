@@ -53,26 +53,34 @@ if World.hasPlaza() then
 else
 	Hub.startSky()
 end
--- adventures (the Thornwild, the Sky Arena, the Gale Spire raid) live on island servers and are
--- reached from your island's Sky Gate; the hub is a peaceful plaza
-if World.mode ~= "hub" then
+-- adventures (the Thornwild, the Sky Arena, the Gale Spire raid, Moonveil) are reached from your
+-- island's Sky Gate; the hub is a peaceful plaza. An adventure with a place of its own
+-- (Config.Places) runs only on that place's servers, so island servers stay light.
+if World.hosts("Arena") then
 	Arena.init(Remotes)
+end
+local wildsHere = World.hosts("Wilds")
+if wildsHere then
 	Wilds.init(Remotes)
 end
--- Moonveil Sanctuary is imported scenery in the place: alive on island servers, removed on the hub
+-- Moonveil Sanctuary is imported scenery in the place: alive where it's hosted, removed elsewhere
 local Moonveil = require(script.Parent.Moonveil)
-Moonveil.init(Combat, World.mode ~= "hub")
--- secrets: the plaza's where there is a plaza, the adventure ones on island servers
-local adventures = World.mode ~= "hub"
+Moonveil.init(Combat, World.hosts("Moonveil"))
+if World.isRemote("Moonveil") then
+	workspace:SetAttribute("MoonveilOpen", true) -- listed at the Sky Gate; the trip is a teleport
+end
+World.routeTravel(Combat)
+-- secrets: the plaza's where there is a plaza, the adventure ones where their islands are
+local islandServer = World.mode == "island" or World.mode == "combined"
 Secrets.init(Remotes, {
 	skywell = Hub.Skywell,
 	summit = Hub.Summit,
 	spire = Hub.Spire,
-	wilds = if adventures then Wilds.Center else nil,
+	wilds = if wildsHere then Wilds.Center else nil,
 	wildsRadius = Config.Wilds.Radius,
-	raid = if adventures then Combat.RaidCenter else nil,
+	raid = if World.mode ~= "hub" then Combat.RaidCenter else nil,
 	raidRadius = Combat.RaidRadius,
-	islands = if adventures then workspace:FindFirstChild("Islands") else nil,
+	islands = if islandServer then workspace:FindFirstChild("Islands") else nil,
 	onFound = function(player: Player, id: string)
 		if id == "Nest" or id == "Ring" then
 			Wardrobe.applyTo(player) -- the title, and the cape is now allowed
@@ -96,6 +104,11 @@ local function spawnFor(player: Player): CFrame?
 		local owner = Players:GetPlayerByUserId(World.ownerId)
 		local home = owner and IslandService.get(owner)
 		return if home then IslandService.spawnCFrame(home) else nil
+	end
+	local adventure = World.adventure()
+	if adventure then
+		local d = Combat.destinations[adventure]
+		return if d then d.cf else nil
 	end
 	return plazaSpawn()
 end
@@ -190,7 +203,7 @@ local handlers = {
 		if World.mode == "hub" then
 			return false, "Adventures start from the Sky Gate on your island"
 		end
-		if dest == "Raid" or (type(dest) == "string" and Combat.destinations[dest]) then
+		if World.isRemote(dest) or dest == "Raid" or (type(dest) == "string" and Combat.destinations[dest]) then
 			return Combat.travel(p, dest)
 		end
 		return Combat.travel(p, "Home")
