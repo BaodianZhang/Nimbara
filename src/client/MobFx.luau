@@ -158,12 +158,15 @@ local function animateMoonveil(m: Model, a, now: number, t: number, wind: number
 		local headX, headZ, crouch, pitch = 0.06 * math.sin(t * 1.6), 0, 0, 0
 		if wind > 0 and not striking then
 			if pounce then
-				-- belly to the ground, hind legs coiled, eyes on the line it will spring down
-				crouch, pitch, headX = 0.7 * wind, -0.08 * wind, -0.15 * wind
-				setPose(a, "LegBL", Ang(-0.55 * wind, 0, 0))
-				setPose(a, "LegBR", Ang(-0.55 * wind, 0, 0))
-				setPose(a, "LegFL", Ang(0.35 * wind, 0, 0))
-				setPose(a, "LegFR", Ang(0.35 * wind, 0, 0))
+				-- shoulders drop lower than the hips, forelegs reach out, hind legs load under it and
+				-- tremble on the last beat; head down and drawn back (its ears lie flat in the mesh's
+				-- head, so the whole head carries that), eyes on the line it will spring down
+				local load = wind + (if wind > 0.7 then 0.06 * math.sin(t * 42) * (wind - 0.7) / 0.3 else 0)
+				crouch, pitch, headX = 0.7 * wind, -0.17 * wind, -0.22 * wind
+				setPose(a, "LegBL", Ang(-0.62 * load, 0, 0))
+				setPose(a, "LegBR", Ang(-0.62 * load, 0, 0))
+				setPose(a, "LegFL", Ang(0.5 * wind, 0, 0))
+				setPose(a, "LegFR", Ang(0.5 * wind, 0, 0))
 			else
 				-- hackles up, head drawn back and lifted, lips curled: a growl with a quiver in it
 				headX, headZ = 0.32 * wind + 0.04 * math.sin(t * 34) * wind, 0
@@ -171,13 +174,16 @@ local function animateMoonveil(m: Model, a, now: number, t: number, wind: number
 			end
 		elseif striking then
 			if mv == "pounce" then
-				-- stretched out flat in the air: forelegs reaching, hind legs thrown back
-				local k = math.sin(math.min(1, sp * 1.4) * math.pi)
-				setPose(a, "LegFL", Ang(1.1 * k, 0, 0))
-				setPose(a, "LegFR", Ang(1.0 * k, 0, 0))
-				setPose(a, "LegBL", Ang(-1.0 * k, 0, 0))
-				setPose(a, "LegBR", Ang(-1.1 * k, 0, 0))
-				headX, pitch, crouch = -0.2 * k, -0.12 * k, -0.9 * k
+				-- stretched out flat in the air along the line (the server's leap takes the first
+				-- 0.32 s of this half second), then the front paws land first: the forelegs fold to
+				-- take the weight, the chest dips, and the body settles back onto all fours
+				local k = math.sin(math.clamp(sp / 0.64, 0, 1) * math.pi)
+				local land = if sp > 0.6 then math.sin(math.clamp((sp - 0.6) / 0.4, 0, 1) * math.pi) else 0
+				setPose(a, "LegFL", Ang(1.1 * k - 0.45 * land, 0, 0))
+				setPose(a, "LegFR", Ang(1.0 * k - 0.4 * land, 0, 0))
+				setPose(a, "LegBL", Ang(-1.0 * k + 0.25 * land, 0, 0))
+				setPose(a, "LegBR", Ang(-1.1 * k + 0.25 * land, 0, 0))
+				headX, pitch, crouch = -0.2 * k + 0.12 * land, -0.12 * k - 0.14 * land, -0.9 * k + 0.4 * land
 			else
 				-- the bite: head snaps down and forward, jaws first
 				local k = if sp < 0.3 then ease(sp / 0.3) else 1 - ease((sp - 0.3) / 0.7)
@@ -194,7 +200,14 @@ local function animateMoonveil(m: Model, a, now: number, t: number, wind: number
 		local g, move = walkLegs(a, m, now, 3.6, 0.34, math.max(wind, if striking then 1 else 0))
 		-- arms: X raises forward, Z swings out to the side
 		local arm = { L = { 0, 0, 0 }, R = { 0, 0, 0 } }
-		local twist, bow, headX = 0, 0, 0
+		local twist, bow, headX, drop = 0, 0, 0, 0
+		-- roots brace: its feet spread and dig in through the wind-up and hold through the blow
+		local brace = if striking then 1 - ease((sp - 0.6) / 0.4) else wind
+		if brace > 0 then
+			for _, s in SIDES do
+				setPose(a, "Leg" .. s[2], Ang(0, 0, s[1] * 0.17 * brace))
+			end
+		end
 		local kind = if striking then mv else (if wind > 0 then (if a.tell == "boulder" then "boulder" elseif long then "roots" else "sweep") else nil)
 		if kind == "sweep" then
 			-- the right arm hauls back and out, the trunk twisting away; then it scythes across
@@ -203,6 +216,7 @@ local function animateMoonveil(m: Model, a, now: number, t: number, wind: number
 				local rec = ease((sp - 0.55) / 0.45)
 				arm.R = { (0.4 + 0.9 * k) * (1 - rec), 0, (1.3 - 2.3 * k) * (1 - rec) }
 				twist = (0.45 - 0.9 * k) * (1 - rec)
+				drop = 0.15 * k * (1 - rec)
 			else
 				arm.R = { 0.4 * wind, 0, 1.3 * wind }
 				twist = 0.45 * wind
@@ -211,17 +225,22 @@ local function animateMoonveil(m: Model, a, now: number, t: number, wind: number
 		elseif kind == "roots" then
 			-- both arms high, then driven down into the ground: roots answer along the line
 			if striking then
+				-- the weight drops into the slam; the arms sink a little further and settle on the
+				-- ground (the fingers bedding in) before they pull free
 				local k = ease(math.min(1, sp / 0.25))
+				local settle = 0.12 * math.sin(math.clamp((sp - 0.25) / 0.3, 0, 1) * math.pi)
 				local rec = ease((sp - 0.6) / 0.4)
 				for _, s in { "L", "R" } do
-					arm[s] = { (2.5 - 1.9 * k) * (1 - rec), 0, 0 }
+					arm[s] = { (2.5 - 1.9 * k - settle) * (1 - rec), 0, 0 }
 				end
-				bow = 0.35 * k * (1 - rec)
+				bow = (0.35 * k + settle) * (1 - rec)
+				drop = 0.35 * k * (1 - rec)
 			else
+				-- both arms rise high; the hips turn a little into the line
 				for _, s in { "L", "R" } do
 					arm[s] = { 2.5 * wind + 0.04 * math.sin(t * 30) * wind, 0, 0 }
 				end
-				headX, bow = 0.25 * wind, -0.08 * wind
+				headX, bow, twist = 0.25 * wind, -0.08 * wind, 0.12 * wind
 			end
 		elseif kind == "boulder" then
 			-- hoists the stone overhead with both arms, then heaves it forward
@@ -232,6 +251,7 @@ local function animateMoonveil(m: Model, a, now: number, t: number, wind: number
 					arm[s] = { (2.9 - 1.8 * k) * (1 - rec), 0, 0 }
 				end
 				bow = 0.25 * k * (1 - rec)
+				drop = 0.2 * k * (1 - rec)
 			else
 				for _, s in { "L", "R" } do
 					arm[s] = { 2.9 * wind, 0, 0 }
@@ -249,43 +269,60 @@ local function animateMoonveil(m: Model, a, now: number, t: number, wind: number
 		end
 		setPose(a, "Head", Ang(headX + 0.05 * math.sin(t * 0.8) + hurt * 0.3, 0.1 * math.sin(t * 0.35) + hs * hurt * 0.15, 0))
 		local bob = (math.abs(math.sin(g)) - 0.5) * 0.18 * move + 0.04 * math.sin(t * 0.9) * (1 - move)
-		bodyPose(a, root, CFrame.new(0, bob * sc, 0) * Ang(-bow - 0.05 * move + hurt * 0.1, twist, math.sin(g) * 0.07 * move + hs * hurt * 0.06))
+		bodyPose(a, root, CFrame.new(0, (bob - drop) * sc, 0) * Ang(-bow - 0.05 * move + hurt * 0.1, twist, math.sin(g) * 0.07 * move + hs * hurt * 0.06))
 		return true
 	elseif name == "CamelliaMantis" then
 		local g, move = multiLegs(a, m, now, MANTIS_LEGS, 2.2, 0.38, math.max(wind, if striking then 1 else 0), true)
 		local kind = if striking then mv else (if wind > 0 then (if long then "slash" else "rake") else nil)
-		-- scythes folded in prayer at rest; X lifts them, Y opens them outward
-		local lift, open, headZ = 0.12 * math.sin(t * 1.3), 0.05, 0.1 * math.sin(t * 0.6)
-		if kind == "rake" then
+		-- scythes folded in prayer at rest; X lifts them, Y opens them outward. The left scythe leads:
+		-- in the wind-up the forelegs open at different heights and the torso twists toward the lead;
+		-- the blow is two scissoring cuts, the lead first, and each foreleg recoils on its own
+		local idleLift, headZ = 0.12 * math.sin(t * 1.3), 0.1 * math.sin(t * 0.6)
+		local lift = { L = idleLift, R = idleLift }
+		local open = { L = 0.05, R = 0.05 }
+		local twist = 0
+		local function cut(s: string, delay: number, len: number, recAt: number): (number, number)
+			return ease(math.clamp((sp - delay) / len, 0, 1)), ease(math.clamp((sp - recAt) / 0.3, 0, 1))
+		end
+		if kind == "rake" or kind == "slash" then
+			local L0, O0 = (if kind == "rake" then 1.25 else 0.9), (if kind == "rake" then 0.35 else 1.1)
 			if striking then
-				local k = ease(math.min(1, sp / 0.25))
-				lift, open = 1.25 - 2.0 * k, 0.35 - 0.6 * k
+				twist = 0.22 * (1 - ease(sp / 0.45))
+				for _, s in SIDES do
+					local lead = s[2] == "L"
+					local k, rec = cut(s[2], if lead then 0 else 0.1, 0.2, if lead then 0.45 else 0.62)
+					local l0 = if lead then L0 else L0 * 0.6
+					lift[s[2]] = (l0 - (l0 + 0.75) * k) * (1 - rec) + idleLift * rec
+					open[s[2]] = (O0 - (O0 + 0.25) * k) * (1 - rec) + 0.05 * rec
+				end
 			else
-				lift, open = 1.25 * wind, 0.35 * wind
-				headZ = 0.25 * wind
-			end
-		elseif kind == "slash" then
-			-- spread wide like a fan of blades, then both cut inward at once
-			if striking then
-				local k = ease(math.min(1, sp / 0.2))
-				lift, open = 0.7 - 1.0 * k, 1.1 - 1.6 * k
-			else
-				lift, open = 0.7 * wind, 1.1 * wind + 0.03 * math.sin(t * 36) * wind
+				local quiver = 0.03 * math.sin(t * 36) * wind
+				lift.L, lift.R = L0 * wind, L0 * 0.6 * wind
+				open.L, open.R = O0 * wind + quiver, O0 * 0.8 * wind - quiver
+				twist = 0.22 * wind
+				headZ = 0.2 * wind
 			end
 		elseif a.tell == "blink" and wind > 0 then
-			lift, open = 0.4 * wind, 0.6 * wind
+			lift.L, lift.R, open.L, open.R = 0.4 * wind, 0.4 * wind, 0.6 * wind, 0.6 * wind
 		end
 		for _, s in SIDES do
 			local side = s[1]
-			setPose(a, "Scythe" .. s[2], Ang(lift + hurt * 0.4, side * open, 0))
+			setPose(a, "Scythe" .. s[2], Ang(lift[s[2]] + hurt * 0.4, side * open[s[2]], 0))
 		end
-		setPose(a, "Head", Ang(0.1 * wind + hurt * 0.3, 0.2 * math.sin(t * 0.45) * (1 - wind), headZ + hs * hurt * 0.3))
+		setPose(a, "Head", Ang(0.1 * wind + hurt * 0.3, 0.2 * math.sin(t * 0.45) * (1 - wind) - twist * 0.5, headZ + hs * hurt * 0.3))
 		local sway = 0.06 * math.sin(t * 1.1) * (1 - move)
-		bodyPose(a, root, CFrame.new(0, (0.04 * math.sin(g * 2) * move - 0.2 * wind) * sc, 0) * Ang(-0.1 * wind + hurt * 0.12, 0, sway + hs * hurt * 0.08))
+		bodyPose(a, root, CFrame.new(0, (0.04 * math.sin(g * 2) * move - 0.2 * wind) * sc, 0) * Ang(-0.1 * wind + hurt * 0.12, twist, sway + hs * hurt * 0.08))
 		return true
 	elseif name == "Tidepin" then
 		local g, move = multiLegs(a, m, now, CRAB_LEGS, 1.6, 0.32, math.max(wind, if striking then 1 else 0), true)
 		local kind = if striking then mv else (if wind > 0 then (if a.tell == "bolt" then "bolt" elseif long then "sting" else "pinch") else nil)
+		-- feet brace: every leg presses down and out through the wind-up and the strike
+		local brace = if striking then 1 - ease((sp - 0.55) / 0.45) else wind
+		if brace > 0 then
+			for _, L in CRAB_LEGS do
+				setPose(a, L[1], Ang(0, 0, -L[3] * 0.16 * brace))
+			end
+		end
 		-- claws: Y opens them outward, X raises them; the tail curls over the back in three joints
 		local open, raise = 0.08 * math.sin(t * 1.4), 0
 		local c1, c2, c3 = 0.05 * math.sin(t * 1.1), 0.06 * math.sin(t * 1.3 + 1), 0.08 * math.sin(t * 1.7 + 2)
@@ -327,13 +364,26 @@ local function animateMoonveil(m: Model, a, now: number, t: number, wind: number
 		local v, dt = groundSpeed(a, m, now)
 		local rate = 11 + math.min(v, 14) * 0.25
 		a.flap = ((a.flap or 0) + dt * rate) % (2 * math.pi)
-		local amp, spread, headX, dive = 0.75, 0, 0, 0
+		local amp, spread, headX, dive, bank, rise = 0.75, 0, 0, 0, 0, 0
 		local kind = if striking then mv else (if wind > 0 then a.tell else nil)
-		if kind == "bolt" or kind == "fan" or kind == "rake" then
+		if not striking and kind == "fan" then
+			-- the dive's wind-up: wings flare wide to brake and the beat slows, nose up; then it banks
+			-- and folds, nose dropping toward where its shadow is sliding
+			local brake = math.clamp(wind / 0.5, 0, 1)
+			local fold = math.clamp((wind - 0.5) / 0.5, 0, 1)
+			amp = 0.75 - 0.5 * brake
+			spread = 0.55 * brake * (1 - fold) - 0.55 * fold
+			rise = -0.25 * brake * (1 - fold) + 0.35 * fold -- (pitch: nose up, then down)
+			bank = 0.4 * fold
+			a.flap -= dt * 5 * brake * (1 - fold)
+		elseif kind == "bolt" or kind == "fan" or kind == "rake" then
 			if striking and mv == "rake" then
-				-- folds its wings and drops onto you, then flares them to pull up
+				-- folded, it drops through the line; then the wings snap open to slow it and it beats
+				-- hard to climb away
 				local k = math.sin(math.min(1, sp) * math.pi)
-				amp, spread, dive = 0.2, -0.9 * k, k
+				local open = math.clamp((sp - 0.5) / 0.3, 0, 1)
+				amp, spread, dive = 0.2 + 0.8 * open, -0.9 * k * (1 - open) + 0.5 * open * (1 - sp), k
+				a.flap += dt * 8 * open
 			elseif striking then
 				-- the crystal shard snaps out of its jaws
 				headX = -0.4 * (1 - ease(sp))
@@ -350,8 +400,8 @@ local function animateMoonveil(m: Model, a, now: number, t: number, wind: number
 			setPose(a, "Wing" .. s[2], Ang(0, side * (0.2 * beat), side * (beat * amp + spread + hurt * 0.5)))
 		end
 		setPose(a, "Head", Ang(headX + 0.1 * math.sin(t * 2.1) + hurt * 0.4, 0.2 * math.sin(t * 0.8), hs * hurt * 0.3))
-		-- each downstroke lifts the body a touch; the dive pitches it nose-down
-		bodyPose(a, root, CFrame.new(0, (math.max(0, -beat) * 0.18 - dive * 1.2) * sc, -dive * 1.5 * sc) * Ang(-0.5 * dive + hurt * 0.2, 0, hs * hurt * 0.12))
+		-- each downstroke lifts the body a touch; the dive pitches it nose-down; it banks into the turn
+		bodyPose(a, root, CFrame.new(0, (math.max(0, -beat) * 0.18 - dive * 1.2) * sc, -dive * 1.5 * sc) * Ang(-0.5 * dive - rise + hurt * 0.2, 0, bank + hs * hurt * 0.12))
 		return true
 	end
 	return false
@@ -981,6 +1031,27 @@ local function windupFx(m: Model, dur: number)
 			if g then
 				burstAt(g + Vector3.new(0, 0.4, 0), Color3.fromRGB(150, 128, 110), 5, 0.9 * scale)
 			end
+			-- petals on the ground in front of it are dragged in toward its paws as its legs load
+			local cf = root.CFrame
+			for i = 1, 9 do
+				local ang = (i / 9 - 0.5) * 2.2
+				local from = cf.Position + (cf.LookVector * math.cos(ang) + cf.RightVector * math.sin(ang)) * fxRng:NextNumber(3.5, 6) * scale
+				local paw = (cf * CFrame.new((if i % 2 == 0 then 0.8 else -0.8) * scale, 0, -1.6 * scale)).Position
+				local a0 = groundBelow(from + Vector3.new(0, 3, 0))
+				local a1 = groundBelow(paw + Vector3.new(0, 3, 0))
+				if a0 and a1 then
+					local petal = fxPart({
+						Material = Enum.Material.SmoothPlastic,
+						Color = Color3.fromRGB(255, 150, 190):Lerp(Color3.fromRGB(255, 220, 236), fxRng:NextNumber()),
+						Transparency = 0.1,
+						Size = Vector3.new(0.4, 0.05, 0.28) * scale,
+						CFrame = CFrame.new(a0 + Vector3.new(0, 0.08, 0)) * Ang(0, fxRng:NextNumber(0, 6), 0),
+					})
+					TweenService:Create(petal, TweenInfo.new(dur, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { CFrame = CFrame.new(a1 + Vector3.new(0, 0.08, 0)) * Ang(0, fxRng:NextNumber(0, 6), 0) }):Play()
+					playLater(petal, TweenInfo.new(0.3), { Transparency = 1 }, dur)
+					Debris:AddItem(petal, dur + 0.35)
+				end
+			end
 		end
 		return
 	end
@@ -1275,6 +1346,47 @@ end
 local function kindColor(kind: string?): Color3
 	return (kind and MOON_COL[kind]) or (if kind == "Stormhorn" then EMBER else VIOLET)
 end
+-- What the world does as a Moonveil beast gathers itself, at the real reach (g = ground under it,
+-- dir = the committed direction, radius/angle = the server's fan): the Rootwarden's dust lifts where
+-- the blow will land, the Shardbat's shadow slides to where it will dive. (The Petalwolf's petals are
+-- in windupFx, the Tidepin's tightening ripples are its reach pulses.)
+local function physicalTell(m: Model, g: Vector3, dir: Vector3, radius: number, angle: number, dur: number)
+	local root = m.PrimaryPart
+	if not root or typeof(g) ~= "Vector3" or typeof(dir) ~= "Vector3" then
+		return
+	end
+	local d = Vector3.new(dir.X, 0, dir.Z)
+	d = if d.Magnitude > 0.01 then d.Unit else Vector3.zAxis
+	local right = Vector3.new(-d.Z, 0, d.X)
+	if m.Name == "Rootwarden" then
+		-- dust stirs where the blow will land: across the arc for the sweep, down the line for roots
+		local narrow = angle < 60
+		local spots = {}
+		for i = 1, 5 do
+			local u = (i - 3) / 2
+			local p = if narrow
+				then g + d * radius * (0.3 + 0.17 * (i - 1))
+				else g + (d * math.cos(u * math.rad(angle) * 0.4) + right * math.sin(u * math.rad(angle) * 0.4)) * radius * 0.75
+			table.insert(spots, p)
+		end
+		task.spawn(function()
+			for pass = 1, 3 do
+				for _, p in spots do
+					local gp = groundBelow(p + Vector3.new(0, 4, 0))
+					if gp then
+						burstAt(gp + Vector3.new(0, 0.3, 0), Color3.fromRGB(150, 132, 104), 2 + pass, 0.5 + 0.15 * pass)
+					end
+				end
+				task.wait(dur / 3.2)
+			end
+		end)
+	elseif m.Name == "Shardbat" then
+		-- its shadow slides from beneath it to where it will drop, growing as it comes
+		local under = groundBelow(root.Position) or g
+		AbilityFx.movingShadow(under, g + d * radius * 0.55, 1.2, radius * 0.45, dur)
+	end
+end
+
 local function tellFx(m: Model, move: string, dur: number, a, b, c, d)
 	if typeof(m) ~= "Instance" then
 		return
@@ -1283,8 +1395,15 @@ local function tellFx(m: Model, move: string, dur: number, a, b, c, d)
 	local an = animOf(m)
 	an.tell, an.tellAngle = move, if move == "fan" then d else nil
 	if move == "fan" then
-		if not AbilityFx.fan(a, b, c, d, dur, col) then
+		local moon = MOON_COL[m.Name] ~= nil
+		-- Moonveil's beasts warn with their bodies first (see animateMoonveil and physicalTell); the
+		-- ground shows only the exact reach, unless the player chose clear warnings
+		local drawn = moon and AbilityFx.warnings() ~= "clear" and AbilityFx.reach(a, b, c, d, dur, col, m.Name == "Tidepin")
+		if not drawn and not AbilityFx.fan(a, b, c, d, dur, col) then
 			telegraph(a + b * c * 0.5, c * 0.5, dur, col)
+		end
+		if moon then
+			physicalTell(m, a, b, c, d, dur)
 		end
 	elseif move == "bolt" then
 		AbilityFx.charge(m, dur, col)

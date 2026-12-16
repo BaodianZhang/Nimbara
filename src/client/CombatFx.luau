@@ -1255,6 +1255,16 @@ function CombatFx.init(d)
 				hint.Text = if flashesOn then "on" else "off"
 			end
 		end)
+		-- monster attack warnings: "subtle" marks only the exact reach on the ground (the beasts' own
+		-- wind-ups carry the warning); "clear" shows bold filled zones for anyone who wants them
+		local wbtn
+		wbtn = d.sideButton("Warnings", AbilityFx.warnings(), 9, function()
+			AbilityFx.setWarnings(if AbilityFx.warnings() == "clear" then "subtle" else "clear")
+			local hint = wbtn and wbtn:FindFirstChild("Hint")
+			if hint then
+				hint.Text = AbilityFx.warnings()
+			end
+		end)
 	end
 	d.Remotes.Combat.OnClientEvent:Connect(function(kind, a, b, c, dd, e)
 		if kind == "hit" and typeof(a) == "Vector3" then

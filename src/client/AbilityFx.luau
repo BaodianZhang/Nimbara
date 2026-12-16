@@ -1295,6 +1295,155 @@ function AbilityFx.shadow(g: Vector3, radius: number, dur: number): boolean
 	return true
 end
 
+-- Warning style for monster reach (task 014). "subtle" (the default) marks only the exact reach with
+-- a thin line laid along the ground, pulses for timing and a last-beat flare; "clear" is the
+-- accessibility choice (the Warnings side button) that keeps the bold filled fan.
+local warningsMode = "subtle"
+function AbilityFx.setWarnings(mode: string)
+	warningsMode = if mode == "clear" then "clear" else "subtle"
+end
+function AbilityFx.warnings(): string
+	return warningsMode
+end
+
+-- A line laid on the ground: every point snapped to the surface below it, so it rides over bumps
+-- and slopes. A segment across a drop of more than 2.5 studs is left out: the reach really does
+-- stop at a ledge. `ink` adds a dark, wider under-stroke so the line reads on pale ground too.
+-- Returns the segments as { part, ink?, rest transparency }.
+local function groundLine(pts: { Vector3 }, width: number, color: Color3, rest: number, dashed: boolean?, ink: boolean?)
+	local gp = {}
+	for i, p in pts do
+		gp[i] = groundAt(p + UP * 6) or false -- from well above, so uphill points still find the top
+	end
+	local segs = {}
+	for i = 1, #pts - 1 do
+		local a, b = gp[i], gp[i + 1]
+		if a and b and math.abs(a.Y - b.Y) < 2.5 and (not dashed or i % 2 == 1) then
+			local len = (b - a).Magnitude
+			if len > 0.05 then
+				local mid = (a + b) / 2
+				local s = part({ Color = color, Transparency = 1, Size = Vector3.new(width, 0.06, len + width * 0.5), CFrame = CFrame.lookAt(mid + UP * 0.12, b + UP * 0.12) })
+				local under = if ink
+					then part({ Material = Enum.Material.SmoothPlastic, Color = INK, Transparency = 1, Size = Vector3.new(width * 2.4, 0.04, len + width), CFrame = CFrame.lookAt(mid + UP * 0.09, b + UP * 0.09) })
+					else nil
+				table.insert(segs, { s, under, rest })
+			end
+		end
+	end
+	return segs
+end
+
+-- The subtle reach cue: the fan's rim and its two edges as thin lines on the ground at the exact
+-- reach the server uses, a few pulses that march out to the rim (or, `inward`, close in on the beast)
+-- so the timing reads without colour, and on the last beat the rim thickens and runs white.
+function AbilityFx.reach(g: Vector3, dir: Vector3, radius: number, angle: number, dur: number, color: Color3, inward: boolean?): boolean
+	if not folder or not deps then
+		return false
+	end
+	local d = flat(dir)
+	d = if d.Magnitude > 0.01 then d.Unit else Vector3.zAxis
+	local right = Vector3.new(-d.Z, 0, d.X)
+	local half = math.rad(math.min(angle, 350) / 2)
+	local function at(r: number, a: number): Vector3
+		return g + (d * math.cos(a) + right * math.sin(a)) * r
+	end
+	local nArc = math.clamp(math.floor(radius * half * 2 / 1.1), 6, count(36))
+	local arc = {}
+	for i = 0, nArc do
+		table.insert(arc, at(radius, -half + 2 * half * i / nArc))
+	end
+	local lines = groundLine(arc, 0.17, WHITE:Lerp(color, 0.5), 0.2, false, true)
+	local rimCount = #lines
+	if angle < 300 then
+		for side = -1, 1, 2 do
+			local pts = {}
+			local n = math.clamp(math.floor(radius / 1.1), 3, 16)
+			for i = 0, n do
+				table.insert(pts, at(math.max(0.8, radius * i / n), side * half))
+			end
+			for _, seg in groundLine(pts, 0.1, color, 0.4, true, true) do
+				table.insert(lines, seg)
+			end
+		end
+	end
+	local pulses = {}
+	local NP = 3
+	for k = 1, NP do
+		local frac = if inward then 1 - k / (NP + 1) else k / (NP + 1)
+		local n = math.max(4, math.floor(nArc * frac))
+		local pts = {}
+		for i = 0, n do
+			table.insert(pts, at(radius * frac, -half + 2 * half * i / n))
+		end
+		pulses[k] = { segs = groundLine(pts, 0.12, WHITE:Lerp(color, 0.3), 0.3), at = k / (NP + 1) * dur }
+	end
+	run(function(age)
+		local fadeIn = math.clamp(age / 0.1, 0, 1)
+		local last = math.clamp(1 - (dur - age) / 0.22, 0, 1)
+		for i, seg in lines do
+			seg[1].Transparency = 1 - (1 - seg[3]) * fadeIn
+			if seg[2] then
+				seg[2].Transparency = 1 - 0.55 * fadeIn
+			end
+			if i <= rimCount and last > 0 then
+				-- the last beat: the rim thickens and runs white (shape and brightness, not just hue)
+				seg[1].Color = WHITE:Lerp(color, 0.5 * (1 - last))
+				seg[1].Size = Vector3.new(0.17 + 0.2 * last, 0.06, seg[1].Size.Z)
+			end
+		end
+		for _, pl in pulses do
+			local since = age - pl.at
+			local vis = if since < 0 then 0 else math.max(0, 1 - since / 0.3)
+			for _, seg in pl.segs do
+				seg[1].Transparency = 1 - (1 - seg[3]) * vis
+			end
+		end
+		return age < dur
+	end, function()
+		for _, seg in lines do
+			seg[1].Color = WHITE
+			tween(seg[1], 0.2, { Transparency = 1 })
+			Debris:AddItem(seg[1], 0.25)
+			if seg[2] then
+				tween(seg[2], 0.2, { Transparency = 1 })
+				Debris:AddItem(seg[2], 0.25)
+			end
+		end
+		for _, pl in pulses do
+			for _, seg in pl.segs do
+				seg[1]:Destroy()
+			end
+		end
+	end)
+	return true
+end
+
+-- a shadow that slides along the ground from `from` to `to`, growing and darkening: something is
+-- coming down on that spot (the Shardbat's dive)
+function AbilityFx.movingShadow(from: Vector3, to: Vector3, r0: number, r1: number, dur: number): boolean
+	if not T.blob or not folder then
+		return false
+	end
+	local s = T.blob:Clone()
+	s.Transparency = 1
+	s.Parent = folder
+	run(function(age)
+		local k = math.clamp(age / dur, 0, 1)
+		local e = 1 - (1 - k) ^ 2
+		local p = from:Lerp(to, e)
+		local gr = groundAt(p + UP * 2) or p
+		local r = r0 + (r1 - r0) * k
+		s.Size = s.MeshSize * Vector3.new(r, 1, r)
+		s.CFrame = CFrame.new(gr + UP * 0.1)
+		s.Transparency = 0.9 - 0.55 * k
+		return k < 1
+	end, function()
+		tween(s, 0.3, { Transparency = 1 })
+		Debris:AddItem(s, 0.35)
+	end)
+	return true
+end
+
 -- the Warden's slam: a wall of wind rolls out across the arena, tearing up dust where it passes
 function AbilityFx.wave(center: Vector3, reach: number, speed: number, color: Color3): boolean
 	if not T.wall then
