@@ -126,3 +126,15 @@ Invisible collision only (no visible art). GLBs in Nimbara-Uploads, built by `to
 | Highland00_070 | 72911806341585 (336) | 110684868224864 (168 from 42) |
 
 Superseded pilots, not installed: 91634711427489 (Highland95_070, 32-stud).
+
+## Tree trunk cells (task 017, group Intricate Games, from Nimbara-Uploads)
+
+| Group | Asset id |
+|---|---|
+| MoonveilBark_grp00 | 89446766935395 |
+| MoonveilBark_grp01 | 73501063730690 |
+| MoonveilBark_grp02 | 79202255889094 |
+| MoonveilBark_grp03 | 90980767814855 (installed as grp03b) |
+
+Superseded, not installed: 100813760081234 (6-stud pilot), 105968632536235 (3-stud pilot3). Failed uploads (no asset):
+MoonveilBark_All (15.9 MB), first grp03 attempt.

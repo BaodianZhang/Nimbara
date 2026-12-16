@@ -168,6 +168,38 @@ Foam, Brook0 and Brook1 are client-only art.
   their art on walkable tops at p99. Precise decomposition barely helps (tried and reverted). The seam along
   z = -990 sits in a valley where feet rest on both slopes.
 
+## 10. Chimes walls, all five sets (task 012)
+
+- After Codex's review of the pilot, the other four sets (`Chimes_Jade/Gold` 1160/1161, 1211/1212, 1303/1304,
+  1399/1400) got the same treatment: PreciseConvexDecomposition, CanCollide and CanQuery on, attribute `WallPilot`.
+- **Measured:** the five sets share one shape; 0 of 362 two-sided rays leak through the collision.
+- **Camera:** with the arch behind the player (set 1303, 5 yaws) the camera pulls in to 6.7-10.8 studs and stays in
+  front of the wall instead of entering it.
+
+## 11. Tree trunks (task 017)
+
+- **Why:** the old `TreePilot.BarkColliders` were coarse and bridged the crotch of T3_02 (a 5-stud invisible ledge
+  you snagged on) while letting you clip into other trunks.
+- **Fix:** `tools/moonveil/bark/` extracts all 88 bark meshes (`extract_bark.py`, node rotation and scale applied;
+  sizes match Studio within 0.0005) and cuts a shell of closed cells around each trunk (`barkshell2.py`: 3-stud
+  cells low, 6-stud cells above, cut at min(max(H*0.6, 8), 24) studs, 1.2-stud inward extrusion). 6,136 cells on 83
+  trees, uploaded in four groups and installed in `Safety.TreePilot.TreeBark/<Bark>/BC_*` (under TreePilot so monster
+  floor lookups ignore them). Old BarkColliders off (attribute `PilotWasOn`). Rollback: delete TreeBark and turn the
+  PilotWasOn colliders back on.
+- **Measured:** T3_02 crotch bridge 5.0 to 0 studs; 100% of lower trunk vertices are inside cells on all 83 trees.
+- **Played:** sample 234 (NotchWall): walk x3 and real dash x3 stop at the wall, 0 drops. Walking at the real trunk of
+  the 7 widest trees (T4_02/03/07/09/13/21, T1_03) stops the player 2.3-10 studs from the trunk centre, 0 trips. (An
+  earlier test aimed at each tree's bounding-box centre, which on the leaning T4 trees is 6-8 studs off the trunk.)
+- **Still open:** branches above the cut height are not solid (by design, to avoid snags).
+
+## 12. Monster animation (task 013, `src/client/MobFx.luau`)
+
+- Petalwolf pilot: planted paws (direction-aimed leg solver, paw slide 0.31 studs), weight shift, jaw and claw smears.
+- Fix: a monster that streamed in root-first cached an empty joint list and stayed frozen forever. `animOf` now
+  rescans the root's Motor6Ds once a second while its child count changes. After the fix 3/3 wolves animate every
+  frame; still-frame paw gap median 0.10 studs.
+- `SlashMesh.luau`: a smear whose attachment lost its parent now ends instead of erroring.
+
 ## Untouched and still open
 
 - **Untouched:** the island's mesh art, the Atelier geometry (apart from the wheel), global lighting and all sounds.
