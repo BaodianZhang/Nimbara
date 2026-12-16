@@ -2422,6 +2422,18 @@ function Combat.debugEnemies(player: Player, kind: string): string
 	end
 	return table.concat(out, "\n")
 end
+-- Studio test probe: hold every monster of a kind still (its stun path) for `seconds`, so client
+-- animation can be measured without the body walking away. Returns how many were held.
+function Combat.debugHold(player: Player, kind: string, seconds: number): number
+	local n = 0
+	for _, e in enemies do
+		if e.kind == kind then
+			e.stunUntil = os.clock() + (seconds or 5)
+			n += 1
+		end
+	end
+	return n
+end
 function Combat.clearZone(zone)
 	for _, e in enemies do
 		if e.zone == zone and e.kind ~= "Boss" then
