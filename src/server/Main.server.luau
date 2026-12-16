@@ -94,6 +94,37 @@ local function plazaSpawn(): CFrame
 	return CFrame.new(IslandService.groundAt(Vector3.new(0, Config.IslandTopY, 18)) + Vector3.new(0, 4, 0))
 end
 
+-- A new character first appears on the place's SpawnLocation and is moved once its profile has
+-- loaded, which can take a few seconds after a teleport. Keep the pad out of sight, waiting at this
+-- server's usual arrival point (its top flush with the ground there), so nobody sees a bare pad.
+local pad = workspace:FindFirstChildOfClass("SpawnLocation")
+local function movePad(cf: CFrame?)
+	if pad and cf then
+		pad.CFrame = CFrame.new(cf.Position - Vector3.new(0, 4, 0))
+	end
+end
+if pad then
+	pad.Transparency = 1
+	pad.CanQuery = false
+	pad.CanTouch = false
+	pad.Size = Vector3.new(6, 1, 6)
+	for _, d in pad:GetChildren() do
+		if d:IsA("Decal") then
+			d.Transparency = 1
+		end
+	end
+	local adventure = World.adventure()
+	if adventure then
+		local d = Combat.destinations[adventure]
+		movePad(d and d.cf)
+	elseif World.hasPlaza() then
+		movePad(plazaSpawn())
+	elseif World.mode == "island" then
+		-- the owner's island isn't built yet: wait where it will rise (the first slot)
+		movePad(CFrame.new(IslandService.slotCenter(1) + Vector3.new(0, 4, 0)))
+	end
+end
+
 -- Where a player belongs on this server: their own island, the island they're visiting, or the plaza.
 local function spawnFor(player: Player): CFrame?
 	local island = IslandService.get(player)
@@ -344,6 +375,9 @@ local function onPlayerAdded(player: Player)
 		if not island then
 			player:Kick("This server is full of islands - please join another server.")
 			return
+		end
+		if World.mode == "island" then
+			movePad(IslandService.spawnCFrame(island))
 		end
 	elseif World.mode == "island" then
 		-- visitors wait (briefly) for the host's island to finish building

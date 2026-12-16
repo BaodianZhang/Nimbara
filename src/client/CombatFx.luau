@@ -148,6 +148,9 @@ function CombatFx.flash(strength: number, color: Color3?)
 	flashFrame.BackgroundColor3 = color or Color3.new(1, 1, 1)
 	local contrast, sat = 0.35 * strength, -0.35 * strength
 	local dur = 0.08 + 0.14 * strength
+	-- an impact frame this cut short may have left the grade warm and bright: start clean
+	grade.Brightness = 0
+	grade.TintColor = Color3.new(1, 1, 1)
 	run(function(age)
 		if token ~= flashToken then
 			return false
@@ -307,11 +310,13 @@ function CombatFx.impactFrame(at: Vector3)
 		for _, st in streaks do
 			st.im:Destroy()
 		end
+		-- the lines, core and star are this effect's own: always put them away, even when another
+		-- flash cut it short (otherwise the star hung on screen until the next big hit)
+		for _, im in { ifLines, ifCore, ifStar } do
+			im.Visible = false
+			im.ImageTransparency = 1
+		end
 		if token == flashToken then
-			for _, im in { ifLines, ifCore, ifStar } do
-				im.Visible = false
-				im.ImageTransparency = 1
-			end
 			flashFrame.BackgroundTransparency = 1
 			flashFrame.BackgroundColor3 = Color3.new(1, 1, 1)
 			grade.Saturation = 0
