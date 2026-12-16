@@ -17,7 +17,7 @@ before. Nothing changes in the live game until the ids are filled in.
 
 ## Turning it on
 
-1. Creator Dashboard > Nimbara > Places > Create Place, twice: "Moonveil Sanctuary" and "The Thornwild".
+1. Studio > Window > Asset Manager > Places > right-click > Add New Place, twice (the dashboard's Add button only attaches existing places). Done 2026-12-16: Moonveil 77900500372876, Thornwild 140375031794952.
    Copy each new place id.
 2. Put the ids in `Config.Places` (`Moonveil = <id>`, `Wilds = <id>`), in the repo and in Studio.
 3. In Studio: File > Publish to Roblox As... and choose each place in turn (the Main place, then the two new

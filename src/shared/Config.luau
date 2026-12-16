@@ -11,8 +11,8 @@ Config.StartingCoins = 60
 -- island servers, as before. Main is the start place (Sky Plaza and home islands).
 Config.Places = {
 	Main = 106252022626833,
-	Moonveil = 0, -- Moonveil Sanctuary
-	Wilds = 0, -- the Thornwild
+	Moonveil = 77900500372876, -- Moonveil Sanctuary
+	Wilds = 140375031794952, -- the Thornwild
 }
 
 -- Robux game passes: looks and convenience only, never power, and nothing random. gamePassId 0
