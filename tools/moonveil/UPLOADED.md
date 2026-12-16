@@ -105,3 +105,24 @@ Install (Studio, Edit mode):
 - `src/client/MoonveilUnderwater.client.luau`: local teal tint and light blur while the camera is under that water.
 - Tested: drop in -> Swimming at the surface; swum out at the north and west shores; tint on under, off above; all
   five monster homes are dry.
+
+## 2026-12-15/16 Ground collision tiles (user approved; group Intricate Games 492135522)
+
+Invisible collision only (no visible art). GLBs in Nimbara-Uploads, built by `tools/moonveil/tiles/`.
+
+| Section | 16-stud tiles (asset) | 8-stud refinement (asset) |
+|---|---|---|
+| Highland95_070 | 125872343835813 (947) | 113328203169752 (100 from 25) |
+| Highland95_140 | 72523183549536 (930) | 76555825630392 (356 from 89) |
+| Highland95_210 | 137398218779920 (904) | 83515418808999 (531 from 134) |
+| Highland95_000 | 118889657741516 (918) | 90704635791863 (402 from 102) |
+| Highland95_350 | 130140487834044 (902) | 136763250331404 (498 from 126) |
+| Highland95_280 | 134423981659138 (889) | 126319605369752 (1070 from 268) |
+| Highland00_140 | 88426489392896 (319) | 135277052914242 (239 from 60) |
+| Highland00_350 | 125619679912985 (314) | 95330332883554 (28 from 7) |
+| Highland00_000 | 94131372233410 (318) | 88607638327798 (180 from 45) |
+| Highland00_210 | 76156151747756 (324) | 97960847990005 (67 from 17) |
+| Highland00_280 | 112205820624071 (315) | 112418537841097 (58 from 15) |
+| Highland00_070 | 72911806341585 (336) | 110684868224864 (168 from 42) |
+
+Superseded pilots, not installed: 91634711427489 (Highland95_070, 32-stud).

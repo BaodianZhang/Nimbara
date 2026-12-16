@@ -143,6 +143,31 @@ Foam, Brook0 and Brook1 are client-only art.
   letting it inside; that is not checked by eye yet (Studio's 3D view renders blank here).
 - **Not done yet:** the other four Chimes sets, pending Codex's check of the pilot.
 
+## 9. Ground collision tiles (all 12 Highland sections)
+
+- **Why:** each Highland mesh is one 13,300-triangle MeshPart. Roblox built its collision as a convex approximation
+  that sat above the grass over much of the island (6-stud grid, true surface from EditableMesh: 19,183 of 49k points
+  floated 1-8+ studs). The skins (section 7) only patched spots with no collision at all.
+- **Fix:** `tools/moonveil/tiles/` cuts each section's real triangles into 16-stud tiles, extrudes each patch 3 studs
+  down into a closed slab, and writes one GLB per section (`extract_all.py`, `mktiles.py NAME 16 3 OUT`). Tiles where
+  walkable ground was more than 0.5 studs off were re-cut at 8 studs (`refine.py`, list in `bad.txt`). Installed as
+  invisible, anchored, CanTouch-off PreciseConvexDecomposition MeshParts in `Safety.GroundTiles_<Section>` (names
+  `GT_Txx_yy`, refined `GT_Txx_yy_Sab`). Placement: tile CFrame = Highland.CFrame * (-cx, cy, -cz) of the tile's
+  centre in the section's GLB frame. Asset ids in UPLOADED.md.
+- **Switched over:** all 12 Highland meshes CanCollide off (CanQuery kept; attributes `OrigCanCollide`,
+  `OrigCanQuery`). The 13,026 skin wedges were all at or below the tiles (3000/3000 samples) and moved to
+  `ServerStorage.MoonveilSkinRollback`. Replaced 16-stud parents are in `ServerStorage.GroundTilesReplaced`.
+  Rollback: Highland CanCollide = OrigCanCollide, skins back to Safety, delete the GroundTiles folders.
+- **Measured:** walkable ground within 0.25 studs of the art: 96.3-98.4% per section (was 8.4% on the pilot section);
+  p99 0.29-0.41; whole island on a 4-stud grid: 170 tile points float more than 0.5, 1 sinks, 1 has no floor (rim
+  edge at 1396, -306). Collidable parts on the island 26,639 to 15,567. Same-session A/B: server physics step
+  0.067 to 0.040 ms, memory unchanged.
+- **Played:** 6 radial walking routes across every section (38.9k grounded samples, 0 falls), 60 real dashes and
+  jump-dashes (0 trips), integrated with Codex's spawning and Armed changes (36/36 random spots armed).
+- **Still open:** Outcrop rocks (890 collidable, 888 unique meshes, Default fidelity) stand up to 5 studs above
+  their art on walkable tops at p99. Precise decomposition barely helps (tried and reverted). The seam along
+  z = -990 sits in a valley where feet rest on both slopes.
+
 ## Untouched and still open
 
 - **Untouched:** the island's mesh art, the Atelier geometry (apart from the wheel), global lighting and all sounds.
