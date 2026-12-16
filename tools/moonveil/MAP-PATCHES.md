@@ -200,6 +200,20 @@ Foam, Brook0 and Brook1 are client-only art.
   frame; still-frame paw gap median 0.10 studs.
 - `SlashMesh.luau`: a smear whose attachment lost its parent now ends instead of erroring.
 
+## 13. Codex IndependentQA follow-up (2026-12-16)
+
+Codex's IndependentQA snapshot (15 Dec) predates sections 9 and 11. Rechecked on the current map:
+- **TreeRoutes.csv:** all 5 lines walked both ways (10 walks). 9 stop at the trunk; T2_08 line 3 slides round the
+  leaning trunk's edge (collision within 0.02-0.3 studs of the bark along it). No walk-through.
+- **Paths.csv partial starts:** of 7 failed routes, 3 end on rock tops 13-18 studs up, 2 cross water (forbidden by
+  the path costs), 1 is blocked by a pipe prop for the radius-3 Rootwarden. Open: Mantis (2258, -894) heading
+  south-east over Outcrop210, whose collision is close to the art there; handed to Codex (navigation).
+- **Sword with real input** (R, mouse clicks, Q) at y 188 / 221 / 305 / 192: drawn, swings, dodge, feet 0.00-0.01
+  studs above solid ground.
+- **Probe note:** workspace:Raycast against a Highland mesh still returns its old hull (CanQuery is on). Compare the
+  tiles with EditableMesh triangles, not raycasts.
+- **Server:** physics step median 0.09 ms, heartbeat 16.9 ms median (Studio, one player).
+
 ## Untouched and still open
 
 - **Untouched:** the island's mesh art, the Atelier geometry (apart from the wheel), global lighting and all sounds.
