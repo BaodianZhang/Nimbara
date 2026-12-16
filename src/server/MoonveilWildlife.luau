@@ -1,8 +1,8 @@
 -- MoonveilWildlife: the residents of Moonveil Sanctuary (from the Moonveil package, integrated).
 --
 -- Five encounters fight with the normal combat system: a pack of three Petalwolves, the Rootwarden,
--- the Camellia Mantis, and in the grotto the Shardbat and the Tidepin. Each holds its own small zone
--- and respawns 32 seconds after its group falls. Two friendly residents, the Blush Fox and the
+-- the Camellia Mantis, and in the grotto the Shardbat and the Tidepin. Surface packs choose new clear sites
+-- and respawn 32 seconds after its group falls. Two friendly residents, the Blush Fox and the
 -- Gardenback, turn to watch players and are recorded in the Field Journal when you come within 12
 -- studs; they're never targeted. The sleeping Midnight Drake is scenery only (no collision, no
 -- targeting, never wakes).
@@ -10,6 +10,7 @@
 -- Templates come from ServerStorage.MoonveilCast (welded meshes, moved there by the place installer
 -- tools/moonveil/Install-Moonveil-Place.luau). Called once from Main with the Combat module.
 
+local Habitat = require(script.Parent.MoonveilHabitat)
 local Players = game:GetService("Players")
 local ServerStorage = game:GetService("ServerStorage")
 
@@ -96,7 +97,11 @@ return function(Combat)
 				end
 				a = b
 			end
-			return inside
+			if inside then return true end
+			-- The outline can cut across a ledge. Only accept real island ground outside it.
+			local h = workspace:Raycast(p + Vector3.yAxis * 2, -Vector3.yAxis * 24, filter)
+			return h ~= nil and h.Instance:IsDescendantOf(island) and h.Normal.Y > 0.45
+				and h.Instance.Name ~= "NotchWall"
 		end
 		-- the rim is missing or half gone: fall back to the nearest segment at that bearing
 		if #rim == 0 then
@@ -178,7 +183,8 @@ return function(Combat)
 			local small = template:GetAttribute("Region") == "Cave"
 			-- the leash (how far it will follow you from home) is longer than it ever wanders, or it
 			-- would lose interest the moment it turned on you
-			local zone = { center = home, radius = if small then 15 else 30, leash = if small then 15 else 25, nav = true }
+			local originalHome = home
+			local zone = { center = home, radius = if small then 24 else 96, leash = if small then 19 else 85, nav = true }
 			Combat.Zones[kind] = zone
 			Config.Enemies[kind] = {
 				name = kind,
@@ -189,7 +195,7 @@ return function(Combat)
 				radius = row[5],
 				range = 4 + row[5],
 				cooldown = 2,
-				aggro = zone.radius,
+				aggro = if small then 20 else 42,
 				hover = template:GetAttribute("Height"),
 				ground = kind ~= "Shardbat",
 				moves = MOVES[kind],
@@ -210,9 +216,20 @@ return function(Combat)
 			task.spawn(function()
 				while island.Parent do
 					local pack = {}
+					local sites
+					if not small then
+						-- Retry rather than spawning on an unchecked road or inside a player.
+						repeat
+							sites = Habitat.pick(island, ORIGIN, Combat.onMoonveil, originalHome, kind == "Petalwolf", row[5])
+							if not sites then task.wait(3) end
+						until sites or not island.Parent
+						if not sites then return end
+						home = sites[1]
+						zone.center = home
+					end
 					for i = 1, (if kind == "Petalwolf" then 3 else 1) do
 						local offset = if i == 1 then Vector3.zero else Vector3.new(if i == 2 then -6 else 6, 0, 5)
-						local e = Combat.spawnEnemy(kind, home + offset, home, { zone = zone, hp = if i == 1 then 1 else 0.72, damage = if i == 1 then 1 else 0.6 })
+						local e = Combat.spawnEnemy(kind, if sites then sites[i] else home + offset, home, { zone = zone, hp = if i == 1 then 1 else 0.72, damage = if i == 1 then 1 else 0.6 })
 						if e then
 							e.roam = math.min(e.roam or 8, zone.leash - 5)
 							table.insert(pack, e)

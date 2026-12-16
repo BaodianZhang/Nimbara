@@ -2197,6 +2197,11 @@ SwordArts.init({
 })
 local Ambience = require(script.Parent.Ambience)
 Ambience.init()
+task.spawn(function()
+	RunService.RenderStepped:Wait()
+	RunService.RenderStepped:Wait()
+	player:SetAttribute("LocalAmbienceReady", true)
+end)
 Sfx.init({ night = Ambience.night })
 Moves.init({ Sfx = Sfx, fxFolder = fxFolder, addShake = addShake, Config = Config })
 -- sound cues for region and arena events (their visual effects live in WildsFx / ArenaFx)
@@ -2947,7 +2952,13 @@ local function toggleDraw()
 	if root then
 		Sfx.play(if player:GetAttribute("Drawn") then "chain" else "draw", root, if player:GetAttribute("Drawn") then 0.6 else 1, if player:GetAttribute("Drawn") then 1.4 else nil)
 	end
-	task.spawn(call, "Draw")
+	task.spawn(function()
+		local ok, message = call("Draw")
+		if not ok then
+			warn("Draw rejected", root and root.Position, player:GetAttribute("Armed"), message)
+			toast(tostring(message or "Blade unavailable"), "error")
+		end
+	end)
 end
 local function toggleLock()
 	if combatReady() then

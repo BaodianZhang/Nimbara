@@ -191,28 +191,88 @@ local function groundLoaded(r: BasePart): boolean
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.FilterDescendantsInstances = { player.Character }
+	params.RespectCanCollide = true
 	return workspace:Raycast(r.Position, Vector3.new(0, -60, 0), params) ~= nil
 end
--- wait (up to `limit` seconds) until the character exists and stands over loaded ground
+-- Gate the reveal on the destination, local lighting and nearby art, with bounded waits.
 local function waitForGround(limit: number, from: number, to: number)
 	local t0 = os.clock()
+	local target = nil
+	local streamed, warmed = false, false
+	local lastCount, stableAt = -1, t0
+	local overlap = OverlapParams.new()
+	overlap.MaxParts = 256
 	while os.clock() - t0 < limit do
 		local r = root()
 		if r then
-			if not r.Anchored then
-				hold()
+			if not r.Anchored then hold() end
+			if not target or (target - r.Position).Magnitude > 24 then
+				target = r.Position
+				local at = target
+				streamed, warmed, lastCount = not workspace.StreamingEnabled, false, -1
+				overlap.FilterDescendantsInstances = {player.Character}
+				if not streamed then
+					task.spawn(function()
+						local ok = pcall(function() player:RequestStreamAroundAsync(at, 6) end)
+						if target == at then streamed = ok end
+					end)
+				end
 			end
-			if groundLoaded(r) then
-				return true
+			local parts = workspace:GetPartBoundsInRadius(r.Position, 95, overlap)
+			local visible = {}
+			for _,part in parts do
+				if part.Anchored and part.Transparency < 1 then table.insert(visible,part) end
+			end
+			if #visible ~= lastCount then
+				lastCount = #visible
+				stableAt = os.clock()
+			end
+			local lit = player:GetAttribute("LocalAmbienceReady") == true
+			local elapsed = os.clock() - t0
+			if not groundLoaded(r) then
+				bg.Sub.Text = "Loading ground..."
+				stableAt = os.clock()
+			elseif not lit then
+				bg.Sub.Text = "Setting the lighting..."
+			elseif not streamed or (#visible == 0 and elapsed < 4) or (os.clock()-stableAt < .6 and elapsed < 6) then
+				bg.Sub.Text = "Loading nearby scenery..."
+			else
+				bg.Sub.Text = "Finishing the view..."
+				local at = target
+				local assets = {game:GetService("Lighting")}
+				table.sort(visible, function(a,b)
+					return (a.Position-at).Magnitude < (b.Position-at).Magnitude
+				end)
+				for _,part in visible do
+					if part:IsA("MeshPart") or part:FindFirstChildOfClass("SpecialMesh") then table.insert(assets,part) end
+					if #assets >= 65 then break end
+				end
+				task.spawn(function()
+					local ok = pcall(function() game:GetService("ContentProvider"):PreloadAsync(assets) end)
+					if target == at then warmed = ok end
+				end)
+				repeat task.wait(.1) until warmed or os.clock()-t0 >= limit
+				RunService.RenderStepped:Wait()
+				RunService.RenderStepped:Wait()
+				if warmed and root() == r and (r.Position-at).Magnitude < 24 and groundLoaded(r) then return true end
 			end
 		end
-		progress = from + (to - from) * math.min(1, (os.clock() - t0) / limit)
-		task.wait(0.1)
+		progress = from + (to-from)*math.min(.98,(os.clock()-t0)/limit)
+		task.wait(.18)
 	end
+	warn("Nimbara loading deadline reached",target,streamed,warmed,lastCount)
+	bg.Sub.Text = "Still streaming nearby scenery..."
 	return false
 end
 
 local function lift()
+	if root() and not groundLoaded(root()) then
+		bg.Sub.Text = "Waiting for a safe landing..."
+		-- Release the root so island rescue can act. Keep the overlay up during recovery.
+		release()
+		local deadline = os.clock()+8
+		repeat task.wait(.2) until (root() and groundLoaded(root())) or os.clock() >= deadline
+	end
 	progress = 1
 	task.wait(0.25)
 	release()

@@ -62,6 +62,7 @@ end
 local boss = nil -- active boss record
 local bossCooldownUntil = 0
 
+local routeMoonveil = require(script.Parent.MoonveilRoutes)
 local function ground(p: Vector3): Vector3
 	-- Moonveil's land is imported mesh, not terrain: it supplies its own ground lookup
 	if Combat.MoonveilGround and Combat.onMoonveil and Combat.onMoonveil(p) then
@@ -270,6 +271,11 @@ function Combat.draw(player: Player, on)
 	end
 	if type(on) ~= "boolean" then
 		on = player:GetAttribute("Drawn") ~= true
+	end
+	local root = aliveRoot(player)
+	if on and root and Combat.onMoonveil and Combat.onMoonveil(root.Position) then
+		player:SetAttribute("Armed", true)
+		player:SetAttribute("InRaid", true)
 	end
 	if on and not player:GetAttribute("Armed") then
 		return false, "The Sky Plaza is a peaceful place - draw your blade on your island or out in the wilds"
@@ -1328,6 +1334,9 @@ local function stepMob(e, dt: number, now: number)
 	-- momentum: they speed up and slow down instead of snapping between still and full speed, and
 	-- ease into a stop at their goal
 	local want = Vector3.zero
+	if e.zone.nav then
+		goal = routeMoonveil(e, goal, now)
+	end
 	if goal then
 		local to = flat(goal - e.pos)
 		local dist = to.Magnitude
@@ -2288,11 +2297,12 @@ function Combat.init(remotes)
 			local now = os.clock()
 			for _, player in Players:GetPlayers() do
 				local root, hum = aliveRoot(player)
-				local inside = root ~= nil and inAnyZone(root.Position)
+				local inside = root ~= nil and (inAnyZone(root.Position)
+					or (Combat.onMoonveil ~= nil and Combat.onMoonveil(root.Position)))
 				-- Armed: the blade may be drawn - in combat zones and on home islands (to cut trees and
 				-- rocks), never in the Sky Plaza
 				-- Moonveil: the whole island, by its own footprint (its enemy areas stay small)
-				local armed = inside or (root ~= nil and Combat.onMoonveil ~= nil and Combat.onMoonveil(root.Position))
+				local armed = inside
 				if root and not armed then
 					for _, island in IslandService.all() do
 						if flat(root.Position - island.center).Magnitude < IslandService.radius(island) + 8 and math.abs(root.Position.Y - island.center.Y) < 80 then
