@@ -443,6 +443,9 @@ RunService.RenderStepped:Connect(function()
 				live[key] = nil
 				release(t.s)
 			end
+		elseif not t.tip.Parent or not t.base.Parent then
+			-- whatever drew it is gone (a monster that died mid-swing): let the smear wipe away
+			t.ending = os.clock()
 		else
 			sampleTrail(t)
 			layout(t, 0)

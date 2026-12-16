@@ -19,6 +19,7 @@ local Debris = game:GetService("Debris")
 local CollectionService = game:GetService("CollectionService")
 
 local AbilityFx = require(script.Parent.AbilityFx)
+local SlashMesh = require(script.Parent.SlashMesh)
 
 local MobFx = {}
 -- shared effect helpers from the client script, set by MobFx.init
@@ -31,15 +32,23 @@ local function animOf(m: Model)
 	local a = mobAnim[m]
 	if not a then
 		a = { phase = fxRng:NextNumber(0, 20), motors = {}, side = 1 }
-		local root = m.PrimaryPart
-		if root then
+		mobAnim[m] = a
+	end
+	-- a streamed monster can arrive as its root before its joints: look again once a second until the
+	-- root's children stop changing, or it would stand frozen in its rest pose for good
+	local root = m.PrimaryPart
+	if root and (a.scanAt == nil or os.clock() - a.scanAt > 1) then
+		a.scanAt = os.clock()
+		local kids = #root:GetChildren()
+		if kids ~= a.kids then
+			a.kids = kids
 			for _, j in root:GetChildren() do
 				if j:IsA("Motor6D") then
 					a.motors[j.Name] = j
 				end
 			end
+			a.plant = nil -- rest geometry is read from the joints, so read it again
 		end
-		mobAnim[m] = a
 	end
 	return a
 end
@@ -146,6 +155,91 @@ for i = 1, 4 do
 	table.insert(CRAB_LEGS, { "Leg" .. i .. "R", i * 0.9 + math.pi, 1 })
 end
 
+-- Planted feet: once the body's offset for this frame is known, each leg turns about its hip so its
+-- paw stays on the spot it stood on (at ground height, keeping the leg's length), instead of riding
+-- along as the body crouches, rocks back or lunges. `w` fades it out at a run or in the air. The rest
+-- geometry is read once from the rig: the hip is the motor's C0, the paw is the `<Leg>_Flash` claw.
+local function plantLegs(a, m: Model, legs, off: CFrame, w: number)
+	if w <= 0.01 then
+		return
+	end
+	local pl = a.plant
+	if pl == nil then
+		-- the paws may not have streamed in yet: until every leg is found, look again each second
+		if a.plantTry and os.clock() - a.plantTry < 1 then
+			return
+		end
+		a.plantTry = os.clock()
+		pl = {}
+		for _, L in legs do
+			local j = a.motors[L[1]]
+			local bone = j and j.Part1
+			local paw = bone and m:FindFirstChild(L[1] .. "_Flash", true)
+			if not (paw and paw:IsA("BasePart")) then
+				return
+			end
+			local pb = bone.CFrame:PointToObjectSpace(paw.Position)
+			pl[L[1]] = { j.C0.Position, (j.C0 * j.C1:Inverse()) * pb }
+		end
+		a.plant = pl
+	end
+	local inv = off:Inverse()
+	for name, g in pl do
+		local j = a.motors[name]
+		if j and j.Parent then
+			local H, P = g[1], g[2]
+			local r = P - H
+			local d = inv * P - H -- the planted paw, seen from the moved hip
+			-- aim the leg at its spot: pitch in the leg's side plane, then roll in its own plane. These
+			-- legs have no knee, so a deep crouch sinks the paw a little rather than sliding it
+			local ax = math.atan2(d.Z, d.Y) - math.atan2(r.Z, r.Y)
+			ax = math.clamp((ax + math.pi) % (2 * math.pi) - math.pi, -0.9, 0.9)
+			local d2 = Ang(-ax, 0, 0) * d
+			local az = math.clamp(((math.atan2(d2.Y, d2.X) - math.atan2(r.Y, r.X)) + math.pi) % (2 * math.pi) - math.pi, -0.4, 0.4)
+			j.Transform = Ang(ax * w, 0, 0) * Ang(0, 0, az * w) * j.Transform
+		end
+	end
+end
+
+-- Smears drawn by a limb itself (a jaw, a claw): a shaped 3D band through the path the real part
+-- takes, from SlashMesh. The attachment pair sits on the bone: tip at the named part, base at the
+-- joint, so the band covers the last stretch of the limb.
+local function limbSmear(a, m: Model, key: string, bone: string, tipPart: string, on: boolean, color: Color3, scale: number)
+	a.smears = a.smears or {}
+	local s = a.smears[key]
+	if s == nil or (s == false and on) then
+		-- (not found yet: the part may still be streaming in, so look again when it is needed)
+		s = false
+		local j = a.motors[bone]
+		local b = j and j.Part1
+		local tp = b and m:FindFirstChild(tipPart, true)
+		if b and tp and tp:IsA("BasePart") then
+			local tip = Instance.new("Attachment")
+			tip.Name = "SmearTip"
+			tip.Position = b.CFrame:PointToObjectSpace(tp.Position)
+			tip.Parent = b
+			local base = Instance.new("Attachment")
+			base.Name = "SmearBase"
+			base.Parent = b
+			s = { tip = tip, base = base, on = false }
+		end
+		a.smears[key] = s
+	end
+	if not s then
+		return
+	end
+	if on and not s.on then
+		local cam = workspace.CurrentCamera
+		if cam and (cam.CFrame.Position - s.tip.WorldPosition).Magnitude < 140 then
+			s.on = SlashMesh.start(s.tip, s.tip, s.base, color, scale) and true or false
+		end
+	elseif not on and s.on then
+		s.on = false
+		SlashMesh.stop(s.tip)
+	end
+end
+local WOLF_PINK = Color3.fromRGB(255, 132, 178)
+
 local function animateMoonveil(m: Model, a, now: number, t: number, wind: number, sp: number, striking: boolean, hurt: number, hs: number): boolean
 	local name = m.Name
 	local root = m.PrimaryPart
@@ -156,27 +250,34 @@ local function animateMoonveil(m: Model, a, now: number, t: number, wind: number
 		local pounce = (striking and mv == "pounce") or (not striking and wind > 0 and long)
 		local g, move = multiLegs(a, m, now, WOLF_LEGS, 2.8, 0.55, if wind > 0 and not striking then 1 else 0, false)
 		local headX, headZ, crouch, pitch = 0.06 * math.sin(t * 1.6), 0, 0, 0
+		-- shift: the body's weight along its length (+ back over the hind legs, - forward over the
+		-- fore); plantW: how firmly the paws hold their spots while the body moves over them
+		local shift, plantW, headFwd = 0, 1 - move, 0.2 * wind
+		local jawSmear, pawSmear = false, false
 		if wind > 0 and not striking then
 			if pounce then
-				-- shoulders drop lower than the hips, forelegs reach out, hind legs load under it and
-				-- tremble on the last beat; head down and drawn back (its ears lie flat in the mesh's
-				-- head, so the whole head carries that), eyes on the line it will spring down
-				local load = wind + (if wind > 0.7 then 0.06 * math.sin(t * 42) * (wind - 0.7) / 0.3 else 0)
+				-- the weight rocks back onto the hind legs and sinks; the shoulders drop lower than the
+				-- hips with the forepaws still planted, the haunches load and tremble on the last beat;
+				-- head down and drawn back (its ears lie flat in the mesh's head, so the whole head
+				-- carries that), eyes on the line it will spring down
+				local load = wind + (if wind > 0.7 then 0.08 * math.sin(t * 42) * (wind - 0.7) / 0.3 else 0)
 				crouch, pitch, headX = 0.7 * wind, -0.17 * wind, -0.22 * wind
-				setPose(a, "LegBL", Ang(-0.62 * load, 0, 0))
-				setPose(a, "LegBR", Ang(-0.62 * load, 0, 0))
-				setPose(a, "LegFL", Ang(0.5 * wind, 0, 0))
-				setPose(a, "LegFR", Ang(0.5 * wind, 0, 0))
+				shift = 0.45 * load
+				setPose(a, "LegBL", Ang(-0.22 * load, 0, 0))
+				setPose(a, "LegBR", Ang(-0.22 * load, 0, 0))
 			else
-				-- hackles up, head drawn back and lifted, lips curled: a growl with a quiver in it
+				-- hackles up, head drawn back and lifted, lips curled; the weight settles back off the
+				-- forepaws so it can drive forward through them: a growl with a quiver in it
 				headX, headZ = 0.32 * wind + 0.04 * math.sin(t * 34) * wind, 0
 				crouch, pitch = 0.25 * wind, 0.05 * wind
+				shift = 0.35 * wind
 			end
 		elseif striking then
 			if mv == "pounce" then
 				-- stretched out flat in the air along the line (the server's leap takes the first
-				-- 0.32 s of this half second), then the front paws land first: the forelegs fold to
-				-- take the weight, the chest dips, and the body settles back onto all fours
+				-- 0.32 s of this half second), then the front paws land first and rake down through the
+				-- ground (each claw draws its smear), the forelegs fold to take the weight, the chest
+				-- dips, and the body settles back onto all fours with the paws holding where they hit
 				local k = math.sin(math.clamp(sp / 0.64, 0, 1) * math.pi)
 				local land = if sp > 0.6 then math.sin(math.clamp((sp - 0.6) / 0.4, 0, 1) * math.pi) else 0
 				setPose(a, "LegFL", Ang(1.1 * k - 0.45 * land, 0, 0))
@@ -184,17 +285,31 @@ local function animateMoonveil(m: Model, a, now: number, t: number, wind: number
 				setPose(a, "LegBL", Ang(-1.0 * k + 0.25 * land, 0, 0))
 				setPose(a, "LegBR", Ang(-1.1 * k + 0.25 * land, 0, 0))
 				headX, pitch, crouch = -0.2 * k + 0.12 * land, -0.12 * k - 0.14 * land, -0.9 * k + 0.4 * land
+				shift = -0.3 * land
+				plantW = ease((sp - 0.62) / 0.2)
+				pawSmear = sp > 0.42 and sp < 0.78
 			else
-				-- the bite: head snaps down and forward, jaws first
+				-- the bite: the hind legs drive, the whole body lunges forward over the planted forepaws
+				-- and the head snaps down and forward, jaws first; then it pulls back onto its haunches
 				local k = if sp < 0.3 then ease(sp / 0.3) else 1 - ease((sp - 0.3) / 0.7)
+				local back = math.sin(math.clamp((sp - 0.35) / 0.6, 0, 1) * math.pi)
 				headX, pitch = -0.55 * k, -0.1 * k
+				shift = -0.75 * k + 0.18 * back
+				crouch = 0.12 * k
+				headFwd = -0.5
+				jawSmear = sp < 0.34
 			end
 		end
-		setPose(a, "Head", CFrame.new(0, 0, (if striking and mv ~= "pounce" then -0.5 else 0.2 * wind) * sc) * Ang(headX + 0.1 * math.sin(g * 2) * move + hurt * 0.45, 0.15 * math.sin(t * 0.7) * (1 - move) + hs * hurt * 0.3, headZ))
+		limbSmear(a, m, "jaw", "Head", "Head_Ivory", jawSmear, WOLF_PINK, 0.55)
+		limbSmear(a, m, "pawL", "LegFL", "LegFL_Flash", pawSmear, WOLF_PINK, 0.45)
+		limbSmear(a, m, "pawR", "LegFR", "LegFR_Flash", pawSmear, WOLF_PINK, 0.45)
+		setPose(a, "Head", CFrame.new(0, 0, headFwd * sc) * Ang(headX + 0.1 * math.sin(g * 2) * move + hurt * 0.45, 0.15 * math.sin(t * 0.7) * (1 - move) + hs * hurt * 0.3, headZ))
 		-- the tail streams out behind at a run, wags when it idles, bristles up on the wind-up
 		setPose(a, "Tail", Ang(-0.35 * wind + 0.25 * move - hurt * 0.4, math.sin(t * (2.5 + 4 * move)) * (0.45 - 0.3 * move), 0))
 		local bob = -math.cos(g * 2) * 0.1 * move + 0.03 * math.sin(t * 2) * (1 - move)
-		bodyPose(a, root, CFrame.new(0, (bob - crouch) * sc, 0) * Ang(pitch + hurt * 0.15, 0, math.sin(g) * 0.04 * move + hs * hurt * 0.08))
+		local off = CFrame.new(0, (bob - crouch) * sc, shift * sc) * Ang(pitch + hurt * 0.15, 0, math.sin(g) * 0.04 * move + hs * hurt * 0.08)
+		plantLegs(a, m, WOLF_LEGS, off, plantW)
+		bodyPose(a, root, off)
 		return true
 	elseif name == "Rootwarden" then
 		local g, move = walkLegs(a, m, now, 3.6, 0.34, math.max(wind, if striking then 1 else 0))
