@@ -214,6 +214,24 @@ Codex's IndependentQA snapshot (15 Dec) predates sections 9 and 11. Rechecked on
   tiles with EditableMesh triangles, not raycasts.
 - **Server:** physics step median 0.09 ms, heartbeat 16.9 ms median (Studio, one player).
 
+## 14. Camera solids (2026-12-16, `src/client/CameraSolids.client.luau`)
+
+Roblox's camera only stops at parts that are both collidable and visible. On Moonveil the visible ground and
+bark have collision off (invisible tiles and bark cells carry it), and the village, ruins, cave teeth and the
+island's underside have no collision at all, so the camera slid through them.
+
+- **Tag `CameraSolid`** on 474 art meshes: MV2_* village buildings 221, Undercroft 140, Underpeak 45,
+  Ruin_* 40, CaveTooth 22, Sleeper_* 6. They are in the **`CameraOnly` collision group**, which collides only
+  with itself, so players, monsters and every other raycast in the game ignore them. CanCollide stays off.
+- **CameraSolids.client** runs after the camera and the lock-on swing (RenderPriority Camera+2), within 1150
+  studs of the island centre. It casts focus -> camera against the ground tiles, `TreePilot.TreeBark` and the
+  tagged art, then pulls the camera to 0.6 studs in front of the first hit, keeping its direction.
+- **Checked in Play:** camera forced behind MV2_ScrollBindery_Plaster0 stops in front of it (wall at 14.6 ->
+  camera 12.8; wall at 32.3 -> camera 28.8); other directions stop at nearer ground or buildings.
+  Only the Plaster/ink/cedar buildings are mostly solid. Trims and open ruins (e.g. Ruin_Gold_274) let many
+  rays through, as their meshes do.
+- **Rollback:** remove the tag and set CollisionGroup back to Default; disable the script.
+
 ## Untouched and still open
 
 - **Untouched:** the island's mesh art, the Atelier geometry (apart from the wheel), global lighting and all sounds.

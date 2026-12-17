@@ -18,10 +18,14 @@
 --   waist      wy yaw (+ turn left), wx pitch (+ lean back), wz roll
 --   root       by bx bz (yaw, pitch + lean back, roll), bd drop, bf forward shift, bs shift right
 --   feet       fl fr forward offset of each foot (studs at scale 1), only with IK
+--   legs       kt tuck (0..1): knees pulled up to the chest, applied directly (noIK poses)
+-- flipAxis (optional, root-local Vector3) turns the flip about that axis instead of pitch, and
+-- flipPivot (studs above the root joint, at scale 1) is the point the body turns around, so a
+-- tucked roll tumbles about its middle rather than its hips.
 -- Translations are in studs for an unscaled body and are multiplied by the character scale.
 local Poses = {}
 
-local FIELDS = { "ry", "rp", "rr", "rt", "re", "xa", "xb", "ly", "lp", "lr", "le", "wy", "wx", "wz", "by", "bx", "bz", "bd", "bf", "bs", "fl", "fr" }
+local FIELDS = { "ry", "rp", "rr", "rt", "re", "xa", "xb", "ly", "lp", "lr", "le", "wy", "wx", "wz", "by", "bx", "bz", "bd", "bf", "bs", "fl", "fr", "kt" }
 Poses.FIELDS = FIELDS
 
 local function smooth(x: number): number
@@ -254,11 +258,20 @@ for i = 1, 4 do
 end
 
 function Poses.dodge(fwd: number, side: number)
-	-- a low, quick roll-step: tuck, lean into the direction, then rise
-	return { dur = 0.42, noIK = true, keys = {
+	-- a tucked combat roll: dip, curl into a ball and tumble once along the dodge direction, then
+	-- come up into a crouch. The tumble turns about the body's middle so the head clears the ground.
+	local d = Vector3.new(side, 0, -fwd)
+	d = if d.Magnitude > 0.1 then d.Unit else Vector3.new(0, 0, 1)
+	local axis = Vector3.yAxis:Cross(d)
+	local tuck = { bd = 0.55, wx = -0.75, rp = 1.5, lp = 1.5, ry = 0.35, ly = 0.35, re = 1.9, le = 1.9, kt = 1 }
+	local mid = table.clone(tuck)
+	mid.bd = 0.6
+	return { dur = 0.5, noIK = true, flip = 2 * math.pi, flipAxis = axis, flipPivot = 1.2, flipFrom = 0.12, flipTo = 0.7, flipEase = "smooth", keys = {
 		{ 0, {} },
-		{ 0.3, { bd = 0.9, bx = -0.5 * fwd, bz = -0.5 * side, rp = 0.6, lp = 0.6, re = 1.2, le = 1.2, wx = -0.25 * math.abs(fwd) }, "out" },
-		{ 0.7, { bd = 0.55, bx = -0.3 * fwd, bz = -0.3 * side, rp = 0.3, lp = 0.3, re = 0.8, le = 0.8 } },
+		{ 0.14, { bd = 0.35, wx = -0.45, rp = 1.0, lp = 1.0, re = 1.3, le = 1.3, kt = 0.55 }, "out" },
+		{ 0.3, tuck, "out" },
+		{ 0.58, mid },
+		{ 0.78, { bd = 0.2, wx = -0.25, rp = 0.6, lp = 0.6, re = 0.9, le = 0.9, kt = 0.35 }, "out" },
 		{ 1, {} },
 	} }
 end
@@ -345,7 +358,7 @@ end
 
 -- Apply sampled fields `s` at weight `w` (arms and trunk) and `legW` (legs, IK) to a character.
 -- `spin` is extra root yaw. Call after the Animator has written its Transforms for this frame.
-function Poses.apply(char: Model, s, w: number, legW: number, spin: number?, flip: number?)
+function Poses.apply(char: Model, s, w: number, legW: number, spin: number?, flip: number?, flipAxis: Vector3?, flipPivot: number?)
 	local sc = char:GetScale()
 	local rs, ls = joint(char, "RightUpperArm", "RightShoulder"), joint(char, "LeftUpperArm", "LeftShoulder")
 	if rs then
@@ -384,8 +397,30 @@ function Poses.apply(char: Model, s, w: number, legW: number, spin: number?, fli
 	if not root then
 		return
 	end
-	local rootT = CFrame.new(s.bs * sc * w, -s.bd * sc * w, -s.bf * sc * w) * CFrame.Angles(s.bx * w + (flip or 0), (s.by * w) + (spin or 0), s.bz * w)
+	local rootT
+	if flipAxis and flip and flip ~= 0 then
+		local pivot = Vector3.new(0, (flipPivot or 0) * sc, 0)
+		rootT = CFrame.new(s.bs * sc * w, -s.bd * sc * w, -s.bf * sc * w)
+			* CFrame.new(pivot) * CFrame.fromAxisAngle(flipAxis, flip) * CFrame.new(-pivot)
+			* CFrame.Angles(s.bx * w, (s.by * w) + (spin or 0), s.bz * w)
+	else
+		rootT = CFrame.new(s.bs * sc * w, -s.bd * sc * w, -s.bf * sc * w) * CFrame.Angles(s.bx * w + (flip or 0), (s.by * w) + (spin or 0), s.bz * w)
+	end
 	root.Transform = rootT * root.Transform
+	-- kt: tuck the legs up (only where the IK isn't placing the feet)
+	local kt = (s.kt or 0) * w
+	if kt > 0.001 and legW <= 0.001 then
+		for _, side in { "Left", "Right" } do
+			local hip = joint(char, side .. "UpperLeg", side .. "Hip")
+			local knee = joint(char, side .. "LowerLeg", side .. "Knee")
+			if hip then
+				hip.Transform = hip.Transform:Lerp(CFrame.Angles(1.75, 0, (if side == "Left" then -0.12 else 0.12)), kt)
+			end
+			if knee then
+				knee.Transform = knee.Transform:Lerp(CFrame.Angles(-2.1, 0, 0), kt)
+			end
+		end
+	end
 	if legW <= 0.001 then
 		return
 	end
@@ -537,7 +572,7 @@ function Poses.step(dt: number, frozen: (Model) -> boolean)
 		if held then
 			s, w, legW = overRest(r, s, w, legW)
 		end
-		Poses.apply(char, s, w, legW, spin, flip)
+		Poses.apply(char, s, w, legW, spin, flip, pose.flipAxis, pose.flipPivot)
 		posed[char] = true
 	end
 	-- held poses for characters with no clip running (including one that just ended)

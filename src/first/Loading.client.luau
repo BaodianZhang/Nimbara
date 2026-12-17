@@ -194,6 +194,46 @@ local function groundLoaded(r: BasePart): boolean
 	params.RespectCanCollide = true
 	return workspace:Raycast(r.Position, Vector3.new(0, -60, 0), params) ~= nil
 end
+-- Region lighting blends in over a second or two after you arrive (the Thornwild's mist thickens, the
+-- Moonveil fog closes in). Watch the fog, atmosphere and colour grades and call the light settled only
+-- once they have stopped moving for a moment, so the screen never lifts onto the wrong sky. Values are
+-- compared a few tenths of a second apart: the hub's ambience jitters every frame but goes nowhere.
+local Lighting = game:GetService("Lighting")
+local lightChangedAt = os.clock()
+local LIGHT_RATE = { 0.05, 0.25, 0.25, 0.05 } -- per second: density, haze, fog end / 400, grades
+local lastLight: { number }? = nil
+local lastLightAt = 0
+local function lightNow(): { number }
+	local atm = Lighting:FindFirstChildOfClass("Atmosphere")
+	local grade = 0
+	for _, c in Lighting:GetChildren() do
+		if c:IsA("ColorCorrectionEffect") and c.Enabled then
+			grade += c.Brightness + c.Contrast + math.abs(c.Saturation)
+		end
+	end
+	return { if atm then atm.Density else 0, if atm then atm.Haze else 0, math.min(Lighting.FogEnd, 4000) / 400, grade }
+end
+task.spawn(function()
+	while true do
+		local now = lightNow()
+		local t = os.clock()
+		if lastLight then
+			local dt = math.max(0.05, t - lastLightAt)
+			for i, v in now do
+				if math.abs(v - lastLight[i]) / dt > LIGHT_RATE[i] then
+					lightChangedAt = t
+					break
+				end
+			end
+		end
+		lastLight, lastLightAt = now, t
+		task.wait(0.15)
+	end
+end)
+local function lightSettled(): boolean
+	return os.clock() - lightChangedAt > 0.45
+end
+
 -- Gate the reveal on the destination, local lighting and nearby art, with bounded waits.
 local function waitForGround(limit: number, from: number, to: number)
 	local t0 = os.clock()
@@ -227,7 +267,7 @@ local function waitForGround(limit: number, from: number, to: number)
 				lastCount = #visible
 				stableAt = os.clock()
 			end
-			local lit = player:GetAttribute("LocalAmbienceReady") == true
+			local lit = player:GetAttribute("LocalAmbienceReady") == true and lightSettled()
 			local elapsed = os.clock() - t0
 			if not groundLoaded(r) then
 				bg.Sub.Text = "Loading ground..."
@@ -297,6 +337,31 @@ while not root() and os.clock() - t0 < 30 do
 	task.wait(0.1)
 end
 hold()
+-- The character appears on a waiting pad before the save has loaded (a few seconds after a teleport,
+-- while the last server lets go of it); the server moves it to its real spot only then. Wait for that
+-- move, or the screen lifts over the pad and the world loads in around the player.
+if player:GetAttribute("Loaded") ~= true then
+	bg.Sub.Text = "Loading your save..."
+	local t1 = os.clock()
+	while player:GetAttribute("Loaded") ~= true and os.clock() - t1 < 45 do
+		progress = 0.55 + 0.1 * math.min(1, (os.clock() - t1) / 15)
+		task.wait(0.1)
+	end
+	-- the server places the character a frame or two after marking the save loaded
+	local r = root()
+	local from = r and r.Position
+	local t2 = os.clock()
+	while os.clock() - t2 < 1.5 do
+		r = root()
+		if r and from and (r.Position - from).Magnitude > 4 then
+			break
+		end
+		task.wait(0.05)
+	end
+	if root() and not root().Anchored then
+		hold()
+	end
+end
 bg.Sub.Text = "Landing..."
 waitForGround(20, 0.65, 0.95)
 -- a moment longer, so the first look at the world isn't half-drawn

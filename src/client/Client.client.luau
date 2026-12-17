@@ -2313,7 +2313,21 @@ Remotes.Combat.OnClientEvent:Connect(function(kind, a, b, c, d, e, f, g, h)
 		end
 	elseif kind == "dodge" then
 		if a ~= player then
-			playPose(a.Character, dodgePose(-1, 0))
+			-- roll the way they're actually moving (the burst replicates a moment after the event)
+			local char = a.Character
+			task.delay(0.06, function()
+				local r = char and char:FindFirstChild("HumanoidRootPart")
+				if not r or not r:IsA("BasePart") then
+					return
+				end
+				local v = r.AssemblyLinearVelocity * Vector3.new(1, 0, 1)
+				local fwd, side = -1, 0
+				if v.Magnitude > 6 then
+					local rel = r.CFrame:VectorToObjectSpace(v.Unit)
+					fwd, side = -rel.Z, rel.X
+				end
+				playPose(char, dodgePose(fwd, side))
+			end)
 			local root = rootOf(a)
 			if root then
 				burstAt(root.Position - Vector3.new(0, 2.5, 0), Color3.fromRGB(230, 235, 245), 6, 0.8)
