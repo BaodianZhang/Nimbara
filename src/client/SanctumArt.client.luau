@@ -60,6 +60,59 @@ local function lantern(parent: Instance, cf: CFrame, t, galleryIndex: number?)
 	m.Parent = parent
 end
 
+local GLOW = { Cyan = Color3.fromRGB(120, 226, 255), Gold = Color3.fromRGB(255, 200, 120) }
+
+-- the set pieces' light: a moonbeam and its pool where the room has an oculus, warm lamps, a cool fill
+local function light(parent: Instance, at: Vector3, color: Color3, range: number, brightness: number, shadows: boolean?)
+	local p = Instance.new("Part")
+	p.Name = "Light"
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.Transparency = 1
+	p.Size = Vector3.one * 0.2
+	p.Position = at
+	local l = Instance.new("PointLight")
+	l.Color = color
+	l.Range = range
+	l.Brightness = brightness
+	l.Shadows = shadows == true
+	l.Parent = p
+	p.Parent = parent
+	return p
+end
+
+local function setLights(set: Model, st, anchors)
+	local cf = st.cf
+	if anchors.Oculus and anchors.Lantern then
+		-- the column of moonlight from the oculus to the basin: a soft glowing shaft and two lights
+		local top, bottom = cf * anchors.Oculus, cf * (anchors.Lantern - Vector3.new(0, 4, 0))
+		local beam = Instance.new("Part")
+		beam.Name = "Moonbeam"
+		beam.Anchored = true
+		beam.CanCollide = false
+		beam.CanQuery = false
+		beam.CanTouch = false
+		beam.CastShadow = false
+		beam.Shape = Enum.PartType.Cylinder
+		beam.Material = Enum.Material.Neon
+		beam.Color = Color3.fromRGB(170, 205, 255)
+		beam.Transparency = 0.86
+		local h = (top - bottom).Magnitude
+		beam.Size = Vector3.new(h, 5, 5)
+		beam.CFrame = CFrame.new((top + bottom) / 2) * CFrame.Angles(0, 0, math.pi / 2)
+		beam.Parent = set
+		light(set, bottom + Vector3.new(0, 2, 0), Color3.fromRGB(170, 215, 255), 26, 2.2, true)
+		light(set, (top + bottom) / 2 + Vector3.new(0, 6, 0), Color3.fromRGB(150, 185, 255), 30, 1.2)
+	end
+	for name, at in anchors do
+		if string.match(name, "^Lamp%d+$") then
+			light(set, cf * at, Color3.fromRGB(255, 196, 120), 12, 1.4)
+		end
+	end
+end
+
 local function build()
 	local folder = Instance.new("Folder")
 	folder.Name = "SanctumArt"
@@ -79,6 +132,30 @@ local function build()
 		if n % 40 == 0 then
 			task.wait() -- spread the work over frames
 		end
+	end
+	-- Blender set pieces: stone chunks (vertex colour), glow chunks drawn in Neon, lights at the anchors
+	for _, st in L.sets() do
+		local meshes = ReplicatedStorage.Nimbara.Meshes
+		local man = require(meshes:WaitForChild(st.manifest) :: ModuleScript) :: any
+		local set = Instance.new("Model")
+		set.Name = st.manifest
+		for _, name in man.stone do
+			local data = require(meshes:WaitForChild(name) :: ModuleScript)
+			local part = BM.build(data, st.cf, set, { static = true })
+			part.CastShadow = true
+			task.wait()
+		end
+		for colour, names in man.glow do
+			for _, name in names do
+				local data = require(meshes:WaitForChild(name) :: ModuleScript)
+				local part = BM.build(data, st.cf, set, { static = true, material = Enum.Material.Neon })
+				part.Color = GLOW[colour] or Color3.new(1, 1, 1)
+				part.CastShadow = false
+				task.wait()
+			end
+		end
+		setLights(set, st, man.anchors)
+		set.Parent = folder
 	end
 	folder.Parent = workspace
 	art = folder

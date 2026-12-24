@@ -73,9 +73,13 @@ function BM.collision(data, cf: CFrame, parent: Instance?): Folder
 	local folder = Instance.new("Folder")
 	folder.Name = data.name .. "Collision"
 	local i = 0
-	for cx, cy, cz, sx, sy, sz in
-		string.gmatch(data.boxes or "", "([%-%d%.]+),([%-%d%.]+),([%-%d%.]+),([%-%d%.]+),([%-%d%.]+),([%-%d%.]+)")
-	do
+	for row in string.gmatch(data.boxes or "", "[^;]+") do
+		-- cx,cy,cz,sx,sy,sz[,yaw degrees] (a turned box follows a curved wall)
+		local n = {}
+		for x in string.gmatch(row, "[%-%d%.]+") do
+			n[#n + 1] = tonumber(x)
+		end
+		local cx, cy, cz, sx, sy, sz, yaw = n[1], n[2], n[3], n[4], n[5], n[6], n[7] or 0
 		i += 1
 		local p = Instance.new("Part")
 		p.Name = "Box" .. i
@@ -85,8 +89,8 @@ function BM.collision(data, cf: CFrame, parent: Instance?): Folder
 		p.CanQuery = true
 		p.Transparency = 1
 		p.CastShadow = false
-		p.Size = Vector3.new(tonumber(sx) :: number, tonumber(sy) :: number, tonumber(sz) :: number)
-		p.CFrame = cf * CFrame.new(tonumber(cx) :: number, tonumber(cy) :: number, tonumber(cz) :: number)
+		p.Size = Vector3.new(sx, sy, sz)
+		p.CFrame = cf * CFrame.new(cx, cy, cz) * CFrame.Angles(0, math.rad(yaw), 0)
 		p.Parent = folder
 	end
 	folder.Parent = parent

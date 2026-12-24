@@ -84,3 +84,59 @@ molbv.github.io/blog/2025-07-08-boss-phases.html, gamedeveloper.com/design/enemy
 5. The Lotus Knight, then Nocturne.
 6. The Moonforge and the Moonveil Blade.
 7. The Eclipse Stag.
+
+## Redesign v2: anime, cinematic, architectural (user brief 2026-12-24, evening)
+
+"Make sure it has new monsters, not old monsters. Redesign the room, it just looks a bunch of rectangles and squares.
+Designed as an architect, glowing in the dark, cinematic, anime stylish, revise as much as you need, references
+players like, a different style."
+
+### What the references say (research 2026-12-24)
+- **Genshin's Enkanomiya** (the moon-and-sun sunken kingdom players rate among Genshin's best areas): pale stone
+  architecture in a black abyss, light itself is the puzzle (Whitenight/Evernight), glowing barriers and glyphs mark
+  what matters, and the map is vertical (bridges, chasms, platforms). Lesson: **pale shapes against deep dark, with
+  glow lines that lead the eye**.
+- **Anime environment lighting** (80.lv anime-scene analysis; Orbitals' anime rendering; Team Fortress 2's
+  readability paper): the anime look is mostly *colour design, exposure and bloom*; one strong key light and a rim,
+  not many lights; hard light edges are what people remember; silhouettes stay readable by value and hue contrast.
+  Emitters stay flat-coloured and the bloom sits around them.
+- **Roblox dungeon hits (Arise Crossover and similar)**: a chain of distinct rooms ending in a boss room, a clear
+  15-minute run. Lesson: every room must look different at a glance, so the run has a sense of travel.
+
+### Art direction
+- **Palette:** moon-white stone (226,228,240) with cool lavender shadow (150,156,196) and deep indigo (54,56,98);
+  thin gold trim (232,196,120); glow in two colours only: moon cyan (120,230,255) for paths and magic, warm
+  lantern gold (255,206,130) for safety. Black-blue void below and above.
+- **Cel stone:** big clean shapes, bevelled, colour banded in 2-3 flat steps (no gritty noise), a pale top light
+  band on every edge facing up (the anime "rim").
+- **Glow geometry:** inlaid rune channels in floors, edge strips on stairs, arch keystones and the moonbeams, built as
+  separate meshes drawn in Neon so Roblox's bloom does the anime halo.
+- **Sanctum lighting:** inside, the client switches to a sanctum grade: dark ambient, strong bloom, a saturation
+  lift, light fog in the abyss, so pale stone and glow lines carry the scene.
+- **Shapes, not boxes:** circles, octagons, pointed moon arches, domes with ribs, bridges over voids, stairs, tiers,
+  floating stone rings. Each room has one focal point the doors line up on.
+
+### Rooms v2 (same footprints and order; each its own Blender-built set piece)
+1. **Moonwell Rotunda**: a round hall of 12 slender pillars and moon arches under a ribbed dome; a column of
+   moonlight falls through the oculus onto the Moonlantern in a glowing basin; rune rings in the floor; a round moon
+   gate north.
+2. **Bridge of Lanterns** (Gallery): a long bridge across a black abyss with glowing mist far below; broken arcades
+   stand in the void on both sides; 8 stone lantern towers on side bays (the lanterns to light); Gloom monsters.
+3. **Tidewheel Cistern**: a round flooded amphitheatre, terraces stepping down to luminous water, three great tide
+   wheels, falls of light from the walls, lotus pads.
+4. **Hall of Mirrors**: an octagonal crystal hall, mirror statues on a star-patterned floor, beams of light.
+5. **Bloom Court**: a garden court under a great oculus, a glowing moon-blossom tree, petal paths.
+6. **Moonwell Heart**: a vast round arena on a pillar over the abyss, floating rings, a huge moon behind the boss.
+
+### New monsters (new models and animations, not recolours)
+- **Hollowmask** (Gallery): a floating porcelain fox mask with crescent eyes, a cloak of ink ribbons and two clawed
+  shadow hands. Hides in shadow (the light rule). Hand slashes, fox-fire bolts, blinks.
+- **Koi Wraith** (Cistern), **Mirror Sentinel** (Mirrors), **Lotus Knight** (mini-boss), **Nocturne** (moth boss).
+- Each is built in Blender with render-revise passes, exported to the game as separate jointed pieces, and animated
+  per kind in MobFx.
+
+Sources: genshin-impact.fandom.com/wiki/Enkanomiya, primagames.com/gaming/genshin-impact-whitenight-evernight-puzzles,
+inverse.com/gaming/genshin-impact-chasm, 80.lv/articles/anime-art-analysis-how-to-create-vibrant-scenes-in-unreal-engine-5,
+unrealengine.com/tech-blog/stepping-inside-a-retro-anime-inspired-game-a-look-into-the-rendering-of-orbitals,
+cs.princeton.edu/courses/archive/fall07/cos597B/papers/mitchell-team-fortress.pdf,
+sportskeeda.com/roblox-news/arise-crossover-dungeons-locations-spawn-details.

@@ -291,6 +291,67 @@ Remotes:WaitForChild("Combat").OnClientEvent:Connect(function(kind, pos, model, 
 end)
 
 ---------------------------------------------------------------------------------------------------
+-- the sanctum grade: below, the scene is lit by its own glow. A dark blue ambient, strong bloom round every Neon
+-- line (the anime halo), a saturation lift, a thin haze. Moonveil's sky loop rewrites Lighting from the server
+-- every half second, so this is reapplied each frame while inside, and the sky's own look is written back on leaving.
+local Lighting = game:GetService("Lighting")
+local inSanctum = false
+local function fx(class: string, name: string): any
+	local e = Lighting:FindFirstChild(name)
+	if not (e and e:IsA(class)) then
+		e = Lighting:FindFirstChildOfClass(class)
+	end
+	if not e then
+		e = Instance.new(class)
+		e.Name = name
+		e.Parent = Lighting
+	end
+	return e
+end
+local function grade()
+	Lighting.Ambient = Color3.fromRGB(46, 52, 92)
+	Lighting.OutdoorAmbient = Color3.fromRGB(40, 46, 84)
+	Lighting.Brightness = 0.6
+	Lighting.ClockTime = 0
+	Lighting.EnvironmentDiffuseScale = 0.25
+	Lighting.EnvironmentSpecularScale = 0.4
+	Lighting.ExposureCompensation = 0.25
+	Lighting.ColorShift_Top = Color3.fromRGB(150, 180, 255)
+	Lighting.ColorShift_Bottom = Color3.fromRGB(20, 24, 60)
+	local bloom = fx("BloomEffect", "MoonveilSkyBloomEffect")
+	bloom.Intensity, bloom.Size, bloom.Threshold = 1.25, 34, 0.86
+	local cc = fx("ColorCorrectionEffect", "NimbaraGrade")
+	cc.Brightness, cc.Contrast, cc.Saturation, cc.TintColor = 0.02, 0.16, 0.2, Color3.fromRGB(228, 234, 255)
+	local atm = Lighting:FindFirstChildOfClass("Atmosphere")
+	if atm then
+		atm.Density, atm.Offset, atm.Color, atm.Decay, atm.Glare, atm.Haze = 0.3, 0, Color3.fromRGB(42, 52, 96), Color3.fromRGB(20, 22, 50), 0, 1.2
+	end
+	local rays = Lighting:FindFirstChildOfClass("SunRaysEffect")
+	if rays then
+		rays.Intensity = 0
+	end
+	local dof = Lighting:FindFirstChildOfClass("DepthOfFieldEffect")
+	if dof then
+		dof.FarIntensity, dof.FocusDistance, dof.InFocusRadius, dof.NearIntensity = 0.18, 50, 70, 0
+	end
+end
+RunService.RenderStepped:Connect(function()
+	local char = player.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local now = root ~= nil and L.inside(root.Position, 20)
+	if now then
+		grade()
+	elseif inSanctum then
+		-- back up on the island: hand Lighting back to Moonveil's sky
+		local ok, Sky = pcall(require, ReplicatedStorage.Nimbara:FindFirstChild("MoonveilSky"))
+		if ok and Sky and workspace:GetAttribute("MoonveilSky") then
+			Sky.write(Sky.phase(workspace:GetServerTimeNow()))
+		end
+	end
+	inSanctum = now
+end)
+
+---------------------------------------------------------------------------------------------------
 task.spawn(function()
 	while true do
 		refresh()

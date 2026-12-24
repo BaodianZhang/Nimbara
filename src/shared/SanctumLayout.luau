@@ -18,7 +18,7 @@ L.REACH = 760 -- clients build the art within this distance of the middle
 -- rooms from south (the well) to north (the heart): tiles wide, tiles deep; `oculus` opens the ceiling to the
 -- moon (studs across); corridors of `gap` tiles join each room to the next
 L.ROOMS = {
-	{ id = "Landing", w = 3, d = 3, oculus = 16, lanterns = 4 },
+	{ id = "Landing", w = 3, d = 3, oculus = 16, lanterns = 4, set = "SetRotunda" },
 	{ id = "Gallery", w = 3, d = 7, lanterns = 8, dark = true },
 	{ id = "Cistern", w = 5, d = 5, lanterns = 8 },
 	{ id = "Mirrors", w = 5, d = 5, lanterns = 4 },
@@ -26,6 +26,9 @@ L.ROOMS = {
 	{ id = "Heart", w = 7, d = 7, oculus = 64, lanterns = 8 },
 }
 L.GAP = 2
+-- Rooms with `set` are whole Blender set pieces (tools/blender/room_*.py, "Redesign v2" in DUNGEON.md): one manifest
+-- module in Meshes names the stone and glow chunks, the collision boxes and the anchors, all in the room's own
+-- frame (origin at the room's south edge, centred, on the floor). The tile kit skips those rooms.
 
 -- room and corridor rectangles in world studs: { id, x0, x1, z0, z1, kind = "room"|"hall", def }
 local rects = {}
@@ -105,6 +108,9 @@ function L.pieces(): { any }
 		table.insert(out, { mesh = mesh, cf = cf, room = room })
 	end
 	for _, r in rects do
+		if r.def and r.def.set then
+			continue -- a Blender set piece dresses this room
+		end
 		-- floor: one flagstone tile per cell, turned a random quarter so the joints don't repeat
 		for x = r.x0, r.x1 - T, T do
 			for z = r.z0, r.z1 - T, T do
@@ -186,6 +192,9 @@ function L.ceilings(): { { cf: CFrame, size: Vector3 } }
 	local out = {}
 	local y = L.WALL_H + L.CEIL_T / 2
 	for _, r in rects do
+		if r.def and r.def.set then
+			continue -- the set piece has its own dome
+		end
 		local x0, x1, z0, z1 = r.x0 - 1, r.x1 + 1, r.z0 - 1, r.z1 + 1
 		local o = r.def and r.def.oculus
 		local function slab(a0: number, a1: number, b0: number, b1: number)
@@ -207,6 +216,32 @@ function L.ceilings(): { { cf: CFrame, size: Vector3 } }
 		end
 	end
 	return out
+end
+
+-- the set pieces: { room, manifest (module name), cf (the room frame) }
+function L.sets(): { { room: string, manifest: string, cf: CFrame } }
+	local out = {}
+	for _, r in rects do
+		if r.def and r.def.set then
+			table.insert(out, { room = r.id, manifest = r.def.set, cf = CFrame.new(L.at(0, 0, r.z0)) })
+		end
+	end
+	return out
+end
+
+-- a set piece's named point in world space (or nil when the room is still tile kit)
+function L.anchor(room: string, name: string): Vector3?
+	local r = L.room(room)
+	if not (r and r.def and r.def.set) then
+		return nil
+	end
+	local meshes = script.Parent:FindFirstChild("Meshes")
+	local m = meshes and meshes:FindFirstChild(r.def.set)
+	if not m then
+		return nil
+	end
+	local a = (require(m :: ModuleScript) :: any).anchors[name]
+	return if a then L.at(0, 0, r.z0) + a else nil
 end
 
 function L.inside(pos: Vector3, pad: number?): boolean

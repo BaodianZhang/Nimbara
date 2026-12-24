@@ -56,6 +56,15 @@ local function build()
 		s.Parent = solid
 		table.insert(floors, s)
 	end
+	-- Blender set pieces (whole rooms): their own collision boxes, which monsters may also stand on
+	for _, st in L.sets() do
+		local man = require(meshes:FindFirstChild(st.manifest) :: ModuleScript) :: any
+		local f = BM.collision({ name = st.manifest, boxes = man.boxes }, st.cf, solid)
+		f:SetAttribute("Room", st.room)
+		for _, b in f:GetChildren() do
+			table.insert(floors, b)
+		end
+	end
 	-- ceilings: dark stone, solid, with the moon openings left clear
 	for i, c in L.ceilings() do
 		local s = Instance.new("Part")
@@ -75,6 +84,10 @@ end
 -- where a player lands at the start of a run (and where the exit stone sends nobody: that is the island)
 function Sanctum.landing(): CFrame
 	local r = L.room("Landing")
+	local spawn = L.anchor("Landing", "Spawn")
+	if spawn then
+		return CFrame.new(spawn + Vector3.new(0, 4, 0)) * CFrame.Angles(0, math.pi, 0)
+	end
 	return CFrame.new(L.at(0, 4, (r.z0 + r.z1) / 2 - 6)) * CFrame.Angles(0, math.pi, 0)
 end
 

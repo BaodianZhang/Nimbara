@@ -222,6 +222,11 @@ local function closeSeals()
 	end
 end
 
+-- where the Moonlantern waits: in the moonbeam over the Rotunda's basin (set piece), or on the old pedestal
+local function lanternHome(): Vector3
+	return L.anchor("Landing", "Lantern") or (pedestal:GetPivot().Position + Vector3.new(0, 4.9, 0))
+end
+
 local function buildPedestal()
 	local m = Instance.new("Model")
 	m.Name = "LanternPedestal"
@@ -366,7 +371,7 @@ end
 
 -- the five spirit butterflies, tucked off the main path
 local BUTTERFLY_SPOTS = {
-	{ "Landing", Vector3.new(-21, 2.2, 45) }, -- in the shadow of the north-west pillar
+	{ "Landing", Vector3.new(-20.6, 1.8, 30) }, -- behind the arcade, under a lancet window
 	{ "Gallery", Vector3.new(20.5, 1.6, 186) }, -- the darkest corner of the gallery
 	{ "Cistern", Vector3.new(-37, 1.6, 228) },
 	{ "Mirrors", Vector3.new(37, 1.6, 412) },
@@ -404,7 +409,7 @@ end
 local function buildExit()
 	local m = Instance.new("Model")
 	m.Name = "ExitStone"
-	local at = L.at(-13, 0, 8)
+	local at = L.at(-9, 0, 10)
 	part(m, "Base", Vector3.new(3.2, 0.6, 3.2), CFrame.new(at + Vector3.new(0, 0.3, 0)), STONE_DARK)
 	local stone = part(m, "Stone", Vector3.new(2.2, 4.6, 1.2), CFrame.new(at + Vector3.new(0, 2.9, 0)) * CFrame.Angles(0, math.rad(20), math.rad(3)), STONE)
 	local rune = part(m, "Rune", Vector3.new(0.9, 0.9, 0.08), stone.CFrame * CFrame.new(0, 0.8, -0.62), MOON, Enum.Material.Neon)
@@ -573,7 +578,8 @@ local function checkpoint(): CFrame
 	local id = state and state.reached or "Landing"
 	local r = L.room(id)
 	if id == "Landing" then
-		return CFrame.new(L.at(0, 4, 20)) * CFrame.Angles(0, math.pi, 0)
+		local spawn = L.anchor("Landing", "Spawn")
+		return CFrame.new((spawn or L.at(0, 0, 20)) + Vector3.new(0, 4, 0)) * CFrame.Angles(0, math.pi, 0)
 	end
 	return CFrame.new(L.at(0, 4, r.z0 + 7)) * CFrame.Angles(0, math.pi, 0)
 end
@@ -716,7 +722,7 @@ local function resetProps()
 		b.Parent = props
 	end
 	if lantern then
-		lanternRest(pedestal:GetPivot().Position + Vector3.new(0, 4.9, 0))
+		lanternRest(lanternHome())
 		lantern:SetAttribute("Radius", Run.LIGHT)
 		local l = lantern.PrimaryPart:FindFirstChildOfClass("PointLight")
 		if l then
@@ -741,7 +747,7 @@ function Run.leave(pl: Player, quiet: boolean?)
 	pl:SetAttribute("SanctumRun", nil)
 	if state.holder == pl and lantern then
 		local r = rootOf(pl)
-		lanternRest(if r then r.Position + Vector3.new(0, 1, 0) else pedestal:GetPivot().Position + Vector3.new(0, 4.9, 0))
+		lanternRest(if r then r.Position + Vector3.new(0, 1, 0) else lanternHome())
 	end
 	if pl.Parent and not quiet then
 		task.spawn(travel, pl, wellExit())
@@ -797,7 +803,7 @@ local function watchDeath(pl: Player, char: Model)
 		sanctum:SetAttribute("RunDeaths", state.deaths)
 		if state.holder == pl and lantern then
 			local r = char:FindFirstChild("HumanoidRootPart") :: BasePart?
-			local at = if r then Vector3.new(r.Position.X, L.ORIGIN.Y + 4, r.Position.Z) else pedestal:GetPivot().Position + Vector3.new(0, 4.9, 0)
+			local at = if r then Vector3.new(r.Position.X, L.ORIGIN.Y + 4, r.Position.Z) else lanternHome()
 			lanternRest(at)
 			Run.say("The Moonlantern falls where its holder fell. Someone take it up!")
 		end
@@ -838,7 +844,7 @@ local function start(party: { Player })
 	sanctum:SetAttribute("RunActive", true)
 	sanctum:SetAttribute("RunStart", state.started)
 	sanctum:SetAttribute("RunRoom", NAMES.Landing)
-	sanctum:SetAttribute("RunGoal", "Take the Moonlantern from its pedestal.")
+	sanctum:SetAttribute("RunGoal", "Take the Moonlantern from the moonbeam.")
 	sanctum:SetAttribute("RunButterflies", 0)
 	sanctum:SetAttribute("RunDeaths", 0)
 	well:SetAttribute("BusyUntil", state.started + Run.LIMIT)
@@ -918,8 +924,17 @@ function Run.init(hosted: boolean)
 		end
 	end
 	pedestal = buildPedestal()
+	if L.anchor("Landing", "Lantern") then
+		-- the Rotunda's glowing basin is the pedestal now
+		for _, d in pedestal:GetChildren() do
+			if d:IsA("BasePart") then
+				d.Transparency = 1
+				d.CanCollide = false
+			end
+		end
+	end
 	lantern = buildLantern()
-	lanternRest(pedestal:GetPivot().Position + Vector3.new(0, 4.9, 0))
+	lanternRest(lanternHome())
 	buildSconces()
 	buildButterflies()
 	local exit = buildExit()
