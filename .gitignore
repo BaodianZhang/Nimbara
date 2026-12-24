@@ -1,3 +1,4 @@
 .claude/settings.local.json
 *.rbxl.lock
 *.rbxlx.lock
+tools/meshlab/out/
