@@ -201,6 +201,203 @@ function Recipes.koi(seed: number?, variety: string?, detail: string?)
 	}
 end
 
+---------------------------------------------------------------------------------------------- crystals
+-- A crystal cluster growing from a lump of cave rock. Every crystal is a faceted hexagonal prism (sides
+-- jittered so no two match) with a pyramidal tip set a little off-axis, coloured from a deep base through
+-- a clear middle to a pale, almost white tip; each facet catches the light a little differently. The rock
+-- is a lumpy lathe with moss on its crown and flecks of glowing lichen. Units are studs; `size` is the
+-- height of the tallest crystal. Base at y = 0, up = +Y.
+-- palette = { deep = Color3, mid = Color3, tip = Color3 } (see Recipes.CRYSTAL)
+Recipes.CRYSTAL = {
+	moon = { deep = C(34, 44, 132), mid = C(92, 138, 238), tip = C(222, 236, 255), glow = C(150, 182, 255) },
+	violet = { deep = C(62, 30, 118), mid = C(156, 104, 236), tip = C(240, 226, 255), glow = C(196, 160, 255) },
+	jade = { deep = C(12, 84, 86), mid = C(70, 198, 176), tip = C(220, 255, 244), glow = C(130, 236, 214) },
+	rose = { deep = C(120, 30, 84), mid = C(238, 120, 170), tip = C(255, 232, 242), glow = C(255, 170, 206) },
+	amber = { deep = C(120, 64, 14), mid = C(240, 170, 70), tip = C(255, 244, 210), glow = C(255, 206, 130) },
+}
+
+local function prism(b, rng: Random, base: Vector3, dir: Vector3, len: number, rad: number, pal, sides: number?)
+	dir = dir.Unit
+	local side = if math.abs(dir.Y) < 0.95 then dir:Cross(Vector3.yAxis).Unit else Vector3.xAxis
+	local up2 = side:Cross(dir).Unit
+	local n = sides or 6
+	local rot = rng:NextNumber(0, math.pi * 2)
+	local shoulder = len * rng:NextNumber(0.66, 0.8)
+	local tip = base + dir * len + (side * rng:NextNumber(-0.18, 0.18) + up2 * rng:NextNumber(-0.18, 0.18)) * rad
+	local r0, r1 = {}, {}
+	for k = 0, n - 1 do
+		local t = rot + k / n * math.pi * 2 + rng:NextNumber(-0.12, 0.12)
+		local off = (side * math.cos(t) + up2 * math.sin(t)) * rad * rng:NextNumber(0.84, 1.12)
+		-- the foot is sunk into the rock and a touch narrower, the body tapers very slightly to the shoulder
+		r0[k] = base - dir * rad * 0.8 + off * 0.92
+		r1[k] = base + dir * shoulder + off * rng:NextNumber(0.84, 0.95)
+	end
+	local inside = base + dir * shoulder * 0.5
+	local function col(p: Vector3)
+		local h = math.clamp((p - base):Dot(dir) / len, 0, 1)
+		-- deep colour held low, the clear middle, then a quick fade to the pale tip
+		if h < 0.62 then
+			return mix(pal.deep, pal.mid, smooth(0, 0.62, h)), 1
+		end
+		return mix(pal.mid, pal.tip, smooth(0.62, 1, h)), 1
+	end
+	for k = 0, n - 1 do
+		local k2 = (k + 1) % n
+		local lift = rng:NextNumber(0, 0.1)
+		b:flatQuad(r0[k], r0[k2], r1[k2], r1[k], inside, col, lift)
+		b:flatTri(r1[k], r1[k2], tip, inside, col, lift + 0.08)
+	end
+end
+
+function Recipes.crystalCluster(seed: number?, palette: string?, size: number?, count: number?)
+	local rng = Random.new(seed or 1)
+	local pal = Recipes.CRYSTAL[palette or "moon"] or Recipes.CRYSTAL.moon
+	local S = size or 5
+	local R = S * 0.42
+	local b = Forge.new()
+	-- rock: a lumpy, low dome sunk a little into the floor
+	b:setGroup("rock")
+	local nz = rng:NextNumber(0, 100)
+	local stone, stoneDark = C(84, 88, 104), C(52, 54, 66)
+	local moss, lichen = C(76, 108, 84), pal.glow
+	b:lathe({ { R * 0.86, -0.5 }, { R * 1.04, -0.1 }, { R * 1.0, R * 0.12 }, { R * 0.9, R * 0.26 }, { R * 0.74, R * 0.4 }, { R * 0.56, R * 0.5 }, { R * 0.32, R * 0.6 }, { R * 0.12, R * 0.66 }, { 0.01, R * 0.67 } }, 22,
+		function(u, t, p)
+			local n = math.noise(p.X * 0.9 + nz, p.Y * 0.9, p.Z * 0.9)
+			local c = mix(stoneDark, stone, smooth(0, 0.5, u) * (0.75 + 0.25 * n))
+			if u > 0.45 and math.noise(p.X * 1.4, p.Z * 1.4, nz) > -0.05 then
+				c = mix(c, moss, 0.75)
+			end
+			if u > 0.3 and math.noise(p.X * 3.1, p.Y * 3.1 + nz, p.Z * 3.1) > 0.42 then
+				c = mix(c, lichen, 0.55)
+			end
+			return c, 1
+		end, nil, function(t, u)
+			-- broken, knuckled rock: two noise scales round the rim and a lumpier crown
+			return 1 + 0.24 * math.noise(math.cos(t) * 1.3 + nz, math.sin(t) * 1.3, u * 2.4)
+				+ 0.12 * math.noise(math.cos(t) * 3.7, math.sin(t) * 3.7 + nz, u * 5) + 0.06 * math.sin(t * 3 + nz)
+		end)
+	-- crystals
+	b:setGroup("crystal")
+	local lean = Vector3.new(rng:NextNumber(-0.25, 0.25), 1, rng:NextNumber(-0.25, 0.25))
+	prism(b, rng, Vector3.new(0, R * 0.4, 0), lean, S, S * 0.15, pal)
+	-- a twin leaning off the main crystal gives the cluster its silhouette
+	local ta = rng:NextNumber(0, math.pi * 2)
+	prism(b, rng, Vector3.new(math.cos(ta) * R * 0.22, R * 0.38, math.sin(ta) * R * 0.22), lean + Vector3.new(math.cos(ta) * 0.45, 0, math.sin(ta) * 0.45), S * 0.74, S * 0.12, pal)
+	local n = count or 6
+	local a0 = rng:NextNumber(0, math.pi * 2)
+	for i = 1, n - 1 do
+		local a = a0 + i / (n - 1) * math.pi * 2 + rng:NextNumber(-0.35, 0.35)
+		local rr = R * rng:NextNumber(0.35, 0.7)
+		local foot = Vector3.new(math.cos(a) * rr, R * 0.3 * (1 - rr / R) + R * 0.12, math.sin(a) * rr)
+		local out = Vector3.new(math.cos(a), rng:NextNumber(1.1, 2.2), math.sin(a))
+		local len = S * rng:NextNumber(0.34, 0.72)
+		prism(b, rng, foot, out, len, len * rng:NextNumber(0.15, 0.2), pal)
+	end
+	-- small shards along the rim
+	for _ = 1, 4 do
+		local a = rng:NextNumber(0, math.pi * 2)
+		local foot = Vector3.new(math.cos(a) * R * 0.8, R * 0.12, math.sin(a) * R * 0.8)
+		local out = Vector3.new(math.cos(a), rng:NextNumber(1.0, 1.8), math.sin(a))
+		local len = S * rng:NextNumber(0.12, 0.22)
+		prism(b, rng, foot, out, len, len * 0.22, pal, 5)
+	end
+	return {
+		builder = b,
+		parts = {
+			{ "rock", { material = Enum.Material.SmoothPlastic } },
+			{ "crystal", { material = Enum.Material.Glass, transparency = 0.18, shadow = false } },
+		},
+		info = { size = S, glow = pal.glow },
+	}
+end
+
+------------------------------------------------------------------------------------------- lotus altar
+-- A carved moonstone pedestal: a round, stepped plinth with a soft chamfer, a beaded stem, and a bowl of
+-- stone lotus petals (two offset rows, each petal cupped and tipped up) holding a pearl. The pearl is its
+-- own group so it can rise and glow. Height about `size` studs. Base at y = 0.
+function Recipes.lotusAltar(size: number?)
+	local S = (size or 4.2) / 4.2
+	local b = Forge.new()
+	local stone, shade, moss = C(206, 204, 214), C(150, 150, 166), C(92, 124, 96)
+	local function stoneCol(u, t, p)
+		-- darker in the hollows of the profile (u marks where on the profile we are), moss creeping at the foot
+		local n = math.noise(p.X * 1.3, p.Y * 1.3, p.Z * 1.3)
+		local c = mix(shade, stone, 0.6 + 0.4 * n)
+		-- moss creeps up from the ground in an uneven line, never in stripes
+		if p.Y < 0.06 + 0.22 * (0.5 + 0.5 * math.noise(p.X * 0.9, p.Z * 0.9, 7)) then
+			c = mix(c, moss, 0.7)
+		end
+		return c, 1
+	end
+	b:setGroup("stone")
+	-- plinth: two soft steps
+	b:lathe({ { 2.3, -0.3 }, { 2.3, 0.18 }, { 2.22, 0.3 }, { 2.0, 0.34 }, { 1.95, 0.5 }, { 1.86, 0.6 }, { 1.5, 0.64 }, { 1.44, 0.78 }, { 1.3, 0.86 }, { 0.01, 0.87 } }, 36,
+		stoneCol)
+	-- beaded stem
+	b:lathe({ { 0.82, 0.82 }, { 0.7, 1.0 }, { 0.6, 1.25 }, { 0.72, 1.38 }, { 0.6, 1.52 }, { 0.52, 1.9 }, { 0.5, 2.2 }, { 0.64, 2.32 }, { 0.5, 2.44 }, { 0.62, 2.6 }, { 1.0, 2.78 }, { 0.01, 2.8 } }, 28, stoneCol)
+	-- bowl floor
+	b:lathe({ { 0.01, 2.74 }, { 0.9, 2.76 }, { 1.2, 2.9 } }, 28, stoneCol)
+	-- petals: a cupped, pointed sheet rising from the bowl rim
+	-- petals: carved, so they have thickness: a lens-shaped section lofted along a spine that leaves the
+	-- bowl rim, sweeps out and up, and lifts at the tip. Narrow where it joins, broad in the middle, pointed.
+	local function petal(angle: number, wid: number, rise: number, out: number, row: number)
+		local cf = CFrame.new(0, 2.7 + row * 0.08, 0) * CFrame.Angles(0, angle, 0)
+		local function spine(u: number): Vector3
+			return Vector3.new(0, rise * u ^ 1.5 + 0.1 * u + 0.16 * smooth(0.7, 1, u) * u, 0.72 + out * u + 0.06 * u * u)
+		end
+		local rings = {}
+		for i = 0, 10 do
+			local u = i / 10
+			local d = (spine(math.min(1, u + 0.02)) - spine(math.max(0, u - 0.02))).Unit
+			rings[#rings + 1] = {
+				c = cf * spine(u),
+				w = math.max(0.015, wid * math.sin(math.pi * math.min(1, u ^ 0.85 * 0.97 + 0.03)) ^ 0.65),
+				h = 0.1 * (1 - u * 0.65) + 0.015,
+				up = cf:VectorToWorldSpace(Vector3.new(0, d.Z, -d.Y)),
+				u = u,
+			}
+		end
+		b:loft(rings, 10, function(u, t, p)
+			local edge = math.abs(math.cos(t))
+			local c = mix(stone, shade, 0.2 + 0.3 * (1 - u) + 0.25 * edge ^ 3)
+			c = mix(c, C(234, 226, 238), smooth(0.65, 1, u) * 0.55) -- pale, almost pearl tips
+			return c, 1
+		end)
+	end
+	for i = 0, 7 do
+		petal(i / 8 * math.pi * 2, 0.48, 0.75, 0.75, 0)
+	end
+	for i = 0, 7 do
+		petal((i + 0.5) / 8 * math.pi * 2, 0.42, 1.05, 0.45, 1)
+	end
+	-- pearl
+	b:setGroup("pearl")
+	local prof = {}
+	for i = 0, 12 do
+		local a = -math.pi / 2 + i / 12 * math.pi
+		prof[#prof + 1] = { math.max(0.01, math.cos(a) * 0.55), 3.42 + math.sin(a) * 0.55 }
+	end
+	b:lathe(prof, 24, function(u, t, p)
+		local n = math.noise(p.X * 2.2, p.Y * 2.2, p.Z * 2.2)
+		local c = mix(C(214, 222, 246), C(248, 246, 252), u)
+		c = mix(c, C(246, 214, 232), math.max(0, n) * 0.6) -- rosy sheen
+		return c, 1
+	end)
+	if S ~= 1 then
+		for i, p in b.P do
+			b.P[i] = p * S
+		end
+	end
+	return {
+		builder = b,
+		parts = {
+			{ "stone", { material = Enum.Material.SmoothPlastic } },
+			{ "pearl", { material = Enum.Material.SmoothPlastic, shadow = false } },
+		},
+		info = { height = 4 * S, pearlY = 3.42 * S },
+	}
+end
+
 -- swim pose: sideways S-wave, small at the head, growing to the tail (carangiform), plus a slight yaw
 -- of the whole body against the wave so the head doesn't wag. Returns the offset for a vertex.
 function Recipes.koiWave(rest: Vector3, u: number, t: number, amp: number, freq: number): Vector3

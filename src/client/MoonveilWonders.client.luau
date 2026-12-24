@@ -214,7 +214,250 @@ for _, name in { "MoonveilNew" } do
 	end
 end
 
+----------------------------------------------------------------------------------- moonlit hollow
+-- crystals and the lotus altar are MeshForge meshes made on this client (ForgeDress); the crystal song
+-- only needs light, sparkle and a chime per note. Notes are a pentatonic run (C D E G A), so any order
+-- sounds sweet and a wrong note never sounds harsh.
+local Dress = require(script.Parent:WaitForChild("ForgeDress"))
+Dress.start()
+local Sfx = require(script.Parent:WaitForChild("Sfx"))
+local NOTE_PITCH = { 1, 1.122, 1.26, 1.498, 1.682 }
+
+local function sparkle(at: BasePart | Attachment, colour: Color3, n: number, speed: number)
+	local holder = at
+	local e = Instance.new("ParticleEmitter")
+	e.Texture = SPARK
+	e.Color = ColorSequence.new(colour, Color3.new(1, 1, 1))
+	e.LightEmission = 1
+	e.LightInfluence = 0
+	e.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.2, 0.3), NumberSequenceKeypoint.new(1, 0) })
+	e.Speed = NumberRange.new(speed * 0.5, speed)
+	e.SpreadAngle = Vector2.new(50, 50)
+	e.Acceleration = Vector3.new(0, 1.5, 0)
+	e.Drag = 1.2
+	e.Lifetime = NumberRange.new(0.9, 1.6)
+	e.Rate = 0
+	e.Parent = holder
+	e:Emit(n)
+	task.delay(2, function()
+		e:Destroy()
+	end)
+end
+
+local function crystalPulse(m: BasePart, k: number)
+	local glow = m:FindFirstChild("Glow")
+	local colour = Color3.fromRGB(170, 200, 255)
+	if glow and glow:IsA("PointLight") then
+		colour = glow.Color
+		local base = glow:GetAttribute("Base") or glow.Brightness
+		local baseRange = glow:GetAttribute("BaseRange") or glow.Range
+		glow:SetAttribute("Base", base)
+		glow:SetAttribute("BaseRange", baseRange)
+		glow.Brightness = base + 2.4 * k
+		glow.Range = baseRange + 5 * k
+		TweenService:Create(glow, TweenInfo.new(1.2, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), { Brightness = base, Range = baseRange }):Play()
+	end
+	local parts = Dress.parts(m)
+	local cr = parts and parts.crystal
+	if cr then
+		cr.Transparency = 0
+		TweenService:Create(cr, TweenInfo.new(1.1, Enum.EasingStyle.Sine), { Transparency = 0.18 }):Play()
+	end
+	sparkle(m, colour, math.floor(8 * k + 2), 3)
+end
+
+local function strike(m: BasePart, note: number, k: number?)
+	crystalPulse(m, k or 1)
+	Sfx.play("chime", m, 0.9, NOTE_PITCH[note] or 1)
+end
+
+local function falter(m: BasePart)
+	local glow = m:FindFirstChild("Glow")
+	if glow and glow:IsA("PointLight") then
+		local base = glow:GetAttribute("Base") or glow.Brightness
+		glow:SetAttribute("Base", base)
+		glow.Brightness = 0.08
+		TweenService:Create(glow, TweenInfo.new(1.6, Enum.EasingStyle.Sine, Enum.EasingDirection.In), { Brightness = base }):Play()
+	end
+	Sfx.play("chime", m, 0.45, 0.62)
+end
+
+local pearlBusy = false
+local function pearlOpen(altar: BasePart)
+	local parts = Dress.parts(altar)
+	local pearl = parts and parts.pearl
+	local light = altar:FindFirstChild("PearlLight")
+	local att = altar:FindFirstChild("Pearl")
+	if pearlBusy then
+		return
+	end
+	pearlBusy = true
+	-- the four crystals answer in a rising run, then the pearl lifts and glows
+	local singing = altar.Parent and altar.Parent:FindFirstChild("Singing")
+	if singing then
+		for i = 1, 4 do
+			local c = singing:FindFirstChild("Crystal" .. i)
+			if c then
+				task.delay(i * 0.16, strike, c, i, 0.7)
+			end
+		end
+	end
+	task.delay(0.9, function()
+		Sfx.play("gliss", altar, 0.9)
+		if light then
+			TweenService:Create(light, TweenInfo.new(2.2, Enum.EasingStyle.Sine), { Brightness = 1.8 }):Play()
+		end
+		if pearl then
+			local rest = pearl.CFrame
+			TweenService:Create(pearl, TweenInfo.new(2.6, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), { CFrame = rest + Vector3.new(0, 1.3, 0) }):Play()
+			task.delay(12, function()
+				if pearl.Parent then
+					TweenService:Create(pearl, TweenInfo.new(3, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), { CFrame = rest }):Play()
+				end
+			end)
+		end
+		if att then
+			sparkle(att, Color3.fromRGB(236, 226, 255), 40, 5)
+		end
+		task.delay(12, function()
+			if light then
+				TweenService:Create(light, TweenInfo.new(3, Enum.EasingStyle.Sine), { Brightness = 0 }):Play()
+			end
+			task.wait(3)
+			pearlBusy = false
+		end)
+	end)
+end
+
+-- area cards: walking into a Zone part with an AreaName shows its name softly in the middle of the
+-- screen (once a minute at most), so a hidden place feels found
+local Players = game:GetService("Players")
+local areaZones: { BasePart } = {}
+local function watchZone(d: Instance)
+	if d:IsA("BasePart") and d:GetAttribute("AreaName") then
+		table.insert(areaZones, d)
+	end
+end
+for _, d in workspace:GetDescendants() do
+	watchZone(d)
+end
+workspace.DescendantAdded:Connect(watchZone)
+local shownAt: { [BasePart]: number } = {}
+local insideZone: BasePart? = nil
+local function areaCard(name: string, sub: string?)
+	local pg = Players.LocalPlayer:FindFirstChildOfClass("PlayerGui")
+	if not pg then
+		return
+	end
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "AreaCard"
+	gui.IgnoreGuiInset = true
+	gui.ResetOnSpawn = false
+	gui.DisplayOrder = 5
+	local title = Instance.new("TextLabel")
+	title.BackgroundTransparency = 1
+	title.AnchorPoint = Vector2.new(0.5, 0.5)
+	title.Position = UDim2.fromScale(0.5, 0.3)
+	title.Size = UDim2.fromScale(0.6, 0.07)
+	title.Font = Enum.Font.Garamond
+	title.Text = name
+	title.TextScaled = true
+	title.TextColor3 = Color3.fromRGB(244, 240, 255)
+	title.TextStrokeColor3 = Color3.fromRGB(30, 34, 60)
+	title.TextStrokeTransparency = 0.75
+	title.TextTransparency = 1
+	title.Parent = gui
+	local line = Instance.new("Frame")
+	line.AnchorPoint = Vector2.new(0.5, 0.5)
+	line.Position = UDim2.fromScale(0.5, 0.345)
+	line.Size = UDim2.new(0, 0, 0, 1)
+	line.BorderSizePixel = 0
+	line.BackgroundColor3 = Color3.fromRGB(220, 214, 255)
+	line.BackgroundTransparency = 0.3
+	line.Parent = gui
+	local grad = Instance.new("UIGradient")
+	grad.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0), NumberSequenceKeypoint.new(1, 1) })
+	grad.Parent = line
+	local subL = title:Clone()
+	subL.Position = UDim2.fromScale(0.5, 0.37)
+	subL.Size = UDim2.fromScale(0.5, 0.032)
+	subL.Font = Enum.Font.Garamond
+	subL.Text = sub or ""
+	subL.TextColor3 = Color3.fromRGB(206, 210, 236)
+	subL.Parent = gui
+	gui.Parent = pg
+	local inInfo = TweenInfo.new(1.4, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
+	TweenService:Create(title, inInfo, { TextTransparency = 0, TextStrokeTransparency = 0.6 }):Play()
+	TweenService:Create(line, TweenInfo.new(1.8, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), { Size = UDim2.new(0.28, 0, 0, 1) }):Play()
+	task.delay(0.5, function()
+		TweenService:Create(subL, inInfo, { TextTransparency = 0.1, TextStrokeTransparency = 0.8 }):Play()
+	end)
+	task.delay(4.6, function()
+		local out = TweenInfo.new(1.6, Enum.EasingStyle.Sine, Enum.EasingDirection.In)
+		TweenService:Create(title, out, { TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
+		TweenService:Create(subL, out, { TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
+		TweenService:Create(line, out, { BackgroundTransparency = 1 }):Play()
+		task.wait(1.7)
+		gui:Destroy()
+	end)
+end
+task.spawn(function()
+	while true do
+		task.wait(0.3)
+		local ch = Players.LocalPlayer.Character
+		local root = ch and ch:FindFirstChild("HumanoidRootPart")
+		if root then
+			local now = os.clock()
+			local found = nil
+			for i = #areaZones, 1, -1 do
+				local z = areaZones[i]
+				if not z.Parent then
+					table.remove(areaZones, i)
+				else
+					local lp = z.CFrame:PointToObjectSpace(root.Position)
+					local h = z.Size / 2
+					if math.abs(lp.X) < h.X and math.abs(lp.Y) < h.Y and math.abs(lp.Z) < h.Z then
+						found = z
+					end
+				end
+			end
+			if found and found ~= insideZone and now - (shownAt[found] or -math.huge) > 60 then
+				shownAt[found] = now
+				areaCard(found:GetAttribute("AreaName"), found:GetAttribute("AreaSub"))
+			end
+			insideZone = found
+		end
+	end
+end)
+
 Remotes:WaitForChild("Wonders").OnClientEvent:Connect(function(kind, a, b, c, d)
+	if kind == "hollowSong" then
+		-- a: ordered list of crystals, b: seconds between notes
+		task.spawn(function()
+			for _, m in a do
+				if m and m.Parent then
+					strike(m, m:GetAttribute("Note") or 1, 1)
+				end
+				task.wait(b or 0.85)
+			end
+		end)
+		return
+	elseif kind == "hollowNote" then
+		if a and a.Parent then
+			strike(a, b or 1, 0.8)
+		end
+		return
+	elseif kind == "hollowFail" then
+		if a and a.Parent then
+			falter(a)
+		end
+		return
+	elseif kind == "hollowOpen" then
+		if a and a.Parent then
+			pearlOpen(a)
+		end
+		return
+	end
 	if kind == "lanternLit" then
 		local flame = a and a:FindFirstChild("Flame")
 		if flame then

@@ -49,6 +49,31 @@ function Forge:tri(a: number, b: number, c: number)
 	F[#F + 1] = c
 end
 
+-- Flat (faceted) triangle: three fresh vertices, so smooth normals give the face's own normal and the
+-- facet reads crisp (crystals, cut stone). `inside` is any point behind the face; the winding is flipped
+-- so the face looks away from it. colour(p) -> Color3, alpha; `lift` brightens this facet (0..1) so
+-- neighbouring facets catch the light differently.
+function Forge:flatTri(p1: Vector3, p2: Vector3, p3: Vector3, inside: Vector3, colour, lift: number?, u: number?)
+	if (p2 - p1):Cross(p3 - p1):Dot((p1 + p2 + p3) / 3 - inside) < 0 then
+		p2, p3 = p3, p2
+	end
+	local ids = {}
+	for i, p in { p1, p2, p3 } do
+		local c, a = colour(p)
+		if lift and lift > 0 then
+			c = c:Lerp(Color3.new(1, 1, 1), lift)
+		end
+		ids[i] = self:vertex(p, c, a, u)
+	end
+	self:tri(ids[1], ids[2], ids[3])
+	return ids[1]
+end
+
+function Forge:flatQuad(p1: Vector3, p2: Vector3, p3: Vector3, p4: Vector3, inside: Vector3, colour, lift: number?, u: number?)
+	self:flatTri(p1, p2, p3, inside, colour, lift, u)
+	self:flatTri(p1, p3, p4, inside, colour, lift, u)
+end
+
 -- default colour function: plain white
 local function white()
 	return Color3.new(1, 1, 1), 1

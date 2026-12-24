@@ -8,6 +8,7 @@
 --   local W = require(NimbaraDev.IslandWonders)
 --   W.koiDock(root, landPoint, towardWater, waterY)
 --   W.koiPond(root, centre, radius, count)
+--   W.hollow(root, {centre, singing, trail, decoCount})   -- the hidden grotto's markers and lights
 
 local W = {}
 
@@ -305,5 +306,261 @@ function W.moonAltar(root: Instance, ground: Vector3, yaw: number)
 	m.Parent = folder
 	return m
 end
+
+---------------------------------------------------------------------------------------------- hollow
+-- Moonlit Hollow: the hidden grotto behind the waterfall (cut with CaveCarve). Only invisible markers and
+-- lights are made here; the client dresses them with MeshForge meshes (crystal clusters, the lotus altar)
+-- and the server runs the crystal song (MoonveilWonders).
+--   Wonders/Hollow (Model)
+--     Zone      Part (invisible, no collision): the chamber, for the discovery and the mote particles
+--     Altar     Part: invisible collision proxy, Forge = "lotusAltar"; Pearl (Attachment) at the pearl
+--     Singing   Folder of Crystal1..4: collision proxies, Forge = "crystal", Palette, Seed, Size, Note
+--     Glow      Folder of decorative clusters on the walls and ceiling (no collision), Forge = "crystal"
+--     Trail     Folder of tiny clusters along the tunnel floor, a breadcrumb from the falls
+-- Every marker's CFrame has its UpVector along the growth direction; the mesh is built with its base at
+-- the marker's position.
+local HOLLOW_LIGHT = Color3.fromRGB(150, 182, 255)
+
+local function terrainParams()
+	local p = RaycastParams.new()
+	p.FilterType = Enum.RaycastFilterType.Include
+	p.FilterDescendantsInstances = { workspace.Terrain }
+	p.IgnoreWater = true
+	return p
+end
+
+-- a CFrame at `pos` whose UpVector is `up`, spun by `yaw` round it
+local function upFrame(pos: Vector3, up: Vector3, yaw: number): CFrame
+	up = up.Unit
+	local ref = if math.abs(up.Y) > 0.9 then Vector3.xAxis else Vector3.yAxis
+	local right = ref:Cross(up).Unit
+	local back = right:Cross(up).Unit
+	return CFrame.fromMatrix(pos, right, up, back) * CFrame.Angles(0, yaw, 0)
+end
+
+local function marker(parent: Instance, name: string, cf: CFrame, size: Vector3, collide: boolean)
+	local p = Instance.new("Part")
+	p.Name = name
+	p.Anchored = true
+	p.Size = size
+	p.CFrame = cf
+	p.Transparency = 1
+	p.CanCollide = collide
+	p.CanTouch = false
+	p.CanQuery = collide
+	p.CastShadow = false
+	p.Parent = parent
+	return p
+end
+
+local function glowLight(parent: Instance, colour: Color3, brightness: number, range: number, shadows: boolean?)
+	local l = Instance.new("PointLight")
+	l.Color = colour
+	l.Brightness = brightness
+	l.Range = range
+	l.Shadows = shadows == true
+	l.Parent = parent
+	return l
+end
+
+-- opts: centre (a point on the chamber floor), singing = { {Vector3, palette} x4 }, entrance (a point in
+-- the tunnel mouth), decoCount, seed
+function W.hollow(root: Instance, opts)
+	local folder = root:FindFirstChild("Wonders") or Instance.new("Folder")
+	folder.Name = "Wonders"
+	folder.Parent = root
+	local old = folder:FindFirstChild("Hollow")
+	if old then
+		old:Destroy()
+	end
+	local m = Instance.new("Model")
+	m.Name = "Hollow"
+	m.Parent = folder
+	local r = Random.new(opts.seed or 21)
+	local tp = terrainParams()
+	local function floorAt(p: Vector3): RaycastResult?
+		return workspace:Raycast(p + Vector3.new(0, 4, 0), Vector3.new(0, -14, 0), tp)
+	end
+	local placed: { Vector3 } = {}
+	local function clear(p: Vector3, d: number): boolean
+		for _, q in placed do
+			if (q - p).Magnitude < d then
+				return false
+			end
+		end
+		return true
+	end
+
+	-- zone: the chamber's box
+	local c = opts.centre
+	local zone = marker(m, "Zone", CFrame.new(c + Vector3.new(0, 7, 0)), opts.zoneSize or Vector3.new(22, 15, 28), false)
+	zone.CanQuery = false
+	-- the client shows the place's name when someone walks in (MoonveilWonders.client area cards)
+	zone:SetAttribute("AreaName", opts.areaName or "Moonlit Hollow")
+	zone:SetAttribute("AreaSub", opts.areaSub or "where the falls keep their secret")
+	-- slow luminous motes drifting in the still air
+	local motes = Instance.new("ParticleEmitter")
+	motes.Name = "Motes"
+	motes.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	motes.Rate = 5
+	motes.Lifetime = NumberRange.new(7, 11)
+	motes.Speed = NumberRange.new(0.15, 0.5)
+	motes.SpreadAngle = Vector2.new(180, 180)
+	motes.Acceleration = Vector3.new(0, 0.05, 0)
+	motes.Drag = 0.4
+	motes.LightEmission = 1
+	motes.LightInfluence = 0
+	motes.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.2, 0.16), NumberSequenceKeypoint.new(0.8, 0.12), NumberSequenceKeypoint.new(1, 0) })
+	motes.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.25, 0.25), NumberSequenceKeypoint.new(0.75, 0.35), NumberSequenceKeypoint.new(1, 1) })
+	motes.Color = ColorSequence.new(Color3.fromRGB(180, 214, 255), Color3.fromRGB(214, 190, 255))
+	motes.Shape = Enum.ParticleEmitterShape.Box
+	motes.ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume
+	motes.Parent = zone
+
+	-- altar
+	local hit = floorAt(c)
+	local base = if hit then hit.Position else c
+	local altar = marker(m, "Altar", CFrame.new(base + Vector3.new(0, 1.4, 0)), Vector3.new(3.4, 2.8, 3.4), true)
+	altar:SetAttribute("Forge", "lotusAltar")
+	altar:SetAttribute("Size", 4.2)
+	altar:SetAttribute("BaseY", base.Y - 0.15)
+	local pearl = Instance.new("Attachment")
+	pearl.Name = "Pearl"
+	pearl.WorldPosition = base + Vector3.new(0, 3.42 - 0.15, 0)
+	pearl.Parent = altar
+	local pearlLight = glowLight(altar, Color3.fromRGB(236, 230, 255), 0, 16, true)
+	pearlLight.Name = "PearlLight"
+	-- a soft overhead fill so the room reads even before anything is lit (not a spotlight on the altar)
+	local fill = marker(m, "Fill", CFrame.new(base + Vector3.new(0, 10, 0)), Vector3.one, false)
+	fill.CanQuery = false
+	glowLight(fill, HOLLOW_LIGHT, 0.45, 22)
+	placed[#placed + 1] = base
+
+	-- the four singing crystals, each its own note and colour
+	local singing = Instance.new("Folder")
+	singing.Name = "Singing"
+	singing.Parent = m
+	for i, s in opts.singing do
+		local h = floorAt(s[1])
+		local at = if h then h.Position else s[1]
+		local up = if h then (h.Normal * 0.35 + Vector3.yAxis * 0.65).Unit else Vector3.yAxis
+		local size = 4.4 + r:NextNumber(-0.3, 0.4)
+		local cf = upFrame(at - Vector3.new(0, 0.25, 0), up, r:NextNumber(0, math.pi * 2))
+		local p = marker(singing, "Crystal" .. i, cf * CFrame.new(0, size * 0.32, 0), Vector3.new(size * 0.7, size * 0.64, size * 0.7), true)
+		p:SetAttribute("Forge", "crystal")
+		p:SetAttribute("Palette", s[2])
+		p:SetAttribute("Seed", 100 + i * 7)
+		p:SetAttribute("Size", size)
+		p:SetAttribute("Note", i)
+		p:SetAttribute("BaseOffset", -size * 0.32)
+		local glow = W.CRYSTAL_GLOW[s[2]] or HOLLOW_LIGHT
+		local l = glowLight(p, glow, 0.7, 11)
+		l.Name = "Glow"
+		placed[#placed + 1] = at
+	end
+
+	-- decorative clusters on walls and ceiling: rays from the middle of the room
+	local glowF = Instance.new("Folder")
+	glowF.Name = "Glow"
+	glowF.Parent = m
+	local eye = base + Vector3.new(0, 6, 0)
+	local made, tries = 0, 0
+	local palettes = opts.decoPalettes or { "moon", "moon", "moon", "violet", "jade" }
+	while made < (opts.decoCount or 16) and tries < 400 do
+		tries += 1
+		local a = r:NextNumber(0, math.pi * 2)
+		local el = r:NextNumber(-0.25, 1.2)
+		local d = Vector3.new(math.cos(a), el, math.sin(a)).Unit
+		local h = workspace:Raycast(eye, d * 40, tp)
+		if h and h.Position.Y > base.Y + 1.5 and clear(h.Position, 4.2) and (h.Position - eye).Magnitude < 16 then
+			local size = r:NextNumber(1.4, 3.0)
+			local pal = palettes[r:NextInteger(1, #palettes)]
+			local p = marker(glowF, "Cluster", upFrame(h.Position - h.Normal * 0.3, h.Normal, r:NextNumber(0, math.pi * 2)), Vector3.one * 0.5, false)
+			p.CanQuery = false
+			p:SetAttribute("Forge", "crystal")
+			p:SetAttribute("Palette", pal)
+			p:SetAttribute("Seed", 300 + made)
+			p:SetAttribute("Size", size)
+			-- light only some of them: enough to model the walls, few enough to stay cheap
+			if made % 3 == 0 then
+				glowLight(p, W.CRYSTAL_GLOW[pal] or HOLLOW_LIGHT, 0.55, 9)
+			end
+			placed[#placed + 1] = h.Position
+			made += 1
+		end
+	end
+
+	-- big clusters growing where the walls meet the floor: a crystal garden round the room's edge
+	-- never in the way: keep the tunnel (the trail) clear and stay inside the chamber's zone
+	for _, q in opts.trail or {} do
+		placed[#placed + 1] = q
+	end
+	local function inZone(q: Vector3): boolean
+		local lp = zone.CFrame:PointToObjectSpace(q)
+		local hz = zone.Size / 2
+		return math.abs(lp.X) < hz.X - 1 and math.abs(lp.Z) < hz.Z - 1
+	end
+	local made2, tries2 = 0, 0
+	while made2 < (opts.edgeCount or 8) and tries2 < 300 do
+		tries2 += 1
+		local a = r:NextNumber(0, math.pi * 2)
+		local d = Vector3.new(math.cos(a), -0.08, math.sin(a)).Unit
+		local h = workspace:Raycast(base + Vector3.new(0, 1.6, 0), d * 30, tp)
+		if h and clear(h.Position, 5) and (h.Position - base).Magnitude > 6.5 then
+			-- step back from the wall onto the floor, then seat the cluster on it, leaning out of the wall
+			local foot = floorAt(h.Position + h.Normal * 1.2 + Vector3.new(0, 2, 0))
+			if foot and inZone(foot.Position) and clear(foot.Position, 5.5) then
+				local size = r:NextNumber(3.2, 5.2)
+				local pal = palettes[r:NextInteger(1, #palettes)]
+				local up = (Vector3.yAxis * 0.7 + Vector3.new(h.Normal.X, 0, h.Normal.Z).Unit * 0.45).Unit
+				-- big enough to walk into, so it gets a solid proxy round the crystals' core (the mesh itself
+				-- never collides); the marker sits at the proxy's centre and BaseOffset leads back to the foot
+				local cf = upFrame(foot.Position - Vector3.new(0, 0.3, 0), up, r:NextNumber(0, math.pi * 2))
+				local p = marker(glowF, "Edge", cf * CFrame.new(0, size * 0.3, 0), Vector3.new(size * 0.62, size * 0.6, size * 0.62), true)
+				p:SetAttribute("Forge", "crystal")
+				p:SetAttribute("Palette", pal)
+				p:SetAttribute("Seed", 400 + made2)
+				p:SetAttribute("Size", size)
+				p:SetAttribute("BaseOffset", -size * 0.3)
+				if made2 % 2 == 0 then
+					glowLight(p, W.CRYSTAL_GLOW[pal] or HOLLOW_LIGHT, 0.6, 10)
+				end
+				placed[#placed + 1] = foot.Position
+				made2 += 1
+			end
+		end
+	end
+
+	-- breadcrumbs along the tunnel floor: small clusters every few studs, alternating sides
+	if opts.trail then
+		local tf = Instance.new("Folder")
+		tf.Name = "Trail"
+		tf.Parent = m
+		for i, q in opts.trail do
+			local h = floorAt(q)
+			if h then
+				local p = marker(tf, "Cluster", upFrame(h.Position - Vector3.new(0, 0.15, 0), (h.Normal + Vector3.yAxis).Unit, r:NextNumber(0, 6.28)), Vector3.one * 0.5, false)
+				p.CanQuery = false
+				p:SetAttribute("Forge", "crystal")
+				p:SetAttribute("Palette", "moon")
+				p:SetAttribute("Seed", 500 + i)
+				p:SetAttribute("Size", r:NextNumber(0.9, 1.4))
+				if i % 2 == 1 then
+					glowLight(p, HOLLOW_LIGHT, 0.4, 7)
+				end
+			end
+		end
+	end
+	return m
+end
+
+-- light colours that match MeshRecipes.CRYSTAL[...].glow (kept here so the server side needs no MeshForge)
+W.CRYSTAL_GLOW = {
+	moon = Color3.fromRGB(150, 182, 255),
+	violet = Color3.fromRGB(196, 160, 255),
+	jade = Color3.fromRGB(130, 236, 214),
+	rose = Color3.fromRGB(255, 170, 206),
+	amber = Color3.fromRGB(255, 206, 130),
+}
 
 return W

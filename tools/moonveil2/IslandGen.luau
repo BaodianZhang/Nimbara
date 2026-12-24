@@ -13,6 +13,7 @@
 --   info.height(x, z) -> top surface Y (world) or nil off the island
 --   IslandGen.clear(spec, origin, scale)                -- air over the whole box
 --   IslandGen.mound(at, radius, height)                 -- soil + moss mound that seats a tree or building
+--   IslandGen.repaint(spec, origin, scale, lo, hi)      -- re-shade a box after carving (keeps its shape)
 --
 -- Spec (studs, island-local, before scaling):
 --   radius, seed, under (underside depth), wobble (outline noise 0..0.3)
@@ -451,6 +452,74 @@ function IslandGen.mound(at: Vector3, radius: number, height: number)
 		end
 	end
 	T:WriteVoxelChannels(region, RES, { SolidMaterialIndex = ch.SolidMaterialIndex, SolidOccupancy = ch.SolidOccupancy })
+end
+
+-- Repaint a box with the island's own shades, keeping the solid shape that is there now (carved caves, a
+-- deepened lake, mounds). Use it after any edit that went through ReadVoxels/WriteVoxels: those only know
+-- Enum materials, so they flatten the custom slots 40-55 back to stock Grass/Rock and drop water that shares a
+-- voxel with the bed. Materials come from shadeFor with the column's *current* top, so a cave cut deep under a
+-- hill gets the dark cliff mix on its walls, and a deepened lake bed keeps sand and mud. Water is refilled up to
+-- the spec's level in every water column, in the top voxels only as IslandGen.build does, so a cave under a
+-- pool never fills (opts.keepLiquid = true leaves liquid alone).
+--   IslandGen.repaint(spec, origin, scale, lo, hi) -> {solid = n, liquid = n}
+function IslandGen.repaint(spec, origin: Vector3, scale: number, lo: Vector3, hi: Vector3, opts: any?)
+	IslandGen.setupShades()
+	local s = scaled(spec, scale)
+	local sample = sampler(s)
+	local T = workspace.Terrain
+	local region = Region3.new(lo, hi):ExpandToGrid(RES)
+	local ch = T:ReadVoxelChannels(region, RES, { "SolidMaterialIndex", "SolidOccupancy", "LiquidOccupancy" })
+	local size = ch.Size
+	local b = region.CFrame.Position - region.Size / 2
+	local SO, SM, LQ = ch.SolidOccupancy, ch.SolidMaterialIndex, ch.LiquidOccupancy
+	-- current top of every column (highest solid voxel), with a one-column border for slopes
+	local tops = {}
+	for i = 1, size.X do
+		tops[i] = {}
+		for k = 1, size.Z do
+			local t = nil
+			for j = size.Y, 1, -1 do
+				if SO[i][j][k] > 0.02 then
+					t = b.Y + (j - 1) * RES + SO[i][j][k] * RES
+					break
+				end
+			end
+			tops[i][k] = t
+		end
+	end
+	local function topAt(i, k, fallback)
+		local r = tops[math.clamp(i, 1, size.X)][math.clamp(k, 1, size.Z)]
+		return r or fallback - 8
+	end
+	local stats = { solid = 0, liquid = 0 }
+	for i = 1, size.X do
+		for k = 1, size.Z do
+			local x = b.X + (i - 0.5) * RES
+			local z = b.Z + (k - 0.5) * RES
+			local h, _, tag, water, r, shade = sample(x - origin.X, z - origin.Z)
+			local top = tops[i][k]
+			if h and top then
+				local slope = math.max(math.abs(topAt(i + 1, k, top) - topAt(i - 1, k, top)), math.abs(topAt(i, k + 1, top) - topAt(i, k - 1, top))) / (2 * RES)
+				local waterY = water and origin.Y + water
+				for j = 1, size.Y do
+					local y0 = b.Y + (j - 1) * RES
+					if SO[i][j][k] > 0.02 then
+						SM[i][j][k] = shadeFor(tag, shade, slope, top - (y0 + RES * 0.5), r, x, z, y0, s.seed)
+						stats.solid += 1
+					end
+					if waterY and not (opts and opts.keepLiquid) and y0 < waterY and y0 + RES > top - RES then
+						local want = math.clamp((waterY - y0) / RES, 0, 1)
+						if want > LQ[i][j][k] then
+							LQ[i][j][k] = want
+							stats.liquid += 1
+						end
+					end
+				end
+			end
+		end
+	end
+	T:WriteVoxelChannels(region, RES, { SolidMaterialIndex = SM, SolidOccupancy = SO, LiquidOccupancy = LQ })
+	return stats
 end
 
 return IslandGen
