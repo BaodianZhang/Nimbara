@@ -98,6 +98,8 @@ Collision that matches by construction, art kits checked by a tool, and a small 
 - **IslandFx** (`tools/moonveil2/IslandFx.luau`): the living layer: a beam-curtain waterfall with lip foam,
   breathing mist and spray, stepping stones where dirt paths cross water, fireflies over the meadows, petals
   drifting through the blossom zones, low mist over the water. Built-in textures only (nothing uploaded).
+- **TopDump** (`tools/moonveil2/TopDump.luau`): a top-down colour dump of the island (real terrain shade per voxel,
+  part colours, tree crowns) for `topview.py`, so the layout can be judged while Studio can't be captured.
 - **MoonveilLook** (`tools/moonveil2/MoonveilLook.luau`): dusk and night lighting presets from the style guide
   (sky, haze, bloom, grade, gentle far blur, clouds); `apply()` returns an exact `restore()`.
 
@@ -185,4 +187,17 @@ it yet. Terrain 1.2 s (699k cells), dressing 4.5 s.
   with clear gaps.
 - **Look:** MoonveilLook dusk preset ready (verified it restores every value). Screenshots wait for Studio's
   playtest to end (Edit can't be captured while Play runs).
+- **Second look pass (from the TopDump preview):**
+  - the meadows were speckled brown: where the top grass voxel is thin, smooth terrain shows the voxel under it,
+    which was Soil. The top two voxels now carry the surface shade (bare ground on the surface 5.4% -> 2.7%, now
+    only dirt paths and root mounds);
+  - the blossom meadow was one flat mauve blanket with no trees: it is now a broken petal carpet under a blossom
+    grove (7 of the kept trees with their crowns recoloured spring pink, light on top to plum in the shade);
+  - lotus pads on the lotus lake (34 pads, 9 blossoms), each checked to sit on real water (2 had landed on a
+    sand bar);
+  - the waterfall fits itself: each strand finds its own lip and cliff foot and widens its arc until rays along
+    the whole curve clear the rock (it had passed through the cliff band 13 studs below the lip).
+- **Re-checked after all of it:** TerrainProbe 99.2% reachable, all targets reachable, 3 trap cells; overlaps 0
+  for trees and rocks against everything, 0 for plants against structures; stepping stones fit and seated.
+  Preview: `screenshots/moonveil-scaled-topview-2026-12-24.png`.
 

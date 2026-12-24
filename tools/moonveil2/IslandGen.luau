@@ -35,7 +35,7 @@ local M = Enum.Material
 IslandGen.SHADES = {
 	Meadow = { 40, M.Grass, Color3.fromRGB(112, 166, 106) },
 	Lush = { 41, M.Grass, Color3.fromRGB(84, 146, 100) },
-	Blossom = { 42, M.Grass, Color3.fromRGB(206, 168, 184) },
+	Blossom = { 42, M.Grass, Color3.fromRGB(224, 182, 198) }, -- fallen petals over grass
 	Moss = { 43, M.Grass, Color3.fromRGB(96, 136, 88) },
 	Terrace = { 44, M.Grass, Color3.fromRGB(140, 186, 110) },
 	Soil = { 45, M.Ground, Color3.fromRGB(140, 112, 88) },
@@ -291,14 +291,16 @@ end
 
 local SH = IslandGen.SHADES
 local function shadeFor(tag, shade, slope: number, depthBelowTop: number, r: number, x: number, z: number, y: number, seed: number): number
-	if depthBelowTop > 5 or r > 0.985 then
+	-- the top two voxels carry the surface shade: where the top voxel is thin, smooth terrain shows the one under
+	-- it, so soil or rock there would speckle the meadow brown and grey
+	if depthBelowTop > 8 or r > 0.985 then
 		local n = math.noise(x / 18, y / 9, z / 18 + seed)
 		return if n > 0.25 then SH.Deep[1] elseif n < -0.2 then SH.CliffDark[1] else SH.Cliff[1]
 	end
 	if slope > 1.1 then
 		return if math.noise(x / 9, y / 9, z / 9) > 0 then SH.CliffDark[1] else SH.Cliff[1]
 	end
-	if depthBelowTop > 2.5 then
+	if depthBelowTop > 6.5 then
 		return SH.Soil[1]
 	end
 	if tag == "path" then
@@ -320,8 +322,8 @@ local function shadeFor(tag, shade, slope: number, depthBelowTop: number, r: num
 		return SH.Moss[1]
 	end
 	if shade and SH[shade] then
-		-- painted zones fade out at their edges through the meadow
-		if math.noise(x / 7, z / 7, seed + 72) > -0.45 then
+		-- painted zones fade out at their edges through the meadow; blossom is a broken petal carpet, not a blanket
+		if math.noise(x / 7, z / 7, seed + 72) > (if shade == "Blossom" then 0.05 else -0.45) then
 			return SH[shade][1]
 		end
 	end

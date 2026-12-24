@@ -67,6 +67,8 @@ return {
 		{ 20, 120, 30, 38, 5 },
 		{ 110, 80, 26, 38, 4 },
 		{ 30, -10, 30, 40, 3 },
+		{ -20, 24, 40, 40, 6, blossom = true }, -- blossom groves: the same kept trees in spring pink
+		{ 44, -8, 20, 40, 2, blossom = true },
 	},
 	meadows = { { -18, 22, 46 }, { 44, -8, 24 }, { 0, 70, 30 }, { -90, -10, 30 } }, -- flowers and grass tufts
 	rockBands = { { -50, -100, 40 }, { 78, -58, 64 }, { 0, 0, 150 } },

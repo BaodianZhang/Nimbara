@@ -170,6 +170,28 @@ end
 
 ---------------------------------------------------------------------------------------------------
 
+-- spring blossom: the kept trees' crowns are split by colour (Jade, Teal, Sea, Night, Aqua glow, Bud), so a
+-- blossom tree is the same model with its crown recoloured, light pink on top to plum in the shadows
+local BLOSSOM = {
+	Jade = Color3.fromRGB(214, 120, 158),
+	Teal = Color3.fromRGB(240, 160, 192),
+	Sea = Color3.fromRGB(255, 200, 220),
+	Night = Color3.fromRGB(122, 70, 112),
+	Aqua = Color3.fromRGB(255, 186, 214),
+	Bud = Color3.fromRGB(255, 236, 244),
+}
+local function blossomize(m: Model)
+	for _, d in m:GetDescendants() do
+		if d:IsA("BasePart") then
+			local key = d.Name:match("_(%a+)%d*$")
+			if key and BLOSSOM[key] then
+				d.Color = BLOSSOM[key]
+			end
+		end
+	end
+	m:SetAttribute("Blossom", true)
+end
+
 local function segCross(a, b, c, d)
 	-- intersection of segments ab and cd (2D), or nil
 	local r = { b[1] - a[1], b[2] - a[2] }
@@ -301,6 +323,9 @@ function Dress.build(spec, info)
 						m:Destroy()
 						report.treesRejected += 1
 					else
+						if g.blossom then
+							blossomize(m)
+						end
 						table.insert(crowns, c)
 						IslandGen.mound(Vector3.new(p[1], gy - 0.4, p[2]), 7, 2.2)
 						feet:add(p[1], p[2], 12, "tree")

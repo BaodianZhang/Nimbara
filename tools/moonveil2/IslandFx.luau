@@ -18,6 +18,11 @@ bedOnly.FilterType = Enum.RaycastFilterType.Include
 bedOnly.FilterDescendantsInstances = { workspace.Terrain }
 bedOnly.IgnoreWater = true
 
+local waterToo = RaycastParams.new() -- terrain including its water surface
+waterToo.FilterType = Enum.RaycastFilterType.Include
+waterToo.FilterDescendantsInstances = { workspace.Terrain }
+waterToo.IgnoreWater = false
+
 local function ghost(parent: Instance, name: string, cf: CFrame, size: Vector3): Part
 	local p = Instance.new("Part")
 	p.Name = name
@@ -54,7 +59,7 @@ function Fx.waterfall(parent: Instance, spec, info)
 	dir = dir.Unit
 	-- walk the line: the lip is where the ground drops more than 6 studs in one 2-stud step
 	local _, _, _, topWater = info.sample(ax, az)
-	local lipT, lipY, baseY
+	local lipT, lipY, baseY, footT
 	local prev = nil
 	for t = 0, len, 2 do
 		local x, z = ax + dir.X * t, az + dir.Z * t
@@ -66,6 +71,16 @@ function Fx.waterfall(parent: Instance, spec, info)
 			baseY = math.min(baseY or math.huge, h)
 		end
 		prev = h
+	end
+	-- the cliff foot: first point past the lip within 2 studs of the lowest ground on the line
+	if lipT then
+		for t = lipT, len, 1 do
+			local h = info.sample(ax + dir.X * t, az + dir.Z * t)
+			if h and h <= baseY + 2 then
+				footT = t
+				break
+			end
+		end
 	end
 	if not lipT then
 		warn("IslandFx: no lip found along the waterfall line")
@@ -84,19 +99,46 @@ function Fx.waterfall(parent: Instance, spec, info)
 	local rig = ghost(m, "Rig", CFrame.lookAt(lip, lip + dir), Vector3.new(width, 1, 1))
 	-- the curtain: overlapping beams, each its own speed so the sheet never looks like one scrolling texture
 	local strands = math.max(4, math.floor(width / 2.2))
+	-- each strand finds its own edge along its own line: the lip is not straight, so one lip line for the whole
+	-- curtain left the outer strands falling through rock
+	local level = surface - o.Y
+	local function edge(ox: number, oz: number): (number, number, number)
+		-- lip: the last point still at the water's level before the ground falls away; foot: the bottom
+		local lt, ly, gone = nil, nil, false
+		for t = 0, len, 0.5 do
+			local h = info.sample(ox + dir.X * t, oz + dir.Z * t)
+			if h and not gone then
+				if h >= level - 0.6 then
+					lt, ly = t, h
+				elseif lt and h < level - 3 then
+					gone = true
+				end
+			end
+			if gone and h and h <= baseY + 2 then
+				return lt, ly, t
+			end
+		end
+		return lipT, lipY, footT or lipT
+	end
 	for i = 1, strands do
 		local u = (i - 0.5) / strands - 0.5
 		local jitter = math.noise(i * 0.73, 3.1) * 0.6
+		local ox, oz = ax + side.X * u * width, az + side.Z * u * width
+		local sLip, sLipY, sFoot = edge(ox, oz)
 		local top = Instance.new("Attachment")
 		top.Name = "Top" .. i
 		top.Parent = rig
 		-- CurveSize0 bows the beam along Attachment0's +X axis: turn +X to face out over the fall (the rig's -Z)
 		top.CFrame = CFrame.Angles(0, math.pi / 2, 0)
-		top.WorldPosition = lip + side * (u * width) + dir * (0.6 + jitter * 0.4)
+		top.WorldPosition = Vector3.new(ox + dir.X * (sLip + 0.3), math.max(surface, o.Y + sLipY + 0.15), oz + dir.Z * (sLip + 0.3))
 		local bottom = Instance.new("Attachment")
 		bottom.Name = "Bottom" .. i
 		bottom.Parent = rig
-		bottom.WorldPosition = Vector3.new(top.WorldPosition.X, landY + 0.3, top.WorldPosition.Z) + dir * (3.2 + jitter) + side * (u * 1.6)
+		-- land just past this strand's cliff foot, so the water falls clear of the cliff band instead of through it
+		local out = sFoot + 1.5 + jitter
+		local bx2, bz2 = ox + dir.X * out, oz + dir.Z * out
+		local gnd = info.sample(bx2, bz2)
+		bottom.WorldPosition = Vector3.new(bx2, math.max(landY, o.Y + (gnd or -math.huge)) + 0.6, bz2)
 		local b = Instance.new("Beam")
 		b.Attachment0, b.Attachment1 = top, bottom
 		b.Texture = SMOKE
@@ -119,6 +161,30 @@ function Fx.waterfall(parent: Instance, spec, info)
 		b.CurveSize1 = 0
 		b.Segments = 24
 		b.Parent = rig
+		-- fit: widen the arc until the whole curve clears the rock (rays along the bezier, terrain only)
+		local function clear(): boolean
+			local p0, p1 = top.WorldPosition, bottom.WorldPosition
+			local c0 = p0 + top.WorldAxis * b.CurveSize0
+			local last = p0
+			for j = 1, 20 do
+				local t = j / 20
+				local v = 1 - t
+				local pt = v * v * v * p0 + 3 * v * v * t * c0 + 3 * v * t * t * p1 + t * t * t * p1
+				if workspace:Raycast(last, pt - last, bedOnly) then
+					return false
+				end
+				last = pt
+			end
+			return true
+		end
+		local tries = 0
+		while not clear() and tries < 12 do
+			b.CurveSize0 += 1.5
+			tries += 1
+		end
+		if tries == 12 then
+			warn("IslandFx: waterfall strand " .. i .. " still touches the cliff")
+		end
 	end
 	-- foam along the lip
 	local foam = ghost(m, "LipFoam", CFrame.lookAt(lip + Vector3.new(0, 0.2, 0), lip + dir), Vector3.new(width, 0.4, 2))
@@ -349,11 +415,114 @@ function Fx.ambience(parent: Instance, spec, info)
 	return folder
 end
 
+---------------------------------------------------------------------------------------------------
+-- lotus: pads resting on the big pools' water, some with a blossom. Water decor: no collision, no queries,
+-- tagged Floats so FitCheck knows they are meant to sit on the water, not on ground.
+
+function Fx.lotus(parent: Instance, spec, info)
+	local o, k = spec.origin, spec.scale or 1
+	local folder = Instance.new("Model")
+	folder.Name = "Lotus"
+	folder.Parent = parent
+	local rng = Random.new(512)
+	local hs = math.sqrt(k)
+	for _, p in spec.pools or {} do
+		if p[3] > 15 then
+			local cx, cz = o.X + p[1] * k, o.Z + p[2] * k
+			local pr = p[3] * hs
+			local placed = {}
+			for _ = 1, 400 do
+				if #placed >= 34 then
+					break
+				end
+				local a, d = rng:NextNumber(0, math.pi * 2), pr * math.sqrt(rng:NextNumber(0.05, 0.62))
+				local x, z = cx + math.cos(a) * d, cz + math.sin(a) * d
+				local _, _, _, water = info.sample(x, z)
+				local r = rng:NextNumber(1.3, 2.4)
+				-- real water under the whole pad (the map sample says water over shallow sand bars too)
+				local ok = water ~= nil
+				for i = 0, 4 do
+					local a2 = i / 5 * math.pi * 2
+					local px, pz = if i == 0 then x else x + math.cos(a2) * r, if i == 0 then z else z + math.sin(a2) * r
+					local hit = ok and workspace:Raycast(Vector3.new(px, o.Y + water + 4, pz), Vector3.new(0, -8, 0), waterToo)
+					if not (hit and hit.Material == Enum.Material.Water) then
+						ok = false
+					end
+				end
+				for _, q in placed do
+					if (q[1] - x) ^ 2 + (q[2] - z) ^ 2 < (q[3] + r + 0.4) ^ 2 then
+						ok = false
+						break
+					end
+				end
+				if ok then
+					table.insert(placed, { x, z, r })
+					local y = o.Y + water + 0.06
+					local pad = Instance.new("Part")
+					pad.Name = "Pad"
+					pad.Shape = Enum.PartType.Cylinder
+					pad.Size = Vector3.new(0.12, r * 2, r * 2)
+					pad.CFrame = CFrame.new(x, y, z) * CFrame.Angles(0, rng:NextNumber(0, math.pi * 2), math.pi / 2)
+					pad.Material = Enum.Material.SmoothPlastic
+					pad.Color = Color3.fromRGB(78, 132, 92):Lerp(Color3.fromRGB(112, 158, 96), rng:NextNumber())
+					pad.Anchored, pad.CanCollide, pad.CanQuery, pad.CanTouch, pad.CastShadow = true, false, false, false, false
+					pad:SetAttribute("Floats", true)
+					pad.Parent = folder
+					-- a lighter heart where the veins meet, so the pad reads as a leaf and not a plain disc
+					local rim = pad:Clone()
+					rim.Name = "Vein"
+					rim.Size = Vector3.new(0.14, r * 0.5, r * 0.5)
+					rim.Color = pad.Color:Lerp(Color3.fromRGB(190, 214, 150), 0.45)
+					rim.CFrame = pad.CFrame
+					rim.Parent = pad
+					if rng:NextNumber() < 0.35 then
+						-- blossom: two rings of petals around a gold heart, opening upwards
+						local heart = Vector3.new(x, y + 0.45, z)
+						local function petal(n: number, i: number, tilt: number, len: number, col: Color3)
+							local ang = i / n * math.pi * 2
+							local q = Instance.new("Part")
+							q.Name = "Petal"
+							q.Size = Vector3.new(len * 0.46, 0.2, len) -- a soft ellipsoid (a Ball part is always round)
+							local shape = Instance.new("SpecialMesh")
+							shape.MeshType = Enum.MeshType.Sphere
+							shape.Parent = q
+							q.CFrame = CFrame.new(heart) * CFrame.Angles(0, ang, 0) * CFrame.new(0, 0, -len * 0.32) * CFrame.Angles(tilt, 0, 0) -- tips lift outwards
+							q.Material = Enum.Material.SmoothPlastic
+							q.Color = col
+							q.Anchored, q.CanCollide, q.CanQuery, q.CanTouch, q.CastShadow = true, false, false, false, false
+							q:SetAttribute("Floats", true)
+							q.Parent = pad
+						end
+						for i = 0, 5 do
+							petal(6, i, math.rad(32), 1.25, Color3.fromRGB(255, 186, 214))
+						end
+						for i = 0, 4 do
+							petal(5, i + 0.5, math.rad(14), 0.95, Color3.fromRGB(255, 222, 236))
+						end
+						local core = Instance.new("Part")
+						core.Name = "Heart"
+						core.Shape = Enum.PartType.Ball
+						core.Size = Vector3.one * 0.36
+						core.CFrame = CFrame.new(heart + Vector3.new(0, 0.12, 0))
+						core.Material = Enum.Material.Neon
+						core.Color = Color3.fromRGB(255, 214, 120)
+						core.Anchored, core.CanCollide, core.CanQuery, core.CanTouch, core.CastShadow = true, false, false, false, false
+						core:SetAttribute("Floats", true)
+						core.Parent = pad
+					end
+				end
+			end
+		end
+	end
+	return folder
+end
+
 function Fx.build(root: Instance, spec, info)
 	local report = {}
 	local wf, drop = Fx.waterfall(root, spec, info)
 	report.waterfall = if wf then string.format("drop %.1f", drop) else "none"
 	report.stones = #Fx.steppingStones(root, spec):GetChildren()
+	report.lotus = #Fx.lotus(root, spec, info):GetChildren()
 	local amb = Fx.ambience(root, spec, info)
 	report.ambience = #amb:GetChildren()
 	return report
