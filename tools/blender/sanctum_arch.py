@@ -16,7 +16,7 @@ a = N.args()
 outdir = a[0] if a else "."
 N.reset()
 
-SPAN, SPRING = 10.0, 9.0           # clear width; height where the arch springs (crown = SPRING + SPAN/2 = 14)
+SPAN, SPRING = 10.0, 13.8          # clear width; springing height: the cornice tops out at 22, the wall height
 PIER_W, DEPTH = 2.6, 2.6
 RI = SPAN / 2                       # intrados radius
 RO = RI + 1.7                       # extrados radius
@@ -124,7 +124,7 @@ for c in range(nc):
         parts.append(ob)
 bpy.data.objects.remove(cut)
 # cornice: two stepped slabs that overhang the wall and catch the moon on top
-piece("cornice", lambda bm: box(bm, (-OUT - 0.25, -DEPTH / 2 - 0.25, TOP), (OUT + 0.25, DEPTH / 2 + 0.25, TOP + 0.45)), 0.1, moss=0.55, vary=0.04)
+piece("cornice", lambda bm: box(bm, (-OUT - 0.3, -DEPTH / 2 - 0.25, TOP), (OUT + 0.3, DEPTH / 2 + 0.25, TOP + 0.45)), 0.1, moss=0.55, vary=0.04)
 piece("cornice2", lambda bm: box(bm, (-OUT - 0.05, -DEPTH / 2 - 0.05, TOP + 0.45), (OUT + 0.05, DEPTH / 2 + 0.05, TOP + 0.8)), 0.1, moss=0.7, vary=0.04)
 
 # voussoirs: 13 wedges from springer to springer; the keystone is taller and stands proud
@@ -188,7 +188,7 @@ for i in range(NS):
     xa, xb = sorted((RI * math.cos(a0), RI * math.cos(a1)))
     zb = SPRING + RI * math.sin((a0 + a1) / 2)
     COLLIDE.append(((xa, -DEPTH / 2, zb), (xb, DEPTH / 2, TOP)))
-COLLIDE.append(((-OUT - 0.25, -DEPTH / 2 - 0.25, TOP), (OUT + 0.25, DEPTH / 2 + 0.25, TOP + 0.45)))
+COLLIDE.append(((-OUT - 0.3, -DEPTH / 2 - 0.25, TOP), (OUT + 0.3, DEPTH / 2 + 0.25, TOP + 0.45)))
 COLLIDE.append(((-OUT - 0.05, -DEPTH / 2 - 0.05, TOP + 0.45), (OUT + 0.05, DEPTH / 2 + 0.05, TOP + 0.8)))
 
 paths = N.render([arch], outdir, "sanctum_arch")

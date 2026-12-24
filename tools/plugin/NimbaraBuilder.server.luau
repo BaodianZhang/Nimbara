@@ -185,13 +185,13 @@ end)
 
 -- Repo sync bridge. Scripts run by Studio tools can't reach localhost, but a plugin can (Rojo does), so big files
 -- (Blender mesh data) come in through here instead of being pasted. A dev script sets
--- ServerStorage.NimbaraDev.SyncRequest (StringValue) to "relative/path.luau|Service.Path.To.Module"; the plugin
--- fetches http://localhost:8765/<path> (a `python -m http.server 8765 --bind 127.0.0.1` in the repo's src; plugins may reach localhost by name only) and
--- writes the module, creating it (and missing Folders) if needed. The result goes in the value's "Result" attribute.
--- Only 127.0.0.1, only ModuleScripts, only when a request is made.
+-- ServerStorage.NimbaraDev.SyncRequest (StringValue) to "relative/path.luau|Service.Path.To.Module[|Class]"; the plugin
+-- fetches http://localhost:8765/<path> (tools/devserver.py at the repo root; plugins reach localhost by name only) and
+-- writes the script's Source, creating it (a ModuleScript, or the Script/LocalScript named in Class) and missing
+-- Folders if needed. The result goes in the value's "Result" attribute. Only localhost, only scripts, only on request.
 local HttpService = game:GetService("HttpService")
 
-local function resolve(path: string): ModuleScript?
+local function resolve(path: string, class: string): LuaSourceContainer?
 	local parts = string.split(path, ".")
 	local node: Instance = game:GetService(parts[1])
 	for i = 2, #parts - 1 do
@@ -205,15 +205,15 @@ local function resolve(path: string): ModuleScript?
 	end
 	local leaf = parts[#parts]
 	local m = node:FindFirstChild(leaf)
-	if m and not m:IsA("ModuleScript") then
+	if m and not m:IsA("LuaSourceContainer") then
 		return nil
 	end
 	if not m then
-		m = Instance.new("ModuleScript")
+		m = Instance.new(class)
 		m.Name = leaf
 		m.Parent = node
 	end
-	return m :: ModuleScript
+	return m :: LuaSourceContainer
 end
 
 local function serve(req: StringValue)
@@ -221,8 +221,11 @@ local function serve(req: StringValue)
 	if spec == "" then
 		return
 	end
-	local rel, target = string.match(spec, "^([%w_/%.%-]+)|([%w_%.]+)$")
-	if not rel or string.find(rel, "%.%.") then
+	local rel, target, class = string.match(spec, "^([%w_/%.%-]+)|([%w_%.]+)|?(%a*)$")
+	if class == "" then
+		class = "ModuleScript"
+	end
+	if not rel or string.find(rel, "%.%.") or not (class == "ModuleScript" or class == "Script" or class == "LocalScript") then
 		req:SetAttribute("Result", "bad request")
 		return
 	end
@@ -231,19 +234,58 @@ local function serve(req: StringValue)
 		req:SetAttribute("Result", "fetch failed: " .. tostring(body))
 		return
 	end
-	local okR, m = pcall(resolve, target)
+	local okR, m = pcall(resolve, target, class)
 	if not okR or not m then
 		req:SetAttribute("Result", "bad target")
 		return
 	end
-	m.Source = body
+	local target: any = m
+	target.Source = string.gsub(body, "\r\n", "\n") -- the repo's Windows line endings
 	req:SetAttribute("Result", "ok " .. #body)
 	req.Value = ""
+end
+
+-- Uploads (Studio -> disk): a StringValue put in ServerStorage.NimbaraDev.Uploads is posted to the dev server
+-- (tools/devserver.py) as tools/blender/out/<its Name>, then removed. Long text goes in StringValues named
+-- <Name>.1, <Name>.2, ... (a StringValue holds 200000 characters); they are joined in order.
+local function uploads(dev: Instance)
+	local q = dev:FindFirstChild("Uploads")
+	if not q then
+		return
+	end
+	local groups = {}
+	for _, v in q:GetChildren() do
+		if v:IsA("StringValue") then
+			local name, part = string.match(v.Name, "^([%w_%.%-]-)%.(%d+)$")
+			name = name or v.Name
+			groups[name] = groups[name] or {}
+			table.insert(groups[name], { n = tonumber(part) or 0, v = v })
+		end
+	end
+	for name, list in groups do
+		table.sort(list, function(a, b)
+			return a.n < b.n
+		end)
+		local chunks = {}
+		for _, e in list do
+			table.insert(chunks, e.v.Value)
+		end
+		local ok, res = pcall(HttpService.PostAsync, HttpService, "http://localhost:8765/upload/" .. name, table.concat(chunks))
+		for _, e in list do
+			e.v:SetAttribute("Result", if ok then tostring(res) else "upload failed: " .. tostring(res))
+			if ok then
+				e.v:Destroy()
+			end
+		end
+	end
 end
 
 task.spawn(function()
 	while true do
 		local dev = ServerStorage:FindFirstChild("NimbaraDev")
+		if dev then
+			pcall(uploads, dev)
+		end
 		local req = dev and dev:FindFirstChild("SyncRequest")
 		if req and req:IsA("StringValue") and req.Value ~= "" then
 			local ok, err = pcall(serve, req)

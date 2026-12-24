@@ -66,8 +66,10 @@ def floor():
 
 WALL_H, WALL_T = 22.0, 2.0
 
-def wall():
-    S.seed(23)
+def wall(variant="A"):
+    """A: ivy strands from the cornice. B: a carved moon niche with an offering ledge. C: moss streaks where water
+    runs down, one long ivy strand. The layout mixes them so no two neighbours match."""
+    S.seed({"A": 23, "B": 57, "C": 91}[variant])
     parts = []
     hw = TILE / 2
     # plinth: one tall course that stands proud of the face
@@ -111,22 +113,80 @@ def wall():
     # cornice: two steps, the top one mossy
     S.block(parts, (-hw, -WALL_T / 2, 19.8), (hw, WALL_T / 2 + 0.5, 20.5), bev=0.1, seg=2, moss=0.5, vary=0.04)
     S.block(parts, (-hw, -WALL_T / 2, 20.5), (hw, WALL_T / 2 + 0.25, WALL_H), bev=0.12, seg=2, moss=0.8, vary=0.04)
-    # ivy hanging from the cornice in two strands, swinging a little as it falls
-    for k, (x, L) in enumerate(((-5.6, 11.0), (-4.6, 6.5), (3.8, 8.5))):
+    def strand(x, L, k, wob=0.35):
         path = []
         for i in range(60):
             t = i / 59
             z = 20.4 - t * L
-            path.append((Vector((x + math.sin(t * 5 + k) * 0.35, WALL_T / 2 + 0.55 - t * 0.4 * (1 - t) - (0.0 if z > 19.8 else 0.0), z)),
-                         Vector((0, 1, 0))))
-        S.ivy(parts, path, seedn=9 + k)
+            path.append((Vector((x + math.sin(t * 5 + k) * wob, WALL_T / 2 + 0.55 - t * 0.4 * (1 - t), z)), Vector((0, 1, 0))))
+        S.ivy(parts, path, seedn=9 + k + ord(variant))
+    extra_boxes = []
+    if variant == "A":
+        # ivy hanging from the cornice in three strands, swinging a little as it falls
+        for k, (x, L) in enumerate(((-5.6, 11.0), (-4.6, 6.5), (3.8, 8.5))):
+            strand(x, L, k)
+    elif variant == "B":
+        # a moon niche: a framed recess (dark), a raised full moon with a crescent shadow, an offering ledge with moss
+        F0, F1, NW = 5.0, 14.6, 2.6
+        S.block(parts, (-NW - 0.7, WALL_T / 2, F0 - 0.5), (NW + 0.7, WALL_T / 2 + 0.45, F0), bev=0.1, seg=2, moss=0.6,
+                vary=0.04)  # ledge
+        for sx in (-1, 1):
+            S.block(parts, (sx * NW - 0.35 if sx > 0 else -NW - 0.35, WALL_T / 2, F0),
+                    (sx * NW + 0.35 if sx > 0 else -NW + 0.35, WALL_T / 2 + 0.3, F1), bev=0.08, seg=1, moss=0.05, vary=0.04)
+        S.block(parts, (-NW - 0.35, WALL_T / 2, F1), (NW + 0.35, WALL_T / 2 + 0.35, F1 + 0.6), bev=0.08, seg=1, moss=0.4,
+                vary=0.04)  # lintel
+        bm = bmesh.new()
+        S.box(bm, (-NW + 0.35, WALL_T / 2 + 0.01, F0), (NW - 0.35, WALL_T / 2 + 0.03, F1))
+        ob = N.obj_from_bmesh(bm, "recess")
+        N.paint(ob, lambda p, n, fi, mi: N.mix(S.GROUT, S.DARK, 0.4))
+        parts.append(ob)
+        # the moon: a low disc, pale, its left side shadowed into a crescent by colour
+        bpy.ops.mesh.primitive_cylinder_add(vertices=40, radius=1.55, depth=0.25, location=(0, WALL_T / 2 + 0.16, 10.6),
+                                            rotation=(math.radians(90), 0, 0))
+        moon = bpy.context.object
+        N.bevel(moon, 0.08, 2, 30); N.apply_mods(moon)
+        # the shadowed part of the disc is a circle offset to the left: what's left lit is a crescent
+        N.paint(moon, lambda p, n, fi, mi: N.rgb(70, 80, 116) if (p.x + 0.62) ** 2 + (p.z - 10.75) ** 2 < 1.42 ** 2
+                and n.y > 0.5 else S.MOON)
+        parts.append(moon)
+        # three small stones and a moss tuft on the ledge: an offering left by someone long ago
+        for (ox, r) in ((-1.4, 0.32), (-0.9, 0.22), (1.3, 0.28)):
+            bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2, radius=r, location=(ox, WALL_T / 2 + 0.22, F0 + r * 0.8))
+            st = bpy.context.object
+            st.scale = (1.0, 0.85, 0.75)
+            N.apply_mods(st)
+            N.paint(st, lambda p, n, fi, mi: N.mix(S.PALE, S.MOON, 0.3))
+            parts.append(st)
+        extra_boxes = [((-NW - 0.7, WALL_T / 2, F0 - 0.5), (NW + 0.7, WALL_T / 2 + 0.45, F0))]
+        strand(5.4, 7.0, 3, 0.25)
+    else:
+        # water has run down this panel for centuries: dark streaks with moss at their feet, one long strand
+        strand(-2.2, 15.5, 5, 0.5)
+    if variant == "C":
+        # three wet streaks: ragged dark strips a hair in front of the stone, mossy where they reach the plinth
+        for (sx, w, top) in ((-5.0, 0.42, 17.4), (1.2, 0.3, 13.0), (5.6, 0.5, 17.4)):
+            bm = bmesh.new()
+            rows = []
+            nz = 24
+            for j in range(nz + 1):
+                t = j / nz
+                z = top - (top - 1.5) * t
+                wig = math.sin(z * 0.45 + sx) * 0.08
+                ww = w * (0.55 + 0.45 * math.sin(t * math.pi) + 0.25 * N.noise.noise(N.Vector((sx, z * 0.6, 1.0))))
+                rows.append([bm.verts.new((sx + wig + dx * ww, WALL_T / 2 + 0.015, z)) for dx in (-1, 1)])
+            for j in range(nz):
+                bm.faces.new((rows[j][0], rows[j][1], rows[j + 1][1], rows[j + 1][0]))
+            ob = N.obj_from_bmesh(bm, "streak")
+            N.paint(ob, lambda p, n, fi, mi, top=top: N.mix(N.mix(N.mix(S.STONE, S.DARK, 0.55), S.MOSS, max(0.0, min(0.8, (4.5 - p.z) / 3.0))),
+                                                            S.STONE, max(0.0, (p.z - (top - 2.5)) / 2.5) * 0.8))
+            parts.append(ob)
     boxes = [
         ((-hw, -WALL_T / 2, 0.0), (hw, WALL_T / 2 + 0.35, 1.5)),
         ((-hw, -WALL_T / 2, 1.5), (hw, WALL_T / 2, 17.6)),
         ((-hw, -WALL_T / 2, 17.6), (hw, WALL_T / 2 + 0.15, 19.8)),
         ((-hw, -WALL_T / 2, 19.8), (hw, WALL_T / 2 + 0.5, 20.5)),
         ((-hw, -WALL_T / 2, 20.5), (hw, WALL_T / 2 + 0.25, WALL_H)),
-    ]
+    ] + extra_boxes
     return parts, boxes, {}
 
 
@@ -297,12 +357,14 @@ def lantern():
     return parts, boxes, extra
 
 
-PIECES = {"floor": floor, "wall": wall, "pillar": pillar, "lantern": lantern}
-NAMES = {"floor": "SanctumFloor", "wall": "SanctumWall", "pillar": "SanctumPillar", "lantern": "SanctumLantern"}
+PIECES = {"floor": floor, "wall": wall, "wallB": lambda: wall("B"), "wallC": lambda: wall("C"), "pillar": pillar,
+          "lantern": lantern}
+NAMES = {"floor": "SanctumFloor", "wall": "SanctumWall", "wallB": "SanctumWallB", "wallC": "SanctumWallC",
+         "pillar": "SanctumPillar", "lantern": "SanctumLantern"}
 
 parts, boxes, extra = PIECES[which]()
 ob = N.join(parts, NAMES[which])
-VIEWS = {"floor": ((35, 55), (200, 35)), "wall": ((70, 12), (120, 25)), "pillar": ((35, 12), (200, 30)),
+VIEWS = {"floor": ((35, 55), (200, 35)), "wall": ((70, 12), (120, 25)), "wallB": ((80, 10),), "wallC": ((80, 10),), "pillar": ((35, 12), (200, 30)),
          "lantern": ((35, 18), (160, 30))}
 views = VIEWS[which]
 print("RENDERS", N.render([ob], outdir, which, views))

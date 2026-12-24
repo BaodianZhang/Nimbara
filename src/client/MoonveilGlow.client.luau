@@ -1,7 +1,7 @@
 -- MoonveilGlow (client): the warm lantern flames on the new Moonveil breathe like candles (task 019).
--- Only flame lights: PointLights inside a StoneLantern, StreamBridge or Lantern_* model under MoonveilNew (the
--- crystal, shrine and koi glows belong to MoonveilWonders and are never touched). Each light keeps its own
--- brightness as Base and drifts within about +-8% of it on smooth noise, so it never pops or strobes; lights
+-- Only flame lights: PointLights inside a StoneLantern, StreamBridge or Lantern_* model under MoonveilNew or the
+-- Moonwell Sanctum's art (the crystal, shrine and koi glows belong to MoonveilWonders and are never touched).
+-- Each light keeps its own brightness as Base and drifts within about +-8% of it on smooth noise, so it never pops or strobes; lights
 -- farther than NEAR studs from the camera sit still at Base.
 
 local RunService = game:GetService("RunService")
@@ -47,6 +47,13 @@ task.spawn(function()
 	local island = workspace:WaitForChild("MoonveilNew", 60)
 	if island then
 		watch(island)
+	end
+end)
+
+-- the Moonwell Sanctum's lanterns (SanctumArt, client-built when you go down) breathe the same way
+workspace.ChildAdded:Connect(function(c)
+	if c.Name == "SanctumArt" then
+		watch(c)
 	end
 end)
 
