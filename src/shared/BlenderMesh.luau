@@ -1,9 +1,10 @@
 -- BlenderMesh: models made in Blender (tools/blender, DUNGEON.md) brought into the game with no asset uploads.
 --
 -- A Blender script exports a data module (src/shared/Meshes/<Name>.luau):
---   { name, size, pal = "rrggbb;...", v = "x,y,z,ci;...", t = "a,b,c;...", boxes = "cx,cy,cz,sx,sy,sz;..." }
--- positions in hundredths of a stud, ci a 1-based palette index, boxes in studs; Roblox axes, origin at the
--- bottom middle of the model. The client turns v/t into a MeshForge mesh
+--   { name, size, enc = "b64", pal = "rrggbb;...", v = ..., t = ..., boxes = "cx,cy,cz,sx,sy,sz;..." }
+-- v: 11 base-64 digits per vertex (x, y, z: 3 digits each, hundredths of a stud + 131072; palette index: 2),
+-- t: 9 digits per triangle (three 1-based vertex indices). Boxes in studs. Roblox axes, origin at the bottom
+-- middle of the model. (Fixed-width base 64 keeps a big model under Studio's 200000-character script cap.) The client turns v/t into a MeshForge mesh
 -- (vertex colours carry the whole look); the server makes the invisible collision boxes, which FitCheck compares
 -- with the art (the `FitShell` link).
 --
@@ -17,6 +18,12 @@ local BM = {}
 
 local cache = {}
 
+local OFF = 131072
+local DIGIT = {}
+for i = 1, 64 do
+	DIGIT[string.byte("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/", i)] = i - 1
+end
+
 -- data -> MeshForge builder (parsed once per data module)
 function BM.forge(data)
 	local f = Forge.new()
@@ -24,14 +31,21 @@ function BM.forge(data)
 	for hex in string.gmatch(data.pal, "%x+") do
 		pal[#pal + 1] = Color3.fromHex(hex)
 	end
-	for x, y, z, ci in string.gmatch(data.v, "(%-?%d+),(%-?%d+),(%-?%d+),(%d+)") do
+	local v, t = data.v, data.t
+	local byte = string.byte
+	local function d3(s, i)
+		local a, b, c = byte(s, i, i + 2)
+		return DIGIT[a] * 4096 + DIGIT[b] * 64 + DIGIT[c]
+	end
+	for i = 1, #v, 11 do
+		local a, b = byte(v, i + 9, i + 10)
 		f:vertex(
-			Vector3.new(tonumber(x) :: number / 100, tonumber(y) :: number / 100, tonumber(z) :: number / 100),
-			pal[tonumber(ci) :: number]
+			Vector3.new((d3(v, i) - OFF) / 100, (d3(v, i + 3) - OFF) / 100, (d3(v, i + 6) - OFF) / 100),
+			pal[DIGIT[a] * 64 + DIGIT[b]]
 		)
 	end
-	for a, b, c in string.gmatch(data.t, "(%d+),(%d+),(%d+)") do
-		f:tri(tonumber(a) :: number, tonumber(b) :: number, tonumber(c) :: number)
+	for i = 1, #t, 9 do
+		f:tri(d3(t, i), d3(t, i + 3), d3(t, i + 6))
 	end
 	return f
 end
