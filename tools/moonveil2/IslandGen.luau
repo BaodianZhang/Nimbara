@@ -298,22 +298,24 @@ local function shadeFor(tag, shade, slope: number, depthBelowTop: number, r: num
 		local n = math.noise(x / 18, y / 9, z / 18 + seed)
 		return if n > 0.25 then SH.Deep[1] elseif n < -0.2 then SH.CliffDark[1] else SH.Cliff[1]
 	end
-	if slope > 1.1 then
-		return if math.noise(x / 9, y / 9, z / 9) > 0 then SH.CliffDark[1] else SH.Cliff[1]
+	-- grass holds on everything but real cliffs (user, 2026-12-24: "fill most of the map with grass"); shades
+	-- change over tens of studs, never voxel by voxel, so no 4-stud checkerboard ever shows ("not pixelated")
+	if slope > 1.45 then
+		return if math.noise(x / 26, y / 18, z / 26) > 0 then SH.CliffDark[1] else SH.Cliff[1]
 	end
 	if depthBelowTop > 6.5 then
 		return SH.Soil[1]
 	end
 	if tag == "path" then
-		return if math.noise(x / 6, z / 6, seed + 5) > -0.35 then SH.PathStone[1] else SH.PathDirt[1]
+		return if math.noise(x / 24, z / 24, seed + 5) > -0.55 then SH.PathStone[1] else SH.PathDirt[1]
 	elseif tag == "dirt" then
 		return SH.PathDirt[1]
 	elseif tag == "pathEdge" then
-		return if math.noise(x / 4, z / 4, seed + 6) > 0 then SH.PathDirt[1] else SH.Moss[1]
+		return SH.Moss[1] -- the grass runs right up to the stones
 	elseif tag == "bed" then
 		return if math.noise(x / 5, z / 5, seed + 8) > 0.1 then SH.Sand[1] else SH.BedMud[1]
 	elseif tag == "bank" then
-		return if math.noise(x / 5, z / 5, seed + 9) > -0.1 then SH.Sand[1] else SH.Moss[1]
+		return if math.noise(x / 20, z / 20, seed + 9) > 0.15 then SH.Sand[1] else SH.Moss[1]
 	elseif tag == "riser" then
 		return if slope > 0.55 then SH.TerraceWall[1] else SH.Moss[1]
 	elseif tag == "terrace" then
@@ -324,12 +326,12 @@ local function shadeFor(tag, shade, slope: number, depthBelowTop: number, r: num
 	end
 	if shade and SH[shade] then
 		-- painted zones fade out at their edges through the meadow; blossom is a broken petal carpet, not a blanket
-		if math.noise(x / 7, z / 7, seed + 72) > (if shade == "Blossom" then 0.05 else -0.45) then
+		if math.noise(x / 24, z / 24, seed + 72) > (if shade == "Blossom" then -0.2 else -0.45) then
 			return SH[shade][1]
 		end
 	end
 	local n = math.noise(x / 30, z / 30, seed + 12)
-	return if n > 0.22 then SH.Lush[1] elseif n < -0.5 then SH.Soil[1] else SH.Meadow[1]
+	return if n > 0.22 then SH.Lush[1] elseif n < -0.45 then SH.Moss[1] else SH.Meadow[1]
 end
 
 function IslandGen.box(spec, origin: Vector3, scale: number): Region3

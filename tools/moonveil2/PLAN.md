@@ -239,3 +239,9 @@ it yet. Terrain 1.2 s (699k cells), dressing 4.5 s.
   Tidepin (46) and Shardbat (18) by their own maps (each keeps its signature colour; hot tones softened toward
   the dusk palette, ink lifted to indigo, glints to moon cyan). Colours only, so the rigs, animations and
   hitboxes are unchanged. Backups: NimbaraDev.<Name>_before_moonlit; MR.undo restores OldColor.
+- **Terrain: grassier, no pixel speckle (user: "fill most of the map with grass ... not pixelated"):** shades used
+  to switch on 4-7 stud noise (path edges dirt/moss, banks sand/moss, petal carpet), i.e. a checkerboard of
+  single voxels. Now every shade changes over 20-30 studs, path edges and meadow patches are grass, and only
+  real cliffs (slope > 1.45) stay rock. Repainted with IslandGen.repaint (shape and water kept; Petal Stair and
+  the Hollow left alone): top surface grass 87.6% -> 91.5%, bare ground 2.9% -> 0.2%. Terrain GrassLength
+  0.35 -> 0.6 (place-wide setting).
