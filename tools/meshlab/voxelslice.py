@@ -7,7 +7,7 @@
   --sz Z     vertical section at world Z (looking along +Z: right = +X)
   --scale N  pixels per stud (default 4)
 
-The dump may be a tool-result file; the VS1 line is found inside it. Solid voxels are coloured by
+The dump may be a tool-result file; the VS2 (or old VS1) line is found inside it. Solid voxels are coloured by
 material and shaded by occupancy, open air is dark, a white contour marks the 50% surface, and
 marks (prompt spots, crystals, spawns) are drawn as yellow dots with their height in the label.
 A 4-stud grid helps read thicknesses: count squares between cave air and outside air.
@@ -39,9 +39,30 @@ def load(path):
             raw = d
     except Exception:
         pass
+    m = re.search(r"VS2\|[^\s\"]+", raw)
+    if m:
+        # VS2 (VoxelSlice.pack): palette of real slot colours, two chars per voxel (palette pos, occ*40)
+        parts = m.group(0).split("|")
+        x0, y0, z0 = (float(v) for v in parts[1].split(","))
+        res = float(parts[2])
+        nx, ny, nz = (int(v) for v in parts[3].split(","))
+        cols = []
+        for e in parts[4].split(";"):
+            _, rgb = e.split("=")
+            cols.append(tuple(float(c) for c in rgb.split(",")))
+        a = np.frombuffer(parts[5][: nx * ny * nz * 2].encode("latin-1"), dtype=np.uint8).astype(np.int32) - 48
+        a = a.reshape(ny, nz, nx, 2)
+        mat = a[..., 0]
+        occ = a[..., 1] / 40.0
+        marks = []
+        if len(parts) > 6 and parts[6]:
+            for t in parts[6].split(";"):
+                f = t.split(",")
+                marks.append((float(f[0]), float(f[1]), float(f[2])))
+        return dict(o=(x0, y0, z0), res=res, n=(nx, ny, nz), cols=cols, mat=mat, occ=occ, marks=marks)
     m = re.search(r"VS1\|[^\s\"]+", raw)
     if not m:
-        raise SystemExit("no VS1 dump found")
+        raise SystemExit("no VS1/VS2 dump found")
     parts = m.group(0).split("|")
     x0, y0, z0 = (float(v) for v in parts[1].split(","))
     res = float(parts[2])
@@ -51,16 +72,17 @@ def load(path):
     marks = []
     if len(parts) > 6 and parts[6]:
         for t in parts[6].split(";"):
-            marks.append(tuple(float(v) for v in t.split(",")))
+            marks.append(tuple(float(v) for v in t.split(",")[:3]))
     a = np.frombuffer(data.encode("latin-1"), dtype=np.uint8).astype(np.int32) - 48
     a = a[: nx * ny * nz].reshape(ny, nz, nx)  # [y][z][x]
     mat = a // 4
     occ = (a % 4 + 0.5) / 4.0
     occ[mat == 0] = 0.0
-    return dict(o=(x0, y0, z0), res=res, n=(nx, ny, nz), names=names, mat=mat, occ=occ, marks=marks)
+    cols = [COL.get(n, (200, 0, 200)) for n in names]
+    return dict(o=(x0, y0, z0), res=res, n=(nx, ny, nz), cols=cols, mat=mat, occ=occ, marks=marks)
 
 
-def render(mat2, occ2, names, scale, res):
+def render(mat2, occ2, cols, scale, res):
     """mat2/occ2 are 2D [rows][cols] with row 0 at the TOP of the image."""
     h, w = occ2.shape
     px = int(res * scale)
@@ -76,7 +98,7 @@ def render(mat2, occ2, names, scale, res):
     o = (occ2[y0][:, x0] * (1 - fy) * (1 - fx) + occ2[y1][:, x0] * fy * (1 - fx)
          + occ2[y0][:, x1] * (1 - fy) * fx + occ2[y1][:, x1] * fy * fx)
     near = mat2[np.clip(np.round(ys).astype(int), 0, h - 1)][:, np.clip(np.round(xs).astype(int), 0, w - 1)]
-    pal = np.array([COL.get(n, (200, 0, 200)) for n in names] + [(200, 0, 200)] * 32, dtype=np.float32)
+    pal = np.array(list(cols) + [(200, 0, 200)] * 72, dtype=np.float32)
     img = pal[near]
     air = np.array(COL["Air"], dtype=np.float32)
     solid = (o >= 0.5)[..., None]
@@ -114,7 +136,7 @@ def main():
     for Y in a.plan:
         j = idx(Y, y0, ny)
         m2, o2 = d["mat"][j][::-1], d["occ"][j][::-1]  # rows = z (top = +z)
-        img = render(m2, o2, d["names"], a.scale, res)
+        img = render(m2, o2, d["cols"], a.scale, res)
         dr = ImageDraw.Draw(img)
         for (mx, my, mz) in d["marks"]:
             if abs(my - Y) < 10:
@@ -126,7 +148,7 @@ def main():
     for X in a.sx:
         i = idx(X, x0, nx)
         m2, o2 = d["mat"][:, :, i][::-1], d["occ"][:, :, i][::-1]  # rows = y (top = up), cols = z
-        img = render(m2, o2, d["names"], a.scale, res)
+        img = render(m2, o2, d["cols"], a.scale, res)
         dr = ImageDraw.Draw(img)
         for (mx, my, mz) in d["marks"]:
             if abs(mx - X) < 6:
@@ -138,7 +160,7 @@ def main():
     for Z in a.sz:
         k = idx(Z, z0, nz)
         m2, o2 = d["mat"][:, k, :][::-1], d["occ"][:, k, :][::-1]
-        img = render(m2, o2, d["names"], a.scale, res)
+        img = render(m2, o2, d["cols"], a.scale, res)
         dr = ImageDraw.Draw(img)
         for (mx, my, mz) in d["marks"]:
             if abs(mz - Z) < 6:
