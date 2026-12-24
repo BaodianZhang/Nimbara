@@ -1351,15 +1351,28 @@ local function stepMob(e, dt: number, now: number)
 		e.vel = (e.vel or Vector3.zero):Lerp(want, math.clamp(dt * (def.accel or 8), 0, 1))
 	end
 	e.pos += e.vel * dt
-	-- keep a little room between monsters so they never stack inside each other
-	for _, o in enemies do
-		if o ~= e and o.kind ~= "Boss" and o.zone == e.zone then
-			local d = flat(e.pos - o.pos)
-			-- hunters of the same prey keep a wider berth, so a pack spreads round its prey
-			local room = (e.radius + o.radius) * 0.9 + (if e.target and o.target == e.target then 4 else 1)
-			if d.Magnitude < room then
-				local push = if d.Magnitude > 0.01 then d.Unit else Vector3.new(math.cos(e.phase), 0, math.sin(e.phase))
-				e.pos += push * math.min(room - d.Magnitude, 8 * dt)
+	-- keep a little room between monsters so they never stack inside each other: every monster nearby,
+	-- whatever its kind or patch (a Petalwolf and a mantis hunting the same player used to walk into one
+	-- another, as only monsters of one zone kept apart). A boss is a rock to the others; it isn't pushed.
+	if e.kind ~= "Boss" then
+		for _, o in enemies do
+			if o ~= e then
+				local d = flat(e.pos - o.pos)
+				local room = (e.radius + o.radius) * 0.9
+					-- hunters of the same prey keep a wider berth, so a pack spreads round its prey
+					+ (if e.target and o.target == e.target then 4 else 1)
+				if d.X * d.X + d.Z * d.Z < room * room and math.abs(e.pos.Y - o.pos.Y) < 10 then
+					local push = if d.Magnitude > 0.01 then d.Unit else Vector3.new(math.cos(e.phase), 0, math.sin(e.phase))
+					-- softer than a shove: most of the gap closes per second, faster when they truly overlap
+					local overlap = room - d.Magnitude
+					local rate = if d.Magnitude < (e.radius + o.radius) * 0.8 then 14 else 8
+					e.pos += push * math.min(overlap, rate * dt)
+					-- and lose the part of its velocity that drives into the other
+					local into = (e.vel or Vector3.zero):Dot(-push)
+					if into > 0 then
+						e.vel += push * into * 0.5
+					end
+				end
 			end
 		end
 	end
@@ -2398,6 +2411,16 @@ function Combat.refreshWeapon(player: Player)
 end
 -- shared with the Sky Arena
 Combat.spawnEnemy = spawnEnemy
+-- every live monster record, for read-only tools (tools/moblab MobScope); a fresh list each call
+function Combat.enemies(): { any }
+	local list = {}
+	for _, e in enemies do
+		if e.hp > 0 then
+			table.insert(list, e)
+		end
+	end
+	return list
+end
 Combat.inZone = inZone
 Combat.aliveRoot = aliveRoot
 Combat.telegraphAt = function(pos: Vector3, radius: number, duration: number)

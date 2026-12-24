@@ -272,7 +272,42 @@ function Probe.run(o)
 		end
 		rows[#rows + 1] = table.concat(row)
 	end
+	local trapList = {}
+	for _, nd in traps do
+		local kk, l = nd // 4, nd % 4
+		local i, k = kk // 100000, kk % 100000
+		table.insert(trapList, Vector3.new(c.X - R + (i + 0.5) * step, cols[kk][l].y, c.Z - R + (k + 0.5) * step))
+	end
+	for _, a in areas do
+		a.at = Vector3.new(a.sx / a.n, a.maxY, a.sz / a.n)
+		a.what = ""
+		local best = 0
+		for nm, cnt in a.inst do
+			if cnt > best then
+				a.what, best = nm, cnt
+			end
+		end
+	end
+	local targetList = {}
+	for name, p in o.targets or {} do
+		local ti = math.floor((p.X - (c.X - R)) / step)
+		local tk = math.floor((p.Z - (c.Z - R)) / step)
+		local ok = false
+		for di = -2, 2 do
+			for dk = -2, 2 do
+				for l = 1, maxLayers do
+					if reach[node(key(ti + di, tk + dk), l)] then
+						ok = true
+					end
+				end
+			end
+		end
+		targetList[name] = { at = p, ok = ok }
+	end
 	return {
+		trapList = trapList,
+		targetList = targetList,
+		cellArea = step * step,
 		summary = table.concat(lines, "\n"),
 		dump = "V3 " .. table.concat(names, " ") .. "\n" .. table.concat(rows, "\n"),
 		reachPct = nReach / math.max(1, nWalk) * 100,
