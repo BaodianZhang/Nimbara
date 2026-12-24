@@ -577,6 +577,113 @@ local function animateMoonveil(m: Model, a, now: number, t: number, wind: number
 		end
 		bodyPose(a, root, CFrame.new(0, 0.22 * math.sin(t * 1.6) * sc, 0) * Ang(-0.16 * dr - 0.12 * swipe + hurt * 0.15, 0, 0.05 * math.sin(t * 0.8) + hs * hurt * 0.1))
 		return true
+	elseif name == "KoiWraith" then
+		-- a koi swims with a travelling wave: the head yaws a little, the tail a lot and a beat later, the fins
+		-- row slowly and the veils trail. Rising it beats hard; in the air it straightens, fins swept back; stranded
+		-- it flops. The beat's phase is accumulated (its rate changes with the state) and every amplitude glides
+		-- toward its state's value, so no change of state pops a frame.
+		local _, dt = groundSpeed(a, m, now)
+		local st = m:GetAttribute("Koi") or "swim"
+		local want = ({ swim = { 2.2, 0.35, 0.18 }, rise = { 7.5, 0.55, 0.1 }, leap = { 3.0, 0.12, 0.05 }, beach = { 9.0, 0.75, 0.3 }, dive = { 4.5, 0.4, 0.12 } })[st] or { 2.2, 0.35, 0.18 }
+		local g = a.koiAmp or { want[1], want[2], want[3] }
+		a.koiAmp = g
+		local k = 1 - math.exp(-dt * 6)
+		for i = 1, 3 do
+			g[i] += (want[i] - g[i]) * k
+		end
+		a.koiPh = ((a.koiPh or a.phase) + dt * g[1]) % (2 * math.pi * 10)
+		local ph, amp, row = a.koiPh, g[2], g[3]
+		local air = if st == "leap" then 1 else 0
+		a.koiAir = (a.koiAir or 0) + (air - (a.koiAir or 0)) * k
+		local sweep = a.koiAir -- fins and veils swept back in flight
+		setPose(a, "Head", Ang(0.05 * math.sin(ph * 0.5) + hurt * 0.3, amp * 0.35 * math.sin(ph), hs * hurt * 0.2))
+		setPose(a, "Tail", Ang(0.06 * math.sin(ph * 0.5 + 1), -amp * math.sin(ph - 1.1), 0.12 * amp * math.sin(ph - 0.6)))
+		setPose(a, "Body", Ang(0, -amp * 0.12 * math.sin(ph - 0.5), 0.05 * math.sin(ph * 0.5)))
+		for _, s in SIDES do
+			local side = s[1]
+			local f = ph * 0.6 + side * 0.9
+			setPose(a, "Fin" .. s[2], Ang(row * math.sin(f) - 0.6 * sweep + hurt * 0.3, side * (0.25 * math.sin(f + 0.8) - 0.7 * sweep), side * (0.35 * math.sin(f) + 0.15 - 0.4 * sweep)))
+		end
+		setPose(a, "Veil", Ang(-0.25 * sweep + 0.08 * math.sin(ph * 0.7), 0.25 * amp * math.sin(ph - 1.6), 0.1 * math.sin(ph * 0.9 - 1.2)))
+		bodyPose(a, root, CFrame.new(0, 0.05 * math.sin(t * 1.3) * sc, 0))
+		-- out of the water it throws spray; under it, a dark shape slides along the surface over it
+		local spray = root:FindFirstChild("Spray") :: ParticleEmitter?
+		if spray then
+			spray.Rate = if st == "leap" or st == "rise" then 45 elseif st == "beach" then 14 else 0
+		end
+		local shadow = a.koiShadow
+		if not shadow or not shadow.Parent then
+			shadow = Instance.new("Part")
+			shadow.Name = "KoiShadow"
+			shadow.Anchored = true
+			shadow.CanCollide = false
+			shadow.CanQuery = false
+			shadow.CanTouch = false
+			shadow.CastShadow = false
+			shadow.Shape = Enum.PartType.Cylinder
+			shadow.Material = Enum.Material.Neon
+			shadow.Color = Color3.fromRGB(120, 240, 220)
+			shadow.Size = Vector3.new(0.05, 3.2 * sc, 3.2 * sc)
+			shadow.Parent = m
+			a.koiShadow = shadow
+		end
+		local under = st == "swim" or st == "rise" or st == "dive"
+		local surf = root.Position.Y + 2.8 * (if st == "swim" then 1 else 0)
+		local pos = root.Position
+		-- a pale ring on the water where it swims, brightening as it rises (the warning before the leap)
+		local goalT = if not under then 1 elseif st == "rise" then 0.35 else 0.82
+		shadow.Transparency += (goalT - shadow.Transparency) * k
+		if under then
+			local w = if st == "rise" then 4.4 else 3.0
+			shadow.Size = Vector3.new(0.05, w * sc, w * sc)
+			shadow.CFrame = CFrame.new(pos.X, (if st == "swim" then surf else pos.Y + 1.2) + 0.05, pos.Z) * CFrame.Angles(0, 0, math.pi / 2)
+		end
+		return true
+	elseif name == "Shardveil" then
+		-- a glass dancer drifting on the air: a slow figure-of-eight sway, the shard skirt trailing a beat behind,
+		-- arms floating in a dance, the hagoromo rippling, the broken halo turning. Casting, it raises both arms
+		-- and the halo spins up; dazed (burned by the beam) it reels back with its arms thrown wide; slipping into
+		-- a statue it folds small and fades. Every amplitude glides toward its state's value (no popped frames).
+		local _, dt = groundSpeed(a, m, now)
+		local st = m:GetAttribute("Veil") or "drift"
+		local want = ({
+			drift = { 1.0, 0.0, 0.0, 0.0 },
+			seek = { 1.6, 0.0, 0.0, 0.6 },
+			cast = { 0.6, 1.0, 0.0, 0.0 },
+			dazed = { 0.4, 0.0, 1.0, 0.0 },
+			possess = { 0.3, 0.0, 0.0, 1.0 },
+		})[st] or { 1, 0, 0, 0 }
+		local g = a.veilAmp or table.clone(want)
+		a.veilAmp = g
+		local k = 1 - math.exp(-dt * 5)
+		for i = 1, 4 do
+			g[i] += (want[i] - g[i]) * k
+		end
+		local tempo, cast, daze, fold = g[1], g[2], g[3], g[4]
+		a.veilPh = ((a.veilPh or a.phase) + dt * (1.1 + 0.6 * tempo)) % (2 * math.pi * 20)
+		a.haloPh = ((a.haloPh or 0) + dt * (0.6 + 5 * cast + 2 * daze)) % (2 * math.pi)
+		local ph = a.veilPh
+		setPose(a, "Body", Ang(0.06 * math.sin(ph * 0.5) - 0.25 * daze + 0.15 * fold, 0.12 * math.sin(ph * 0.5 + 0.4), 0.08 * math.sin(ph) + hs * hurt * 0.25))
+		setPose(a, "Head", Ang(0.08 * math.sin(ph * 0.7 + 1) - 0.25 * cast + 0.35 * daze + hurt * 0.5, 0.25 * math.sin(ph * 0.35), 0.1 * math.sin(ph * 0.5 + 2) + hs * hurt * 0.3))
+		setPose(a, "Halo", Ang(0, 0, a.haloPh) * CFrame.new(0, 0, 0))
+		for _, s in SIDES do
+			local side = s[1]
+			local f = ph + side * 1.2
+			setPose(a, "Arm" .. s[2], Ang(0.25 * math.sin(f) + 0.3 + 2.2 * cast - 0.4 * daze + 0.6 * fold + hurt * 0.4, side * (0.2 * math.sin(f * 0.5) - 0.9 * daze), side * (0.35 + 0.25 * math.sin(f + 0.6) + 0.5 * cast + 1.1 * daze - 0.4 * fold)))
+		end
+		setPose(a, "Ribbon", Ang(0.18 * math.sin(ph * 0.8 - 1.0) - 0.3 * daze, 0.12 * math.sin(ph * 0.6), 0.1 * math.sin(ph * 0.9 - 2)))
+		bodyPose(a, root, CFrame.new(0, (0.18 * math.sin(t * 1.3) - 0.35 * fold) * sc, 0) * Ang(0, 0, 0.04 * math.sin(t * 0.8)))
+		-- folded into a statue it fades; the rest of the time it's solid glass
+		local fade = 0.85 * fold
+		if math.abs((a.veilFade or 0) - fade) > 0.02 then
+			a.veilFade = fade
+			for _, d in m:GetDescendants() do
+				if d:IsA("BasePart") and d.Name:sub(1, 5) == "Dress" then
+					d.LocalTransparencyModifier = fade
+				end
+			end
+		end
+		return true
 	end
 	return false
 end

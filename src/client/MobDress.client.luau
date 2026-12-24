@@ -15,10 +15,13 @@ local Meshes = Nimbara:WaitForChild("Meshes")
 
 local GLOW = {
 	Hollowmask = Color3.fromRGB(150, 232, 255),
+	KoiWraith = Color3.fromRGB(160, 240, 255),
+	Shardveil = Color3.fromRGB(200, 160, 255),
 }
 
 -- name -> { part, offset } or false (no such mesh)
 local templates: { [string]: any } = {}
+local fails: { [string]: number } = {}
 local function template(name: string, glow: Color3?)
 	local t = templates[name]
 	if t ~= nil then
@@ -34,8 +37,13 @@ local function template(name: string, glow: Color3?)
 		return BM.build(data, CFrame.new(), nil, { static = true, material = if glow then Enum.Material.Neon else nil, shadow = glow == nil })
 	end)
 	if not ok or not part then
-		warn("MobDress: could not build", name, part)
-		templates[name] = false
+		-- usually the client's EditableMesh budget, full for a moment while a room is being built: try again later
+		-- rather than leaving this kind undressed for the whole session
+		fails[name] = (fails[name] or 0) + 1
+		if fails[name] == 6 then
+			warn("MobDress: still could not build", name, part)
+		end
+		templates[name] = if fails[name] >= 12 then false else nil
 		return false
 	end
 	if glow then
@@ -70,7 +78,7 @@ local function dress(m: Instance)
 			return
 		end
 		local scale = m:GetScale()
-		local pieces = 0
+		local pieces, failed = 0, false
 		for _, g in m:GetChildren() do
 			local pivot = g:IsA("Model") and g:GetAttribute("Bone") and g:FindFirstChild("Pivot") :: BasePart?
 			if not pivot then
@@ -78,6 +86,9 @@ local function dress(m: Instance)
 			end
 			for _, variant in { { g.Name, nil }, { g.Name .. "Glow", GLOW[kind] or Color3.new(1, 1, 1) } } do
 				local t = template(kind .. variant[1], variant[2])
+				if not t and templates[kind .. variant[1]] == nil then
+					failed = true -- a build failure, not a missing mesh
+				end
 				if t and m.Parent then
 					local c = t.part:Clone()
 					c.Name = "Dress" .. variant[1]
@@ -93,6 +104,16 @@ local function dress(m: Instance)
 			end
 		end
 		m:SetAttribute("Dressed", pieces)
+		if failed and m.Parent then
+			-- part of the dress could not be built yet: take it off and try the whole model again shortly
+			for _, d in m:GetDescendants() do
+				if d:IsA("BasePart") and d.Name:sub(1, 5) == "Dress" then
+					d:Destroy()
+				end
+			end
+			dressed[m] = nil
+			task.delay(3, dress, m)
+		end
 	end)
 end
 

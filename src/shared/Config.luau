@@ -355,6 +355,42 @@ do
 	g.moves = table.clone(Config.Enemies.Mistling.moves)
 	Config.Enemies.Hollowmask = g
 end
+-- the Tidewheel Cistern's spirit koi (Models.koiwraith): it lives under the water, where no blade reaches it, and
+-- leaps at whoever stands by the edge; stranded where it lands, it can be cut down (SanctumCistern drives it)
+do
+	local k = table.clone(Config.Enemies.Mistling)
+	k.name = "Koi Wraith"
+	k.hp = 110
+	k.damage = 13
+	k.xp = 22
+	k.coins = 6
+	k.essence = { 0, 1 }
+	k.drop = { "MoonShard", 0, 1 }
+	k.aggro = 34
+	k.radius = 2.2
+	k.hover = 0
+	k.sizes = { 0.95, 1.15 }
+	k.moves = table.clone(Config.Enemies.Mistling.moves)
+	Config.Enemies.KoiWraith = k
+end
+-- the Starglass Orrery's glass dancer (Models.shardveil): its mirror ward turns a blade from in front; strike from
+-- behind or burn it in the moonbeam. It rains glass shards and slips into the mirror statues (SanctumMirrors)
+do
+	local v = table.clone(Config.Enemies.Mistling)
+	v.name = "Shardveil"
+	v.hp = 150
+	v.damage = 14
+	v.xp = 26
+	v.coins = 7
+	v.essence = { 0, 1 }
+	v.drop = { "MoonShard", 0, 1 }
+	v.aggro = 40
+	v.radius = 1.8
+	v.hover = 0
+	v.sizes = { 0.95, 1.1 }
+	v.moves = table.clone(Config.Enemies.Mistling.moves)
+	Config.Enemies.Shardveil = v
+end
 for _, id in { "Skyglass", "Amber", "GloamPlume", "Compost", "WoolRod", "GlimmerRod" } do
 	table.insert(Config.ItemOrder, id)
 end

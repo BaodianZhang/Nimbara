@@ -1008,6 +1008,8 @@ local function mist(center: Vector3, size: Vector3, color: Color3, dur: number, 
 	Debris:AddItem(holder, dur + 1.4)
 end
 
+local groundFit -- defined below (zone and lane use it before its definition)
+
 -- A circle on the ground: the area fades in, a second disc fills it from the centre to show how long
 -- is left, mist curls low inside it, and on the blow the whole thing flashes white and is gone.
 function AbilityFx.zone(g: Vector3, radius: number, dur: number, color: Color3): boolean
@@ -1158,7 +1160,7 @@ end
 -- marker to that plane (at most ~24 degrees) and lifts it just enough that no bump pokes through it
 -- (at most 1 stud, so it never floats). Without this, warnings on the Gale Spire's hills sank half
 -- out of sight. Returns the CFrame for the marker's origin at `g`, looking along `fwd`.
-local function groundFit(g: Vector3, fwd: Vector3, u0: number, u1: number, v0: number, v1: number): CFrame
+function groundFit(g: Vector3, fwd: Vector3, u0: number, u1: number, v0: number, v1: number): CFrame
 	local f = Vector3.new(fwd.X, 0, fwd.Z)
 	f = if f.Magnitude > 0.01 then f.Unit else Vector3.zAxis
 	local r = f:Cross(Vector3.yAxis) -- right, on the flat

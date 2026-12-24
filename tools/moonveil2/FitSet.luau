@@ -25,10 +25,21 @@ FS.WHERE = {
 		local onWater = p.Y > -3.45 and p.Y < -2.4 and math.abs(p.X) > 6.3
 		return math.abs(p.X) < 23.3 and p.Z > 0.1 and p.Z < 111.9 and not onWater
 	end,
+	SetCistern = function(p: Vector3): boolean
+		-- inside the walls, not the water (players never stand on it: the tide carries them back)
+		local onWater = p.Y > -7.5 and p.Y < -6.9 and math.abs(p.X) < 22.9 and p.Z > 16.1 and p.Z < 59.9
+		return math.abs(p.X) < 39.3 and p.Z > 0.1 and p.Z < 79.9 and not onWater
+	end,
+	-- inside the octagon (the alcove behind the south-east wall included)
+	SetMirrors = function(p: Vector3): boolean
+		local x, a = math.abs(p.X), math.abs(p.Z - 40)
+		return x < 39.3 and a < 39.3 and x + a < 55.6
+	end,
 }
 -- each set's lowest walkable floor (art below it is buried); 0 unless listed
 FS.FLOOR = {
 	SetBridge = -4,
+	SetCistern = -7.2,
 }
 
 local DIG = {}
@@ -40,7 +51,36 @@ local function d3(s, i)
 	return DIG[a] * 4096 + DIG[b] * 64 + DIG[c]
 end
 
-local function triangles(data, band: number, where: ((Vector3) -> boolean)?, floor: number)
+-- the set's collision boxes as { cf, half } (room frame), to tell hidden art from art a player could touch
+local function parseBoxes(str: string): { any }
+	local out = {}
+	for row in string.gmatch(str or "", "[^;]+") do
+		local n = {}
+		for x in string.gmatch(row, "[%-%d%.]+") do
+			n[#n + 1] = tonumber(x)
+		end
+		table.insert(out, {
+			cf = CFrame.new(n[1], n[2], n[3]) * CFrame.Angles(0, math.rad(n[7] or 0), 0),
+			half = Vector3.new(n[4], n[5], n[6]) / 2,
+		})
+	end
+	return out
+end
+
+-- inside a box by more than `m` studs on every axis: sealed in solid collision, no player can ever see or touch it
+local function sealed(boxes, p: Vector3, m: number): boolean
+	for _, b in boxes do
+		local q = b.cf:PointToObjectSpace(p)
+		local h = b.half
+		if math.abs(q.X) < h.X - m and math.abs(q.Y) < h.Y - m and math.abs(q.Z) < h.Z - m then
+			return true
+		end
+	end
+	return false
+end
+FS.sealedCount = 0
+
+local function triangles(data, band: number, where: ((Vector3) -> boolean)?, floor: number, boxes: { any }?)
 	local v, t = data.v, data.t
 	local pts = {}
 	for i = 1, #v, 11 do
@@ -49,7 +89,14 @@ local function triangles(data, band: number, where: ((Vector3) -> boolean)?, flo
 	local out = {}
 	for i = 1, #t, 9 do
 		local a, b, c = pts[d3(t, i)], pts[d3(t, i + 3)], pts[d3(t, i + 6)]
-		if math.max(a.Y, b.Y, c.Y) < band and math.min(a.Y, b.Y, c.Y) > floor - 0.05 and (not where or where((a + b + c) / 3)) then -- touchable, not under the floor, inside the walkable area
+		local keep = math.max(a.Y, b.Y, c.Y) < band and math.min(a.Y, b.Y, c.Y) > floor - 0.05 and (not where or where((a + b + c) / 3)) -- touchable, not under the floor, inside the walkable area
+		if keep and boxes and sealed(boxes, a, 0.03) and sealed(boxes, b, 0.03) and sealed(boxes, c, 0.03) then
+			-- the back of a niche, a block's buried end: FitCheck's probe ray would start inside the box, miss it
+			-- and call this a leak
+			keep = false
+			FS.sealedCount += 1
+		end
+		if keep then
 			table.insert(out, a)
 			table.insert(out, b)
 			table.insert(out, c)
@@ -79,9 +126,11 @@ function FS.check(manifestName: string, opts: any?): string
 	test.Parent = workspace
 	local cf = CFrame.new(0, 900, 0) -- far above everything
 	local col = BM.collision({ name = manifestName, boxes = man.boxes }, cf, test)
+	local boxes = parseBoxes(man.boxes)
+	FS.sealedCount = 0
 	local parts = {}
 	for _, name in man.stone do
-		local tris = triangles(require(M:FindFirstChild(name):Clone()), band, opts.where or FS.WHERE[manifestName], opts.floor or FS.FLOOR[manifestName] or 0)
+		local tris = triangles(require(M:FindFirstChild(name):Clone()), band, opts.where or FS.WHERE[manifestName], opts.floor or FS.FLOOR[manifestName] or 0, if opts.keepSealed then nil else boxes)
 		if #tris > 0 then
 			local lo, hi = Vector3.one * 1e9, -Vector3.one * 1e9
 			for _, q in tris do
@@ -119,7 +168,7 @@ function FS.check(manifestName: string, opts: any?): string
 	elseif not opts.keep then
 		test:Destroy()
 	end
-	return FC.summary(rs)
+	return FC.summary(rs) .. ("\n  (%d triangles sealed inside collision skipped)"):format(FS.sealedCount)
 end
 
 -- The other direction: invisible floor. Samples the top face of every collision box on a grid and looks straight
@@ -252,6 +301,65 @@ function FS.phantom(manifestName: string, opts: any?): string
 		table.insert(out, ("  %s: %d"):format(list[i][1], list[i][2]))
 	end
 	return table.concat(out, "\n")
+end
+
+-- A third view, exact where FitCheck samples: walk-through art. Every touchable art triangle (the band, the walkable
+-- area, not sealed in a box) whose middle is more than `tol` studs from all collision is art a player could walk
+-- into without touching anything. Returns a summary with the worst 4-stud cells; FS.lastLoose holds the points.
+--   print(FS.loose("SetCistern", { tol = 0.4 }))
+function FS.loose(manifestName: string, opts: any?): string
+	opts = opts or {}
+	local tol = opts.tol or 0.4
+	local M = ReplicatedStorage.Nimbara.Meshes
+	local man = require(M:FindFirstChild(manifestName):Clone())
+	local boxes = parseBoxes(man.boxes)
+	local function dist(p: Vector3): number
+		local best = 1e9
+		for _, b in boxes do
+			local q = b.cf:PointToObjectSpace(p)
+			local h = b.half
+			local d = Vector3.new(math.max(math.abs(q.X) - h.X, 0), math.max(math.abs(q.Y) - h.Y, 0), math.max(math.abs(q.Z) - h.Z, 0)).Magnitude
+			if d < best then
+				best = d
+			end
+		end
+		return best
+	end
+	local total, loose, area, looseArea = 0, 0, 0, 0
+	local cells = {}
+	FS.lastLoose = {}
+	for _, name in man.stone do
+		local tris = triangles(require(M:FindFirstChild(name):Clone()), opts.band or 9, opts.where or FS.WHERE[manifestName], opts.floor or FS.FLOOR[manifestName] or 0, boxes)
+		for i = 1, #tris, 3 do
+			local a, b, c = tris[i], tris[i + 1], tris[i + 2]
+			local ar = (b - a):Cross(c - a).Magnitude / 2
+			local mid = (a + b + c) / 3
+			total += 1
+			area += ar
+			if dist(mid) > tol then
+				loose += 1
+				looseArea += ar
+				table.insert(FS.lastLoose, mid)
+				local key = ("x%d y%d z%d"):format(math.floor(mid.X / 4) * 4, math.floor(mid.Y), math.floor(mid.Z / 4) * 4)
+				cells[key] = (cells[key] or 0) + ar
+			end
+			if i % 3000 == 1 then
+				task.wait()
+			end
+		end
+	end
+	local arr = {}
+	for k, v in cells do
+		table.insert(arr, { k, v })
+	end
+	table.sort(arr, function(x, y)
+		return x[2] > y[2]
+	end)
+	local lines = { ("Walk-through art %s: %d of %d touchable triangles, %.1f of %.0f sq studs (%.2f%%) more than %.2f from collision"):format(manifestName, loose, total, looseArea, area, 100 * looseArea / math.max(area, 1e-6), tol) }
+	for i = 1, math.min(opts.top or 12, #arr) do
+		table.insert(lines, ("  %s: %.2f sq studs"):format(arr[i][1], arr[i][2]))
+	end
+	return table.concat(lines, "\n")
 end
 
 return FS

@@ -279,9 +279,20 @@ function Forge:build(group: string?, opts: any?)
 	end
 	local content = Content.fromObject(em)
 	if opts.static then
-		local res, baked = AssetService:CreateDataModelContentAsync(content)
-		if res == Enum.CreateContentResult.Success then
-			content = baked
+		-- the bake can fail for a moment when many meshes bake at once; an unbaked "static" mesh would keep its
+		-- EditableMesh and eat the client's budget for the whole session, so retry before giving up
+		for attempt = 1, 4 do
+			local ok, res, baked = pcall(AssetService.CreateDataModelContentAsync, AssetService, content)
+			if ok and res == Enum.CreateContentResult.Success then
+				content = baked
+				break
+			end
+			if attempt == 4 then
+				Forge.bakeFailures = (Forge.bakeFailures or 0) + 1
+				warn("MeshForge: static bake failed, mesh stays editable:", if ok then res else baked)
+			else
+				task.wait(0.1 * attempt)
+			end
 		end
 	end
 	local part = AssetService:CreateMeshPartAsync(content, {

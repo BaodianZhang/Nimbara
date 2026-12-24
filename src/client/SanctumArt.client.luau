@@ -6,6 +6,8 @@
 -- down again when they leave. Lanterns get a warm glow and a light (MoonveilGlow makes them breathe).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local CollectionService = game:GetService("CollectionService")
 
 local L = require(ReplicatedStorage.Nimbara.SanctumLayout)
 local BM = require(ReplicatedStorage.Nimbara.BlenderMesh)
@@ -60,7 +62,14 @@ local function lantern(parent: Instance, cf: CFrame, t, galleryIndex: number?)
 	m.Parent = parent
 end
 
-local GLOW = { Cyan = Color3.fromRGB(120, 226, 255), Gold = Color3.fromRGB(255, 200, 120) }
+local GLOW = {
+	Cyan = Color3.fromRGB(120, 226, 255),
+	Gold = Color3.fromRGB(255, 200, 120),
+	Teal = Color3.fromRGB(110, 255, 220),
+	Violet = Color3.fromRGB(186, 150, 255),
+	Pearl = Color3.fromRGB(226, 232, 255),
+	Warm = Color3.fromRGB(255, 202, 140),
+}
 
 -- the set pieces' light: a moonbeam and its pool where the room has an oculus, warm lamps, a cool fill
 local function light(parent: Instance, at: Vector3, color: Color3, range: number, brightness: number, shadows: boolean?)
@@ -119,6 +128,368 @@ end
 -- a set piece's dark lantern towers (anchors Sconce1..n): flames that SanctumHud lights with the server's Sconce_i
 local SET_FLAME = { data = { light = Vector3.zero, lightSize = Vector3.new(0.75, 1.1, 0.75) } }
 
+-- a small set (a tide wheel, a lotus pad) baked into loose parts with their offsets, so it can be moved as one
+local movers: { [string]: { { part: BasePart, offset: Vector3 } } } = {}
+local function mover(name: string)
+	local cached = movers[name]
+	if cached then
+		return cached
+	end
+	local meshes = ReplicatedStorage.Nimbara.Meshes
+	local mm = meshes:FindFirstChild(name)
+	if not mm then
+		return nil
+	end
+	local man = require(mm :: ModuleScript) :: any
+	local list = {}
+	local function add(names, colour: Color3?)
+		for _, nm in names do
+			local data = require(meshes:WaitForChild(nm) :: ModuleScript)
+			local part, live = BM.build(data, CFrame.new(), nil, { static = true, material = if colour then Enum.Material.Neon else nil })
+			if colour then
+				part.Color = colour
+				part.CastShadow = false
+			end
+			part.Anchored = true
+			part.CanCollide = false
+			part.CanQuery = false
+			part.CanTouch = false
+			table.insert(list, { part = part, offset = live.offset })
+		end
+	end
+	add(man.stone, nil)
+	for colour, names in man.glow do
+		add(names, GLOW[colour] or Color3.new(1, 1, 1))
+	end
+	movers[name] = list
+	return list
+end
+
+local function cloneMover(name: string, parent: Instance): { { part: BasePart, offset: Vector3 } }?
+	local t = mover(name)
+	if not t then
+		return nil
+	end
+	local out = {}
+	for _, it in t do
+		local c = it.part:Clone()
+		c.Parent = parent
+		table.insert(out, { part = c, offset = it.offset })
+	end
+	return out
+end
+
+local function place(list, cf: CFrame)
+	for _, it in list do
+		it.part.CFrame = cf * CFrame.new(it.offset)
+	end
+end
+
+-- the Tidewheel Cistern's moving parts: the three wheels turn to the server's Tidewheel1..3 (a quarter turn each,
+-- eased like a heavy wheel: it gathers, swings a touch past and settles), and every lotus pad glides up or down
+-- after its collision part's Up attribute (rising slowly with a little bob, sinking quickly); a sunken pad leaves a
+-- faint ring on the water so you can see where the roads could be
+local cisternConn: RBXScriptConnection? = nil
+local function buildCistern(folder: Instance, st, anchors)
+	local sanctum = workspace:FindFirstChild("Sanctum")
+	local wheels = {}
+	for i = 1, 3 do
+		local at = anchors["Wheel" .. i]
+		local list = at and cloneMover("CisternWheel" .. i, folder)
+		if list then
+			table.insert(wheels, { list = list, cf = st.cf * CFrame.new(at), i = i, ang = 0, vel = 0, sway = math.random() * 6 })
+		end
+	end
+	local water = (st.cf * CFrame.new(0, -7.2, 0)).Position.Y
+	local pads = {}
+	local function addPad(p: Instance)
+		if not p:IsA("BasePart") or pads[p] then
+			return
+		end
+		local list = cloneMover(if p:GetAttribute("Variant") == "A" then "CisternPadA" else "CisternPadB", folder)
+		if not list then
+			return
+		end
+		local ghost = Instance.new("Part")
+		ghost.Name = "PadGhost"
+		ghost.Anchored = true
+		ghost.CanCollide = false
+		ghost.CanQuery = false
+		ghost.CanTouch = false
+		ghost.CastShadow = false
+		ghost.Shape = Enum.PartType.Cylinder
+		ghost.Material = Enum.Material.Neon
+		ghost.Color = GLOW.Teal
+		ghost.Size = Vector3.new(0.04, 3.0, 3.0)
+		ghost.Transparency = 1
+		ghost.Parent = folder
+		local top = p.Position.Y + p.Size.X / 2
+		pads[p] = { list = list, y = top, ghost = ghost, yaw = math.rad(p:GetAttribute("Yaw") or 0), ph = math.random() * 6 }
+	end
+	for _, p in CollectionService:GetTagged("CisternPad") do
+		addPad(p)
+	end
+	local addConn = CollectionService:GetInstanceAddedSignal("CisternPad"):Connect(addPad)
+	if cisternConn then
+		cisternConn:Disconnect()
+	end
+	local t0 = os.clock()
+	cisternConn = RunService.RenderStepped:Connect(function(dt)
+		if not folder.Parent then
+			addConn:Disconnect()
+			if cisternConn then
+				cisternConn:Disconnect()
+				cisternConn = nil
+			end
+			return
+		end
+		dt = math.min(dt, 0.1)
+		local t = os.clock() - t0
+		for _, w in wheels do
+			local pos = (sanctum and sanctum:GetAttribute("Tidewheel" .. w.i)) or 0
+			-- the target only ever grows (a wheel turns one way), so a 3 -> 0 step is one more quarter, not a spin back
+			w.turns = w.turns or pos
+			if pos ~= (w.turns % 4) then
+				w.turns += (pos - w.turns % 4) % 4
+			end
+			local goal = w.turns * math.pi / 2
+			-- a damped spring a little under critical: a heavy wheel that overshoots by a few degrees and settles
+			local k, c = 26, 7.5
+			w.vel += ((goal - w.ang) * k - w.vel * c) * dt
+			w.ang += w.vel * dt
+			local idle = 0.025 * math.sin(t * 0.9 + w.sway)
+			place(w.list, w.cf * CFrame.Angles(w.ang + idle, 0, 0))
+		end
+		for p, d in pads do
+			if not p.Parent then
+				for _, it in d.list do
+					it.part:Destroy()
+				end
+				d.ghost:Destroy()
+				pads[p] = nil
+				continue
+			end
+			local up = p:GetAttribute("Up") == true
+			local goal = p.Position.Y + p.Size.X / 2
+			-- follow the collision closely, but smoothly: the server's tween reaches us in steps
+			d.y += (goal - d.y) * (1 - math.exp(-dt * (if up then 9 else 14)))
+			local bob = if up then 0.04 * math.sin(t * 1.4 + d.ph) else 0
+			local tilt = if up then 0.025 * math.sin(t * 1.1 + d.ph) else 0
+			place(d.list, CFrame.new(p.Position.X, d.y + bob, p.Position.Z) * CFrame.Angles(0, d.yaw, 0) * CFrame.Angles(tilt, 0, tilt * 0.6))
+			local gt = if up then 1 else 0.72
+			d.ghost.Transparency += (gt - d.ghost.Transparency) * (1 - math.exp(-dt * 4))
+			d.ghost.CFrame = CFrame.new(p.Position.X, water + 0.04, p.Position.Z) * CFrame.Angles(0, 0, math.pi / 2)
+		end
+	end)
+end
+
+-- the Starglass Orrery's moving parts: the orrery's rings turning (the equator group one way, the tilted zodiac band
+-- the other), the five statues swinging to the server's Facing on a soft spring (a turn gathers, overshoots a hair and
+-- settles), a possessed statue shuddering in a violet ring, the moonbeam drawn from the server's MirrorBeam (each new
+-- segment shoots out from where the last one turned, a soft halo round a bright core, a flare where it ends), and
+-- the Moon Seal's window filling with light as MirrorCharge rises
+local mirrorsConn: RBXScriptConnection? = nil
+local function neon(parent: Instance, color: Color3, transparency: number, name: string): Part
+	local p = Instance.new("Part")
+	p.Name = name
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.CastShadow = false
+	p.Material = Enum.Material.Neon
+	p.Color = color
+	p.Transparency = transparency
+	p.Shape = Enum.PartType.Cylinder
+	p.Size = Vector3.new(0.1, 0.3, 0.3)
+	p.Parent = parent
+	return p
+end
+
+local function buildMirrors(folder: Instance, st, anchors)
+	local sanctum = workspace:FindFirstChild("Sanctum")
+	local cf = st.cf
+	local BEAM_Y = 3.2
+	local core = cf * (anchors.Core or Vector3.new(0, 8.6, 40))
+	local ringA = cloneMover("MirrorOrreryA", folder)
+	local ringB = cloneMover("MirrorOrreryB", folder)
+	local statues = {}
+	for i = 1, 5 do
+		local at = anchors["Statue" .. i]
+		local list = at and cloneMover("MirrorStatue" .. i, folder)
+		if list then
+			local ring = neon(folder, GLOW.Violet, 1, "PossessRing")
+			ring.Size = Vector3.new(0.08, 3.4, 3.4)
+			local glint = Instance.new("PointLight")
+			glint.Color = GLOW.Pearl
+			glint.Range = 10
+			glint.Brightness = 0
+			glint.Shadows = false
+			local gp = neon(folder, GLOW.Pearl, 1, "MirrorGlint")
+			gp.Shape = Enum.PartType.Ball
+			gp.Size = Vector3.new(1.1, 1.1, 1.1)
+			glint.Parent = gp
+			statues[i] = { list = list, at = cf * at, yaw = nil, vel = 0, ring = ring, glint = gp, light = glint, ph = math.random() * 6, lit = 0 }
+		end
+	end
+	local function serverStatue(i: number): BasePart?
+		local props = sanctum and sanctum:FindFirstChild("Props")
+		local f = props and props:FindFirstChild("Mirrors")
+		return f and f:FindFirstChild("MirrorStatue" .. i) :: BasePart?
+	end
+	-- the beam's pool of segments: a bright core and a soft halo each
+	local segs = {}
+	local function seg(i: number)
+		local sg = segs[i]
+		if not sg then
+			sg = { core = neon(folder, Color3.fromRGB(246, 248, 255), 0.05, "BeamCore"), halo = neon(folder, GLOW.Violet, 0.78, "BeamHalo"), len = 0, a = nil }
+			segs[i] = sg
+		end
+		return sg
+	end
+	local flare = neon(folder, GLOW.Pearl, 1, "BeamFlare")
+	flare.Shape = Enum.PartType.Ball
+	local flareLight = Instance.new("PointLight")
+	flareLight.Color = GLOW.Pearl
+	flareLight.Range = 12
+	flareLight.Brightness = 0
+	flareLight.Parent = flare
+	-- the Moon Seal: a disc of light laid over the window's moon, and the crystal's own light
+	local seal = anchors.Seal and neon(folder, GLOW.Pearl, 1, "SealLight")
+	if seal then
+		seal.Size = Vector3.new(0.06, 2.7, 2.7)
+		local sp = cf * anchors.Seal
+		-- the window faces south into the room
+		seal.CFrame = CFrame.new(sp) * CFrame.Angles(0, math.pi / 2, 0)
+	end
+	local crystalLight = Instance.new("PointLight")
+	crystalLight.Color = GLOW.Violet
+	crystalLight.Range = 14
+	crystalLight.Brightness = 0.4
+	local cl = neon(folder, GLOW.Violet, 1, "SealCrystalGlow")
+	cl.Shape = Enum.PartType.Ball
+	cl.Size = Vector3.new(1.4, 1.4, 1.4)
+	cl.Position = cf * ((anchors.Receiver or Vector3.new(0, 3.2, 75.6)) + Vector3.new(0, 0.3, 0))
+	crystalLight.Parent = cl
+	-- the core's light
+	light(folder, core, Color3.fromRGB(200, 210, 255), 22, 1.6, true)
+
+	if mirrorsConn then
+		mirrorsConn:Disconnect()
+	end
+	local t0 = os.clock()
+	local charge = 0
+	mirrorsConn = RunService.RenderStepped:Connect(function(dt)
+		if not folder.Parent then
+			if mirrorsConn then
+				mirrorsConn:Disconnect()
+				mirrorsConn = nil
+			end
+			return
+		end
+		dt = math.min(dt, 0.1)
+		local t = os.clock() - t0
+		if ringA then
+			place(ringA, CFrame.new(core) * CFrame.Angles(0, t * 0.09, 0))
+		end
+		if ringB then
+			place(ringB, CFrame.new(core) * CFrame.Angles(0, -t * 0.14 + 0.6, 0))
+		end
+		-- the beam's points and the statues it lights
+		local str = sanctum and sanctum:GetAttribute("MirrorBeam")
+		local pts = {}
+		local ending = ""
+		if typeof(str) == "string" then
+			local path, e = string.match(str, "^(.*)|(.*)$")
+			ending = e or ""
+			for x, z in string.gmatch(path or "", "([%-%d%.]+),([%-%d%.]+)") do
+				table.insert(pts, (cf * Vector3.new(tonumber(x) :: number, BEAM_Y, tonumber(z) :: number)))
+			end
+		end
+		local litSet = {}
+		for i = 1, 5 do
+			local sv = serverStatue(i)
+			local d = statues[i]
+			if d and sv then
+				local f = sv:GetAttribute("Facing") or 0
+				local want = math.pi / 2 - f * math.pi / 4
+				if not d.yaw then
+					d.yaw = want
+				end
+				-- the nearest turn to the new facing (never the long way round)
+				local diff = (want - d.yaw + math.pi) % (2 * math.pi) - math.pi
+				local goal = d.yaw + diff
+				d.vel += ((goal - d.yaw) * 60 - d.vel * 13) * dt
+				d.yaw += d.vel * dt
+				local possessed = sv:GetAttribute("Possessed") == true
+				local shake = if possessed then 0.05 * math.sin(t * 31 + d.ph) else 0
+				place(d.list, CFrame.new(d.at) * CFrame.Angles(0, d.yaw + shake, 0))
+				local rt = if possessed then 0.25 + 0.15 * math.sin(t * 6) else 1
+				d.ring.Transparency += (rt - d.ring.Transparency) * (1 - math.exp(-dt * 8))
+				d.ring.CFrame = CFrame.new(d.at + Vector3.new(0, 0.55, 0)) * CFrame.Angles(0, 0, math.pi / 2)
+				local mirror = d.at + Vector3.new(math.sin(d.yaw), 0, math.cos(d.yaw)) * 0.75 + Vector3.new(0, BEAM_Y, 0)
+				d.mirror = mirror
+				for _, p in pts do
+					if (p - (d.at + Vector3.new(0, BEAM_Y, 0))).Magnitude < 0.5 then
+						litSet[i] = true
+					end
+				end
+				d.lit += ((if litSet[i] then 1 else 0) - d.lit) * (1 - math.exp(-dt * 10))
+				d.glint.Position = mirror
+				d.glint.Transparency = 1 - 0.55 * d.lit
+				d.light.Brightness = 2.2 * d.lit
+			end
+		end
+		-- draw the segments: a new or changed segment shoots out from its start
+		for i = 1, math.max(#pts - 1, #segs) do
+			local a, b = pts[i], pts[i + 1]
+			local sg = seg(i)
+			if a and b then
+				local full = (b - a).Magnitude
+				if not sg.a or (sg.a - a).Magnitude > 0.05 or not sg.b or (sg.b - b).Magnitude > 0.05 then
+					if not sg.a or (sg.a - a).Magnitude > 0.05 or (sg.b and ((sg.b - a).Unit - (b - a).Unit).Magnitude > 0.01) then
+						sg.len = 0
+					end
+					sg.a, sg.b = a, b
+				end
+				sg.len = math.min(full, sg.len + dt * 140)
+				local dir = (b - a).Unit
+				local mid = a + dir * (sg.len / 2)
+				local pulse = 0.06 * math.sin(t * 9 + i)
+				local look = CFrame.lookAt(mid, mid + dir) * CFrame.Angles(0, math.pi / 2, 0)
+				sg.core.Size = Vector3.new(math.max(sg.len, 0.05), 0.32 + pulse, 0.32 + pulse)
+				sg.core.CFrame = look
+				sg.core.Transparency = 0.05
+				sg.halo.Size = Vector3.new(math.max(sg.len, 0.05), 1.0 + pulse * 3, 1.0 + pulse * 3)
+				sg.halo.CFrame = look
+				sg.halo.Transparency = 0.8
+			else
+				sg.core.Transparency = 1
+				sg.halo.Transparency = 1
+				sg.a, sg.b, sg.len = nil, nil, 0
+			end
+		end
+		local last = pts[#pts]
+		if last and #pts >= 2 then
+			flare.Size = Vector3.one * (1.2 + 0.25 * math.sin(t * 12))
+			flare.Position = last
+			flare.Transparency = 0.25
+			flareLight.Brightness = 2
+		else
+			flare.Transparency = 1
+			flareLight.Brightness = 0
+		end
+		-- the seal
+		local want = (sanctum and sanctum:GetAttribute("MirrorCharge")) or 0
+		charge += (want - charge) * (1 - math.exp(-dt * 5))
+		if seal then
+			seal.Transparency = 1 - 0.85 * charge
+		end
+		cl.Transparency = 1 - 0.6 * charge - (if ending == "seal" then 0.15 + 0.1 * math.sin(t * 14) else 0)
+		crystalLight.Brightness = 0.4 + 3 * charge
+	end)
+end
+
 local function build()
 	local folder = Instance.new("Folder")
 	folder.Name = "SanctumArt"
@@ -161,6 +532,11 @@ local function build()
 			end
 		end
 		setLights(set, st, man.anchors)
+		if st.manifest == "SetCistern" then
+			buildCistern(folder, st, man.anchors)
+		elseif st.manifest == "SetMirrors" then
+			buildMirrors(folder, st, man.anchors)
+		end
 		for i = 1, 16 do
 			local at = man.anchors["Sconce" .. i]
 			if not at then

@@ -3206,4 +3206,102 @@ function Models.hollowmask(parent: Instance, cf: CFrame, scale: number?)
 	return m
 end
 
+-- Koi Wraith (the Tidewheel Cistern, tools/blender/mob_koiwraith.py): a ghost koi, porcelain and vermillion with
+-- veil fins. Bones only; MobDress puts the Blender pieces on, MobFx swims and flops them, SanctumCistern moves it.
+Models.SHARDVEIL_JOINTS = {
+	-- Blender (x, y, z) -> Roblox (x, z, -y)
+	Body = Vector3.new(0, 0, 0),
+	Head = Vector3.new(0, 1.62, -0.05),
+	Halo = Vector3.new(0, 1.85, 0.42),
+	ArmL = Vector3.new(-0.52, 1.18, 0),
+	ArmR = Vector3.new(0.52, 1.18, 0),
+	Ribbon = Vector3.new(0, 1.05, 0.32),
+}
+function Models.shardveil(parent: Instance, cf: CFrame, scale: number?)
+	local m = model("Shardveil", nil)
+	-- the hitbox: the shard skirt's tips to the crown, the shoulders' width
+	local root = part(m, { Name = "Root", Size = Vector3.new(2.2, 4.6, 1.8), CFrame = cf, Transparency = 1, CanCollide = false })
+	m.PrimaryPart = root
+	for name, j in Models.SHARDVEIL_JOINTS do
+		bone(m, name, cf * CFrame.new(j))
+	end
+	m:SetAttribute("Dress", "Shardveil")
+	local head = m:FindFirstChild("Head")
+	local light = Instance.new("PointLight")
+	light.Name = "SpiritGlow"
+	light.Color = Color3.fromRGB(190, 150, 255)
+	light.Range = 11
+	light.Brightness = 1.1
+	light.Shadows = false
+	light.Parent = head and head:FindFirstChild("Pivot") or root
+	-- glints falling from the shard skirt as it drifts
+	local glint = Instance.new("ParticleEmitter")
+	glint.Name = "Glint"
+	glint.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	glint.Color = ColorSequence.new(Color3.fromRGB(230, 220, 255), Color3.fromRGB(190, 140, 255))
+	glint.LightEmission = 0.9
+	glint.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.3), NumberSequenceKeypoint.new(1, 1) })
+	glint.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.22), NumberSequenceKeypoint.new(1, 0.02) })
+	glint.Lifetime = NumberRange.new(0.8, 1.4)
+	glint.Rate = 6
+	glint.Speed = NumberRange.new(0.2, 0.8)
+	glint.Acceleration = Vector3.new(0, -3, 0)
+	glint.SpreadAngle = Vector2.new(180, 180)
+	glint.Parent = root
+	weldAll(m, root)
+	if scale and scale ~= 1 then
+		m:ScaleTo(scale)
+	end
+	m.Parent = parent
+	return m
+end
+
+Models.KOIWRAITH_JOINTS = {
+	-- Blender (x, y, z) -> Roblox (x, z, -y)
+	Body = Vector3.new(0, 0, 0),
+	Head = Vector3.new(0, 0.05, -1.5),
+	Tail = Vector3.new(0, 0, 1.5),
+	FinL = Vector3.new(-0.75, -0.35, -0.75),
+	FinR = Vector3.new(0.75, -0.35, -0.75),
+	Veil = Vector3.new(0, 0.85, -0.2),
+}
+function Models.koiwraith(parent: Instance, cf: CFrame, scale: number?)
+	local m = model("KoiWraith", nil)
+	-- the hitbox: snout to the tail's root and a little of the fan, the body's depth
+	local root = part(m, { Name = "Root", Size = Vector3.new(2.2, 2.4, 7.4), CFrame = cf, Transparency = 1, CanCollide = false })
+	m.PrimaryPart = root
+	for name, j in Models.KOIWRAITH_JOINTS do
+		bone(m, name, cf * CFrame.new(j))
+	end
+	m:SetAttribute("Dress", "KoiWraith")
+	local head = m:FindFirstChild("Head")
+	local light = Instance.new("PointLight")
+	light.Name = "SpiritGlow"
+	light.Color = Color3.fromRGB(140, 236, 255)
+	light.Range = 12
+	light.Brightness = 1.2
+	light.Shadows = false
+	light.Parent = head and head:FindFirstChild("Pivot") or root
+	-- spray shed from the fins when it leaves the water (MobFx turns it up in the air)
+	local spray = Instance.new("ParticleEmitter")
+	spray.Name = "Spray"
+	spray.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	spray.Color = ColorSequence.new(Color3.fromRGB(170, 240, 255), Color3.fromRGB(110, 255, 220))
+	spray.LightEmission = 0.8
+	spray.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.2), NumberSequenceKeypoint.new(1, 1) })
+	spray.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.35), NumberSequenceKeypoint.new(1, 0.05) })
+	spray.Lifetime = NumberRange.new(0.5, 0.9)
+	spray.Rate = 0
+	spray.Speed = NumberRange.new(1, 3)
+	spray.Acceleration = Vector3.new(0, -14, 0)
+	spray.SpreadAngle = Vector2.new(70, 70)
+	spray.Parent = root
+	weldAll(m, root)
+	if scale and scale ~= 1 then
+		m:ScaleTo(scale)
+	end
+	m.Parent = parent
+	return m
+end
+
 return Models

@@ -1138,6 +1138,11 @@ local function stepMob(e, dt: number, now: number)
 		end
 		return
 	end
+	if e.brain then
+		-- a room's own creature (the Cistern's koi): its script moves it and picks its attacks
+		e.brain(e, dt, now)
+		return
+	end
 	if e.charging then
 		stepCharge(e, now)
 		return
@@ -2479,6 +2484,7 @@ Combat.telegraphAt = function(pos: Vector3, radius: number, duration: number)
 	return telegraphAt(pos, radius, duration)
 end
 Combat.hurtPlayer = hurtPlayer -- room hazards and boss moves outside the monster engine (Moonwell Sanctum)
+Combat.damageEnemy = damageEnemy -- room hazards that hurt monsters (the Starglass Orrery's moonbeam)
 function Combat.isAlive(e): boolean
 	return e ~= nil and enemies[e.model] ~= nil
 end

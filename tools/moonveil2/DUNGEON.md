@@ -140,3 +140,50 @@ inverse.com/gaming/genshin-impact-chasm, 80.lv/articles/anime-art-analysis-how-t
 unrealengine.com/tech-blog/stepping-inside-a-retro-anime-inspired-game-a-look-into-the-rendering-of-orbitals,
 cs.princeton.edu/courses/archive/fall07/cos597B/papers/mitchell-team-fortress.pdf,
 sportskeeda.com/roblox-news/arise-crossover-dungeons-locations-spawn-details.
+
+### The Tidewheel Cistern (built 2026-12-24: tools/blender/room_cistern.py, server SanctumCistern)
+
+References: Chand Baori (Abhaneri) for the inverted pyramid of landings, the little double flights that make its
+triangle pattern and its pillared fourth side; Mughal cusped arches and jali screens; Japanese suisha wheels;
+Genshin's Enkanomiya and Fontaine (glowing water at night, wheel and water-level puzzles); Hypixel's puzzle rooms
+(a failable, readable puzzle with a reward for clearing it fast).
+
+- Look: rose sandstone in cel bands and gold over deep teal water (the Bridge is white on indigo, so the run
+  changes palette room to room). Three tiers step down to a lower terrace round the basin; side walls hold koi
+  spouts whose water runs down the tiers, shrine niches with oil lamps, jharokha balconies and star-lattice
+  windows, no two bays alike. North: a jali screen with a moon gate between two waterfalls that cascade down the
+  tiers, a grand stair under a three-tier arcade (cusped, pointed, round arches) and a moon rose window. A stepped
+  octagonal dome with niche rows and gold ribs closes on an oculus; its moonbeam falls on the water. Eight hanging
+  brass lanterns in three shapes.
+- Puzzle: the basin is three bands; each band's tide wheel (Lotus, Koi, Crescent, each modelled differently) turns
+  a quarter at a time and raises that band's lotus pads in a pattern that enters on one lane and leaves on
+  another. Only the moon gate's lane leads on, so you solve it from the gate back to the shore (2, 1, 3).
+  Sunken pads leave a faint ring on the water. Falling in: the tide carries you back to the south terrace (8% HP).
+- Koi Wraith (tools/blender/mob_koiwraith.py): a ghost kohaku koi with gold scale rims and veil fins. Under the
+  water no blade reaches it; it rises under whoever stands by the water (a ring marks the landing), leaps and
+  knocks them back, and lies stranded for 2.4 s where it lands: that is when you cut it down. Three at once,
+  one more per two extra players, respawning while the puzzle is unsolved.
+
+### The Starglass Orrery, Hall of Mirrors (built 2026-12-24: tools/blender/room_mirrors.py, server SanctumMirrors)
+
+References: the Sheesh Mahal of Amber Fort (mirror-inlaid halls lit by one flame), Genshin's Guiding Light
+mirror puzzles, the beam-reflection genre (Thinky Games list, TV Tropes "Light and Mirrors Puzzle"), the
+parts of an astrolabe (Oxford MHS, Whipple Museum) and armillary spheres (Cambridge HPS, RMG), and Art
+Nouveau whiplash curves (V&A, the Met) for the brass.
+
+- Room: an octagon (apothem 39.4) under a violet glass dome with glowing constellations and an oculus. The
+  floor is a giant astrolabe (moon phases for the zodiac, rete pointers). An armillary orrery turns on a
+  stepped dais, its brass lens sending the moonbeam west. Mirror arcades east and west, rose windows on the
+  diagonals, niches (planter, celestial globe, sleeping moon cat), Guimard lamp posts and tripod sconces.
+- Puzzle: five mirror statues (two veiled maidens, two moon rabbits, an owl on a crescent), each turned in
+  45 degree steps with E/R. The beam must reach the crystal lotus receiver below the Moon Seal and hold for
+  5 s (charge decays at 10 s). Two routes solve it.
+- Secret: bounce the beam into a faint star on the SE wall: a hidden alcove sinks open (3 Moon Shards and
+  60 coins each).
+- New monster, the Shardveil: a faceted glass spirit with a mirror mask. Its mirror ward turns aside blows
+  from the front. It circles at a distance and casts telegraphed shard circles, fears the beam (a touch
+  flares it for 38 damage, flings it clear and leaves it dazed and open), and flies into statues to possess
+  them and turn them off the road. Three turns of a possessed statue throw it out, dazed.
+- Checks: FitSet walk-through art 2.6% (dais rim decor, orrery rings out of reach), phantom floor 1.2% (tops
+  of thin lamp posts and sconces). Playtest: beam path, possession, eject, secret, solve and seal all pass,
+  with no console errors.

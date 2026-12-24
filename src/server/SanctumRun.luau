@@ -10,6 +10,10 @@
 --   Landing  take the Moonlantern from its pedestal; the seal to the Gallery opens
 --   Gallery  dark: Hollowmasks are wrapped in shadow and only the Moonlantern's light (or a lit lantern) lets a blade
 --            touch them; the holder lights the gallery lanterns as they go; three waves, then the seal opens
+--   Cistern  a stepwell round deep water: three tide wheels raise lotus-pad roads across it; line them up to the
+--            moon gate while Koi Wraiths leap from the water (SanctumCistern)
+--   Mirrors  the Starglass Orrery: turn five mirror statues to carry the orrery's moonbeam to the Moon Seal and hold
+--            it there while Shardveils try to break it; a hidden star opens a secret alcove (SanctumMirrors)
 --   ...      later rooms open when reached until their mechanics land (milestone 4)
 --   Heart    the chests and the way home
 --
@@ -27,6 +31,8 @@ local L = require(ReplicatedStorage.Nimbara.SanctumLayout)
 local Combat = require(script.Parent.Combat)
 local Progress = require(script.Parent.Progress)
 local World = require(script.Parent.World)
+local Cistern = require(script.Parent.SanctumCistern)
+local Mirrors = require(script.Parent.SanctumMirrors)
 
 local Run = {}
 
@@ -390,7 +396,7 @@ local BUTTERFLY_SPOTS = {
 	{ "Landing", Vector3.new(-20.6, 1.8, 30) }, -- behind the arcade, under a lancet window
 	{ "Gallery", Vector3.new(20.5, 1.6, 186) }, -- the darkest corner of the gallery
 	{ "Cistern", Vector3.new(-37, 1.6, 228) },
-	{ "Mirrors", Vector3.new(37, 1.6, 412) },
+	{ "Mirrors", Vector3.new(-34, 1.6, 382) }, -- beside the west planter, under a mirror
 	{ "Bloom", Vector3.new(-37, 1.6, 524) },
 }
 local function buildButterflies()
@@ -628,7 +634,7 @@ local function score()
 	for _ in state.cleared do
 		rooms += 1
 	end
-	local explore = math.min(100, rooms / #L.ROOMS * 60 + state.butterflies * 8)
+	local explore = math.min(100, rooms / #L.ROOMS * 60 + state.butterflies * 8 + (state.secrets or 0) * 8)
 	local total = math.floor(speed + skill + explore + 0.5)
 	local grade = if total >= 270 then "S+" elseif total >= 240 then "S" elseif total >= 200 then "A" elseif total >= 150 then "B" else "C"
 	return grade, total, math.floor(speed), math.floor(skill), math.floor(explore), elapsed
@@ -715,6 +721,14 @@ local function reach(id: string)
 		end
 	elseif id == "Heart" then
 		complete()
+	elseif id == "Cistern" then
+		Cistern.begin(state.party)
+		sanctum:SetAttribute("RunGoal", Cistern.goal())
+		Run.say("The Tidewheel Cistern. Three wheels turn the lotus roads; something large moves under the water.")
+	elseif id == "Mirrors" then
+		Mirrors.begin(state.party)
+		sanctum:SetAttribute("RunGoal", Mirrors.goal())
+		Run.say("The Starglass Orrery. The moon's light waits in the lens; the attendants hold their mirrors. Something made of glass is dancing.")
 	elseif id ~= "Landing" then
 		-- rooms whose puzzles are still being built (milestone 4): they open for you
 		local room = id
@@ -749,6 +763,8 @@ local function resetProps()
 	if zones.Gallery then
 		Combat.clearZone(zones.Gallery)
 	end
+	Cistern.reset()
+	Mirrors.reset()
 end
 
 function Run.leave(pl: Player, quiet: boolean?)
@@ -850,6 +866,7 @@ local function start(party: { Player })
 		deaths = 0,
 		wipes = 0,
 		fails = 0,
+		secrets = 0,
 		butterflies = 0,
 		chests = {},
 		conns = {},
@@ -917,6 +934,14 @@ local function start(party: { Player })
 			end
 			if state.reached ~= "Landing" and ORDER[state.reached] >= ORDER.Gallery then
 				galleryTick()
+			end
+			if state and ORDER[state.reached] >= ORDER.Cistern then
+				Cistern.tick(0.25, function(pl, text)
+					Progress.notify(pl, text, "info")
+				end)
+				if state.reached == "Cistern" and not state.cleared.Cistern then
+					sanctum:SetAttribute("RunGoal", Cistern.goal())
+				end
 			end
 			if state then
 				dimLantern(0.25)
@@ -1014,6 +1039,72 @@ function Run.init(hosted: boolean)
 		end)
 	end
 
+	Cistern.init(sanctum, props)
+	for i, crank in Cistern.cranks do
+		on(crank:FindFirstChild("CrankPrompt") :: ProximityPrompt, function(pl)
+			if not inParty(pl) or not Cistern.active() then
+				return
+			end
+			if Cistern.turn(i, pl) then
+				state.cleared.Cistern = true
+				task.delay(Cistern.TURN_TIME, function()
+					if state and state.cleared.Cistern then
+						openSeal("Cistern")
+						sanctum:SetAttribute("RunGoal", Cistern.goal())
+						Run.say(pl.DisplayName .. " turns the last wheel. The lotus road reaches the moon gate, and the gate opens.")
+					end
+				end)
+			end
+		end)
+	end
+
+	Mirrors.init(sanctum, props)
+	Mirrors.say = function(text: string)
+		Run.say(text)
+	end
+	Mirrors.damage = function(e, amount: number, pl: Player)
+		Combat.damageEnemy(e, amount, pl, false, false)
+	end
+	for i, st in Mirrors.statues do
+		for _, spec in { { "TurnRight", -1 }, { "TurnLeft", 1 } } do
+			on(st:FindFirstChild(spec[1]) :: ProximityPrompt, function(pl)
+				if inParty(pl) and Mirrors.active() then
+					Mirrors.turn(i, spec[2], pl)
+				end
+			end)
+		end
+	end
+	-- the beam is traced ten times a second while the party is in the hall (the run's own loop is slower)
+	task.spawn(function()
+		while true do
+			task.wait(0.1)
+			if state and ORDER[state.reached] >= ORDER.Mirrors and not state.complete then
+				local ev = Mirrors.tick(0.1)
+				if ev == "solved" then
+					state.cleared.Mirrors = true
+					openSeal("Mirrors")
+					Run.say("The Moon Seal fills with light. The glass dancers shatter, and the north door opens.")
+				elseif ev == "secret" then
+					state.secrets += 1
+					Run.say("The hidden star blazes! A mirror door sinks into the floor of the south-east wall.")
+					for _, pl in state.party do
+						if pl.Parent then
+							Progress.addItem(pl, "MoonShard", 3)
+							Progress.addCoins(pl, 60)
+							Progress.notify(pl, "Secret: the Starglass alcove. 3 Moon Shards, 60 coins.", "reward")
+						end
+					end
+				end
+				if state and state.reached == "Mirrors" and not state.cleared.Mirrors then
+					local g = Mirrors.goal()
+					if sanctum:GetAttribute("RunGoal") ~= g then
+						sanctum:SetAttribute("RunGoal", g)
+					end
+				end
+			end
+		end
+	end)
+
 	for _, b in butterflies do
 		on((b.PrimaryPart :: BasePart).ButterflyPrompt, function(pl)
 			if not inParty(pl) or b.Parent ~= props then
@@ -1062,8 +1153,23 @@ Run.devClear = function()
 		Combat.clearZone(zones.Gallery)
 	end
 end
+Run.cistern = function()
+	return Cistern.stats()
+end
+Run.cisternSet = function(a: number, b: number, c: number)
+	Cistern.devSet(a, b, c)
+end
 Run.devEnd = function()
 	endRun("dev")
+end
+Run.mirrors = function()
+	return Mirrors.stats()
+end
+Run.mirrorsSet = function(facings: { number })
+	Mirrors.devSet(facings)
+end
+Run.mirrorsTurn = function(pl: Player, i: number, dir: number)
+	return Mirrors.turn(i, dir, pl)
 end
 Run.state = function()
 	if not state then
@@ -1091,6 +1197,9 @@ Run.devPrompt = function(pl: Player, what: string, i: any)
 		target = c and c.Box.ChestPrompt
 	elseif what == "well" then
 		target = well.Anchor.WellPrompt
+	elseif what == "crank" then
+		local c = Cistern.cranks[i]
+		target = c and c:FindFirstChild("CrankPrompt") :: ProximityPrompt
 	end
 	local fn = target and handlers[target]
 	if not fn then
