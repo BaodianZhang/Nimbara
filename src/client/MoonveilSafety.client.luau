@@ -71,7 +71,9 @@ local function safeGround(hit: RaycastResult?, island: Instance): boolean
 	if inst == workspace.Terrain then
 		return true
 	end
-	if not inst:IsDescendantOf(island) or inst.Name == "Rim" or inst.Name == "NotchWall" then
+	-- the Moongate's dais (server Moongate) is island ground too
+	local gates = workspace:FindFirstChild("Moongate")
+	if not (inst:IsDescendantOf(island) or (gates and inst:IsDescendantOf(gates))) or inst.Name == "Rim" or inst.Name == "NotchWall" then
 		return false
 	end
 	return true

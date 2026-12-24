@@ -85,6 +85,9 @@ Config.Items = {
 local crafted = {
 	WardenCore = { name = "Warden Core", sell = 40, color = Color3.fromRGB(140, 230, 255) },
 	MistEssence = { name = "Mist Essence", sell = 4, color = Color3.fromRGB(214, 210, 255) },
+	-- Moonveil's beasts carry these; five at a time wake a sigil on the Moongate (server Moongate). Never
+	-- blocked by a full bag, so the gate can always be reached
+	MoonShard = { name = "Moon Shard", sell = 3, color = Color3.fromRGB(190, 214, 255), noBag = true },
 	Bread = { name = "Skywheat Bread", sell = 16, color = Color3.fromRGB(214, 160, 90) },
 	FishPie = { name = "Mistfin Pie", sell = 30, color = Color3.fromRGB(226, 180, 120) },
 	GlowCharm = { name = "Glow Charm", sell = 40, color = Color3.fromRGB(120, 240, 210) },

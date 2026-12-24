@@ -245,3 +245,18 @@ it yet. Terrain 1.2 s (699k cells), dressing 4.5 s.
   real cliffs (slope > 1.45) stay rock. Repainted with IslandGen.repaint (shape and water kept; Petal Stair and
   the Hollow left alone): top surface grass 87.6% -> 91.5%, bare ground 2.9% -> 0.2%. Terrain GrassLength
   0.35 -> 0.6 (place-wide setting).
+
+## The Moongate: the way onto the new island (user idea, 2026-12-24)
+
+- A broken moon gate north of the old arrival (server `Moongate`, built at server start, 132 parts, FitCheck
+  clean apart from the sigil insets on the ring). Five sigils; each wakes for 5 **Moon Shards** offered at its
+  altar. Progress is each player's own and saved (`data.moonveil.gate`); with all five lit, the portal opens for
+  that player and the same prompt takes them to the new island's arrival. A return gate beside the new arrival
+  circle (always open) takes anyone back. A soft moonlit fade covers each trip. The new island gets its own fall
+  backstop.
+- Moonveil's monsters now pay: Petalwolf 14 xp / 5 coins / 1 shard, Shardbat 10 / 4 / 1, Camellia Mantis
+  18 / 7 / 1-2, Tidepin 20 / 8 / 1-2, Rootwarden 32 / 12 / 2-3 (they gave nothing before). Moon Shards never
+  take bag space. About 15-20 fights open the gate.
+- Tested end to end in Play: sigils 1 -> 5, prompt text follows, portal and motes appear, step through lands on
+  the arrival circle, the return gate brings you back. MoonveilSafety now counts the gate as island ground (it
+  had flagged a player on the dais as wedged).

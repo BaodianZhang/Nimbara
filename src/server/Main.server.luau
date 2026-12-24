@@ -66,6 +66,8 @@ end
 -- Moonveil Sanctuary is imported scenery in the place: alive where it's hosted, removed elsewhere
 local Moonveil = require(script.Parent.Moonveil)
 Moonveil.init(Combat, World.hosts("Moonveil"))
+-- the Moongate on the old island (Moon Shards wake its sigils) and the return gate on the new one
+require(script.Parent.Moongate).init(World.hosts("Moonveil"))
 -- the rebuilt island's interactive places (koi pond, ...); the clients do the visuals
 require(script.Parent.MoonveilWonders).init(Remotes)
 if World.isRemote("Moonveil") then

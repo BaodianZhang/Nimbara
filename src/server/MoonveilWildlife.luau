@@ -174,6 +174,15 @@ return function(Combat)
 		Tidepin = { 116, 11, 8, 0.8, 2.2 },
 		Shardbat = { 60, 7, 12, 0.5, 1.6 },
 	}
+	-- what a kill is worth (user, 2026-12-24: fighting here "should be worth it"): combat xp, coins, and Moon
+	-- Shards (min, max) for the Moongate; the big old tree gives the most
+	local REWARDS = {
+		Petalwolf = { 14, 5, 1, 1 },
+		Rootwarden = { 32, 12, 2, 3 },
+		CamelliaMantis = { 18, 7, 1, 2 },
+		Tidepin = { 20, 8, 1, 2 },
+		Shardbat = { 10, 4, 1, 1 },
+	}
 	for _, template in cast:GetChildren() do
 		local kind = template.Name
 		local pivot = template:GetPivot()
@@ -203,9 +212,10 @@ return function(Combat)
 				jump = if kind == "Petalwolf" then 3.2 elseif kind == "Rootwarden" then 1.6 else 2.4,
 				knock = 0.65,
 				scale = 1,
-				xp = 0,
-				coins = 0,
+				xp = if REWARDS[kind] then REWARDS[kind][1] else 0,
+				coins = if REWARDS[kind] then REWARDS[kind][2] else 0,
 				essence = { 0, 0 },
+				drop = if REWARDS[kind] then { "MoonShard", REWARDS[kind][3], REWARDS[kind][4] } else nil,
 			}
 			Models[string.lower(kind)] = function(parent, cf)
 				local m = template:Clone()
