@@ -6,7 +6,10 @@
 --   _G.MeshDump = b:dump()   -- then read it in <= 90k pieces and run meshview.py --persp
 -- Parts: blocks, wedges, cylinders, balls and Sphere SpecialMeshes become shaded solids in their own colour
 -- (Neon parts are tagged "glow"; transparent ones "glass"). MeshParts and unions are drawn as their boxes
--- (group "mesh"), so their placement can still be judged. Terrain is a height field from straight-down
+-- (group "mesh"), so their placement can still be judged; with `meshes = true` MeshParts are drawn from their
+-- real triangles (read through FitCheck, in the part's colour) until `triBudget` (default 400k) runs out;
+-- `cluster = 0.3` merges vertices on a 0.3-stud grid so big meshes fit in a dump (use dumpPacked()).
+--   SD.model(model, { meshes = true })  -- one model (a tree, a rigged monster) on its own, no terrain Terrain is a height field from straight-down
 -- rays, coloured by material; water is its own translucent group.
 
 local Forge = require(game.ReplicatedStorage.Nimbara.MeshForge)
@@ -84,7 +87,50 @@ local function cylinder(b, cf: CFrame, s: Vector3, col: Color3)
 	end
 end
 
-function SD.parts(b, list: { BasePart })
+local FitCheck
+local function meshTris(b, p: MeshPart, col: Color3, budget)
+	FitCheck = FitCheck or require(game.ServerStorage.NimbaraDev.FitCheck)
+	local t = FitCheck.tris(p)
+	if not t or #t / 3 > budget.left then
+		return false
+	end
+	budget.left -= #t / 3
+	local g = budget.cluster
+	if not g then
+		for i = 1, #t, 3 do
+			b:tri(b:vertex(t[i], col), b:vertex(t[i + 1], col), b:vertex(t[i + 2], col))
+		end
+		return true
+	end
+	-- vertex clustering: snap to a `cluster`-stud grid, share snapped vertices, drop collapsed triangles
+	local ids = {}
+	local function vid(v: Vector3)
+		local k = math.floor(v.X / g + 0.5) .. "," .. math.floor(v.Y / g + 0.5) .. "," .. math.floor(v.Z / g + 0.5)
+		local id = ids[k]
+		if not id then
+			id = b:vertex(Vector3.new(math.floor(v.X / g + 0.5), math.floor(v.Y / g + 0.5), math.floor(v.Z / g + 0.5)) * g, col)
+			ids[k] = id
+		end
+		return id
+	end
+	local seen = {}
+	for i = 1, #t, 3 do
+		local a, c, d = vid(t[i]), vid(t[i + 1]), vid(t[i + 2])
+		if a ~= c and c ~= d and a ~= d then
+			local lo, hi = math.min(a, c, d), math.max(a, c, d)
+			local key = lo .. ":" .. (a + c + d - lo - hi) .. ":" .. hi
+			if not seen[key] then
+				seen[key] = true
+				b:tri(a, c, d)
+			end
+		end
+	end
+	return true
+end
+
+function SD.parts(b, list: { BasePart }, o)
+	o = o or {}
+	local budget = { left = o.triBudget or 400000, cluster = o.cluster }
 	for _, p in list do
 		if p.Transparency >= 0.98 then
 			continue
@@ -93,7 +139,9 @@ function SD.parts(b, list: { BasePart })
 		local grp = if p.Material == Enum.Material.Neon then "glow" elseif p.Transparency > 0.2 then "glass" else "solid"
 		b:setGroup(grp)
 		local sm = p:FindFirstChildOfClass("SpecialMesh")
-		if p:IsA("MeshPart") or p:IsA("UnionOperation") then
+		if o.meshes and p:IsA("MeshPart") and meshTris(b, p, col, budget) then
+			continue
+		elseif p:IsA("MeshPart") or p:IsA("UnionOperation") then
 			b:setGroup("mesh")
 			box(b, p.CFrame, p.Size, col)
 		elseif sm and sm.MeshType == Enum.MeshType.Sphere then
@@ -178,11 +226,26 @@ function SD.region(centre: Vector3, radius: number, o)
 			table.insert(keep, p)
 		end
 	end
-	SD.parts(b, keep)
+	SD.parts(b, keep, o)
 	if o.terrain ~= false then
 		SD.terrain(b, centre, radius, o.step or 2)
 	end
 	return b, #keep
+end
+
+function SD.model(m: Instance, o)
+	local b = Forge.new()
+	local list = {}
+	for _, d in m:GetDescendants() do
+		if d:IsA("BasePart") then
+			table.insert(list, d)
+		end
+	end
+	if m:IsA("BasePart") then
+		table.insert(list, m)
+	end
+	SD.parts(b, list, o)
+	return b, #list
 end
 
 return SD

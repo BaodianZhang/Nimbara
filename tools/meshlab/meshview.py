@@ -1,6 +1,10 @@
 """meshview: render a MeshForge dump from several views, so models can be judged without Studio (task 021).
 
     python meshview.py dump.json out.png [--alpha fins=0.68] [--views side,top,front,three,below] [--size 520]
+                       [--recolor palette.json]
+
+--recolor tries a palette without Studio: a JSON list of [[r,g,b], [r,g,b]] pairs (0-255, from -> to); every
+vertex within 0.05 of a "from" colour (the nearest one) takes its "to" colour.
 
 The dump is MeshForge:dump() JSON ({v, c, f, g}); it may also be a Studio tool-result file that contains
 the JSON string somewhere inside (the first {...} with "v" is used). Shading: soft key light from the upper
@@ -234,6 +238,7 @@ def main():
     focus = None
     persp = 0.0
     glow = ("glow",)
+    recolor = None
     i = 2
     while i < len(args):
         if args[i] == "--alpha":
@@ -250,6 +255,8 @@ def main():
             zoom = float(args[i + 1]); i += 2
         elif args[i] == "--persp":
             persp = float(args[i + 1]); i += 2
+        elif args[i] == "--recolor":
+            recolor = json.load(open(args[i + 1], encoding="utf-8")); i += 2
         elif args[i] == "--glow":
             glow = tuple(args[i + 1].split(",")); i += 2
         elif args[i] == "--focus":  # x,y,z model point to centre on (for close-ups with --zoom)
@@ -262,6 +269,13 @@ def main():
     if "s" in d and not d.get("packed"):  # compact format: thousandths and 0-255 colours, groups as runs
         V /= d["s"]
         C /= 255.0
+    if recolor:
+        src_c = np.array([a for a, _ in recolor], float) / 255.0
+        dst_c = np.array([b for _, b in recolor], float) / 255.0
+        dist = np.linalg.norm(C[:, None, :3] - src_c[None, :, :], axis=2)
+        k = dist.argmin(1)
+        hit = dist[np.arange(len(C)), k] < 0.05
+        C[hit, :3] = dst_c[k[hit]]
     F = np.array(d["f"], int).reshape(-1, 3)
     G = d.get("g") or ["main"] * len(V)
     if G and isinstance(G[0], list):

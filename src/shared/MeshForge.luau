@@ -243,6 +243,9 @@ end
 --   live.rest[i] (model-space rest position), live.u[i], live.vid[i] (EditableMesh vertex id),
 --   live.mesh (EditableMesh), live.offset (model origin -> part centre)
 -- Place the part with part.CFrame = modelCFrame * CFrame.new(live.offset).
+-- opts.static = true bakes the mesh into opaque content and destroys the EditableMesh (live.mesh is nil): the
+-- client's EditableMesh memory budget is small, and a mesh that never changes needn't hold it (a moss collar,
+-- wisteria, crystals). Only meshes whose vertices move every frame (koi) should stay editable.
 function Forge:build(group: string?, opts: any?)
 	opts = opts or {}
 	local em = AssetService:CreateEditableMesh({})
@@ -274,9 +277,20 @@ function Forge:build(group: string?, opts: any?)
 			em:SetFaceNormals(f, { a[3], b[3], c[3] })
 		end
 	end
-	local part = AssetService:CreateMeshPartAsync(Content.fromObject(em), {
+	local content = Content.fromObject(em)
+	if opts.static then
+		local res, baked = AssetService:CreateDataModelContentAsync(content)
+		if res == Enum.CreateContentResult.Success then
+			content = baked
+		end
+	end
+	local part = AssetService:CreateMeshPartAsync(content, {
 		CollisionFidelity = opts.collision or Enum.CollisionFidelity.Box,
 	})
+	if opts.static and content ~= nil and content.SourceType ~= Enum.ContentSourceType.Object then
+		em:Destroy()
+		live.mesh = nil
+	end
 	part.Anchored = true
 	part.CanCollide = opts.canCollide or false
 	part.CanTouch = false

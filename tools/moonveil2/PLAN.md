@@ -201,3 +201,20 @@ it yet. Terrain 1.2 s (699k cells), dressing 4.5 s.
   for trees and rocks against everything, 0 for plants against structures; stepping stones fit and seated.
   Preview: `screenshots/moonveil-scaled-topview-2026-12-24.png`.
 
+
+## Phase 3: revising trees and monsters, and smooth motion (2026-12-24)
+
+- **Trees (TreeDress + TreeRecipes):** each tree is kept as it is and dressed. It gets a moss collar that drapes
+  over its own root mound (32 measured ground heights per tree, so the lip sits under the ground and the shoulder
+  stays visible), with cushions and moon mushrooms; it gets 2-4 wisteria strands (spiral florets in moon, jade or
+  blossom colours) hanging from the crown; and the crown gets its own small colour shift. `TD.check`: 35/35 collars
+  and 102/102 strands pass (the top touches the crown, nothing within 1.25 studs, the tip at least 4 studs above
+  the ground). The strands sway on the client with an eased breeze.
+- **Client meshes:** the client's EditableMesh budget was full, so forged meshes came out empty. MeshForge
+  `opts.static` now bakes each mesh to fixed content and frees the editable copy (16 models, 22 parts, 0 empty).
+- **Petalwolf:** recoloured moonlit (deep blue fur, pale ruff, rose and jade accents, aqua eyes) with MobRevise;
+  `MR.undo` restores it. A backup copy sits in NimbaraDev.
+- **MobSmooth (client):** monsters are drawn 0.1 s behind, between the last server positions, then eased.
+  Measured over 8 s at render time: unevenness 1.00 -> 0.12, frozen frames 50-64 -> 0, 0 direction reversals.
+  Frame time with all the dressing: median 16.7 ms, p95 17.9 ms.
+- Next: lighting and ambience, sway for crowns and lanterns, eased monster moves, a gliding camera, then grow.

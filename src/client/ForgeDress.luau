@@ -1,7 +1,11 @@
 -- ForgeDress (client): dresses invisible marker parts with MeshForge meshes near the camera (task 021).
--- A marker carries Forge = "crystal" | "lotusAltar" plus the recipe's attributes (Palette, Seed, Size,
--- BaseOffset / BaseY). The server and Edit only hold the markers (with collision and lights); the meshes
--- are made here because EditableMesh content is neither saved with the place nor replicated.
+-- A marker carries Forge = "crystal" | "lotusAltar" | "mossCollar" | "wisteria" plus the recipe's attributes
+-- (Palette, Seed, Size, BaseOffset / BaseY; R, H, Ground for a moss collar; Len, Count for wisteria). A
+-- marker's Near attribute shortens the build distance for small, numerous details. The server and Edit only
+-- hold the markers (with collision and lights); the meshes are made here because EditableMesh content is
+-- neither saved with the place nor replicated.
+-- Meshes whose recipe has info.sway (wisteria) swing gently from their hanging point: two slow sines and a
+-- breeze that comes and goes, eased (no frame ever jumps), only within SWAY_NEAR of the camera.
 -- Meshes are built one per frame inside NEAR studs of the camera and dropped beyond FAR, so a room full
 -- of crystals never builds in one hitch and far islands cost nothing.
 --
@@ -13,10 +17,12 @@ local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Recipes = require(ReplicatedStorage:WaitForChild("Nimbara"):WaitForChild("MeshRecipes"))
+local TreeRecipes = require(ReplicatedStorage:WaitForChild("Nimbara"):WaitForChild("TreeRecipes"))
 
 local Dress = {}
 
 local NEAR, FAR = 180, 240
+local SWAY_NEAR = 140
 local camera = workspace.CurrentCamera
 local folder: Folder
 local markers: { [BasePart]: any } = {}
@@ -32,6 +38,12 @@ local function recipeFor(m: BasePart)
 	elseif kind == "lotusAltar" then
 		local p = m.Position
 		return Recipes.lotusAltar(m:GetAttribute("Size") or 4.2), CFrame.new(p.X, m:GetAttribute("BaseY") or p.Y, p.Z)
+	elseif kind == "mossCollar" then
+		return TreeRecipes.mossCollar(m:GetAttribute("Seed") or 1, m:GetAttribute("R") or 2, m:GetAttribute("H") or 0.9, m:GetAttribute("Ground")),
+			m.CFrame * CFrame.new(0, m:GetAttribute("BaseOffset") or 0, 0)
+	elseif kind == "wisteria" then
+		return TreeRecipes.wisteria(m:GetAttribute("Seed") or 1, m:GetAttribute("Len") or 4, m:GetAttribute("Palette") or "moon", m:GetAttribute("Count")),
+			m.CFrame * CFrame.new(0, m:GetAttribute("BaseOffset") or 0, 0)
 	end
 	return nil
 end
@@ -46,7 +58,10 @@ local function build(m: BasePart, rec)
 	local parts = {}
 	for _, spec in recipe.parts do
 		local ok, part, live = pcall(function()
-			return recipe.builder:build(spec[1], spec[2])
+			-- static: baked to opaque content so the EditableMesh budget is freed at once
+			local opts = table.clone(spec[2] or {})
+			opts.static = true
+			return recipe.builder:build(spec[1], opts)
 		end)
 		if ok and part then
 			part.Name = spec[1]
@@ -61,13 +76,21 @@ local function build(m: BasePart, rec)
 	end
 	model.Parent = folder
 	rec.model, rec.parts, rec.info = model, parts, recipe.info
+	if recipe.info and recipe.info.sway then
+		-- each part's offset from the hanging point, kept so the swing is exact every frame
+		local list = {}
+		for _, part in parts do
+			table.insert(list, { part, cf:ToObjectSpace(part.CFrame) })
+		end
+		rec.sway = { pivot = cf, parts = list, cfg = recipe.info.sway }
+	end
 end
 
 local function clear(rec)
 	if rec.model then
 		rec.model:Destroy()
 	end
-	rec.model, rec.parts = nil, nil
+	rec.model, rec.parts, rec.sway = nil, nil, nil
 end
 
 local function watch(d: Instance)
@@ -94,6 +117,39 @@ function Dress.start()
 	workspace.DescendantAdded:Connect(watch)
 	local busy = false
 	local scanAt = 0
+	-- sway: a slow breeze strength that drifts (eased toward a new target every few seconds), shared by all
+	local breeze, breezeTo, breezeAt = 0.6, 0.6, 0
+	local swayParts, swayCFs = {}, {}
+	RunService.RenderStepped:Connect(function(dt)
+		local now = os.clock()
+		if now >= breezeAt then
+			breezeAt = now + 4 + math.random() * 5
+			breezeTo = 0.35 + math.random() * 0.8
+		end
+		breeze += (breezeTo - breeze) * math.min(1, dt * 0.4)
+		local cam = camera.CFrame.Position
+		table.clear(swayParts)
+		table.clear(swayCFs)
+		for _, rec in markers do
+			local sw = rec.sway
+			if sw and (sw.pivot.Position - cam).Magnitude < SWAY_NEAR then
+				local c = sw.cfg
+				local t = now * c.speed + c.phase
+				local ax = c.amp * breeze * (math.sin(t) + 0.35 * math.sin(t * 2.3 + 1.1))
+				local az = c.amp * breeze * 0.7 * (math.sin(t * 0.83 + 2.0) + 0.3 * math.sin(t * 1.9))
+				local pcf = sw.pivot * CFrame.Angles(ax, 0, az)
+				for _, e in sw.parts do
+					if e[1].Parent then
+						table.insert(swayParts, e[1])
+						table.insert(swayCFs, pcf * e[2])
+					end
+				end
+			end
+		end
+		if #swayParts > 0 then
+			workspace:BulkMoveTo(swayParts, swayCFs, Enum.BulkMoveMode.FireCFrameChanged)
+		end
+	end)
 	RunService.Heartbeat:Connect(function()
 		local now = os.clock()
 		local cam = camera.CFrame.Position
@@ -108,10 +164,11 @@ function Dress.start()
 					continue
 				end
 				local d = (m.Position - cam).Magnitude
-				if d < NEAR and not rec.model and not rec.queued then
+				local near = m:GetAttribute("Near") or NEAR
+				if d < near and not rec.model and not rec.queued then
 					rec.queued = true
 					table.insert(queue, m)
-				elseif d > FAR and rec.model then
+				elseif d > near + (FAR - NEAR) and rec.model then
 					clear(rec)
 				end
 			end
@@ -124,7 +181,7 @@ function Dress.start()
 			local rec = markers[m]
 			if rec then
 				rec.queued = false
-				if not rec.model and (m.Position - cam).Magnitude < NEAR then
+				if not rec.model and (m.Position - cam).Magnitude < (m:GetAttribute("Near") or NEAR) then
 					busy = true
 					task.spawn(function()
 						-- a recipe error must not wedge the queue: report it and move on
