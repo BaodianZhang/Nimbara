@@ -235,3 +235,7 @@ it yet. Terrain 1.2 s (699k cells), dressing 4.5 s.
   the first frame). Circling a Petalwolf: yaw per tick 0.65 -> 0.20 rad, its sharpest change 0.65 -> 0.10, pitch
   0.15 -> 0.08; it still lands its bites (7 in 10 s). Studio's Combat also holds another session's uncommitted
   SwordForms edits: only these lines were spliced in.
+- **The other monsters, moonlit:** MobRevise.monster recolours Rootwarden (32 parts), CamelliaMantis (38),
+  Tidepin (46) and Shardbat (18) by their own maps (each keeps its signature colour; hot tones softened toward
+  the dusk palette, ink lifted to indigo, glints to moon cyan). Colours only, so the rigs, animations and
+  hitboxes are unchanged. Backups: NimbaraDev.<Name>_before_moonlit; MR.undo restores OldColor.

@@ -9,6 +9,7 @@
 --
 --   local MR = require(NimbaraDev.MobRevise)
 --   MR.petalwolf(game.ServerStorage.MoonveilCast.Petalwolf)  -- -> number of parts recoloured
+--   MR.monster(game.ServerStorage.MoonveilCast.Rootwarden)    -- the other four monsters, each by its own map
 --   MR.undo(model)                                            -- back to OldColor
 
 local MR = {}
@@ -48,6 +49,64 @@ end
 
 function MR.petalwolf(model: Instance): number
 	local n = recolour(model, MR.PETALWOLF)
+	model:SetAttribute("Revision", "moonlit 2026-12-24")
+	return n
+end
+
+-- The other four Moonveil monsters, by the same rules: each keeps its own colour (the warden's moss and bark, the
+-- mantis's camellia red, the tidepin's tide blue, the bat's amethyst), the hot and harsh tones soften toward the
+-- dusk palette, near-black ink lifts to deep indigo, and the glints become soft moon cyan.
+MR.MONSTERS = {
+	Rootwarden = {
+		Bark = C(78, 70, 96), -- (was 64, 51, 79)
+		Oak = C(84, 66, 78), -- (was 65, 43, 53)
+		Edge = C(128, 108, 134), -- (was 114, 81, 107)
+		Stone = C(104, 104, 124), -- moonstone (was 81, 73, 86)
+		Moss = C(118, 176, 146), -- (was 134, 181, 126)
+		Fern = C(70, 150, 140), -- (was 71, 148, 122)
+		Olive = C(140, 160, 104), -- (was 130, 148, 70)
+		Rose = C(240, 140, 172), -- (was 252, 83, 141)
+		Pink = C(255, 200, 216), -- (was 255, 173, 204)
+		Stamen = C(255, 220, 150), -- (was 255, 203, 85)
+		Flash = C(170, 236, 255), -- (was 66, 245, 255)
+		Aqua = C(180, 240, 255), -- (was 66, 230, 238)
+		Ink = C(40, 40, 70), -- (was 14, 6, 40)
+	},
+	CamelliaMantis = {
+		Ruby = C(214, 92, 118), -- camellia (was 226, 49, 86)
+		Wine = C(112, 46, 84), -- (was 101, 20, 67)
+		DarkRose = C(176, 72, 118), -- (was 174, 34, 95)
+		Peony = C(236, 146, 178), -- (was 231, 105, 154)
+		Flame = C(255, 180, 140), -- peach (was 255, 143, 79)
+		Rose = C(240, 140, 172), -- (was 252, 83, 141)
+		Stamen = C(255, 220, 150), -- (was 255, 203, 85)
+		Ink = C(40, 40, 70), -- (was 14, 6, 40)
+	},
+	Tidepin = {
+		Steel = C(84, 108, 146), -- (was 69, 88, 124)
+		Cyan = C(70, 178, 206), -- (was 0, 190, 222)
+		Flash = C(170, 236, 255), -- (was 66, 245, 255)
+		Aqua = C(150, 236, 250), -- (was 66, 230, 238)
+		Ink = C(40, 40, 70), -- (was 14, 6, 40)
+	},
+	Shardbat = {
+		Bat = C(70, 56, 120), -- (was 50, 23, 97)
+		Violet = C(124, 92, 180), -- (was 109, 55, 167)
+		Amethyst = C(170, 130, 232), -- (was 158, 85, 236)
+		Magic = C(236, 186, 255), -- (was 235, 145, 255)
+		Lilac = C(190, 164, 224), -- (was 171, 126, 208)
+		Peony = C(236, 146, 178), -- (was 231, 105, 154)
+		Ink = C(40, 40, 70), -- (was 14, 6, 40)
+	},
+}
+
+-- MR.monster(MoonveilCast.Shardbat) recolours any of the four by its own map
+function MR.monster(model: Instance): number
+	local map = MR.MONSTERS[model.Name]
+	if not map then
+		return 0
+	end
+	local n = recolour(model, map)
 	model:SetAttribute("Revision", "moonlit 2026-12-24")
 	return n
 end
