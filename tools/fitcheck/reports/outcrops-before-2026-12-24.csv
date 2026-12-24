@@ -1,0 +1,891 @@
+name,checked,buried,topN,topP50,topP90,topMax,sideP90,leakPct,floating,issues
+Outcrop010,103,89,43,0.01,0.08,0.16,0.30,0.0,false,
+Outcrop0100,177,14,56,0.14,1.04,1.84,0.71,2.3,false,top off p90 1.04 | leaks 2%
+Outcrop0101,115,76,35,0.01,0.18,0.28,0.20,0.0,false,
+Outcrop0102,155,37,47,0.03,0.27,0.50,0.23,0.0,false,
+Outcrop0103,141,51,38,0.01,0.07,0.09,0.05,0.0,false,
+Outcrop0104,139,52,45,0.09,0.36,0.58,0.27,0.0,false,
+Outcrop0105,179,13,55,0.08,0.81,1.87,0.92,2.2,false,top off p90 0.81 | leaks 2%
+Outcrop0106,90,102,35,0.04,0.24,0.41,0.99,0.0,false,
+Outcrop0107,116,76,35,0.01,0.12,0.19,0.27,0.0,false,
+Outcrop0108,123,69,42,0.01,0.27,0.49,1.55,0.0,false,side off p90 1.55
+Outcrop0109,93,98,29,0.02,0.17,0.54,1.47,0.0,false,side off p90 1.47
+Outcrop011,141,50,50,0.02,0.25,0.41,0.50,0.0,false,
+Outcrop0110,147,44,42,0.06,0.28,0.48,0.40,0.0,false,
+Outcrop0111,97,94,20,0.01,0.12,0.26,0.17,0.0,false,
+Outcrop0112,116,75,35,0.02,0.06,0.17,0.20,0.0,false,
+Outcrop0113,183,8,59,0.03,0.15,0.24,0.09,0.0,false,
+Outcrop0114,164,27,54,0.02,0.18,0.25,0.14,0.0,false,
+Outcrop0115,131,61,43,0.02,0.23,0.36,0.11,0.0,false,
+Outcrop0116,161,31,56,0.07,0.43,0.78,0.64,0.0,false,
+Outcrop0117,184,8,59,0.06,0.32,0.58,0.30,0.0,false,
+Outcrop0118,169,23,53,0.02,0.13,0.23,0.18,0.0,false,
+Outcrop0119,174,17,59,0.03,0.14,0.32,0.26,0.0,false,
+Outcrop012,172,19,53,0.22,2.38,3.84,0.75,4.7,false,top off p90 2.38 | leaks 5%
+Outcrop0120,168,24,59,0.02,0.11,0.16,0.12,0.0,false,
+Outcrop0121,190,2,59,0.08,0.46,0.67,0.49,0.0,false,
+Outcrop0122,179,13,54,0.04,0.44,0.73,0.41,0.0,false,
+Outcrop0123,177,15,59,0.07,0.43,0.80,0.68,0.0,false,
+Outcrop0124,132,59,45,0.04,0.19,0.26,0.17,0.0,false,
+Outcrop0125,171,20,55,0.07,0.44,0.79,0.37,0.0,false,
+Outcrop0126,188,4,58,0.04,0.32,0.61,0.27,0.0,false,
+Outcrop0127,157,34,52,0.04,0.20,0.37,0.22,0.0,false,
+Outcrop0128,181,11,59,0.06,0.44,0.79,0.60,0.0,false,
+Outcrop0129,143,49,52,0.04,0.25,0.44,0.69,0.0,false,
+Outcrop013,155,36,55,0.07,0.40,0.79,0.38,0.0,false,
+Outcrop0130,189,2,59,0.01,0.06,0.11,0.03,0.0,false,
+Outcrop0131,134,58,42,0.02,0.15,0.28,0.09,0.0,false,
+Outcrop0132,184,7,57,0.06,0.36,0.62,0.23,0.0,false,
+Outcrop0133,182,10,59,0.03,0.22,0.48,0.27,0.0,false,
+Outcrop0134,168,23,55,0.05,0.33,0.59,0.43,0.0,false,
+Outcrop0135,179,12,59,0.03,0.26,0.43,0.22,0.0,false,
+Outcrop0136,168,24,57,0.06,0.55,0.85,0.55,1.2,false,top off p90 0.55
+Outcrop0137,147,45,44,0.01,0.24,0.42,0.45,0.0,false,
+Outcrop0138,155,36,55,0.05,0.29,0.61,0.33,0.0,false,
+Outcrop0139,172,20,57,0.02,0.13,0.22,0.14,0.0,false,
+Outcrop014,165,26,52,0.18,1.87,3.49,0.87,3.6,false,top off p90 1.87 | leaks 4%
+Outcrop0140,168,24,59,0.03,0.20,0.35,0.25,0.0,false,
+Outcrop0141,172,19,51,0.24,1.22,2.04,1.02,2.9,false,top off p90 1.22 | side off p90 1.02 | leaks 3%
+Outcrop0142,159,32,51,0.16,0.92,1.76,0.54,1.9,false,top off p90 0.92
+Outcrop0143,177,14,53,0.10,0.92,2.08,1.10,2.3,false,top off p90 0.92 | side off p90 1.10 | leaks 2%
+Outcrop0144,168,23,52,0.06,0.90,1.69,0.59,3.0,false,top off p90 0.90 | leaks 3%
+Outcrop0145,174,17,53,0.25,1.33,1.91,0.90,3.4,false,top off p90 1.33 | leaks 3%
+Outcrop0146,170,21,46,0.16,0.96,1.63,0.56,2.4,false,top off p90 0.96 | leaks 2%
+Outcrop0147,177,14,55,0.15,1.08,2.16,0.55,1.1,false,top off p90 1.08
+Outcrop0148,33,159,4,0.00,0.09,0.09,0.80,0.0,false,
+Outcrop0149,68,123,19,0.05,0.15,0.24,0.95,0.0,false,
+Outcrop015,177,15,58,0.19,1.46,2.56,0.69,3.4,false,top off p90 1.46 | leaks 3%
+Outcrop0150,176,15,54,0.08,0.70,1.51,0.75,1.1,false,top off p90 0.70
+Outcrop0151,175,16,57,0.25,1.59,2.96,0.66,2.3,false,top off p90 1.59 | leaks 2%
+Outcrop0152,172,20,53,0.20,1.18,2.10,0.66,2.9,false,top off p90 1.18 | leaks 3%
+Outcrop0153,160,32,52,0.22,1.53,2.55,0.70,2.5,false,top off p90 1.53 | leaks 2%
+Outcrop0154,150,41,48,0.21,1.30,2.16,1.23,2.7,false,top off p90 1.30 | side off p90 1.23 | leaks 3%
+Outcrop0155,178,14,57,0.33,1.60,2.92,0.82,2.2,false,top off p90 1.60 | leaks 2%
+Outcrop0156,183,9,56,0.04,0.34,0.60,0.32,0.0,false,
+Outcrop0157,175,16,53,0.11,0.66,1.22,0.39,2.3,false,top off p90 0.66 | leaks 2%
+Outcrop0158,182,10,58,0.09,0.99,2.16,1.11,2.7,false,top off p90 0.99 | side off p90 1.11 | leaks 3%
+Outcrop0159,181,11,57,0.23,1.56,2.78,0.85,2.8,false,top off p90 1.56 | leaks 3%
+Outcrop016,39,152,10,0.00,0.09,0.19,1.06,0.0,false,side off p90 1.06
+Outcrop0160,129,62,44,0.04,0.20,0.32,0.14,0.0,false,
+Outcrop0161,177,15,59,0.05,0.29,0.53,0.27,0.0,false,
+Outcrop0162,171,20,51,0.12,1.03,1.87,1.01,2.9,false,top off p90 1.03 | side off p90 1.01 | leaks 3%
+Outcrop0163,159,33,49,0.15,1.17,2.16,0.86,1.9,false,top off p90 1.17
+Outcrop0164,153,38,51,0.33,2.26,3.75,1.02,3.9,false,top off p90 2.26 | side off p90 1.02 | leaks 4%
+Outcrop0165,173,19,56,0.25,1.24,2.91,0.98,3.5,false,top off p90 1.24 | leaks 3%
+Outcrop0166,162,30,53,0.31,2.02,3.51,1.12,3.7,false,top off p90 2.02 | side off p90 1.12 | leaks 4%
+Outcrop0167,180,12,59,0.08,0.46,0.79,0.56,0.0,false,
+Outcrop0168,171,20,53,0.27,1.84,3.42,0.80,1.8,false,top off p90 1.84
+Outcrop0169,178,14,55,0.29,1.69,3.02,0.86,3.9,false,top off p90 1.69 | leaks 4%
+Outcrop017,192,0,59,0.02,0.09,0.17,0.15,0.0,false,
+Outcrop0170,90,102,21,0.03,0.15,0.31,0.22,0.0,false,
+Outcrop0171,165,27,49,0.30,2.01,3.55,0.93,5.5,false,top off p90 2.01 | leaks 5%
+Outcrop0172,138,54,51,0.03,0.29,0.55,0.96,0.0,false,
+Outcrop0173,163,28,52,0.34,2.32,4.09,0.99,6.7,false,top off p90 2.32 | leaks 7%
+Outcrop0174,167,25,55,0.17,1.61,2.31,1.14,4.2,false,top off p90 1.61 | side off p90 1.14 | leaks 4%
+Outcrop0175,162,29,46,0.14,1.53,2.52,0.67,2.5,false,top off p90 1.53 | leaks 2%
+Outcrop0176,170,21,50,0.25,1.69,3.21,0.77,2.4,false,top off p90 1.69 | leaks 2%
+Outcrop0177,120,71,32,0.23,1.04,1.85,0.66,4.2,false,top off p90 1.04 | leaks 4%
+Outcrop0178,153,38,48,0.14,1.18,1.75,0.78,2.0,false,top off p90 1.18
+Outcrop0179,169,22,51,0.18,1.81,2.96,1.21,5.3,false,top off p90 1.81 | side off p90 1.21 | leaks 5%
+Outcrop018,146,46,45,0.15,0.99,1.86,0.44,1.4,false,top off p90 0.99
+Outcrop0180,164,27,49,0.39,2.03,4.23,1.11,3.0,false,top off p90 2.03 | side off p90 1.11 | leaks 3%
+Outcrop0181,143,49,46,0.16,0.63,0.99,0.48,2.8,false,top off p90 0.63 | leaks 3%
+Outcrop0182,184,7,58,0.33,2.18,3.88,0.90,4.3,false,top off p90 2.18 | leaks 4%
+Outcrop0183,151,40,40,0.24,1.31,2.33,0.64,2.6,false,top off p90 1.31 | leaks 3%
+Outcrop0184,159,32,44,0.18,1.09,1.82,0.58,3.1,false,top off p90 1.09 | leaks 3%
+Outcrop0185,132,60,46,0.02,0.14,0.22,0.13,0.0,false,
+Outcrop0186,181,11,56,0.14,1.11,1.85,0.92,2.2,false,top off p90 1.11 | leaks 2%
+Outcrop0187,137,55,52,0.01,0.06,0.11,0.22,0.0,false,
+Outcrop0188,173,18,47,0.32,1.72,3.04,0.75,3.5,false,top off p90 1.72 | leaks 3%
+Outcrop0189,149,43,45,0.38,1.71,2.85,0.82,3.4,false,top off p90 1.71 | leaks 3%
+Outcrop019,135,56,42,0.03,0.32,0.45,0.64,0.0,false,
+Outcrop0190,117,74,38,0.04,0.31,0.59,0.49,0.0,false,
+Outcrop0191,176,16,54,0.34,2.68,4.22,0.80,4.5,false,top off p90 2.68 | leaks 5%
+Outcrop0192,183,9,57,0.12,1.60,3.68,1.69,3.8,false,top off p90 1.60 | side off p90 1.69 | leaks 4%
+Outcrop0193,185,6,57,0.08,0.47,0.86,0.36,0.5,false,
+Outcrop0194,181,11,59,0.28,1.41,2.37,0.92,3.3,false,top off p90 1.41 | leaks 3%
+Outcrop0195,177,15,58,0.03,0.30,0.54,0.67,0.0,false,
+Outcrop0196,130,61,38,0.06,0.36,0.55,0.39,0.0,false,
+Outcrop0197,167,24,52,0.05,0.43,0.77,0.27,0.0,false,
+Outcrop0198,176,15,55,0.22,1.15,2.07,1.18,2.3,false,top off p90 1.15 | side off p90 1.18 | leaks 2%
+Outcrop0199,113,79,36,0.01,0.18,0.41,0.43,0.0,false,
+Outcrop02,128,63,43,0.02,0.19,0.41,0.36,0.0,false,
+Outcrop020,182,10,56,0.16,1.62,2.82,1.29,1.1,false,top off p90 1.62 | side off p90 1.29
+Outcrop0200,136,56,39,0.03,0.20,0.35,0.19,0.0,false,
+Outcrop0201,132,60,36,0.02,0.13,0.19,0.39,0.0,false,
+Outcrop0202,183,8,59,0.13,1.02,2.14,0.87,2.2,false,top off p90 1.02 | leaks 2%
+Outcrop0203,166,25,50,0.06,0.33,0.59,0.25,0.0,false,
+Outcrop0204,137,55,50,0.06,0.30,0.56,0.54,0.0,false,
+Outcrop0205,170,21,56,0.19,1.21,2.05,0.55,3.5,false,top off p90 1.21 | leaks 4%
+Outcrop0206,154,38,42,0.03,0.11,0.26,0.16,0.0,false,
+Outcrop0207,167,24,54,0.02,0.10,0.18,0.09,0.0,false,
+Outcrop0208,151,41,46,0.21,2.07,3.93,1.64,4.6,false,top off p90 2.07 | side off p90 1.64 | leaks 5%
+Outcrop0209,90,102,18,0.04,0.14,0.22,0.40,0.0,false,
+Outcrop021,186,6,57,0.17,1.07,1.91,0.73,1.6,false,top off p90 1.07
+Outcrop0210,159,33,46,0.07,0.40,0.62,0.25,0.0,false,
+Outcrop0211,179,13,58,0.03,0.27,0.43,0.30,0.0,false,
+Outcrop0212,121,70,39,0.03,0.14,0.18,0.26,0.0,false,
+Outcrop0213,147,45,49,0.09,0.69,1.44,0.71,2.0,false,top off p90 0.69 | leaks 2%
+Outcrop0214,181,10,57,0.20,1.43,2.51,1.35,2.2,false,top off p90 1.43 | side off p90 1.35 | leaks 2%
+Outcrop0215,179,12,59,0.14,1.16,1.91,1.04,3.4,false,top off p90 1.16 | side off p90 1.04 | leaks 3%
+Outcrop0216,117,75,50,0.01,0.09,0.17,0.04,0.0,false,
+Outcrop0217,188,4,56,0.23,1.31,2.16,0.77,3.7,false,top off p90 1.31 | leaks 4%
+Outcrop0218,177,15,56,0.04,0.26,0.47,0.34,0.0,false,
+Outcrop0219,93,99,29,0.04,0.29,0.32,0.77,0.0,false,
+Outcrop022,162,29,46,0.20,1.30,2.31,0.75,3.1,false,top off p90 1.30 | leaks 3%
+Outcrop0220,120,71,38,0.05,0.28,0.43,0.31,0.0,false,
+Outcrop0221,185,7,54,0.01,0.08,0.16,0.09,0.0,false,
+Outcrop0222,172,20,55,0.23,1.20,1.84,0.68,2.9,false,top off p90 1.20 | leaks 3%
+Outcrop0223,132,59,51,0.03,0.12,0.18,0.10,0.0,false,
+Outcrop0224,152,40,51,0.04,0.25,0.45,0.17,0.0,false,
+Outcrop0225,181,10,59,0.06,0.24,0.47,0.35,0.0,false,
+Outcrop0226,125,67,47,0.04,0.25,0.50,0.79,0.0,false,
+Outcrop0227,181,11,55,0.17,1.07,2.16,0.51,2.2,false,top off p90 1.07 | leaks 2%
+Outcrop0228,172,20,53,0.06,0.74,1.80,0.74,2.9,false,top off p90 0.74 | leaks 3%
+Outcrop0229,174,18,59,0.02,0.17,0.36,0.17,0.0,false,
+Outcrop023,174,18,56,0.02,0.33,0.56,0.70,0.0,false,
+Outcrop0230,183,8,56,0.02,0.10,0.18,0.07,0.0,false,
+Outcrop0231,156,35,53,0.11,1.43,2.57,1.18,3.8,false,top off p90 1.43 | side off p90 1.18 | leaks 4%
+Outcrop0232,184,8,59,0.02,0.09,0.16,0.11,0.0,false,
+Outcrop0233,180,12,58,0.03,0.21,0.36,0.16,0.0,false,
+Outcrop0234,121,71,30,0.02,0.24,0.34,0.65,0.0,false,
+Outcrop0235,168,24,53,0.14,1.11,1.81,0.42,1.8,false,top off p90 1.11
+Outcrop0236,169,23,55,0.24,1.11,1.99,0.77,2.4,false,top off p90 1.11 | leaks 2%
+Outcrop0237,180,12,56,0.32,2.06,3.94,1.16,6.1,false,top off p90 2.06 | side off p90 1.16 | leaks 6%
+Outcrop0238,185,7,58,0.10,1.00,1.65,0.90,2.2,false,top off p90 1.00 | leaks 2%
+Outcrop0239,169,22,52,0.18,1.26,2.35,0.56,2.4,false,top off p90 1.26 | leaks 2%
+Outcrop024,128,63,41,0.02,0.12,0.32,0.24,0.0,false,
+Outcrop0240,168,23,58,0.06,0.30,0.51,0.67,0.0,false,
+Outcrop0241,160,31,50,0.10,1.50,3.45,1.18,4.4,false,top off p90 1.50 | side off p90 1.18 | leaks 4%
+Outcrop0242,90,102,30,0.02,0.11,0.31,0.36,0.0,false,
+Outcrop0243,179,12,58,0.32,2.33,4.17,0.89,5.6,false,top off p90 2.33 | leaks 6%
+Outcrop0244,165,27,58,0.03,0.40,0.66,0.99,0.6,false,
+Outcrop0245,171,21,54,0.09,0.82,1.32,0.89,1.8,false,top off p90 0.82
+Outcrop0246,161,31,47,0.25,1.82,3.24,1.03,3.1,false,top off p90 1.82 | side off p90 1.03 | leaks 3%
+Outcrop0247,181,11,54,0.16,1.27,1.96,0.87,3.3,false,top off p90 1.27 | leaks 3%
+Outcrop0248,164,27,57,0.09,0.53,0.96,0.80,0.0,false,top off p90 0.53
+Outcrop0249,172,20,57,0.21,1.62,2.88,0.73,4.1,false,top off p90 1.62 | leaks 4%
+Outcrop025,175,17,55,0.28,1.42,2.27,1.26,2.3,false,top off p90 1.42 | side off p90 1.26 | leaks 2%
+Outcrop0250,171,20,51,0.14,0.97,2.22,0.91,2.3,false,top off p90 0.97 | leaks 2%
+Outcrop0251,136,55,40,0.01,0.17,0.27,0.50,0.0,false,
+Outcrop0252,187,5,56,0.09,0.52,1.08,0.38,1.6,false,top off p90 0.52
+Outcrop0253,143,49,53,0.05,0.28,0.52,0.67,0.0,false,
+Outcrop0254,164,27,57,0.04,0.37,0.64,0.41,0.0,false,
+Outcrop0255,180,11,59,0.02,0.17,0.27,0.07,0.0,false,
+Outcrop0256,185,7,57,0.24,1.56,2.92,0.70,2.2,false,top off p90 1.56 | leaks 2%
+Outcrop0257,183,8,59,0.10,0.56,0.83,0.47,0.0,false,top off p90 0.56
+Outcrop0258,168,24,51,0.20,1.47,2.57,0.93,2.4,false,top off p90 1.47 | leaks 2%
+Outcrop0259,169,23,46,0.08,1.09,1.71,0.66,1.8,false,top off p90 1.09
+Outcrop026,127,65,44,0.05,0.30,0.57,0.71,0.0,false,
+Outcrop0260,93,98,34,0.00,0.09,0.13,0.35,0.0,false,
+Outcrop0261,159,33,48,0.04,0.33,0.58,0.20,0.0,false,
+Outcrop0262,156,35,45,0.09,0.53,0.94,0.67,0.6,false,top off p90 0.53
+Outcrop0263,123,68,45,0.03,0.20,0.30,0.20,0.0,false,
+Outcrop0264,186,6,59,0.04,0.25,0.46,0.42,0.0,false,
+Outcrop0265,173,19,52,0.12,1.16,1.92,1.30,2.3,false,top off p90 1.16 | side off p90 1.30 | leaks 2%
+Outcrop0266,182,9,57,0.02,0.17,0.26,0.16,0.0,false,
+Outcrop0267,178,13,57,0.06,0.41,0.72,0.39,0.0,false,
+Outcrop0268,168,24,52,0.06,0.42,0.78,0.67,0.0,false,
+Outcrop0269,168,24,54,0.11,1.25,2.75,1.15,3.6,false,top off p90 1.25 | side off p90 1.15 | leaks 4%
+Outcrop027,123,69,53,0.02,0.11,0.18,0.18,0.0,false,
+Outcrop0270,146,46,58,0.01,0.10,0.18,0.05,0.0,false,
+Outcrop0271,67,124,40,0.01,0.09,0.21,1.03,0.0,false,side off p90 1.03
+Outcrop0272,183,9,58,0.02,0.22,0.44,0.44,0.0,false,
+Outcrop0273,180,11,57,0.15,1.40,2.45,0.54,2.8,false,top off p90 1.40 | leaks 3%
+Outcrop0274,176,15,53,0.20,1.17,2.15,0.53,2.3,false,top off p90 1.17 | leaks 2%
+Outcrop0275,166,25,53,0.34,2.05,3.86,1.07,2.4,false,top off p90 2.05 | side off p90 1.07 | leaks 2%
+Outcrop0276,127,64,38,0.00,0.13,0.31,0.17,0.0,false,
+Outcrop0277,161,31,56,0.03,0.26,0.44,0.69,0.0,false,
+Outcrop0278,103,88,28,0.00,0.17,0.45,0.75,0.0,false,
+Outcrop0279,151,41,48,0.06,0.35,0.63,0.17,0.0,false,
+Outcrop028,175,16,53,0.13,0.64,1.33,0.62,2.3,false,top off p90 0.64 | leaks 2%
+Outcrop0280,171,20,47,0.16,1.15,2.07,0.64,2.9,false,top off p90 1.15 | leaks 3%
+Outcrop0281,115,77,32,0.02,0.34,0.50,0.24,0.0,false,
+Outcrop0282,112,80,29,0.03,0.20,0.45,0.20,0.0,false,
+Outcrop0283,96,96,37,0.07,0.34,0.44,0.59,0.0,false,
+Outcrop0284,170,21,58,0.11,0.83,1.51,0.88,3.5,false,top off p90 0.83 | leaks 4%
+Outcrop0285,184,7,58,0.08,0.97,1.93,1.03,2.2,false,top off p90 0.97 | side off p90 1.03 | leaks 2%
+Outcrop0286,110,82,29,0.04,0.27,0.41,0.85,0.0,false,
+Outcrop0287,155,36,49,0.06,0.35,0.72,0.48,0.0,false,
+Outcrop0288,183,8,57,0.09,0.52,0.96,0.45,0.0,false,top off p90 0.52
+Outcrop0289,126,65,34,0.04,0.22,0.39,0.42,0.0,false,
+Outcrop029,155,36,52,0.02,0.14,0.32,0.14,0.0,false,
+Outcrop0290,129,62,38,0.03,0.38,0.59,0.88,0.0,false,
+Outcrop0291,135,57,48,0.13,1.02,1.81,0.43,3.0,false,top off p90 1.02 | leaks 3%
+Outcrop0292,163,29,49,0.12,1.41,2.55,1.18,3.1,false,top off p90 1.41 | side off p90 1.18 | leaks 3%
+Outcrop0293,103,89,47,0.03,0.14,0.22,0.52,0.0,false,
+Outcrop0294,177,15,57,0.38,2.46,4.26,0.91,5.1,false,top off p90 2.46 | leaks 5%
+Outcrop0295,64,127,18,0.02,0.20,0.25,0.77,0.0,false,
+Outcrop0296,164,27,53,0.22,1.32,2.37,0.88,2.4,false,top off p90 1.32 | leaks 2%
+Outcrop0297,131,61,36,0.04,0.61,0.97,1.25,0.0,false,top off p90 0.61 | side off p90 1.25
+Outcrop0298,181,11,56,0.15,1.09,1.93,0.64,2.2,false,top off p90 1.09 | leaks 2%
+Outcrop0299,157,35,48,0.12,1.30,2.04,0.54,3.2,false,top off p90 1.30 | leaks 3%
+Outcrop03,143,48,51,0.04,0.26,0.47,0.43,0.0,false,
+Outcrop030,156,36,58,0.05,0.28,0.40,0.64,0.0,false,
+Outcrop0300,169,22,50,0.10,1.38,3.29,1.67,1.2,false,top off p90 1.38 | side off p90 1.67
+Outcrop0301,160,32,43,0.27,1.05,1.55,0.59,2.5,false,top off p90 1.05 | leaks 2%
+Outcrop0302,148,44,52,0.09,0.36,0.68,0.18,0.0,false,
+Outcrop0303,168,23,55,0.04,0.26,0.47,0.35,0.0,false,
+Outcrop0304,109,83,3,0.02,0.02,0.02,0.15,0.0,true,floating 7.17
+Outcrop0305,130,62,40,0.03,0.40,0.70,0.50,0.0,false,
+Outcrop0306,159,32,46,0.28,1.16,2.17,0.88,3.1,false,top off p90 1.16 | leaks 3%
+Outcrop0307,172,20,56,0.02,0.17,0.30,0.23,0.0,false,
+Outcrop0308,164,27,52,0.11,0.50,0.89,0.33,1.2,false,top off p90 0.50
+Outcrop0309,139,53,52,0.03,0.18,0.33,0.17,0.0,false,
+Outcrop031,127,64,29,0.01,0.19,0.33,0.15,0.0,false,
+Outcrop0310,174,17,59,0.05,0.30,0.47,0.31,0.0,false,
+Outcrop0311,165,26,48,0.03,0.24,0.36,0.22,0.0,false,
+Outcrop0312,75,116,16,0.01,0.14,0.26,0.70,0.0,false,
+Outcrop0313,175,17,56,0.02,0.16,0.33,0.18,0.0,false,
+Outcrop0314,161,30,53,0.15,1.20,2.14,0.86,1.9,false,top off p90 1.20
+Outcrop0315,172,19,58,0.02,0.19,0.34,0.11,0.0,false,
+Outcrop0316,178,14,55,0.05,0.35,0.55,0.37,0.0,false,
+Outcrop0317,181,10,57,0.11,0.75,1.62,0.84,2.2,false,top off p90 0.75 | leaks 2%
+Outcrop0318,178,14,58,0.06,0.34,0.56,0.74,0.0,false,
+Outcrop0319,157,35,55,0.05,0.36,0.63,0.93,0.0,false,
+Outcrop032,147,45,48,0.01,0.06,0.15,0.07,0.0,false,
+Outcrop0320,166,25,53,0.13,0.75,1.43,0.44,2.4,false,top off p90 0.75 | leaks 2%
+Outcrop0321,78,114,22,0.04,0.22,0.31,0.19,0.0,false,
+Outcrop033,169,23,50,0.08,0.52,1.19,0.42,1.2,false,top off p90 0.52
+Outcrop034,41,151,13,0.08,0.10,0.17,0.51,0.0,false,
+Outcrop035,158,34,59,0.01,0.10,0.16,0.08,0.0,false,
+Outcrop036,180,12,59,0.04,0.31,0.61,0.53,0.0,false,
+Outcrop037,175,17,56,0.01,0.16,0.30,0.26,0.0,false,
+Outcrop038,175,16,47,0.07,0.63,1.12,0.61,0.6,false,top off p90 0.63
+Outcrop039,190,2,59,0.04,0.29,0.51,0.33,0.0,false,
+Outcrop04,156,36,51,0.33,1.94,3.40,1.53,3.2,false,top off p90 1.94 | side off p90 1.53 | leaks 3%
+Outcrop040,180,11,55,0.01,0.12,0.24,0.13,0.0,false,
+Outcrop041,116,75,23,0.01,0.09,0.15,0.08,0.0,false,
+Outcrop042,171,20,57,0.12,0.76,1.24,0.43,1.8,false,top off p90 0.76
+Outcrop043,156,35,52,0.04,0.41,0.80,0.58,0.0,false,
+Outcrop044,89,103,32,0.04,0.20,0.36,0.93,0.0,false,
+Outcrop045,158,33,55,0.03,0.13,0.24,0.20,0.0,false,
+Outcrop046,163,29,47,0.11,1.11,1.80,0.41,1.8,false,top off p90 1.11
+Outcrop047,186,5,57,0.19,1.12,2.03,0.51,2.2,false,top off p90 1.12 | leaks 2%
+Outcrop048,177,14,56,0.21,1.74,4.02,0.98,5.1,false,top off p90 1.74 | leaks 5%
+Outcrop049,135,57,52,0.02,0.10,0.17,0.09,0.0,false,
+Outcrop05,180,11,59,0.07,0.54,0.86,0.35,0.0,false,top off p90 0.54
+Outcrop050,102,89,41,0.02,0.11,0.19,0.33,0.0,false,
+Outcrop051,135,56,51,0.02,0.18,0.36,0.20,0.0,false,
+Outcrop052,125,67,34,0.00,0.13,0.23,0.35,0.0,false,
+Outcrop053,127,64,41,0.02,0.15,0.33,0.19,0.0,false,
+Outcrop054,134,58,42,0.00,0.18,0.26,0.44,0.0,false,
+Outcrop055,95,96,41,0.02,0.14,0.24,0.19,0.0,false,
+Outcrop056,122,69,36,0.01,0.15,0.25,0.06,0.0,false,
+Outcrop057,115,77,45,0.01,0.06,0.11,0.10,0.0,false,
+Outcrop058,65,126,33,0.02,0.06,0.17,0.66,0.0,false,
+Outcrop059,155,37,50,0.03,0.18,0.25,0.19,0.0,false,
+Outcrop06,145,47,53,0.01,0.11,0.24,0.11,0.0,false,
+Outcrop060,60,131,8,0.01,0.05,0.05,0.40,0.0,false,
+Outcrop061,125,66,32,0.03,0.20,0.33,0.14,0.0,false,
+Outcrop062,149,43,53,0.07,0.28,0.50,0.26,0.0,false,
+Outcrop063,134,57,37,0.01,0.16,0.21,0.15,0.0,false,
+Outcrop064,105,86,29,0.01,0.11,0.17,0.04,0.0,false,
+Outcrop065,169,23,56,0.03,0.20,0.35,0.23,0.0,false,
+Outcrop066,134,57,45,0.01,0.17,0.25,0.11,0.0,false,
+Outcrop067,107,85,41,0.03,0.13,0.24,0.15,0.0,false,
+Outcrop068,134,58,45,0.01,0.10,0.24,0.40,0.0,false,
+Outcrop069,101,90,23,0.01,0.11,0.18,0.27,0.0,false,
+Outcrop07,162,29,50,0.42,1.87,3.32,1.64,3.1,false,top off p90 1.87 | side off p90 1.64 | leaks 3%
+Outcrop070,96,95,44,0.02,0.15,0.23,0.08,0.0,false,
+Outcrop071,146,45,52,0.02,0.17,0.34,0.14,0.0,false,
+Outcrop072,136,56,58,0.02,0.10,0.18,0.10,0.0,false,
+Outcrop073,125,66,44,0.02,0.11,0.33,0.11,0.0,false,
+Outcrop074,125,67,47,0.03,0.21,0.39,0.64,0.0,false,
+Outcrop075,161,31,56,0.02,0.17,0.27,0.13,0.0,false,
+Outcrop076,66,126,35,0.04,0.16,0.25,0.60,0.0,false,
+Outcrop077,146,46,56,0.01,0.06,0.15,0.09,0.0,false,
+Outcrop078,105,87,51,0.03,0.10,0.24,0.51,0.0,false,
+Outcrop079,105,86,49,0.02,0.10,0.18,0.17,0.0,false,
+Outcrop08,173,19,58,0.20,1.33,2.35,0.85,2.3,false,top off p90 1.33 | leaks 2%
+Outcrop080,106,86,37,0.00,0.14,0.26,0.72,0.0,false,
+Outcrop081,158,34,53,0.03,0.13,0.24,0.07,0.0,false,
+Outcrop082,180,11,58,0.03,0.28,0.46,0.37,0.0,false,
+Outcrop083,155,36,45,0.15,1.06,2.20,0.94,1.9,false,top off p90 1.06
+Outcrop084,136,55,48,0.02,0.23,0.36,0.26,0.0,false,
+Outcrop085,154,37,49,0.02,0.21,0.49,0.71,0.0,false,
+Outcrop086,103,88,31,0.02,0.27,0.45,0.84,0.0,false,
+Outcrop087,175,16,53,0.37,1.84,3.98,0.75,5.1,false,top off p90 1.84 | leaks 5%
+Outcrop088,131,60,45,0.04,0.28,0.53,0.62,0.0,false,
+Outcrop089,118,74,38,0.04,0.31,0.49,0.73,0.0,false,
+Outcrop09,156,36,53,0.04,0.20,0.33,0.48,0.0,false,
+Outcrop090,61,131,17,0.04,0.15,0.16,1.85,0.0,false,side off p90 1.85
+Outcrop091,134,57,38,0.03,0.23,0.41,0.17,0.0,false,
+Outcrop092,142,50,46,0.01,0.18,0.40,0.28,0.0,false,
+Outcrop093,46,146,7,0.01,0.07,0.07,0.64,0.0,false,
+Outcrop094,169,22,57,0.38,2.29,3.76,0.64,4.7,false,top off p90 2.29 | leaks 5%
+Outcrop095,115,76,38,0.03,0.12,0.20,0.37,0.0,false,
+Outcrop096,66,126,12,0.01,0.07,0.10,0.78,0.0,false,
+Outcrop097,101,91,30,0.02,0.26,0.41,0.87,0.0,false,
+Outcrop098,151,41,50,0.02,0.21,0.54,0.47,0.0,false,
+Outcrop099,106,85,33,0.05,0.21,0.42,0.35,0.0,false,
+Outcrop1,130,86,25,0.51,2.19,2.37,0.86,2.3,false,top off p90 2.19 | leaks 2%
+Outcrop110,201,14,30,0.61,1.93,4.39,1.10,3.0,false,top off p90 1.93 | side off p90 1.10 | leaks 3%
+Outcrop1100,198,17,29,0.14,1.68,2.46,0.63,2.0,false,top off p90 1.68 | leaks 2%
+Outcrop1101,202,13,30,0.16,1.05,1.61,0.55,2.0,false,top off p90 1.05
+Outcrop1102,177,38,28,0.59,3.07,3.39,0.92,2.8,false,top off p90 3.07 | leaks 3%
+Outcrop1103,195,21,25,0.14,1.29,1.69,0.64,0.5,false,top off p90 1.29
+Outcrop1104,199,17,30,0.92,2.40,5.32,1.20,3.5,false,top off p90 2.40 | side off p90 1.20 | leaks 4%
+Outcrop1105,199,16,28,0.09,2.48,3.73,1.01,2.5,false,top off p90 2.48 | side off p90 1.01 | leaks 3%
+Outcrop1106,207,9,29,0.38,2.29,3.14,0.65,2.9,false,top off p90 2.29 | leaks 3%
+Outcrop1107,171,44,25,0.37,1.74,3.74,1.20,3.5,false,top off p90 1.74 | side off p90 1.20 | leaks 4%
+Outcrop1108,194,21,29,0.53,2.42,4.40,1.41,3.1,false,top off p90 2.42 | side off p90 1.41 | leaks 3%
+Outcrop1109,202,13,30,0.18,1.83,3.25,0.79,3.5,false,top off p90 1.83 | leaks 3%
+Outcrop111,192,23,28,0.13,2.42,2.85,1.11,3.6,false,top off p90 2.42 | side off p90 1.11 | leaks 4%
+Outcrop1110,199,16,30,0.45,2.90,4.98,0.96,4.5,false,top off p90 2.90 | leaks 5%
+Outcrop1111,207,9,29,0.34,2.33,2.56,0.66,2.9,false,top off p90 2.33 | leaks 3%
+Outcrop1112,184,32,28,0.16,2.24,3.64,1.18,3.3,false,top off p90 2.24 | side off p90 1.18 | leaks 3%
+Outcrop1113,181,34,27,0.14,2.50,4.19,1.34,2.8,false,top off p90 2.50 | side off p90 1.34 | leaks 3%
+Outcrop1114,196,19,29,0.52,3.39,5.80,1.09,4.6,false,top off p90 3.39 | side off p90 1.09 | leaks 5%
+Outcrop1115,191,25,28,0.55,2.91,4.30,0.94,2.1,false,top off p90 2.91 | leaks 2%
+Outcrop1116,203,12,29,0.33,1.93,3.02,1.00,3.4,false,top off p90 1.93 | leaks 3%
+Outcrop1117,197,18,28,0.48,2.06,3.89,0.93,4.1,false,top off p90 2.06 | leaks 4%
+Outcrop1118,177,39,28,0.33,1.94,2.54,1.27,2.8,false,top off p90 1.94 | side off p90 1.27 | leaks 3%
+Outcrop1119,189,27,27,0.09,0.74,1.45,0.50,1.1,false,top off p90 0.74
+Outcrop112,205,10,30,0.17,0.89,1.29,0.59,2.0,false,top off p90 0.89
+Outcrop1120,189,26,25,0.54,1.92,2.25,0.90,3.2,false,top off p90 1.92 | leaks 3%
+Outcrop1121,198,17,30,0.52,3.39,5.77,1.09,4.0,false,top off p90 3.39 | side off p90 1.09 | leaks 4%
+Outcrop1122,182,34,28,0.24,1.69,1.96,0.70,2.7,false,top off p90 1.69 | leaks 3%
+Outcrop1123,203,13,28,0.18,2.02,2.19,0.96,3.9,false,top off p90 2.02 | leaks 4%
+Outcrop1124,170,46,29,0.10,1.31,1.79,0.64,0.6,false,top off p90 1.31
+Outcrop1125,185,30,29,0.73,2.45,4.93,1.07,3.2,false,top off p90 2.45 | side off p90 1.07 | leaks 3%
+Outcrop1126,192,23,27,0.22,2.98,4.03,1.07,3.1,false,top off p90 2.98 | side off p90 1.07 | leaks 3%
+Outcrop1127,207,9,29,0.83,2.45,3.17,1.14,2.9,false,top off p90 2.45 | side off p90 1.14 | leaks 3%
+Outcrop1128,196,19,27,0.18,1.88,2.71,0.70,2.0,false,top off p90 1.88 | leaks 2%
+Outcrop1129,208,7,28,0.28,1.46,2.22,0.91,1.9,false,top off p90 1.46
+Outcrop113,195,20,30,0.62,2.80,3.53,1.05,2.6,false,top off p90 2.80 | side off p90 1.05 | leaks 3%
+Outcrop1130,208,8,30,0.33,1.36,1.65,0.50,2.4,false,top off p90 1.36 | leaks 2%
+Outcrop1131,212,4,30,0.26,1.97,2.41,0.73,2.8,false,top off p90 1.97 | leaks 3%
+Outcrop1132,202,14,30,0.33,2.00,3.17,1.01,3.5,false,top off p90 2.00 | side off p90 1.01 | leaks 3%
+Outcrop1133,209,7,30,0.32,1.65,2.25,0.59,3.3,false,top off p90 1.65 | leaks 3%
+Outcrop1134,174,41,26,0.16,0.91,1.17,0.40,0.0,false,top off p90 0.91
+Outcrop114,176,39,30,0.16,0.80,0.98,0.33,1.7,false,top off p90 0.80
+Outcrop115,193,23,29,0.50,2.87,3.69,0.93,2.6,false,top off p90 2.87 | leaks 3%
+Outcrop116,202,14,28,0.11,1.07,1.54,0.44,1.0,false,top off p90 1.07
+Outcrop117,187,29,29,0.24,1.22,1.34,0.39,2.1,false,top off p90 1.22 | leaks 2%
+Outcrop118,211,4,30,0.17,0.89,1.29,0.61,1.9,false,top off p90 0.89
+Outcrop119,203,13,30,0.37,1.90,3.84,0.97,3.9,false,top off p90 1.90 | leaks 4%
+Outcrop12,203,12,24,0.18,1.63,2.42,0.58,2.0,false,top off p90 1.63
+Outcrop120,198,18,30,0.34,1.09,2.45,0.77,2.5,false,top off p90 1.09 | leaks 3%
+Outcrop121,208,8,27,0.21,1.05,1.29,0.61,1.9,false,top off p90 1.05
+Outcrop122,207,9,28,0.15,0.93,1.14,0.54,1.9,false,top off p90 0.93
+Outcrop123,208,7,30,0.21,1.09,1.57,0.74,2.4,false,top off p90 1.09 | leaks 2%
+Outcrop124,194,21,29,0.16,0.81,1.00,0.52,1.0,false,top off p90 0.81
+Outcrop125,156,59,25,0.30,1.23,1.58,0.68,3.2,false,top off p90 1.23 | leaks 3%
+Outcrop126,137,79,21,0.52,1.68,2.20,0.48,2.2,false,top off p90 1.68 | leaks 2%
+Outcrop127,151,65,22,0.32,1.69,2.23,0.98,2.6,false,top off p90 1.69 | leaks 3%
+Outcrop128,185,31,26,0.14,1.02,1.07,0.42,0.5,false,top off p90 1.02
+Outcrop129,183,33,29,0.13,0.93,1.37,0.57,1.1,false,top off p90 0.93
+Outcrop13,163,52,26,0.47,1.64,1.95,0.92,3.1,false,top off p90 1.64 | leaks 3%
+Outcrop130,200,15,28,0.06,0.89,1.09,0.30,1.0,false,top off p90 0.89
+Outcrop131,189,27,29,0.08,0.88,1.26,0.34,1.1,false,top off p90 0.88
+Outcrop132,152,64,22,0.25,2.03,2.29,0.57,3.9,false,top off p90 2.03 | leaks 4%
+Outcrop133,200,15,29,0.23,0.93,1.11,0.43,0.0,false,top off p90 0.93
+Outcrop134,202,14,29,0.10,1.05,1.51,0.45,1.0,false,top off p90 1.05
+Outcrop135,199,17,30,0.19,1.78,3.16,0.80,3.5,false,top off p90 1.78 | leaks 4%
+Outcrop136,206,10,26,0.29,0.98,1.75,0.39,1.0,false,top off p90 0.98
+Outcrop137,207,9,30,0.37,1.05,1.41,0.61,1.9,false,top off p90 1.05
+Outcrop138,207,8,29,0.41,1.51,2.79,0.63,3.4,false,top off p90 1.51 | leaks 3%
+Outcrop139,195,20,29,0.35,1.01,1.58,0.69,2.1,false,top off p90 1.01 | leaks 2%
+Outcrop14,207,8,30,0.16,0.67,0.81,0.36,0.5,false,top off p90 0.67
+Outcrop140,204,11,29,0.21,0.75,0.89,0.30,1.5,false,top off p90 0.75
+Outcrop141,172,43,24,0.10,0.71,1.36,0.53,1.2,false,top off p90 0.71
+Outcrop142,186,30,28,0.29,1.58,2.72,0.65,2.7,false,top off p90 1.58 | leaks 3%
+Outcrop143,194,22,29,0.08,0.84,1.02,0.36,1.0,false,top off p90 0.84
+Outcrop144,207,9,28,0.20,1.29,2.00,0.53,1.9,false,top off p90 1.29
+Outcrop145,202,14,28,0.15,1.72,3.26,0.84,3.5,false,top off p90 1.72 | leaks 3%
+Outcrop146,193,23,29,0.45,1.38,2.05,0.64,2.1,false,top off p90 1.38 | leaks 2%
+Outcrop147,208,8,30,0.15,1.00,1.48,0.46,1.4,false,top off p90 1.00
+Outcrop148,199,16,26,0.14,0.83,1.03,0.48,0.5,false,top off p90 0.83
+Outcrop149,204,11,30,0.44,1.59,1.89,0.49,2.0,false,top off p90 1.59
+Outcrop15,203,12,30,0.47,3.04,3.50,1.12,2.5,false,top off p90 3.04 | side off p90 1.12 | leaks 2%
+Outcrop150,208,8,28,0.26,1.58,1.81,0.64,1.9,false,top off p90 1.58
+Outcrop151,203,12,28,0.24,1.65,1.91,0.59,2.5,false,top off p90 1.65 | leaks 2%
+Outcrop152,173,42,30,0.39,1.57,1.92,0.71,2.3,false,top off p90 1.57 | leaks 2%
+Outcrop153,189,26,28,0.86,2.56,3.72,1.35,3.7,false,top off p90 2.56 | side off p90 1.35 | leaks 4%
+Outcrop154,210,5,30,0.51,2.39,3.86,1.01,2.4,false,top off p90 2.39 | side off p90 1.01 | leaks 2%
+Outcrop155,207,9,30,0.16,1.44,2.73,0.70,2.4,false,top off p90 1.44 | leaks 2%
+Outcrop156,199,16,27,0.65,2.09,3.42,0.81,3.5,false,top off p90 2.09 | leaks 4%
+Outcrop157,188,27,26,0.44,1.93,2.23,0.69,3.2,false,top off p90 1.93 | leaks 3%
+Outcrop158,202,13,30,0.17,1.35,2.15,0.56,1.0,false,top off p90 1.35
+Outcrop159,193,23,28,0.23,2.30,3.78,1.07,5.2,false,top off p90 2.30 | side off p90 1.07 | leaks 5%
+Outcrop16,197,19,28,0.06,1.03,1.27,0.56,1.0,false,top off p90 1.03
+Outcrop160,181,35,26,0.05,0.98,1.84,0.65,1.7,false,top off p90 0.98
+Outcrop161,189,27,29,0.20,1.07,1.40,0.67,2.1,false,top off p90 1.07 | leaks 2%
+Outcrop162,187,29,23,0.56,2.37,4.48,1.39,4.3,false,top off p90 2.37 | side off p90 1.39 | leaks 4%
+Outcrop163,184,31,29,0.19,1.82,2.22,0.75,2.2,false,top off p90 1.82 | leaks 2%
+Outcrop164,187,29,27,0.30,1.77,2.06,0.61,3.2,false,top off p90 1.77 | leaks 3%
+Outcrop165,194,21,28,0.24,2.60,3.97,0.84,3.6,false,top off p90 2.60 | leaks 4%
+Outcrop166,197,18,29,0.77,2.53,4.19,0.90,3.6,false,top off p90 2.53 | leaks 4%
+Outcrop167,185,31,27,0.16,1.08,1.63,0.52,1.6,false,top off p90 1.08
+Outcrop168,177,39,24,0.32,1.32,2.03,0.81,2.8,false,top off p90 1.32 | leaks 3%
+Outcrop169,181,34,28,0.17,1.07,2.04,0.79,2.2,false,top off p90 1.07 | leaks 2%
+Outcrop17,196,19,30,0.09,0.66,1.40,0.50,0.5,false,top off p90 0.66
+Outcrop170,168,47,30,0.17,2.09,3.63,1.26,4.8,false,top off p90 2.09 | side off p90 1.26 | leaks 5%
+Outcrop171,157,59,25,0.44,1.03,1.35,0.55,2.5,false,top off p90 1.03 | leaks 3%
+Outcrop172,195,20,29,0.16,1.23,2.35,0.71,2.1,false,top off p90 1.23 | leaks 2%
+Outcrop173,188,28,30,0.13,1.22,2.17,0.57,2.1,false,top off p90 1.22 | leaks 2%
+Outcrop174,198,17,29,0.66,2.73,3.28,0.95,3.0,false,top off p90 2.73 | leaks 3%
+Outcrop175,180,36,26,0.30,2.10,2.42,0.73,2.2,false,top off p90 2.10 | leaks 2%
+Outcrop176,200,15,29,0.61,1.68,2.29,0.98,3.0,false,top off p90 1.68 | leaks 3%
+Outcrop177,199,17,30,0.12,1.41,2.44,0.73,4.0,false,top off p90 1.41 | leaks 4%
+Outcrop178,164,52,27,0.39,1.44,2.13,0.66,3.0,false,top off p90 1.44 | leaks 3%
+Outcrop179,196,19,28,0.58,2.75,3.13,0.92,3.1,false,top off p90 2.75 | leaks 3%
+Outcrop18,207,9,29,0.19,1.16,1.43,0.61,1.9,false,top off p90 1.16
+Outcrop180,200,16,29,0.23,1.03,1.19,0.49,1.0,false,top off p90 1.03
+Outcrop181,174,42,28,0.41,3.11,3.31,1.09,4.0,false,top off p90 3.11 | side off p90 1.09 | leaks 4%
+Outcrop182,195,20,29,0.77,3.43,3.60,1.04,3.1,false,top off p90 3.43 | side off p90 1.04 | leaks 3%
+Outcrop183,193,22,26,0.25,3.39,3.56,1.18,3.6,false,top off p90 3.39 | side off p90 1.18 | leaks 4%
+Outcrop184,190,25,25,0.75,2.25,2.40,0.74,3.2,false,top off p90 2.25 | leaks 3%
+Outcrop185,184,32,29,0.51,2.63,4.64,0.89,4.3,false,top off p90 2.63 | leaks 4%
+Outcrop186,203,12,30,0.63,1.83,2.41,1.05,3.0,false,top off p90 1.83 | side off p90 1.05 | leaks 3%
+Outcrop187,196,19,27,0.25,1.72,3.06,0.59,2.6,false,top off p90 1.72 | leaks 3%
+Outcrop188,154,61,22,0.39,1.65,3.11,0.99,3.2,false,top off p90 1.65 | leaks 3%
+Outcrop189,186,29,30,0.23,1.98,3.73,0.91,4.3,false,top off p90 1.98 | leaks 4%
+Outcrop19,185,30,30,0.42,2.99,5.27,1.02,4.9,false,top off p90 2.99 | side off p90 1.02 | leaks 5%
+Outcrop190,207,9,30,0.26,1.38,2.00,0.91,2.9,false,top off p90 1.38 | leaks 3%
+Outcrop191,199,16,29,0.14,1.05,1.24,0.58,1.5,false,top off p90 1.05
+Outcrop192,188,27,30,0.43,1.14,2.52,0.48,3.2,false,top off p90 1.14 | leaks 3%
+Outcrop193,196,20,30,0.32,2.24,3.25,0.86,3.6,false,top off p90 2.24 | leaks 4%
+Outcrop194,202,13,30,0.28,1.97,3.51,0.79,2.0,false,top off p90 1.97
+Outcrop195,211,5,29,0.40,2.37,4.53,1.22,3.8,false,top off p90 2.37 | side off p90 1.22 | leaks 4%
+Outcrop196,192,24,29,0.59,1.77,2.76,0.81,3.1,false,top off p90 1.77 | leaks 3%
+Outcrop197,205,11,30,0.58,1.70,3.80,0.89,3.9,false,top off p90 1.70 | leaks 4%
+Outcrop198,161,54,18,0.18,2.48,2.59,1.05,4.3,false,top off p90 2.48 | side off p90 1.05 | leaks 4%
+Outcrop199,197,18,29,0.44,2.21,2.96,0.72,3.0,false,top off p90 2.21 | leaks 3%
+Outcrop210,229,21,11,0.05,2.54,3.24,0.84,5.2,false,top off p90 2.54 | leaks 5%
+Outcrop2100,233,17,10,0.00,0.96,2.05,0.60,2.1,false,top off p90 0.96 | leaks 2%
+Outcrop2101,236,14,11,0.46,1.72,2.26,0.76,4.2,false,top off p90 1.72 | leaks 4%
+Outcrop2102,232,18,9,1.10,2.58,2.58,0.85,4.7,false,top off p90 2.58 | leaks 5%
+Outcrop2103,244,6,10,0.22,2.72,5.16,1.34,4.9,false,top off p90 2.72 | side off p90 1.34 | leaks 5%
+Outcrop2104,225,26,10,0.46,1.09,4.18,0.56,1.8,false,top off p90 1.09
+Outcrop2105,229,21,10,1.53,3.85,4.84,1.02,7.4,false,top off p90 3.85 | side off p90 1.02 | leaks 7%
+Outcrop2106,227,24,11,0.30,2.43,3.16,1.50,5.7,false,top off p90 2.43 | side off p90 1.50 | leaks 6%
+Outcrop2107,213,38,11,0.04,1.49,1.88,0.58,2.8,false,top off p90 1.49 | leaks 3%
+Outcrop2108,242,8,11,0.76,1.62,2.74,0.68,4.5,false,top off p90 1.62 | leaks 5%
+Outcrop2109,232,18,12,0.57,1.80,5.28,0.50,3.0,false,top off p90 1.80 | leaks 3%
+Outcrop211,224,26,10,0.15,3.16,4.14,1.03,6.7,false,top off p90 3.16 | side off p90 1.03 | leaks 7%
+Outcrop2110,234,16,11,0.38,1.48,2.78,0.75,4.3,false,top off p90 1.48 | leaks 4%
+Outcrop2111,155,96,9,1.22,3.39,3.39,1.04,8.4,false,top off p90 3.39 | side off p90 1.04 | leaks 8%
+Outcrop2112,243,8,12,0.09,1.99,5.82,0.51,3.3,false,top off p90 1.99 | leaks 3%
+Outcrop2113,249,2,11,0.40,1.46,2.45,0.97,4.0,false,top off p90 1.46 | leaks 4%
+Outcrop2114,228,23,11,0.32,2.44,3.09,0.69,6.1,false,top off p90 2.44 | leaks 6%
+Outcrop2115,227,23,11,0.75,1.73,5.07,0.46,2.2,false,top off p90 1.73 | leaks 2%
+Outcrop2116,228,22,11,0.70,1.49,4.65,0.67,3.1,false,top off p90 1.49 | leaks 3%
+Outcrop2117,220,30,12,0.52,1.48,4.76,0.50,2.7,false,top off p90 1.48 | leaks 3%
+Outcrop2118,244,7,11,1.72,4.38,5.53,1.16,7.4,false,top off p90 4.38 | side off p90 1.16 | leaks 7%
+Outcrop2119,221,29,11,0.18,2.96,3.77,0.91,6.3,false,top off p90 2.96 | leaks 6%
+Outcrop212,235,16,11,0.21,2.39,4.27,1.33,5.5,false,top off p90 2.39 | side off p90 1.33 | leaks 6%
+Outcrop2120,149,101,8,0.07,3.35,3.35,1.26,5.4,false,top off p90 3.35 | side off p90 1.26 | leaks 5%
+Outcrop2121,203,48,9,0.01,2.17,2.17,0.97,5.4,false,top off p90 2.17 | leaks 5%
+Outcrop2122,233,17,10,1.20,3.03,3.81,0.98,6.4,false,top off p90 3.03 | leaks 6%
+Outcrop2123,220,31,12,0.15,1.37,4.26,0.74,3.2,false,top off p90 1.37 | leaks 3%
+Outcrop2124,195,56,10,1.06,3.31,4.24,0.73,5.1,false,top off p90 3.31 | leaks 5%
+Outcrop2125,238,12,11,0.01,1.38,2.78,0.75,5.0,false,top off p90 1.38 | leaks 5%
+Outcrop2126,249,2,11,0.21,1.73,3.28,0.88,4.4,false,top off p90 1.73 | leaks 4%
+Outcrop2127,222,29,12,0.32,1.77,4.91,0.58,3.6,false,top off p90 1.77 | leaks 4%
+Outcrop2128,246,4,11,0.12,1.74,3.28,0.72,4.9,false,top off p90 1.74 | leaks 5%
+Outcrop2129,235,15,12,1.16,3.67,5.98,1.00,6.0,false,top off p90 3.67 | leaks 6%
+Outcrop213,234,16,12,0.12,1.59,5.15,0.64,2.1,false,top off p90 1.59 | leaks 2%
+Outcrop2130,223,28,12,0.25,1.51,4.67,0.64,1.8,false,top off p90 1.51
+Outcrop2131,231,19,11,0.70,3.50,4.66,1.37,6.5,false,top off p90 3.50 | side off p90 1.37 | leaks 6%
+Outcrop2132,223,28,10,0.52,1.23,4.78,0.61,3.1,false,top off p90 1.23 | leaks 3%
+Outcrop2133,242,8,11,0.66,1.59,2.06,0.57,3.7,false,top off p90 1.59 | leaks 4%
+Outcrop2134,242,9,12,0.21,1.47,4.32,0.68,2.5,false,top off p90 1.47 | leaks 2%
+Outcrop2135,228,22,11,0.07,4.06,5.14,0.94,7.0,false,top off p90 4.06 | leaks 7%
+Outcrop214,225,25,11,0.37,3.52,3.82,1.52,5.8,false,top off p90 3.52 | side off p90 1.52 | leaks 6%
+Outcrop215,205,46,10,0.17,3.88,4.17,1.71,6.3,false,top off p90 3.88 | side off p90 1.71 | leaks 6%
+Outcrop216,238,13,12,0.20,1.21,3.73,0.64,0.4,false,top off p90 1.21
+Outcrop217,243,8,12,0.56,1.43,5.13,0.54,3.7,false,top off p90 1.43 | leaks 4%
+Outcrop218,222,28,12,0.52,1.64,4.80,0.51,2.3,false,top off p90 1.64 | leaks 2%
+Outcrop219,227,23,12,0.14,1.38,4.09,0.71,1.8,false,top off p90 1.38
+Outcrop22,217,34,11,0.06,2.90,3.68,0.76,7.4,false,top off p90 2.90 | leaks 7%
+Outcrop220,136,115,9,0.09,2.28,2.28,0.72,3.7,false,top off p90 2.28 | leaks 4%
+Outcrop221,225,25,10,0.06,1.81,2.10,1.13,4.0,false,top off p90 1.81 | side off p90 1.13 | leaks 4%
+Outcrop222,219,32,12,0.26,1.37,4.57,0.61,1.8,false,top off p90 1.37
+Outcrop223,227,23,11,0.04,2.02,2.58,0.79,4.4,false,top off p90 2.02 | leaks 4%
+Outcrop224,232,19,11,0.26,1.95,3.70,0.91,5.2,false,top off p90 1.95 | leaks 5%
+Outcrop225,221,29,10,0.02,1.23,2.43,0.62,4.1,false,top off p90 1.23 | leaks 4%
+Outcrop226,220,30,9,0.06,2.67,2.67,0.73,4.1,false,top off p90 2.67 | leaks 4%
+Outcrop227,229,21,11,0.47,4.24,4.97,1.90,6.1,false,top off p90 4.24 | side off p90 1.90 | leaks 6%
+Outcrop228,218,33,10,0.01,1.80,3.30,0.95,6.0,false,top off p90 1.80 | leaks 6%
+Outcrop229,207,44,12,0.02,1.53,4.89,0.47,3.4,false,top off p90 1.53 | leaks 3%
+Outcrop23,245,5,11,1.46,4.47,5.64,1.17,6.5,false,top off p90 4.47 | side off p90 1.17 | leaks 7%
+Outcrop230,217,34,11,0.36,1.19,2.15,0.74,3.2,false,top off p90 1.19 | leaks 3%
+Outcrop231,233,18,11,1.21,2.86,2.94,0.96,5.6,false,top off p90 2.86 | leaks 6%
+Outcrop232,245,5,11,1.57,2.63,3.44,0.93,4.9,false,top off p90 2.63 | leaks 5%
+Outcrop233,228,22,10,0.18,2.95,3.89,1.08,5.3,false,top off p90 2.95 | side off p90 1.08 | leaks 5%
+Outcrop234,239,12,11,0.42,3.11,3.94,1.32,5.4,false,top off p90 3.11 | side off p90 1.32 | leaks 5%
+Outcrop235,246,5,12,0.27,2.07,5.77,0.70,4.1,false,top off p90 2.07 | leaks 4%
+Outcrop236,187,64,11,0.34,1.76,3.33,0.94,5.3,false,top off p90 1.76 | leaks 5%
+Outcrop237,205,46,9,1.05,2.92,2.92,0.90,6.3,false,top off p90 2.92 | leaks 6%
+Outcrop238,224,27,11,1.12,2.25,3.69,0.91,5.8,false,top off p90 2.25 | leaks 6%
+Outcrop239,190,61,10,-0.00,2.89,3.68,0.91,8.4,false,top off p90 2.89 | leaks 8%
+Outcrop24,245,5,12,1.25,3.93,5.44,1.00,6.1,false,top off p90 3.93 | leaks 6%
+Outcrop240,192,59,9,1.18,3.54,3.54,0.89,5.7,false,top off p90 3.54 | leaks 6%
+Outcrop241,227,24,10,0.05,1.32,1.39,0.78,4.0,false,top off p90 1.32 | leaks 4%
+Outcrop242,239,11,11,0.54,1.97,2.58,0.87,4.2,false,top off p90 1.97 | leaks 4%
+Outcrop243,232,19,12,0.15,1.72,5.40,0.68,4.3,false,top off p90 1.72 | leaks 4%
+Outcrop244,230,21,11,0.60,1.48,5.34,0.42,3.9,false,top off p90 1.48 | leaks 4%
+Outcrop245,234,16,11,0.46,1.43,4.21,0.44,1.7,false,top off p90 1.43
+Outcrop246,241,10,12,0.36,1.73,5.34,0.47,2.9,false,top off p90 1.73 | leaks 3%
+Outcrop247,248,3,11,0.01,1.59,3.46,0.90,4.8,false,top off p90 1.59 | leaks 5%
+Outcrop248,235,16,11,0.73,1.70,5.29,0.46,3.0,false,top off p90 1.70 | leaks 3%
+Outcrop249,246,5,11,0.70,1.73,2.21,0.65,4.5,false,top off p90 1.73 | leaks 4%
+Outcrop25,245,6,12,0.07,2.08,5.83,0.64,3.7,false,top off p90 2.08 | leaks 4%
+Outcrop250,236,14,11,0.04,2.55,3.23,0.75,5.5,false,top off p90 2.55 | leaks 6%
+Outcrop251,237,13,11,0.14,2.62,3.42,0.89,5.5,false,top off p90 2.62 | leaks 5%
+Outcrop252,239,12,12,0.77,1.84,5.94,0.55,4.2,false,top off p90 1.84 | leaks 4%
+Outcrop253,234,17,11,0.24,2.08,2.29,1.14,4.3,false,top off p90 2.08 | side off p90 1.14 | leaks 4%
+Outcrop254,226,25,12,0.18,1.88,5.26,0.83,4.0,false,top off p90 1.88 | leaks 4%
+Outcrop255,236,15,11,0.94,2.15,2.36,0.93,4.7,false,top off p90 2.15 | leaks 5%
+Outcrop256,233,17,11,0.04,2.37,3.01,0.70,5.2,false,top off p90 2.37 | leaks 5%
+Outcrop257,228,23,11,0.88,2.09,2.12,0.90,4.4,false,top off p90 2.09 | leaks 4%
+Outcrop258,235,15,11,0.41,2.80,3.60,1.06,6.0,false,top off p90 2.80 | side off p90 1.06 | leaks 6%
+Outcrop259,241,10,11,0.06,3.07,3.92,0.91,6.2,false,top off p90 3.07 | leaks 6%
+Outcrop26,243,7,11,0.15,2.50,3.19,0.68,4.9,false,top off p90 2.50 | leaks 5%
+Outcrop260,208,42,11,0.65,1.64,2.06,0.48,4.8,false,top off p90 1.64 | leaks 5%
+Outcrop261,240,10,11,0.64,2.95,3.92,1.14,5.8,false,top off p90 2.95 | side off p90 1.14 | leaks 6%
+Outcrop262,235,16,12,0.28,1.62,4.96,0.44,3.0,false,top off p90 1.62 | leaks 3%
+Outcrop263,237,13,11,0.46,1.49,2.68,0.87,3.8,false,top off p90 1.49 | leaks 4%
+Outcrop264,219,31,11,0.33,2.95,3.03,1.37,5.0,false,top off p90 2.95 | side off p90 1.37 | leaks 5%
+Outcrop265,246,5,11,0.03,2.07,2.63,0.65,4.9,false,top off p90 2.07 | leaks 5%
+Outcrop266,207,43,11,0.71,1.70,5.24,0.73,3.4,false,top off p90 1.70 | leaks 3%
+Outcrop267,219,31,10,0.00,1.30,1.99,0.51,4.1,false,top off p90 1.30 | leaks 4%
+Outcrop268,241,10,11,0.23,2.14,2.31,0.94,3.7,false,top off p90 2.14 | leaks 4%
+Outcrop269,229,22,11,0.47,2.23,3.08,1.38,5.2,false,top off p90 2.23 | side off p90 1.38 | leaks 5%
+Outcrop27,237,14,12,0.00,1.94,5.96,0.56,3.0,false,top off p90 1.94 | leaks 3%
+Outcrop270,236,14,11,0.42,3.66,3.89,1.57,5.5,false,top off p90 3.66 | side off p90 1.57 | leaks 6%
+Outcrop271,224,27,12,0.00,1.56,4.73,0.48,2.7,false,top off p90 1.56 | leaks 3%
+Outcrop272,230,20,11,0.41,1.58,2.56,1.01,3.5,false,top off p90 1.58 | side off p90 1.01 | leaks 3%
+Outcrop273,235,16,11,0.01,1.43,3.02,0.82,4.7,false,top off p90 1.43 | leaks 5%
+Outcrop274,211,39,11,0.09,1.76,3.35,0.90,4.7,false,top off p90 1.76 | leaks 5%
+Outcrop275,223,28,11,1.15,2.76,3.01,1.00,5.8,false,top off p90 2.76 | leaks 6%
+Outcrop276,231,20,11,0.30,2.76,3.27,1.40,4.8,false,top off p90 2.76 | side off p90 1.40 | leaks 5%
+Outcrop277,237,14,10,0.02,1.66,4.16,0.71,5.9,false,top off p90 1.66 | leaks 6%
+Outcrop278,233,18,11,0.83,3.88,5.15,1.50,6.4,false,top off p90 3.88 | side off p90 1.50 | leaks 6%
+Outcrop279,229,22,11,0.01,1.88,4.01,1.09,5.2,false,top off p90 1.88 | side off p90 1.09 | leaks 5%
+Outcrop28,207,43,10,0.97,2.29,2.30,0.98,4.3,false,top off p90 2.29 | leaks 4%
+Outcrop280,226,24,11,0.05,2.18,4.15,1.10,5.3,false,top off p90 2.18 | side off p90 1.10 | leaks 5%
+Outcrop281,234,16,10,0.03,2.41,2.68,1.33,6.0,false,top off p90 2.41 | side off p90 1.33 | leaks 6%
+Outcrop282,235,15,11,0.84,2.00,2.14,0.81,3.8,false,top off p90 2.00 | leaks 4%
+Outcrop283,224,27,11,0.01,1.59,3.32,0.83,4.9,false,top off p90 1.59 | leaks 5%
+Outcrop284,218,33,11,0.78,1.36,2.00,0.52,4.6,false,top off p90 1.36 | leaks 5%
+Outcrop285,209,42,8,0.12,2.76,2.76,0.79,5.7,false,top off p90 2.76 | leaks 6%
+Outcrop286,230,21,11,0.60,3.13,4.18,1.14,6.1,false,top off p90 3.13 | side off p90 1.14 | leaks 6%
+Outcrop287,226,24,9,0.18,4.74,4.74,1.10,7.1,false,top off p90 4.74 | side off p90 1.10 | leaks 7%
+Outcrop288,219,32,10,1.02,2.75,3.15,0.96,6.4,false,top off p90 2.75 | leaks 6%
+Outcrop289,239,12,11,0.15,2.93,3.75,0.87,6.3,false,top off p90 2.93 | leaks 6%
+Outcrop29,247,4,11,0.90,1.83,2.25,0.72,4.5,false,top off p90 1.83 | leaks 4%
+Outcrop290,232,18,11,0.43,3.19,4.03,0.90,6.5,false,top off p90 3.19 | leaks 6%
+Outcrop291,235,16,10,0.05,2.79,4.77,1.20,7.7,false,top off p90 2.79 | side off p90 1.20 | leaks 8%
+Outcrop292,241,9,11,0.29,2.47,3.14,1.38,5.8,false,top off p90 2.47 | side off p90 1.38 | leaks 6%
+Outcrop293,209,42,11,0.40,1.30,2.34,0.92,4.3,false,top off p90 1.30 | leaks 4%
+Outcrop294,208,43,10,0.01,2.23,3.04,1.03,6.2,false,top off p90 2.23 | side off p90 1.03 | leaks 6%
+Outcrop295,223,28,10,0.05,3.35,4.26,0.79,8.1,false,top off p90 3.35 | leaks 8%
+Outcrop296,241,10,11,1.23,3.08,3.88,0.85,6.2,false,top off p90 3.08 | leaks 6%
+Outcrop297,212,39,11,0.63,3.59,4.44,1.57,7.5,false,top off p90 3.59 | side off p90 1.57 | leaks 8%
+Outcrop298,246,5,11,1.07,3.54,4.19,1.03,6.1,false,top off p90 3.54 | side off p90 1.03 | leaks 6%
+Outcrop299,214,37,12,0.67,1.64,5.32,0.62,3.3,false,top off p90 1.64 | leaks 3%
+Outcrop3,239,28,2,-0.00,0.10,0.10,1.03,4.6,false,side off p90 1.03 | leaks 5%
+Outcrop310,234,33,2,-0.00,0.15,0.15,1.62,5.6,false,side off p90 1.62 | leaks 6%
+Outcrop3100,240,27,2,-0.00,0.16,0.16,1.53,5.0,false,side off p90 1.53 | leaks 5%
+Outcrop3101,237,30,2,-0.00,0.16,0.16,1.46,4.6,false,side off p90 1.46 | leaks 5%
+Outcrop3102,247,19,2,-0.00,0.18,0.18,1.66,4.9,false,side off p90 1.66 | leaks 5%
+Outcrop3103,250,17,2,-0.00,0.22,0.22,1.74,6.4,false,side off p90 1.74 | leaks 6%
+Outcrop3104,241,25,2,-0.00,0.26,0.26,2.16,6.6,false,side off p90 2.16 | leaks 7%
+Outcrop3105,255,12,2,-0.00,0.16,0.16,1.78,5.5,false,side off p90 1.78 | leaks 5%
+Outcrop3106,250,16,2,0.00,0.20,0.20,2.37,7.6,false,side off p90 2.37 | leaks 8%
+Outcrop3107,232,34,2,-0.00,0.13,0.13,1.43,5.2,false,side off p90 1.43 | leaks 5%
+Outcrop3108,228,38,2,-0.00,0.11,0.11,1.25,4.4,false,side off p90 1.25 | leaks 4%
+Outcrop3109,263,3,2,-0.00,0.12,0.12,1.32,3.8,false,side off p90 1.32 | leaks 4%
+Outcrop311,245,22,2,-0.00,0.09,0.09,1.04,4.5,false,side off p90 1.04 | leaks 4%
+Outcrop3110,251,15,2,0.00,0.28,0.28,1.88,7.6,false,side off p90 1.88 | leaks 8%
+Outcrop312,254,13,2,-0.00,0.16,0.16,1.39,5.1,false,side off p90 1.39 | leaks 5%
+Outcrop313,250,16,2,-0.00,0.14,0.14,1.59,4.8,false,side off p90 1.59 | leaks 5%
+Outcrop314,248,19,2,-0.00,0.12,0.12,1.07,4.0,false,side off p90 1.07 | leaks 4%
+Outcrop315,260,7,2,-0.00,0.28,0.28,2.12,7.3,false,side off p90 2.12 | leaks 7%
+Outcrop316,241,25,2,-0.00,0.09,0.09,1.19,4.1,false,side off p90 1.19 | leaks 4%
+Outcrop317,252,14,2,-0.00,0.18,0.18,1.28,5.6,false,side off p90 1.28 | leaks 6%
+Outcrop318,222,44,2,0.00,0.13,0.13,1.41,5.9,false,side off p90 1.41 | leaks 6%
+Outcrop319,233,33,2,-0.00,0.07,0.07,0.93,2.1,false,leaks 2%
+Outcrop32,262,5,2,-0.00,0.10,0.10,0.90,3.1,false,leaks 3%
+Outcrop320,250,16,2,-0.00,0.20,0.20,1.62,5.6,false,side off p90 1.62 | leaks 6%
+Outcrop321,256,11,2,-0.00,0.26,0.26,1.89,7.0,false,side off p90 1.89 | leaks 7%
+Outcrop322,245,21,2,-0.00,0.17,0.17,1.44,5.7,false,side off p90 1.44 | leaks 6%
+Outcrop323,254,12,2,-0.00,0.18,0.18,1.77,5.1,false,side off p90 1.77 | leaks 5%
+Outcrop324,253,13,2,-0.00,0.08,0.08,1.09,4.0,false,side off p90 1.09 | leaks 4%
+Outcrop325,251,15,2,-0.00,0.08,0.08,0.90,3.6,false,leaks 4%
+Outcrop326,253,14,2,-0.00,0.26,0.26,1.92,7.1,false,side off p90 1.92 | leaks 7%
+Outcrop327,243,24,2,0.00,0.21,0.21,1.54,6.2,false,side off p90 1.54 | leaks 6%
+Outcrop328,250,17,2,-0.00,0.23,0.23,2.01,5.2,false,side off p90 2.01 | leaks 5%
+Outcrop329,239,27,2,-0.00,0.21,0.21,1.67,5.9,false,side off p90 1.67 | leaks 6%
+Outcrop33,246,21,2,-0.00,0.10,0.10,1.18,4.5,false,side off p90 1.18 | leaks 4%
+Outcrop330,263,3,2,-0.00,0.11,0.11,1.29,4.2,false,side off p90 1.29 | leaks 4%
+Outcrop331,258,8,2,-0.00,0.20,0.20,1.85,5.8,false,side off p90 1.85 | leaks 6%
+Outcrop332,258,9,2,-0.00,0.21,0.21,1.37,5.4,false,side off p90 1.37 | leaks 5%
+Outcrop333,252,14,2,-0.00,0.15,0.15,1.22,5.6,false,side off p90 1.22 | leaks 6%
+Outcrop334,249,17,2,0.00,0.16,0.16,1.22,4.4,false,side off p90 1.22 | leaks 4%
+Outcrop335,253,14,2,-0.00,0.19,0.19,2.20,6.7,false,side off p90 2.20 | leaks 7%
+Outcrop336,243,24,2,-0.00,0.13,0.13,1.60,5.3,false,side off p90 1.60 | leaks 5%
+Outcrop337,243,23,2,-0.00,0.10,0.10,1.21,3.3,false,side off p90 1.21 | leaks 3%
+Outcrop338,222,45,2,-0.00,0.14,0.14,1.67,5.4,false,side off p90 1.67 | leaks 5%
+Outcrop339,203,64,2,-0.00,0.19,0.19,1.31,5.4,false,side off p90 1.31 | leaks 5%
+Outcrop34,256,11,2,-0.00,0.10,0.10,1.08,3.9,false,side off p90 1.08 | leaks 4%
+Outcrop340,265,1,2,-0.00,0.11,0.11,1.20,3.4,false,side off p90 1.20 | leaks 3%
+Outcrop341,182,84,2,0.00,0.14,0.14,1.38,5.5,false,side off p90 1.38 | leaks 5%
+Outcrop342,251,15,2,-0.00,0.14,0.14,1.30,4.8,false,side off p90 1.30 | leaks 5%
+Outcrop343,254,12,2,-0.00,0.23,0.23,1.59,6.3,false,side off p90 1.59 | leaks 6%
+Outcrop344,176,90,2,-0.00,0.15,0.15,1.97,6.8,false,side off p90 1.97 | leaks 7%
+Outcrop345,252,14,2,-0.00,0.10,0.10,1.25,4.8,false,side off p90 1.25 | leaks 5%
+Outcrop346,258,8,2,-0.00,0.12,0.12,1.05,4.7,false,side off p90 1.05 | leaks 5%
+Outcrop347,243,24,2,-0.00,0.10,0.10,1.25,4.1,false,side off p90 1.25 | leaks 4%
+Outcrop348,243,23,2,-0.00,0.10,0.10,1.19,3.7,false,side off p90 1.19 | leaks 4%
+Outcrop349,244,22,2,-0.00,0.08,0.08,0.92,2.9,false,leaks 3%
+Outcrop35,258,9,2,-0.00,0.17,0.17,1.67,6.2,false,side off p90 1.67 | leaks 6%
+Outcrop350,258,9,2,-0.00,0.10,0.10,0.87,3.9,false,leaks 4%
+Outcrop351,245,22,2,-0.00,0.14,0.14,1.08,5.3,false,side off p90 1.08 | leaks 5%
+Outcrop352,237,29,2,-0.00,0.19,0.19,1.45,5.9,false,side off p90 1.45 | leaks 6%
+Outcrop353,252,15,2,-0.00,0.09,0.09,0.85,4.4,false,leaks 4%
+Outcrop354,252,15,1,0.16,0.16,0.16,1.74,4.8,false,side off p90 1.74 | leaks 5%
+Outcrop355,246,21,2,-0.00,0.14,0.14,1.29,5.3,false,side off p90 1.29 | leaks 5%
+Outcrop356,259,8,2,-0.00,0.19,0.19,1.65,5.8,false,side off p90 1.65 | leaks 6%
+Outcrop357,247,19,2,-0.00,0.18,0.18,1.40,5.7,false,side off p90 1.40 | leaks 6%
+Outcrop358,220,46,2,0.00,0.17,0.17,1.92,6.4,false,side off p90 1.92 | leaks 6%
+Outcrop359,259,8,2,-0.00,0.08,0.08,1.02,2.7,false,side off p90 1.02 | leaks 3%
+Outcrop36,236,31,2,-0.00,0.18,0.18,1.43,5.9,false,side off p90 1.43 | leaks 6%
+Outcrop360,241,25,2,-0.00,0.19,0.19,1.93,5.0,false,side off p90 1.93 | leaks 5%
+Outcrop361,252,15,2,-0.00,0.11,0.11,1.45,3.6,false,side off p90 1.45 | leaks 4%
+Outcrop362,260,7,2,-0.00,0.26,0.26,1.88,7.3,false,side off p90 1.88 | leaks 7%
+Outcrop363,249,17,2,-0.00,0.17,0.17,1.68,6.8,false,side off p90 1.68 | leaks 7%
+Outcrop364,238,29,2,-0.00,0.20,0.20,1.83,6.3,false,side off p90 1.83 | leaks 6%
+Outcrop365,240,27,2,-0.00,0.12,0.12,1.58,4.6,false,side off p90 1.58 | leaks 5%
+Outcrop366,255,11,2,-0.00,0.26,0.26,2.13,7.1,false,side off p90 2.13 | leaks 7%
+Outcrop367,250,16,2,-0.00,0.23,0.23,1.45,6.4,false,side off p90 1.45 | leaks 6%
+Outcrop368,221,45,2,-0.00,0.19,0.19,1.44,5.9,false,side off p90 1.44 | leaks 6%
+Outcrop369,243,23,2,-0.00,0.21,0.21,1.55,5.8,false,side off p90 1.55 | leaks 6%
+Outcrop37,242,24,2,0.00,0.25,0.25,2.10,8.7,false,side off p90 2.10 | leaks 9%
+Outcrop370,224,43,2,0.00,0.16,0.16,1.01,6.2,false,side off p90 1.01 | leaks 6%
+Outcrop371,165,102,2,-0.00,0.14,0.14,1.94,6.1,false,side off p90 1.94 | leaks 6%
+Outcrop372,261,5,2,-0.00,0.15,0.15,1.47,4.6,false,side off p90 1.47 | leaks 5%
+Outcrop373,196,70,2,-0.00,0.18,0.18,1.71,6.1,false,side off p90 1.71 | leaks 6%
+Outcrop374,240,26,2,-0.00,0.08,0.08,0.96,2.9,false,leaks 3%
+Outcrop375,248,19,2,-0.00,0.09,0.09,0.77,4.0,false,leaks 4%
+Outcrop376,254,13,2,-0.00,0.27,0.27,2.52,5.1,false,side off p90 2.52 | leaks 5%
+Outcrop377,246,21,2,-0.00,0.14,0.14,1.62,5.3,false,side off p90 1.62 | leaks 5%
+Outcrop378,249,17,2,-0.00,0.18,0.18,2.04,6.4,false,side off p90 2.04 | leaks 6%
+Outcrop379,259,7,2,-0.00,0.27,0.27,2.13,7.3,false,side off p90 2.13 | leaks 7%
+Outcrop38,254,12,2,-0.00,0.16,0.16,1.95,5.9,false,side off p90 1.95 | leaks 6%
+Outcrop380,247,20,2,-0.00,0.09,0.09,1.26,3.6,false,side off p90 1.26 | leaks 4%
+Outcrop381,250,16,2,-0.00,0.22,0.22,1.76,8.0,false,side off p90 1.76 | leaks 8%
+Outcrop382,246,20,2,-0.00,0.19,0.19,1.93,6.1,false,side off p90 1.93 | leaks 6%
+Outcrop383,227,39,2,-0.00,0.08,0.08,1.16,2.6,false,side off p90 1.16 | leaks 3%
+Outcrop384,258,8,2,-0.00,0.12,0.12,1.41,4.7,false,side off p90 1.41 | leaks 5%
+Outcrop385,260,7,2,-0.00,0.20,0.20,1.63,5.4,false,side off p90 1.63 | leaks 5%
+Outcrop386,253,14,2,-0.00,0.20,0.20,1.88,4.0,false,side off p90 1.88 | leaks 4%
+Outcrop387,254,13,2,-0.00,0.17,0.17,1.83,6.3,false,side off p90 1.83 | leaks 6%
+Outcrop388,250,17,2,-0.00,0.08,0.08,0.74,3.2,false,leaks 3%
+Outcrop389,255,11,2,-0.00,0.13,0.13,1.40,4.3,false,side off p90 1.40 | leaks 4%
+Outcrop39,250,16,2,-0.00,0.08,0.08,0.88,3.2,false,leaks 3%
+Outcrop390,257,9,2,-0.00,0.15,0.15,1.73,5.4,false,side off p90 1.73 | leaks 5%
+Outcrop391,228,38,2,-0.00,0.10,0.10,1.18,3.9,false,side off p90 1.18 | leaks 4%
+Outcrop392,252,15,2,-0.00,0.11,0.11,1.07,4.0,false,side off p90 1.07 | leaks 4%
+Outcrop393,257,10,2,-0.00,0.24,0.24,1.90,5.4,false,side off p90 1.90 | leaks 5%
+Outcrop394,258,9,2,-0.00,0.13,0.13,1.27,4.7,false,side off p90 1.27 | leaks 5%
+Outcrop395,245,21,2,0.00,0.08,0.08,1.06,3.7,false,side off p90 1.06 | leaks 4%
+Outcrop396,236,30,2,-0.00,0.11,0.11,1.25,4.2,false,side off p90 1.25 | leaks 4%
+Outcrop397,247,19,2,-0.00,0.19,0.19,1.89,5.7,false,side off p90 1.89 | leaks 6%
+Outcrop398,216,50,2,-0.00,0.18,0.18,1.46,5.6,false,side off p90 1.46 | leaks 6%
+Outcrop399,236,30,2,-0.00,0.09,0.09,1.02,4.2,false,side off p90 1.02 | leaks 4%
+OutcropMoss_1000,214,36,12,0.05,0.48,1.40,0.35,0.0,false,
+OutcropMoss_1010,214,37,12,0.02,0.34,0.95,0.28,0.0,false,
+OutcropMoss_1011,169,81,12,0.09,0.21,0.67,0.13,0.0,false,
+OutcropMoss_1012,212,38,12,0.11,0.25,0.81,0.15,0.0,false,
+OutcropMoss_1022,224,27,12,0.16,0.49,1.44,0.25,0.0,false,
+OutcropMoss_1023,230,21,12,0.01,0.35,1.03,0.21,0.0,false,
+OutcropMoss_1024,235,15,12,0.02,0.36,1.03,0.17,0.0,false,
+OutcropMoss_1031,204,46,12,0.08,0.49,1.54,0.39,0.0,false,
+OutcropMoss_1032,136,115,9,0.09,0.22,0.22,0.12,0.0,false,
+OutcropMoss_1033,219,32,12,0.17,0.55,1.61,0.38,0.0,false,top off p90 0.55
+OutcropMoss_1040,197,53,7,0.07,0.22,0.22,0.07,0.0,false,
+OutcropMoss_1041,219,31,12,0.02,0.17,0.53,0.11,0.0,false,
+OutcropMoss_1042,215,36,12,0.05,0.37,1.07,0.25,0.0,false,
+OutcropMoss_1046,175,76,12,0.02,0.38,1.10,0.56,0.0,false,
+OutcropMoss_1047,220,31,11,0.12,0.29,0.84,0.12,0.0,false,
+OutcropMoss_1048,205,46,12,0.12,0.28,1.07,0.16,0.0,false,
+OutcropMoss_1052,149,101,4,0.15,0.52,0.52,0.21,0.0,false,top off p90 0.52
+OutcropMoss_1053,210,41,11,0.07,0.21,0.64,0.07,0.0,false,
+OutcropMoss_1054,188,63,12,0.14,0.35,1.12,0.22,0.0,false,
+OutcropMoss_1061,234,16,12,0.13,0.32,1.01,0.18,0.0,false,
+OutcropMoss_1062,211,39,12,0.02,0.35,1.15,0.17,0.0,false,
+OutcropMoss_1063,236,15,12,0.01,0.24,0.71,0.13,0.0,false,
+OutcropMoss_1088,249,2,12,0.02,0.24,0.69,0.16,0.0,false,
+OutcropMoss_1089,225,26,12,0.00,0.23,0.73,0.09,0.0,false,
+OutcropMoss_1090,200,50,12,0.09,0.30,0.87,0.21,0.0,false,
+OutcropMoss_1100,211,40,12,0.01,0.27,0.76,0.22,0.0,false,
+OutcropMoss_1101,235,16,12,0.07,0.23,0.68,0.13,0.0,false,
+OutcropMoss_1102,221,29,12,0.02,0.34,1.02,0.14,0.0,false,
+OutcropMoss_1118,221,29,12,0.01,0.29,0.80,0.14,0.0,false,
+OutcropMoss_1119,234,17,12,0.01,0.40,1.14,0.19,0.0,false,
+OutcropMoss_1120,224,26,12,0.13,0.32,1.00,0.19,0.0,false,
+OutcropMoss_1124,222,28,12,0.14,0.34,1.29,0.20,0.0,false,
+OutcropMoss_1125,213,37,10,0.03,0.45,1.45,0.16,0.0,false,
+OutcropMoss_1126,188,63,12,0.00,0.28,0.81,0.41,0.0,false,
+OutcropMoss_1139,246,5,12,0.00,0.31,0.88,0.15,0.0,false,
+OutcropMoss_1140,215,36,12,0.11,0.33,1.00,0.18,0.0,false,
+OutcropMoss_1141,220,30,12,0.12,0.49,1.52,0.29,0.0,false,
+OutcropMoss_1145,202,49,12,0.05,0.54,1.66,0.24,0.0,false,top off p90 0.54
+OutcropMoss_1146,200,51,11,0.07,0.38,0.51,0.41,0.0,false,
+OutcropMoss_1147,244,7,12,0.09,0.28,0.81,0.13,0.0,false,
+OutcropMoss_1151,249,1,12,0.02,0.24,0.68,0.15,0.0,false,
+OutcropMoss_1152,246,5,12,0.14,0.43,1.49,0.22,0.0,false,
+OutcropMoss_1153,237,13,12,0.13,0.32,1.20,0.17,0.0,false,
+OutcropMoss_446,158,93,11,0.16,0.36,1.16,0.61,0.0,false,
+OutcropMoss_447,237,14,12,0.01,0.28,0.82,0.15,0.0,false,
+OutcropMoss_448,153,97,7,0.04,0.13,0.13,0.07,0.0,false,
+OutcropMoss_461,210,41,12,0.02,0.31,0.94,0.27,0.0,false,
+OutcropMoss_462,207,43,10,0.12,0.33,1.03,0.17,0.0,false,
+OutcropMoss_463,208,42,12,0.01,0.44,1.28,0.25,0.0,false,
+OutcropMoss_485,209,41,12,0.03,0.31,0.97,0.19,0.0,false,
+OutcropMoss_486,195,55,10,0.21,0.43,1.19,0.32,0.0,false,
+OutcropMoss_487,204,47,12,0.10,0.47,1.31,0.33,0.0,false,
+OutcropMoss_491,227,24,12,0.00,0.33,1.00,0.14,0.0,false,
+OutcropMoss_492,215,35,12,0.05,0.43,1.18,0.27,0.0,false,
+OutcropMoss_493,233,18,12,0.12,0.39,1.14,0.19,0.0,false,
+OutcropMoss_497,222,29,12,0.03,0.21,0.62,0.13,0.0,false,
+OutcropMoss_498,214,37,12,0.07,0.46,1.38,0.45,0.0,false,
+OutcropMoss_499,242,8,12,0.11,0.27,1.01,0.15,0.0,false,
+OutcropMoss_509,209,41,12,0.11,0.26,0.99,0.16,0.0,false,
+OutcropMoss_510,162,89,11,0.10,0.23,0.74,0.25,0.0,false,
+OutcropMoss_511,203,48,12,0.10,0.21,0.68,0.14,0.0,false,
+OutcropMoss_518,191,59,12,0.08,0.20,0.69,0.10,0.0,false,
+OutcropMoss_519,207,43,12,0.16,0.42,1.48,0.20,0.0,false,
+OutcropMoss_520,231,19,12,0.13,0.50,1.56,0.27,0.0,false,top off p90 0.50
+OutcropMoss_536,222,28,12,0.11,0.39,1.13,0.21,0.0,false,
+OutcropMoss_537,200,51,12,0.14,0.33,1.07,0.21,0.0,false,
+OutcropMoss_538,227,24,12,0.13,0.30,0.95,0.16,0.0,false,
+OutcropMoss_548,248,3,12,0.01,0.35,0.99,0.17,0.0,false,
+OutcropMoss_549,226,25,12,0.06,0.39,1.21,0.22,0.0,false,
+OutcropMoss_550,217,34,12,0.01,0.32,0.90,0.21,0.0,false,
+OutcropMoss_554,209,42,12,0.00,0.41,1.30,0.21,0.0,false,
+OutcropMoss_555,248,3,12,0.00,0.17,0.56,0.07,0.0,false,
+OutcropMoss_556,248,2,12,0.06,0.16,0.57,0.10,0.0,false,
+OutcropMoss_560,228,23,12,0.03,0.35,1.14,0.14,0.0,false,
+OutcropMoss_561,206,44,12,0.01,0.34,1.08,0.14,0.0,false,
+OutcropMoss_562,226,24,11,0.10,0.54,1.51,0.26,0.0,false,top off p90 0.54
+OutcropMoss_569,210,40,11,0.10,0.36,1.10,0.15,0.0,false,
+OutcropMoss_570,133,117,7,0.07,0.68,0.68,0.09,0.0,false,top off p90 0.68
+OutcropMoss_571,232,18,12,0.02,0.47,1.33,0.23,0.0,false,
+OutcropMoss_578,156,95,8,0.00,0.44,0.44,0.22,0.0,false,
+OutcropMoss_579,180,71,11,0.00,0.44,1.37,0.19,0.0,false,
+OutcropMoss_580,180,70,12,0.01,0.46,1.30,0.23,0.0,false,
+OutcropMoss_584,240,10,12,0.15,0.36,1.18,0.18,0.0,false,
+OutcropMoss_585,179,72,12,0.03,0.36,1.13,0.62,0.0,false,
+OutcropMoss_586,207,43,12,0.04,0.22,0.63,0.15,0.0,false,
+OutcropMoss_599,223,27,11,0.19,0.48,1.53,0.29,0.0,false,
+OutcropMoss_600,220,31,12,0.07,0.18,0.68,0.10,0.0,false,
+OutcropMoss_601,248,2,12,0.09,0.27,0.80,0.13,0.0,false,
+OutcropMoss_611,231,19,12,0.11,0.54,1.50,0.35,0.0,false,top off p90 0.54
+OutcropMoss_612,250,1,12,0.09,0.29,0.85,0.15,0.0,false,
+OutcropMoss_613,213,38,12,0.00,0.40,1.22,0.14,0.0,false,
+OutcropMoss_623,235,15,12,0.13,0.43,1.24,0.23,0.0,false,
+OutcropMoss_624,237,14,12,0.02,0.37,1.18,0.20,0.0,false,
+OutcropMoss_625,240,11,12,0.00,0.19,0.57,0.06,0.0,false,
+OutcropMoss_641,242,9,12,0.17,0.41,1.56,0.24,0.0,false,
+OutcropMoss_642,217,33,12,0.06,0.19,0.55,0.11,0.0,false,
+OutcropMoss_643,215,35,12,0.06,0.39,1.19,0.29,0.0,false,
+OutcropMoss_662,220,31,12,0.15,0.39,1.42,0.24,0.0,false,
+OutcropMoss_663,199,52,12,0.04,0.40,1.12,0.46,0.0,false,
+OutcropMoss_664,192,59,12,0.05,0.23,0.78,0.20,0.0,false,
+OutcropMoss_668,194,57,11,0.17,0.38,1.19,0.25,0.0,false,
+OutcropMoss_669,204,47,12,0.01,0.50,1.41,0.33,0.0,false,
+OutcropMoss_670,222,29,12,0.10,0.25,0.82,0.16,0.0,false,
+OutcropMoss_680,192,59,12,0.04,0.36,1.14,0.28,0.0,false,
+OutcropMoss_681,210,41,12,0.21,0.46,1.47,0.23,0.0,false,
+OutcropMoss_682,231,19,12,0.07,0.43,1.18,0.26,0.0,false,
+OutcropMoss_686,219,32,12,0.12,0.36,1.07,0.20,0.0,false,
+OutcropMoss_687,228,22,12,0.11,0.25,0.80,0.13,0.0,false,
+OutcropMoss_688,235,15,12,0.05,0.46,1.30,0.30,0.0,false,
+OutcropMoss_695,230,20,12,0.03,0.40,1.27,0.27,0.0,false,
+OutcropMoss_696,198,52,12,0.07,0.19,0.60,0.08,0.0,false,
+OutcropMoss_697,221,29,12,0.00,0.29,0.92,0.11,0.0,false,
+OutcropMoss_707,218,33,12,0.11,0.26,0.99,0.17,0.0,false,
+OutcropMoss_708,214,37,12,0.00,0.36,1.14,0.17,0.0,false,
+OutcropMoss_709,225,25,11,0.17,0.39,1.18,0.19,0.0,false,
+OutcropMoss_713,233,18,12,0.17,0.45,1.54,0.22,0.0,false,
+OutcropMoss_714,196,54,11,0.16,0.47,1.49,0.20,0.0,false,
+OutcropMoss_715,154,96,8,0.05,0.56,0.56,0.07,0.0,false,top off p90 0.56
+OutcropMoss_728,207,43,12,0.17,0.54,1.58,0.31,0.0,false,top off p90 0.54
+OutcropMoss_729,233,18,12,0.01,0.48,1.38,0.24,0.0,false,
+OutcropMoss_730,219,31,12,0.01,0.55,1.60,0.28,0.0,false,top off p90 0.55
+OutcropMoss_734,220,30,11,0.03,0.38,1.25,0.16,0.0,false,
+OutcropMoss_735,247,4,12,0.05,0.42,1.18,0.27,0.0,false,
+OutcropMoss_736,231,19,12,0.10,0.51,1.41,0.32,0.0,false,top off p90 0.51
+OutcropMoss_749,222,28,12,0.00,0.28,0.82,0.13,0.0,false,
+OutcropMoss_750,225,26,12,0.01,0.33,0.97,0.20,0.0,false,
+OutcropMoss_751,231,19,12,0.09,0.27,0.78,0.11,0.0,false,
+OutcropMoss_779,180,71,11,0.10,0.32,0.96,0.16,0.0,false,
+OutcropMoss_780,178,72,12,0.20,0.50,1.63,0.32,0.0,false,
+OutcropMoss_781,160,90,10,-0.00,0.51,1.57,0.29,0.0,false,top off p90 0.51
+OutcropMoss_797,218,32,12,0.00,0.41,1.24,0.17,0.0,false,
+OutcropMoss_798,209,42,12,0.03,0.25,0.77,0.26,0.0,false,
+OutcropMoss_799,221,29,12,0.01,0.45,1.26,0.22,0.0,false,
+OutcropMoss_806,234,16,12,0.13,0.39,1.15,0.17,0.0,false,
+OutcropMoss_807,159,92,8,0.07,0.57,0.57,0.08,0.0,false,top off p90 0.57
+OutcropMoss_808,233,18,12,0.04,0.46,1.43,0.35,0.0,false,
+OutcropMoss_830,221,30,11,0.16,0.33,1.10,0.17,0.0,false,
+OutcropMoss_831,214,37,12,0.06,0.52,1.59,0.30,0.0,false,top off p90 0.52
+OutcropMoss_832,223,28,12,0.21,0.46,1.46,0.26,0.0,false,
+OutcropMoss_842,238,13,11,0.18,0.41,0.45,0.24,0.0,false,
+OutcropMoss_843,228,23,12,0.15,0.47,1.36,0.28,0.0,false,
+OutcropMoss_844,210,40,12,0.00,0.39,1.19,0.21,0.0,false,
+OutcropMoss_851,193,57,8,0.03,0.18,0.18,0.06,0.0,false,
+OutcropMoss_852,227,24,12,0.15,0.38,1.20,0.23,0.0,false,
+OutcropMoss_853,213,38,12,0.09,0.44,1.23,0.31,0.0,false,
+OutcropMoss_881,220,31,12,0.17,0.56,1.65,0.36,0.0,false,top off p90 0.56
+OutcropMoss_882,184,66,12,0.01,0.51,1.50,0.43,0.0,false,top off p90 0.51
+OutcropMoss_883,210,41,12,0.05,0.48,1.34,0.45,0.0,false,
+OutcropMoss_887,198,53,12,0.03,0.29,0.82,0.34,0.0,false,
+OutcropMoss_888,233,17,12,0.05,0.54,1.51,0.32,0.0,false,top off p90 0.54
+OutcropMoss_889,226,25,12,0.04,0.26,0.80,0.13,0.0,false,
+OutcropMoss_893,242,8,12,0.13,0.32,1.04,0.15,0.0,false,
+OutcropMoss_894,226,25,10,0.18,0.47,1.55,0.28,0.0,false,
+OutcropMoss_895,235,16,12,0.14,0.46,1.33,0.26,0.0,false,
+OutcropMoss_908,221,30,12,0.01,0.53,1.54,0.31,0.0,false,top off p90 0.53
+OutcropMoss_909,190,61,12,0.07,0.17,0.61,0.09,0.0,false,
+OutcropMoss_910,224,27,12,0.01,0.21,0.58,0.10,0.0,false,
+OutcropMoss_914,194,56,12,0.00,0.26,0.80,0.10,0.0,false,
+OutcropMoss_915,178,72,12,0.11,0.27,0.84,0.28,0.0,false,
+OutcropMoss_916,205,45,12,0.02,0.45,1.44,0.34,0.0,false,
+OutcropMoss_926,199,52,12,0.09,0.46,1.43,0.37,0.0,false,
+OutcropMoss_927,224,27,12,0.15,0.40,1.36,0.20,0.0,false,
+OutcropMoss_928,224,27,11,0.15,0.33,1.05,0.15,0.0,false,
+OutcropMoss_935,167,84,12,0.12,0.37,1.07,0.54,0.0,false,
+OutcropMoss_936,239,12,12,0.00,0.18,0.58,0.07,0.0,false,
+OutcropMoss_937,193,58,12,0.02,0.21,0.57,0.19,0.0,false,
+OutcropMoss_968,170,81,12,0.11,0.24,0.78,0.24,0.0,false,
+OutcropMoss_969,171,80,8,0.00,0.93,0.93,0.16,0.0,false,top off p90 0.93
+OutcropMoss_970,214,37,12,0.14,0.39,1.26,0.21,0.0,false,
+OutcropMoss_980,229,21,12,0.00,0.41,1.19,0.20,0.0,false,
+OutcropMoss_981,226,25,12,0.13,0.33,1.10,0.21,0.0,false,
+OutcropMoss_982,217,33,12,0.12,0.39,1.14,0.19,0.0,false,
+OutcropMoss_986,233,18,12,0.02,0.25,0.74,0.18,0.0,false,
+OutcropMoss_987,214,37,12,0.15,0.48,1.41,0.34,0.0,false,
+OutcropMoss_988,244,6,12,0.02,0.31,1.02,0.17,0.0,false,
+OutcropMoss_992,222,28,12,0.05,0.47,1.31,0.29,0.0,false,
+OutcropMoss_993,204,46,12,0.00,0.25,0.72,0.15,0.0,false,
+OutcropMoss_994,248,2,12,0.07,0.43,1.31,0.22,0.0,false,
+OutcropMoss_998,204,47,12,0.00,0.35,1.09,0.11,0.0,false,
+OutcropMoss_999,221,30,12,0.09,0.29,0.85,0.17,0.0,false,
+OutcropTurn0_0,224,40,3,0.19,1.02,1.02,0.60,0.4,false,top off p90 1.02
+OutcropTurn0_1,233,31,3,0.12,0.65,0.65,0.33,0.0,false,top off p90 0.65
+OutcropTurn0_2,201,63,3,0.14,0.77,0.77,0.52,0.0,false,top off p90 0.77
+OutcropTurn1_0,214,50,3,0.19,1.02,1.02,0.61,0.5,false,top off p90 1.02
+OutcropTurn1_1,227,37,3,0.12,0.65,0.65,0.31,0.0,false,top off p90 0.65
+OutcropTurn1_2,237,27,3,0.14,0.77,0.77,0.45,0.0,false,top off p90 0.77
+OutcropTurn2_0,224,41,3,0.19,1.02,1.02,0.62,0.4,false,top off p90 1.02
+OutcropTurn2_1,233,31,3,0.12,0.65,0.65,0.36,0.0,false,top off p90 0.65
+OutcropTurn2_2,232,33,3,0.14,0.77,0.77,0.45,0.0,false,top off p90 0.77
+OutcropTurn3_0,249,15,3,0.19,1.02,1.02,0.60,0.4,false,top off p90 1.02
+OutcropTurn3_1,245,19,3,0.12,0.65,0.65,0.36,0.0,false,top off p90 0.65
+OutcropTurn3_2,244,21,3,0.14,0.77,0.77,0.45,0.0,false,top off p90 0.77

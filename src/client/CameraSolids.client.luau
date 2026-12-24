@@ -45,6 +45,11 @@ local function rebuild()
 		if bark then
 			table.insert(folders, bark)
 		end
+		-- fitted rock collision (FitShell cells); the rocks themselves no longer collide
+		local rocks = safety:FindFirstChild("RockShell")
+		if rocks then
+			table.insert(folders, rocks)
+		end
 	end
 	standIns.FilterDescendantsInstances = folders
 end

@@ -138,3 +138,47 @@ Superseded pilots, not installed: 91634711427489 (Highland95_070, 32-stud).
 
 Superseded, not installed: 100813760081234 (6-stud pilot), 105968632536235 (3-stud pilot3). Failed uploads (no asset):
 MoonveilBark_All (15.9 MB), first grp03 attempt.
+
+## Rock collision cells (task 017, 2026-12-24, group Intricate Games, from Nimbara-Uploads/fitshell)
+
+Invisible collision only, built by `tools/fitcheck/fitshell.py pack` (8-stud cells on walkable tops, 24-stud cells
+on sides, 1.5-stud inward extrusion, undersides skipped) for the 536 Outcrop rocks FitCheck failed. Installed by
+`FitShellInstall` into `MoonveilSanctuary.Safety.RockShell/<Rock>/` (folder attribute `Assets` lists the ids).
+
+| Group | Asset id |
+|---|---|
+| RockShell_00 | 122054075618650 |
+| RockShell_01 | 88899036480512 |
+| RockShell_02 | 102510077872672 |
+| RockShell_03 | 106673728058248 |
+| RockShell_04 | 94968002732371 |
+| RockShell_05 | 108408799041601 |
+| RockShell_06 | 86204178349924 |
+| RockShell_07 | 139379492447070 |
+| RockShell_08 | 135838517566943 |
+| RockShell_09 | 135716026943785 |
+| RockShell_10 | 114583087497211 |
+| RockShell_11 | 121537694769919 |
+| RockShell_12 | 131290247852615 |
+| RockShell_13 | 131031660233555 |
+
+Pilots, not installed: 124113952856147 (A, 8/16-stud cells, 6 rocks), 127767352586514 (B, 16/32, worse fit).
+Failed uploads (Open Cloud "Unknown Error", no asset): four ~5,000-cell groups. Files of ~1,500 cells import fine.
+
+Fine re-cut (tops 4 studs, sides 12; 177 rocks that still failed after the first pass), installed:
+
+| File | Asset id |
+|---|---|
+| RockShellFine_00 | 104514560337149 |
+| RockShellFine_01 | 92926886652670 |
+| RockShellFine_02 | 92239130771105 |
+| RockShellFine_03 | 91785940153284 |
+| RockShellFine_04 | 100938934610190 |
+| RockShellFine_05 | 135751153995357 |
+| RockShellFine_06b | 90617129777742 |
+| RockShellFine_07 | 109907259357647 |
+| RockShellFine_08 | 108544599382633 |
+| RockShellFine_09 | 133137901160348 |
+| RockShellFine_10b | 76345569789812 |
+
+RockShellFine_06 and _10 failed at first ("Unknown Error"); the same files went through on retry (06b, 10b).

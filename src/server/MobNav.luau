@@ -157,10 +157,21 @@ function MobNav.resolve(e, now: number)
 			e.vel -= n * into
 		end
 	end
+	if e.def.ground and e.home and feet.Y < e.home.Y - 60 then
+		-- lost under the map (a Petalwolf sat on Moonveil's Ledge43, under the surface tiles, ~95 studs
+		-- below its pack's home, where the down-ray from just above it kept finding the ledge): send it home
+		e.pos, e.navPrev, e.vel = e.home, e.home, Vector3.zero
+		return
+	end
 	if e.def.ground then
 		local rise = groundFn(pos).Y - feet.Y
 		if rise > step + 0.3 then
 			-- a wall too tall to climb: it stays where it was
+			pos = Vector3.new(prev.X, pos.Y, prev.Z)
+			e.vel = Vector3.zero
+		elseif rise < -(e.def.drop or 12) then
+			-- a cliff edge: steer won't walk off one, and knock-back or a lunge mustn't carry it off either
+			-- (a Petalwolf ended on Moonveil's Ledge43, ~95 studs below its pack's rim-side home)
 			pos = Vector3.new(prev.X, pos.Y, prev.Z)
 			e.vel = Vector3.zero
 		elseif rise > 1.1 and not (e.hopAt and now - e.hopAt < 0.4) then

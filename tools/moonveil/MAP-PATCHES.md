@@ -232,6 +232,31 @@ island's underside have no collision at all, so the camera slid through them.
   rays through, as their meshes do.
 - **Rollback:** remove the tag and set CollisionGroup back to Default; disable the script.
 
+## 15. Fitted rock collision (task 017, 2026-12-24, `tools/fitcheck`)
+
+The Outcrop rocks collided through their Default hulls, which float over dips in the rock: 226 of 890 rocks
+had walkable-top collision 1.5+ studs above the art (p90, FitCheck with ground), 425 leaked through the sides.
+
+- **FitShell** (`tools/fitcheck/fitshell.py`) reads each rock's triangles from the source GLBs, cuts the
+  surface into cells (tops 8 studs, sides 16; the 177 rocks still failing re-cut at 4/12) and pushes each cell
+  1.5 studs inward into a closed solid. Uploaded as Models in files of up to 1,500 cells (UPLOADED.md).
+- **FitShellInstall** places the cells in `Safety.RockShell/<rock>` (536 rocks, 23,169 cells), invisible,
+  CanCollide/CanQuery on, CanTouch off, **CollisionFidelity Precise** (it is only kept when set after the
+  part is parented). Cells buried more than 1 stud under the ground are dropped. Each rock gets CanCollide
+  off, attribute `OrigCanCollide` and an ObjectValue `FitShell`. Rollback: `FitShellInstall.remove(rock)`.
+- The 6,136 bark cells (section 11) are Default fidelity, not Precise; FitCheck measured them fine, so
+  they were left alone.
+- Monsters (MoonveilGround uses all Safety children) and CameraSolids.client both use `RockShell`.
+- **FitCheck after:** 811/890 rocks pass every check. Tops 1.5+ over the art: 5 (was 226; Outcrop337 2.34,
+  332, 346, 216, 350, all small tops). Over 0.5: 40. Side leaks over 2%: 28 (was 425). Median top p90 0.20.
+  CSVs: `tools/fitcheck/reports/outcrops-{before,after}-2026-12-24.csv`.
+- **Play:** a character set on 24 rock tops stood at 0.00 +/- 0.05 on 22. The other 2 test points were
+  under an overlapping neighbour rock, so it stood on that rock's collision (correct).
+- **MobNav (Codex's, noted on the board):** `resolve()` blocks a step that drops more than `def.drop`, as
+  `steer` already did, so knock-back and lunges can't carry a beast off a cliff. A ground beast whose feet
+  are more than 60 studs below its home is sent home. The Ledge43 Petalwolf was under the surface tiles
+  (tiles y 211, ledge y 114 at the same spot), where the down-ray from just above it kept finding the ledge.
+
 ## Untouched and still open
 
 - **Untouched:** the island's mesh art, the Atelier geometry (apart from the wheel), global lighting and all sounds.
