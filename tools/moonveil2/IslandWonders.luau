@@ -171,4 +171,139 @@ function W.koiPond(root: Instance, centre: Vector3, radius: number, count: numbe
 	return p
 end
 
+-------------------------------------------------------------------------------------------- lanterns
+local STONE = Color3.fromRGB(150, 152, 146)
+local STONE_DARK = Color3.fromRGB(112, 116, 112)
+local MOSS = Color3.fromRGB(92, 120, 74)
+
+local function cyl(parent, name, r: number, h: number, at: CFrame, col: Color3, mat, collide: boolean?)
+	local p = part(parent, name, Vector3.new(h, r * 2, r * 2), at * CFrame.Angles(0, 0, math.pi / 2), col, mat or Enum.Material.Slate, Enum.PartType.Cylinder)
+	p.CanCollide = collide ~= false
+	return p
+end
+
+local function ellipsoid(parent, name, size: Vector3, at: CFrame, col: Color3, mat)
+	local p = part(parent, name, size, at, col, mat or Enum.Material.Slate, Enum.PartType.Ball)
+	local sm = Instance.new("SpecialMesh")
+	sm.MeshType = Enum.MeshType.Sphere
+	p.Size = Vector3.one * math.max(size.X, size.Y, size.Z)
+	sm.Scale = size / p.Size.X
+	sm.Parent = p
+	p.CanCollide = false
+	return p
+end
+
+-- A spirit lantern: weathered stone, about 6.5 studs tall, seated on the ground with a moss collar.
+-- Stepped plinth, ringed shaft, a cushion platform, a firebox with corner posts, lattice and paper
+-- screens on two sides (open on the others so the flame shows), a curved roof with upturned corners and
+-- a jewel finial. The flame (Neon "Flame", "FlameLight") is off until it is lit.
+function W.spiritLantern(parent: Instance, ground: Vector3, yaw: number, name: string)
+	local m = Instance.new("Model")
+	m.Name = name
+	local base = CFrame.new(ground) * CFrame.Angles(0, yaw, 0)
+	local function tint(c)
+		return vary(c, 0.04)
+	end
+	-- moss collar, half sunk, then the stepped plinth (sunk 0.15 so it never floats on a slope)
+	cyl(m, "Moss", 1.9, 0.3, base * CFrame.new(0, 0.02, 0), MOSS, Enum.Material.Grass, false)
+	local plinth = cyl(m, "Plinth", 1.6, 0.65, base * CFrame.new(0, 0.18, 0), tint(STONE_DARK))
+	cyl(m, "Step", 1.25, 0.4, base * CFrame.new(0, 0.7, 0), tint(STONE))
+	-- shaft with two carved rings
+	cyl(m, "Shaft", 0.46, 2.3, base * CFrame.new(0, 2.05, 0), tint(STONE))
+	cyl(m, "Ring", 0.56, 0.14, base * CFrame.new(0, 1.35, 0), tint(STONE_DARK), nil, false)
+	cyl(m, "Ring", 0.56, 0.14, base * CFrame.new(0, 2.75, 0), tint(STONE_DARK), nil, false)
+	-- the platform the firebox stands on: a cushion with a flat slab
+	ellipsoid(m, "Cushion", Vector3.new(2.3, 0.6, 2.3), base * CFrame.new(0, 3.25, 0), tint(STONE))
+	part(m, "Platform", Vector3.new(1.9, 0.26, 1.9), base * CFrame.new(0, 3.5, 0), tint(STONE_DARK), Enum.Material.Slate)
+	-- firebox: four corner posts, a floor, a lintel ring, lattice + paper on front and back
+	local fb = base * CFrame.new(0, 4.25, 0)
+	for _, c in { { 1, 1 }, { 1, -1 }, { -1, 1 }, { -1, -1 } } do
+		part(m, "Post", Vector3.new(0.26, 1.25, 0.26), fb * CFrame.new(c[1] * 0.72, 0, c[2] * 0.72), tint(STONE), Enum.Material.Slate)
+	end
+	part(m, "Lintel", Vector3.new(1.8, 0.2, 1.8), fb * CFrame.new(0, 0.72, 0), tint(STONE_DARK), Enum.Material.Slate)
+	for _, side in { 1, -1 } do
+		local scr = part(m, "Paper", Vector3.new(1.18, 1.05, 0.05), fb * CFrame.new(0, -0.02, side * 0.7), Color3.fromRGB(244, 230, 200), Enum.Material.SmoothPlastic)
+		scr.Transparency = 0.35
+		scr.CanCollide = false
+		-- lattice: two uprights and two bars over the paper
+		for _, x in { -0.3, 0.3 } do
+			part(m, "Lattice", Vector3.new(0.06, 1.05, 0.06), fb * CFrame.new(x, -0.02, side * 0.73), tint(STONE_DARK), Enum.Material.Slate).CanCollide = false
+		end
+		for _, y in { -0.25, 0.25 } do
+			part(m, "Lattice", Vector3.new(1.18, 0.06, 0.06), fb * CFrame.new(0, y, side * 0.73), tint(STONE_DARK), Enum.Material.Slate).CanCollide = false
+		end
+	end
+	-- the flame: a soft teardrop, unlit until a player lights it
+	local flame = ellipsoid(m, "Flame", Vector3.new(0.42, 0.62, 0.42), fb * CFrame.new(0, -0.1, 0), Color3.fromRGB(255, 196, 120), Enum.Material.Neon)
+	flame.Transparency = 1
+	local light = Instance.new("PointLight")
+	light.Name = "FlameLight"
+	light.Color = Color3.fromRGB(255, 190, 130)
+	light.Range = 14
+	light.Brightness = 0.9
+	light.Shadows = true
+	light.Enabled = false
+	light.Parent = flame
+	-- roof: a broad curved cap with a rim, four upturned corner curls, a neck and a jewel finial
+	local roof = base * CFrame.new(0, 5.1, 0)
+	part(m, "RoofRim", Vector3.new(2.7, 0.18, 2.7), roof * CFrame.new(0, -0.06, 0), tint(STONE_DARK), Enum.Material.Slate)
+	-- a low sweeping lower roof and a smaller upper tier: a lantern's silhouette, not a dome
+	ellipsoid(m, "Roof", Vector3.new(2.9, 0.62, 2.9), roof * CFrame.new(0, 0.12, 0), tint(STONE))
+	ellipsoid(m, "RoofUpper", Vector3.new(1.55, 0.55, 1.55), roof * CFrame.new(0, 0.42, 0), tint(STONE))
+	for k = 0, 3 do
+		local a = math.pi / 4 + k * math.pi / 2
+		local at = roof * CFrame.Angles(0, a, 0) * CFrame.new(0, 0.06, -1.72) * CFrame.Angles(math.rad(38), 0, 0)
+		ellipsoid(m, "Curl", Vector3.new(0.3, 0.24, 0.66), at, tint(STONE))
+	end
+	cyl(m, "Neck", 0.2, 0.3, roof * CFrame.new(0, 0.78, 0), tint(STONE_DARK), nil, false)
+	cyl(m, "NeckRing", 0.3, 0.1, roof * CFrame.new(0, 0.92, 0), tint(STONE), nil, false)
+	ellipsoid(m, "Finial", Vector3.new(0.46, 0.66, 0.46), roof * CFrame.new(0, 1.22, 0), tint(STONE))
+	m.PrimaryPart = plinth
+	m:SetAttribute("Lit", false)
+	m.Parent = parent
+	return m
+end
+
+-- The moon altar where the Moonbloom blessing is received: a round dais with a low rim, a moonstone
+-- held in a carved cradle, and a ring of small stones. The stone glows only during the Moonbloom.
+function W.moonAltar(root: Instance, ground: Vector3, yaw: number)
+	local folder = root:FindFirstChild("Wonders") or Instance.new("Folder")
+	folder.Name = "Wonders"
+	folder.Parent = root
+	local old = folder:FindFirstChild("MoonAltar")
+	if old then
+		old:Destroy()
+	end
+	local m = Instance.new("Model")
+	m.Name = "MoonAltar"
+	local base = CFrame.new(ground) * CFrame.Angles(0, yaw, 0)
+	cyl(m, "Moss", 3.9, 0.3, base * CFrame.new(0, 0.02, 0), MOSS, Enum.Material.Grass, false)
+	local dais = cyl(m, "Dais", 3.5, 0.6, base * CFrame.new(0, 0.18, 0), STONE_DARK)
+	cyl(m, "DaisTop", 3.2, 0.3, base * CFrame.new(0, 0.55, 0), STONE)
+	for k = 0, 11 do
+		local a = k * math.pi * 2 / 12
+		local at = base * CFrame.Angles(0, a, 0) * CFrame.new(0, 0.85, -2.85)
+		ellipsoid(m, "RimStone", Vector3.new(0.7, 0.45, 0.55), at, vary(STONE, 0.05))
+	end
+	cyl(m, "Pedestal", 0.65, 1.6, base * CFrame.new(0, 1.5, 0), STONE)
+	cyl(m, "PedestalRing", 0.78, 0.16, base * CFrame.new(0, 2.25, 0), STONE_DARK, nil, false)
+	-- cradle: three curved prongs holding the moonstone
+	for k = 0, 2 do
+		local a = k * math.pi * 2 / 3
+		local at = base * CFrame.Angles(0, a, 0) * CFrame.new(0, 2.65, -0.42) * CFrame.Angles(math.rad(-20), 0, 0)
+		ellipsoid(m, "Prong", Vector3.new(0.22, 0.75, 0.3), at, STONE_DARK)
+	end
+	local stone = ellipsoid(m, "Moonstone", Vector3.new(0.85, 1.05, 0.85), base * CFrame.new(0, 3.0, 0), Color3.fromRGB(200, 214, 240), Enum.Material.Glass)
+	stone.Transparency = 0.15
+	local glow = Instance.new("PointLight")
+	glow.Name = "StoneLight"
+	glow.Color = Color3.fromRGB(196, 210, 255)
+	glow.Range = 18
+	glow.Brightness = 0
+	glow.Parent = stone
+	m.PrimaryPart = dais
+	m.Parent = folder
+	return m
+end
+
 return W
