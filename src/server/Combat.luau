@@ -821,6 +821,7 @@ local function stepCharge(e, now: number)
 	e.pos = Vector3.new(p.X, floatHeight(p, e.hover), p.Z)
 	e.root.CFrame = CFrame.lookAt(e.pos, e.pos + c.dir) * CFrame.Angles(-0.12, 0, 0)
 	e.yaw = math.atan2(-c.dir.X, -c.dir.Z)
+	e.yawVel = 0
 	if t >= 1 then
 		e.charging = nil
 		e.lunge = now
@@ -1482,44 +1483,55 @@ local function stepMob(e, dt: number, now: number)
 		local dy = ground(e.pos + f).Y - ground(e.pos - f).Y
 		local pitch = math.clamp(math.atan2(dy, 4.4 * e.scale), -0.5, 0.5)
 		-- turn about the vertical only (blending whole rotations can roll a beast over the top when
-		-- it spins round), easing yaw and slope pitch separately
-		local k = math.clamp(dt * (if def.poise then 5 else 9), 0, 1)
+		-- it spins round), yaw and slope pitch each on a critically damped spring: a turn gathers speed
+		-- and settles without overshoot, instead of whipping round fastest on its first frame
+		local w = if def.poise then 6 else 10
+		local h = math.min(dt, 1 / 30) -- a long server frame must not kick the spring
 		local wantYaw = math.atan2(-face.X, -face.Z)
 		if not e.yaw then
 			local lv = e.root.CFrame.LookVector
 			e.yaw = math.atan2(-lv.X, -lv.Z)
 		end
 		local dYaw = (wantYaw - e.yaw + math.pi) % (2 * math.pi) - math.pi
-		e.yaw += dYaw * k
-		e.slope = (e.slope or 0) + (pitch - (e.slope or 0)) * k
+		e.yawVel = (e.yawVel or 0) + (dYaw * w * w - 2 * w * (e.yawVel or 0)) * h
+		e.yaw += e.yawVel * h
+		local dSlope = pitch - (e.slope or 0)
+		e.slopeVel = (e.slopeVel or 0) + (dSlope * w * w - 2 * w * (e.slopeVel or 0)) * h
+		e.slope = (e.slope or 0) + e.slopeVel * h
 		cf = CFrame.new(e.pos) * CFrame.Angles(0, e.yaw, 0) * CFrame.Angles(e.slope, 0, 0)
 	end
+	-- the body's pose on top of where it stands (coil, lunge, skid): gathered into one offset and eased (about
+	-- 0.06 s), so a wind-up flowing into its pounce, a wind-up cut short or a skid ending never pops a frame
+	local off = CFrame.identity
 	if def.charge then
 		if e.lunge and now - e.lunge < 0.5 then
 			-- skids to a halt at the end of the charge, haunches dropping
 			local t = (now - e.lunge) / 0.5
-			cf *= CFrame.Angles(0.18 * math.sin(t * math.pi), 0, 0)
+			off = CFrame.Angles(0.18 * math.sin(t * math.pi), 0, 0)
 		end
 	elseif def.poise then
 		-- brute: hunches low and coils (fists drawn back), then lurches forward onto the marked ring
 		if e.windup then
 			local t = math.clamp((now - e.windup) / def.windup, 0, 1)
 			local k = t * t * (3 - 2 * t)
-			cf *= CFrame.new(0, -0.5 * k * e.scale, 0.6 * k) * CFrame.Angles(-0.16 * k, 0, 0.03 * math.sin(now * 34) * k)
+			-- the tremble is drawn a little larger, as the easing softens it
+			off = CFrame.new(0, -0.5 * k * e.scale, 0.6 * k) * CFrame.Angles(-0.16 * k, 0, 0.06 * math.sin(now * 34) * k)
 		elseif e.lunge and now - e.lunge < 0.35 then
 			local t = (now - e.lunge) / 0.35
-			cf *= CFrame.new(0, -1.4 * math.sin(t * math.pi) * (if def.ground then 0.5 else 1), -1.5 * math.sin(t * math.pi)) * CFrame.Angles(-0.35 * math.sin(t * math.pi), 0, 0)
+			off = CFrame.new(0, -1.4 * math.sin(t * math.pi) * (if def.ground then 0.5 else 1), -1.5 * math.sin(t * math.pi)) * CFrame.Angles(-0.35 * math.sin(t * math.pi), 0, 0)
 		end
 	elseif e.windup then
-		-- coils: sinks low and draws back
+		-- coils: sinks low and draws back, slow to start and settling into the crouch
 		local t = math.clamp((now - e.windup) / def.windup, 0, 1)
-		cf *= CFrame.new(0, (if def.ground then -0.3 else 0.4) * t * e.scale, 1.0 * t) * CFrame.Angles(-0.3 * t, 0, 0)
+		t = t * t * (3 - 2 * t)
+		off = CFrame.new(0, (if def.ground then -0.3 else 0.4) * t * e.scale, 1.0 * t) * CFrame.Angles(-0.3 * t, 0, 0)
 	elseif e.lunge and now - e.lunge < 0.25 then
 		-- pounce: a low hop forward
 		local k = math.sin((now - e.lunge) / 0.25 * math.pi)
-		cf *= CFrame.new(0, (if def.ground then 0.7 * k * e.scale else 0), -k * 2.6)
+		off = CFrame.new(0, (if def.ground then 0.7 * k * e.scale else 0), -k * 2.6)
 	end
-	e.root.CFrame = cf
+	e.poseOff = (e.poseOff or CFrame.identity):Lerp(off, 1 - math.exp(-dt / 0.06))
+	e.root.CFrame = cf * e.poseOff
 end
 
 ---------------------------------------------------------------------------------------------------

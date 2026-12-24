@@ -229,3 +229,9 @@ it yet. Terrain 1.2 s (699k cells), dressing 4.5 s.
   - CameraGlide eases the point the camera follows on Moonveil (0.06 s across, 0.14 s up and down). A/B walking
     and jumping: camera acceleration 0.12 -> 0.08, vertical 0.04 -> 0.02; no drift (settles at the zoom distance).
   - Frame time with all of it, on the island: median 16.6 ms, p95 17.8 ms.
+- **Monster moves eased (Combat stepMob):** the pose on top of a beast's footing (coil, pounce, skid, brute lurch)
+  is one offset eased over ~0.06 s, so a wind-up flowing into its pounce, or cut short, never pops; the generic
+  coil is smoothstepped; yaw and slope ride critically damped springs (turns gather speed and settle, no whip on
+  the first frame). Circling a Petalwolf: yaw per tick 0.65 -> 0.20 rad, its sharpest change 0.65 -> 0.10, pitch
+  0.15 -> 0.08; it still lands its bites (7 in 10 s). Studio's Combat also holds another session's uncommitted
+  SwordForms edits: only these lines were spliced in.
