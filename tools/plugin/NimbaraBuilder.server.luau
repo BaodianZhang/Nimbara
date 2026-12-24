@@ -182,3 +182,76 @@ plugin.Unloading:Connect(function()
 	clearMarkers()
 	themeConn:Disconnect()
 end)
+
+-- Repo sync bridge. Scripts run by Studio tools can't reach localhost, but a plugin can (Rojo does), so big files
+-- (Blender mesh data) come in through here instead of being pasted. A dev script sets
+-- ServerStorage.NimbaraDev.SyncRequest (StringValue) to "relative/path.luau|Service.Path.To.Module"; the plugin
+-- fetches http://localhost:8765/<path> (a `python -m http.server 8765 --bind 127.0.0.1` in the repo's src; plugins may reach localhost by name only) and
+-- writes the module, creating it (and missing Folders) if needed. The result goes in the value's "Result" attribute.
+-- Only 127.0.0.1, only ModuleScripts, only when a request is made.
+local HttpService = game:GetService("HttpService")
+
+local function resolve(path: string): ModuleScript?
+	local parts = string.split(path, ".")
+	local node: Instance = game:GetService(parts[1])
+	for i = 2, #parts - 1 do
+		local nxt = node:FindFirstChild(parts[i])
+		if not nxt then
+			nxt = Instance.new("Folder")
+			nxt.Name = parts[i]
+			nxt.Parent = node
+		end
+		node = nxt
+	end
+	local leaf = parts[#parts]
+	local m = node:FindFirstChild(leaf)
+	if m and not m:IsA("ModuleScript") then
+		return nil
+	end
+	if not m then
+		m = Instance.new("ModuleScript")
+		m.Name = leaf
+		m.Parent = node
+	end
+	return m :: ModuleScript
+end
+
+local function serve(req: StringValue)
+	local spec = req.Value
+	if spec == "" then
+		return
+	end
+	local rel, target = string.match(spec, "^([%w_/%.%-]+)|([%w_%.]+)$")
+	if not rel or string.find(rel, "%.%.") then
+		req:SetAttribute("Result", "bad request")
+		return
+	end
+	local ok, body = pcall(HttpService.GetAsync, HttpService, "http://localhost:8765/" .. rel, true)
+	if not ok then
+		req:SetAttribute("Result", "fetch failed: " .. tostring(body))
+		return
+	end
+	local okR, m = pcall(resolve, target)
+	if not okR or not m then
+		req:SetAttribute("Result", "bad target")
+		return
+	end
+	m.Source = body
+	req:SetAttribute("Result", "ok " .. #body)
+	req.Value = ""
+end
+
+task.spawn(function()
+	while true do
+		local dev = ServerStorage:FindFirstChild("NimbaraDev")
+		local req = dev and dev:FindFirstChild("SyncRequest")
+		if req and req:IsA("StringValue") and req.Value ~= "" then
+			local ok, err = pcall(serve, req)
+			if not ok then
+				req:SetAttribute("Result", "error: " .. tostring(err))
+				req.Value = ""
+			end
+		end
+		task.wait(0.5)
+	end
+end)

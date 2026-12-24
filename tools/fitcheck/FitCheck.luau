@@ -12,7 +12,8 @@
 -- cast back at the surface along its normal, from `probe` studs outside, against the part's colliders only.
 --   off = how far the collision surface stands outside the art there (+ = floats/stands off, - = sunk inside art)
 --   leak = no collision found within `probe` studs either side (you'd walk into the art)
--- Samples facing down (undersides) and samples pressed against another solid (buried in terrain or another rock)
+-- Samples facing down (undersides), samples tucked in a joint of the art itself (opts.crevice, default 0.35 studs)
+-- and samples pressed against another solid (buried in terrain or another rock)
 -- are skipped: nobody touches them.
 -- Colliders: the part itself if CanCollide; plus every BasePart under an ObjectValue child named "FitShell"
 -- (fitted collision cells made by fitshell.py). Pass opts.colliders(part) -> {Instance} to override.
@@ -62,9 +63,21 @@ local function localTris(meshId: string): { Vector3 }?
 	return list
 end
 
+-- Meshes built in code (MeshForge, BlenderMesh) have no MeshId to read: register their triangles here, in the
+-- part's own space (corners, 3 per triangle), before checking. Weak keys, so destroyed parts drop out.
+FitCheck.meshTris = setmetatable({}, { __mode = "k" }) :: { [BasePart]: { Vector3 } }
+
 -- world-space triangles of a part (MeshPart from its mesh; plain parts from a box)
 function FitCheck.tris(p: BasePart): { Vector3 }?
 	local cf = p.CFrame
+	local reg = FitCheck.meshTris[p]
+	if reg then
+		local out = table.create(#reg)
+		for i, v in reg do
+			out[i] = cf:PointToWorldSpace(v)
+		end
+		return out
+	end
 	if p:IsA("MeshPart") then
 		local list = localTris(p.MeshId)
 		if not list then
@@ -273,7 +286,11 @@ function FitCheck.fit(p: BasePart, opts: Opts?)
 		local n: Vector3 = s.n
 		if n.Y >= -0.3 then
 			-- pressed against something else (terrain, another rock, ground tiles)? then it's hidden
-			local out = workspace:Raycast(s.p + n * 0.05, n * 1.5, others)
+			local out: any = workspace:Raycast(s.p + n * 0.05, n * 1.5, others)
+			-- or tucked in a joint of its own art (mortar gaps between blocks, the faces between stacked stones)
+			if not out and rayTris(tris, s.p + n * 0.02, n, o.crevice or 0.35) then
+				out = true
+			end
 			if not out and groundParams then
 				local g = workspace:Raycast(Vector3.new(s.p.X, s.p.Y + 400, s.p.Z), Vector3.new(0, -400, 0), groundParams)
 				if g and g.Position.Y > s.p.Y + 0.5 then
