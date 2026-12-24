@@ -218,3 +218,14 @@ it yet. Terrain 1.2 s (699k cells), dressing 4.5 s.
   Measured over 8 s at render time: unevenness 1.00 -> 0.12, frozen frames 50-64 -> 0, 0 direction reversals.
   Frame time with all the dressing: median 16.7 ms, p95 17.9 ms.
 - Next: lighting and ambience, sway for crowns and lanterns, eased monster moves, a gliding camera, then grow.
+- **Sky, sway and camera (same day):**
+  - Moonveil servers now run `MoonveilSky` in place of the day cycle: a 24-minute ping-pong between blue-hour dusk
+    and high moonlight, eased at both ends (presets from MoonveilLook). Ambience leaves the grade, bloom, rays and
+    grass to it there. In Studio: NimbaraMode "moonveil"; workspace FreezeMoonveil = 0..1 holds a point.
+  - Trees lean about their foot in the same breeze as the wisteria (ForgeDress; SwayPivot/SwayAmp from
+    TreeDress). Crowns move up to ~0.35 studs, at most 0.004 studs a frame; the collision cells never move, and
+    strands ride on their tree.
+  - Lantern flames breathe (MoonveilGlow: +-8% on smooth noise, only StoneLantern / StreamBridge / Lantern_*).
+  - CameraGlide eases the point the camera follows on Moonveil (0.06 s across, 0.14 s up and down). A/B walking
+    and jumping: camera acceleration 0.12 -> 0.08, vertical 0.04 -> 0.02; no drift (settles at the zoom distance).
+  - Frame time with all of it, on the island: median 16.6 ms, p95 17.8 ms.

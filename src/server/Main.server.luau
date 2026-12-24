@@ -51,7 +51,7 @@ Wardrobe.init()
 if World.hasPlaza() then
 	Hub.init(Remotes)
 else
-	Hub.startSky()
+	Hub.startSky(World.mode == "moonveil")
 end
 -- adventures (the Thornwild, the Sky Arena, the Gale Spire raid, Moonveil) are reached from your
 -- island's Sky Gate; the hub is a peaceful plaza. An adventure with a place of its own

@@ -144,20 +144,22 @@ local function step()
 	end
 	lastSlow = now
 
-	if grade then
+	-- on Moonveil's own servers MoonveilSky drives the grade, bloom and rays, and the terrain keeps its painted slots
+	local moonveil = workspace:GetAttribute("MoonveilSky") == true
+	if grade and not moonveil then
 		grade.TintColor = DAY_TINT:Lerp(NIGHT_TINT, n)
 		grade.Saturation = lerp(0.12, 0.02, n)
 		grade.Contrast = lerp(0.06, 0.12, n)
 	end
-	if bloom then
+	if bloom and not moonveil then
 		bloom.Intensity = lerp(0.4, 0.95, n)
 		bloom.Threshold = lerp(1.6, 0.95, n)
 		bloom.Size = lerp(28, 36, n)
 	end
-	if rays then
+	if rays and not moonveil then
 		rays.Intensity = lerp(0.06, 0, n)
 	end
-	for mat, day in GRASS do
+	for mat, day in (if moonveil then {} else GRASS) do
 		Terrain:SetMaterialColor(mat, day:Lerp(NIGHT_GRASS, n * 0.55))
 	end
 	for _, l in CollectionService:GetTagged("NightLight") do

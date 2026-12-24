@@ -1231,12 +1231,17 @@ function Hub.init(remotes)
 	Hub.startSky()
 end
 
--- The day and night cycle runs on every server, private islands included.
+-- The day and night cycle runs on every server, private islands included. Moonveil's own servers
+-- (moonveil = true) get MoonveilSky instead: a slow drift between blue-hour dusk and moonlight.
 local skyStarted = false
-function Hub.startSky()
+function Hub.startSky(moonveil: boolean?)
 	if not skyStarted then
 		skyStarted = true
-		task.spawn(skyLoop)
+		if moonveil then
+			task.spawn(require(ReplicatedStorage.Nimbara.MoonveilSky).run)
+		else
+			task.spawn(skyLoop)
+		end
 	end
 end
 

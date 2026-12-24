@@ -6,6 +6,9 @@
 -- neither saved with the place nor replicated.
 -- Meshes whose recipe has info.sway (wisteria) swing gently from their hanging point: two slow sines and a
 -- breeze that comes and goes, eased (no frame ever jumps), only within SWAY_NEAR of the camera.
+-- Trees with a SwayPivot attribute (set by TreeDress: the trunk's foot) lean about it in the same breeze,
+-- every visible MeshPart that is a direct child of the tree; their collision cells stay still. Wisteria hung
+-- on a tree rides on the tree's lean, so a strand never parts from its branch.
 -- Meshes are built one per frame inside NEAR studs of the camera and dropped beyond FAR, so a room full
 -- of crystals never builds in one hitch and far islands cost nothing.
 --
@@ -23,10 +26,12 @@ local Dress = {}
 
 local NEAR, FAR = 180, 240
 local SWAY_NEAR = 140
+local TREE_NEAR = 200
 local camera = workspace.CurrentCamera
 local folder: Folder
 local markers: { [BasePart]: any } = {}
 local queue: { BasePart } = {}
+local trees: { [Model]: any } = {}
 
 local function recipeFor(m: BasePart)
 	local kind = m:GetAttribute("Forge")
@@ -82,7 +87,8 @@ local function build(m: BasePart, rec)
 		for _, part in parts do
 			table.insert(list, { part, cf:ToObjectSpace(part.CFrame) })
 		end
-		rec.sway = { pivot = cf, parts = list, cfg = recipe.info.sway }
+		local tree = m:FindFirstAncestorWhichIsA("Model")
+		rec.sway = { pivot = cf, parts = list, cfg = recipe.info.sway, tree = tree and trees[tree] }
 	end
 end
 
@@ -96,6 +102,17 @@ end
 local function watch(d: Instance)
 	if d:IsA("BasePart") and d:GetAttribute("Forge") and not markers[d] then
 		markers[d] = { queued = false }
+	elseif d:IsA("Model") and typeof(d:GetAttribute("SwayPivot")) == "Vector3" and not trees[d] then
+		local p = d:GetAttribute("SwayPivot")
+		trees[d] = {
+			pivot = p,
+			amp = d:GetAttribute("SwayAmp") or math.rad(0.45),
+			phase = (p.X * 0.13 + p.Z * 0.071) % (2 * math.pi),
+			rest = {} :: { [BasePart]: CFrame }, -- each visible part's place at rest (as the server has it)
+			T = CFrame.identity,
+			near = false,
+			moving = false,
+		}
 	end
 end
 
@@ -130,14 +147,29 @@ function Dress.start()
 		local cam = camera.CFrame.Position
 		table.clear(swayParts)
 		table.clear(swayCFs)
+		-- trees first: a strand on a tree hangs from where the tree is this frame
+		for _, tr in trees do
+			if tr.near then
+				local t = now * 0.9 + tr.phase
+				local ax = tr.amp * breeze * (math.sin(t) + 0.3 * math.sin(t * 2.1 + 0.7))
+				local az = tr.amp * breeze * 0.8 * (math.sin(t * 0.77 + 1.9) + 0.25 * math.sin(t * 1.7))
+				tr.T = CFrame.new(tr.pivot) * CFrame.Angles(ax, 0, az) * CFrame.new(-tr.pivot)
+				tr.moving = true
+				for part, rest in tr.rest do
+					table.insert(swayParts, part)
+					table.insert(swayCFs, tr.T * rest)
+				end
+			end
+		end
 		for _, rec in markers do
 			local sw = rec.sway
-			if sw and (sw.pivot.Position - cam).Magnitude < SWAY_NEAR then
+			local tr = sw and sw.tree
+			if sw and ((sw.pivot.Position - cam).Magnitude < SWAY_NEAR or (tr and tr.moving)) then
 				local c = sw.cfg
 				local t = now * c.speed + c.phase
 				local ax = c.amp * breeze * (math.sin(t) + 0.35 * math.sin(t * 2.3 + 1.1))
 				local az = c.amp * breeze * 0.7 * (math.sin(t * 0.83 + 2.0) + 0.3 * math.sin(t * 1.9))
-				local pcf = sw.pivot * CFrame.Angles(ax, 0, az)
+				local pcf = (if tr then tr.T else CFrame.identity) * sw.pivot * CFrame.Angles(ax, 0, az)
 				for _, e in sw.parts do
 					if e[1].Parent then
 						table.insert(swayParts, e[1])
@@ -156,6 +188,35 @@ function Dress.start()
 		-- distance scan twice a second; building is one marker per frame, nearest first
 		if now >= scanAt then
 			scanAt = now + 0.5
+			for tree, tr in trees do
+				if not tree.Parent then
+					trees[tree] = nil
+					continue
+				end
+				for part in tr.rest do
+					if part.Parent ~= tree then
+						tr.rest[part] = nil -- streamed out
+					end
+				end
+				tr.near = (tr.pivot - cam).Magnitude < TREE_NEAR
+				if tr.near then
+					for _, c in tree:GetChildren() do
+						if c:IsA("MeshPart") and not tr.rest[c] then
+							-- newly streamed in: it arrives at rest; from now on drawn leaning with the rest
+							tr.rest[c] = c.CFrame
+						end
+					end
+				elseif tr.moving then
+					-- out of range: set it back at rest once, then leave it alone
+					local ps, cfs = {}, {}
+					for part, rest in tr.rest do
+						table.insert(ps, part)
+						table.insert(cfs, rest)
+					end
+					workspace:BulkMoveTo(ps, cfs, Enum.BulkMoveMode.FireCFrameChanged)
+					tr.moving, tr.T = false, CFrame.identity
+				end
+			end
 			for m, rec in markers do
 				if not m.Parent then
 					rec.gone = true
