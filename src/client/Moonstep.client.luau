@@ -1,7 +1,10 @@
 -- Moonstep (client): the Moonbloom's blessing, a power only Moonveil gives (task 021).
 -- While the player's MoonstepUntil attribute (server time) is ahead and they are on the island:
 --   * in the air, jump again for one soaring leap (a burst of petals under the feet)
---   * hold jump while falling to glide: the fall eases to a slow drift and petals trail behind
+--   * hold jump while falling to glide: the fall eases to a slow drift and petals trail behind. A vertical-only
+--     LinearVelocity holds the drift (ramping from the entry speed to GLIDE_FALL over GLIDE_EASE seconds), so it
+--     is the same at any frame rate; setting the velocity once a frame let gravity win between frames and the
+--     "drift" settled near -21 studs/s (found by tools/moonveil2/JumpSim while tuning the Petal Stair)
 -- No sound on the leap (jumps are silent in Nimbara). A small timer shows how long the blessing lasts.
 
 local Players = game:GetService("Players")
@@ -14,6 +17,7 @@ local SPARK = "rbxasset://textures/particles/sparkles_main.dds"
 local ISLAND_REACH = 520
 local LEAP = 44 -- upward speed of the air leap
 local GLIDE_FALL = -8.5 -- slowest fall while gliding
+local GLIDE_EASE = 0.3 -- seconds to ease from the fall's speed into the drift
 
 local function islandCentre(): Vector3?
 	local isl = workspace:FindFirstChild("MoonveilNew")
@@ -98,6 +102,22 @@ local function bind(char: Model)
 	local airSince = 0
 	local released = false -- jump let go since leaving the ground: a held key must not leap by itself
 	local trail: ParticleEmitter? = nil
+	-- the glide's hold on the fall: vertical only (the Humanoid still steers), strong enough to brake a
+	-- long fall; off unless gliding
+	local glideAt = Instance.new("Attachment")
+	glideAt.Name = "MoonstepGlide"
+	glideAt.Parent = root
+	local hold = Instance.new("LinearVelocity")
+	hold.Name = "MoonstepGlide"
+	hold.Attachment0 = glideAt
+	hold.RelativeTo = Enum.ActuatorRelativeTo.World
+	hold.VelocityConstraintMode = Enum.VelocityConstraintMode.Line
+	hold.LineDirection = Vector3.new(0, 1, 0)
+	hold.ForceLimitMode = Enum.ForceLimitMode.Magnitude
+	hold.MaxForce = root.AssemblyMass * workspace.Gravity * 3
+	hold.Enabled = false
+	hold.Parent = root
+	local glideFrom, glideStart = 0, 0
 	do
 		local a = Instance.new("Attachment")
 		a.Name = "MoonstepTrail"
@@ -131,6 +151,7 @@ local function bind(char: Model)
 		local st = hum:GetState()
 		if released and (st == Enum.HumanoidStateType.Freefall or st == Enum.HumanoidStateType.Jumping) and os.clock() - airSince > 0.18 then
 			usedLeap = true
+			hold.Enabled = false -- a leap out of a glide: let go of the fall first
 			local v = root.AssemblyLinearVelocity
 			root.AssemblyLinearVelocity = Vector3.new(v.X * 1.08, LEAP, v.Z * 1.08)
 			petalsAt(root, 22)
@@ -153,13 +174,22 @@ local function bind(char: Model)
 		end
 		local gliding = false
 		if on and hum:GetState() == Enum.HumanoidStateType.Freefall and hum.Jump then
-			local v = root.AssemblyLinearVelocity
-			if v.Y < GLIDE_FALL then
-				-- ease the fall rather than clamp it, so entering a glide is smooth
-				local vy = v.Y + (GLIDE_FALL - v.Y) * 0.25
-				root.AssemblyLinearVelocity = Vector3.new(v.X, vy, v.Z)
+			local vy = root.AssemblyLinearVelocity.Y
+			if hold.Enabled or vy < GLIDE_FALL then
+				if not hold.Enabled then
+					-- ease from the fall's own speed into the drift (quadratic ease-out), so the catch is soft
+					glideFrom, glideStart = vy, os.clock()
+					hold.MaxForce = root.AssemblyMass * workspace.Gravity * 3
+					hold.Enabled = true
+				end
+				local k = math.clamp((os.clock() - glideStart) / GLIDE_EASE, 0, 1)
+				k = 1 - (1 - k) * (1 - k)
+				hold.LineVelocity = glideFrom + (GLIDE_FALL - glideFrom) * k
 				gliding = true
 			end
+		end
+		if not gliding and hold.Enabled then
+			hold.Enabled = false
 		end
 		if trail then
 			trail.Enabled = gliding
@@ -169,6 +199,8 @@ local function bind(char: Model)
 		if not parent then
 			conn1:Disconnect()
 			conn2:Disconnect()
+			hold:Destroy()
+			glideAt:Destroy()
 		end
 	end)
 end

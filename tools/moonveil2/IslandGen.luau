@@ -522,4 +522,78 @@ function IslandGen.repaint(spec, origin: Vector3, scale: number, lo: Vector3, hi
 	return stats
 end
 
+-- The island's generated surface height at any world x,z (nil past the rim), straight from the spec: what the
+-- ground was before any later edit. Tools use it to tell real hillside from stone added on top (pillars, props).
+function IslandGen.heights(spec, origin: Vector3, scale: number): (number, number) -> number?
+	local sample = sampler(scaled(spec, scale))
+	return function(x: number, z: number): number?
+		local h = sample(x - origin.X, z - origin.Z)
+		return h and origin.Y + h
+	end
+end
+
+-- Regenerate a box exactly as IslandGen.build made it, from the spec alone: every column in the box is
+-- rewritten, including air above the ground and columns past the rim (so stone added later, a test carve or
+-- a pillar, is removed). The undo when no terrain backup exists. Anything later edits put in the box (mounds,
+-- caves, lake deepening) is lost too, so keep the box tight around what you are undoing.
+--   IslandGen.regenerate(spec, origin, scale, lo, hi) -> {cells = n, water = n}
+function IslandGen.regenerate(spec, origin: Vector3, scale: number, lo: Vector3, hi: Vector3)
+	IslandGen.setupShades()
+	local s = scaled(spec, scale)
+	local sample = sampler(s)
+	local island = IslandGen.box(spec, origin, scale)
+	local ilo = island.CFrame.Position - island.Size / 2
+	local ihi = island.CFrame.Position + island.Size / 2
+	-- the whole island's height range, so nothing above the ground in the box survives
+	local region = Region3.new(Vector3.new(lo.X, ilo.Y, lo.Z), Vector3.new(hi.X, ihi.Y, hi.Z)):ExpandToGrid(RES)
+	local b = region.CFrame.Position - region.Size / 2
+	local nx, ny, nz = region.Size.X / RES, region.Size.Y / RES, region.Size.Z / RES
+	local cols = {}
+	for i = 0, nx + 1 do
+		cols[i] = {}
+		for k = 0, nz + 1 do
+			local wx = b.X + (i - 0.5) * RES
+			local wz = b.Z + (k - 0.5) * RES
+			local h, u, tag, water, r, shade = sample(wx - origin.X, wz - origin.Z)
+			cols[i][k] = { h = h, u = u, tag = tag, water = water, r = r, shade = shade, x = wx, z = wz }
+		end
+	end
+	local idx, occ, liq = {}, {}, {}
+	local stats = { cells = 0, water = 0 }
+	for i = 1, nx do
+		idx[i], occ[i], liq[i] = {}, {}, {}
+		for j = 1, ny do
+			idx[i][j], occ[i][j], liq[i][j] = table.create(nz, 0), table.create(nz, 0), table.create(nz, 0)
+		end
+		for k = 1, nz do
+			local c = cols[i][k]
+			if c.h then
+				local function hAt(a, q)
+					local w = cols[a][q]
+					return if w.h then w.h else c.h - 8
+				end
+				local slope = math.max(math.abs(hAt(i + 1, k) - hAt(i - 1, k)), math.abs(hAt(i, k + 1) - hAt(i, k - 1))) / (2 * RES)
+				local top = origin.Y + c.h
+				local bottom = origin.Y + c.u
+				local waterY = c.water and origin.Y + c.water
+				for j = 1, ny do
+					local y0 = b.Y + (j - 1) * RES
+					local o = math.min(math.clamp((top - y0) / RES, 0, 1), math.clamp((y0 + RES - bottom) / RES, 0, 1))
+					if o > 0.02 then
+						idx[i][j][k] = shadeFor(c.tag, c.shade, slope, top - (y0 + RES * 0.5), c.r, c.x, c.z, y0, s.seed)
+						occ[i][j][k] = o
+						stats.cells += 1
+					end
+					if waterY and y0 < waterY and y0 + RES > top - RES then
+						liq[i][j][k] = math.clamp((waterY - y0) / RES, 0, 1)
+						stats.water += 1
+					end
+				end
+			end
+		end
+	end
+	workspace.Terrain:WriteVoxelChannels(region, RES, { SolidMaterialIndex = idx, SolidOccupancy = occ, LiquidOccupancy = liq })
+	return stats
+end
+
 return IslandGen
