@@ -6,6 +6,26 @@ Build our own tools where they help. Every island part, asset and mesh goes thro
 overlaps and each hitbox matches the visible shape (this also covers the floating rock tops from task 017).
 Test, commit and push. Never publish, never spend Robux.
 
+## The target (user, 2026-12-24)
+
+"Working from small is better, but I need the models to look very beautiful, like a paradise. It should feel very
+peaceful, smooth, the best animation and smoothness ever." Every phase is judged against this:
+
+- **Models:** paradise-beautiful, never blocky. Soft silhouettes (curved roofs, rounded stones, root flares and
+  moss collars that grow trees out of the ground), layered detail up close, gentle colour harmony (moonlit
+  blues, jade, blossom pink, warm lantern gold) instead of loud saturation.
+- **Lighting and ambience:** calm moonlit night or soft dusk, warm lantern pools, light mist in the low places,
+  drifting petals and fireflies, slow water and grass motion, quiet layered sound (water, wind, chimes).
+  Nothing harsh, flickering or noisy.
+- **Animation and movement:** the smoothest possible. Monsters ease in and out of every move (no pops or
+  snaps), idle breathing and sway on creatures, trees and lanterns, camera that glides, interpolated motion
+  on the client. Peaceful wildlife between fights.
+- **Feel:** a place you want to stand in. Wide calm vistas, soft edges, room to breathe; combat is there but
+  the island itself never feels hostile.
+
+Checks for "smooth": no frame where a monster or prop jumps more than it should (sampled positions per frame
+in Play), steady frame time on the slice (MicroProfiler), and a user look at each phase.
+
 ## Why the current map fights us
 
 - The ground and rocks are one AI-generated island (6.2M triangles, 8,488 top-level parts). Roblox builds a loose
