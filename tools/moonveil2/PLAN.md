@@ -80,3 +80,32 @@ Collision that matches by construction, art kits checked by a tool, and a small 
   28 side leaks (was 425). Wolf cliff and lost-mob guards in MobNav.
 - Next: phase 2, the small slice.
 
+## Phase 2: the slice (2026-12-24)
+
+Built at `workspace.MoonveilSlice`, origin (1480, 185, 1000), radius 150, away from the live map; no role uses it.
+
+- **IslandGen** (`IslandGen.luau`, installed as `ServerStorage.NimbaraDev.IslandGen`) writes the terrain from
+  `SliceSpec.luau`: rolling grass with LeafyGrass and bare patches, a rock mesa with cliff sides, a spring pool,
+  the stream at a fixed water level with mud and sand beds, a pond, cobble paths, level pads for the arrival
+  circle and the shrine, and a rock underside with a cliff band at the rim. 0.1 s at scale 1.
+- **SliceBuild** (`SliceBuild.luau`) seats every piece on the real terrain (lowest point under its footprint):
+  arrival circle (stone pad, moon ring, six standing stones with glyphs and moss, waypost), arched stream bridge
+  (abutments, planks, stringers, rails, balusters, lantern newels, invisible rail walls), moon shrine (three
+  tiers, peony columns with gold collars, two-tier jade roof with gold tips, moon orb altar, hanging lamp, two
+  stone lanterns), 13 path lanterns, 14 kept trees with their bark cells (seated by the bark mesh's lowest
+  vertices, sunk 1.2 studs), 14 kept Outcrop rocks with their RockShell cells (sunk 25-35%).
+- **FitCheck** now knows wedges, cylinders and balls, counts any visible part or the ground as support, follows
+  support chains (rails, canopies) through its own box index (tree art has CanQuery off, so spatial queries
+  missed it) and checks overlaps between models with that index.
+  First run found a canopy clash (two trees 23 studs apart); moved. Now **593/593 parts clean**
+  (`tools/fitcheck/reports/slice-2026-12-24.csv`).
+- **topview.py**: Studio's 3D view captures blank, so previews are rendered from a raycast dump (terrain
+  material or part colour + height, hill-shaded): `screenshots/moonveil-slice-topview-2026-12-24.png`.
+- **Playtest:** walked arrival -> path -> bridge -> shrine top, 11/11 waypoints (cobble, slate, planks, slate).
+  Three Petalwolves on the slice held their 3.0-stud hover over the ground, chased, hit and died to sword
+  swings. 0 errors. (Test-only patch in the Play session pointed Combat's ground lookup at the slice.)
+- **Not yet:** a real 3D look (needs Studio's window visible), tree and monster revisions (phase 3), lighting.
+
+Note for later phases: `IslandService.groundAt` treats LeafyGrass terrain as tree canopy, so when Moonveil moves to
+Terrain its ground lookup must stay Moonveil's own (it does today), or IslandGen must avoid LeafyGrass.
+

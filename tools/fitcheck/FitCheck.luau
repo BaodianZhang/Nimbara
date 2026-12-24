@@ -77,8 +77,62 @@ function FitCheck.tris(p: BasePart): { Vector3 }?
 		end
 		return out
 	end
-	-- box: 12 triangles, CCW seen from outside
 	local h = p.Size / 2
+	local shape = if p:IsA("WedgePart") then "Wedge" elseif p:IsA("Part") then p.Shape.Name else "Block"
+	local out = {}
+	-- faces are turned to face away from a point inside the shape (convex shapes only)
+	local inner = if shape == "Wedge" then Vector3.new(0, -h.Y / 3, h.Z / 3) else Vector3.zero
+	local function tri(a: Vector3, b: Vector3, c: Vector3)
+		if (b - a):Cross(c - a):Dot((a + b + c) / 3 - inner) < 0 then
+			b, c = c, b
+		end
+		table.insert(out, cf:PointToWorldSpace(a))
+		table.insert(out, cf:PointToWorldSpace(b))
+		table.insert(out, cf:PointToWorldSpace(c))
+	end
+	if shape == "Wedge" then
+		-- full bottom, vertical back face at +Z, slope rising from the front-bottom edge (-Z) to the back-top edge
+		local x, y, z = h.X, h.Y, h.Z
+		local a, b, c, d = Vector3.new(-x, -y, -z), Vector3.new(x, -y, -z), Vector3.new(x, -y, z), Vector3.new(-x, -y, z)
+		local e, f = Vector3.new(-x, y, z), Vector3.new(x, y, z)
+		tri(a, c, b)
+		tri(a, d, c) -- bottom
+		tri(d, f, c)
+		tri(d, e, f) -- back
+		tri(a, b, f)
+		tri(a, f, e) -- slope
+		tri(a, e, d) -- -x side
+		tri(b, c, f) -- +x side
+		return out
+	elseif shape == "Cylinder" then
+		-- axis along local X; 16 sides
+		local n, r = 16, math.min(h.Y, h.Z)
+		for i = 0, n - 1 do
+			local a0, a1 = i * 2 * math.pi / n, (i + 1) * 2 * math.pi / n
+			local p0 = Vector3.new(0, math.cos(a0) * r, math.sin(a0) * r)
+			local p1 = Vector3.new(0, math.cos(a1) * r, math.sin(a1) * r)
+			local L, R = Vector3.new(-h.X, 0, 0), Vector3.new(h.X, 0, 0)
+			tri(L + p0, R + p0, R + p1)
+			tri(L + p0, R + p1, L + p1)
+			tri(L, L + p0, L + p1)
+			tri(R, R + p1, R + p0)
+		end
+		return out
+	elseif shape == "Ball" then
+		local r, n, m = math.min(h.X, h.Y, h.Z), 12, 8
+		local function v(i, j)
+			local th, ph = i * 2 * math.pi / n, j * math.pi / m
+			return Vector3.new(math.sin(ph) * math.cos(th), math.cos(ph), math.sin(ph) * math.sin(th)) * r
+		end
+		for i = 0, n - 1 do
+			for j = 0, m - 1 do
+				tri(v(i, j), v(i + 1, j), v(i + 1, j + 1))
+				tri(v(i, j), v(i + 1, j + 1), v(i, j + 1))
+			end
+		end
+		return out
+	end
+	-- box: 12 triangles, CCW seen from outside
 	local function c(x, y, z)
 		return cf:PointToWorldSpace(Vector3.new(h.X * x, h.Y * y, h.Z * z))
 	end
@@ -90,7 +144,6 @@ function FitCheck.tris(p: BasePart): { Vector3 }?
 		{ c(-1, -1, 1), c(1, -1, 1), c(1, 1, 1), c(-1, 1, 1) }, -- +z
 		{ c(1, -1, -1), c(-1, -1, -1), c(-1, 1, -1), c(1, 1, -1) }, -- -z
 	}
-	local out = {}
 	for _, f in q do
 		for _, v in { f[1], f[2], f[3], f[1], f[3], f[4] } do
 			table.insert(out, v)
@@ -290,7 +343,12 @@ function FitCheck.fit(p: BasePart, opts: Opts?)
 	return rec
 end
 
--- floating: the lowest part of the art has nothing solid under it
+-- floating: the lowest part of the art has nothing under it. Anything visible counts as support (a lantern's
+-- glass resting on a non-colliding frame is fine), and so does the ground; invisible collision does not.
+local function visible(x: Instance): boolean
+	return x:IsA("Terrain") or (x:IsA("BasePart") and x.Transparency < 0.99)
+end
+
 function FitCheck.floating(p: BasePart, tris: { Vector3 }?, opts: Opts?): (boolean, number)
 	local o: Opts = opts or {}
 	tris = tris or FitCheck.tris(p)
@@ -301,38 +359,93 @@ function FitCheck.floating(p: BasePart, tris: { Vector3 }?, opts: Opts?): (boole
 	for _, v in tris do
 		minY = math.min(minY, v.Y)
 	end
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Exclude
 	local ex: { Instance } = { p }
 	local shell = p:FindFirstChild("FitShell")
 	if shell and shell:IsA("ObjectValue") and shell.Value then
 		table.insert(ex, shell.Value)
 	end
-	params.FilterDescendantsInstances = ex
-	params.RespectCanCollide = true
-	-- the lowest few vertices: if any one rests on something, the part is supported
-	local low = {}
-	for _, v in tris do
-		if v.Y <= minY + 0.5 then
-			table.insert(low, v)
-			if #low >= 24 then
-				break
-			end
-		end
-	end
-	-- resting in or against another solid counts as support (rays that start inside a part don't hit it)
+	-- resting in or against another visible part counts as support (rays that start inside a part don't hit it)
 	local q = OverlapParams.new()
 	q.FilterType = Enum.RaycastFilterType.Exclude
 	q.FilterDescendantsInstances = ex
-	q.RespectCanCollide = true
-	if #workspace:GetPartsInPart(p, q) > 0 then
-		return false, 0
+	q.RespectCanCollide = false
+	for _, other in workspace:GetPartsInPart(p, q) do
+		if visible(other) then
+			return false, 0
+		end
 	end
+	-- points under the base: an 11 x 11 grid over the low triangles' footprint, kept where a low triangle covers it
+	local low = {}
+	local x0, x1, z0, z1 = math.huge, -math.huge, math.huge, -math.huge
+	for i = 1, #tris, 3 do
+		local a, b, c = tris[i], tris[i + 1], tris[i + 2]
+		if math.max(a.Y, b.Y, c.Y) <= minY + 0.5 then
+			table.insert(low, { a, b, c })
+			for _, v in { a, b, c } do
+				x0, x1, z0, z1 = math.min(x0, v.X), math.max(x1, v.X), math.min(z0, v.Z), math.max(z1, v.Z)
+			end
+		end
+	end
+	local pts = {}
+	if #low > 0 then
+		for i = 0, 10 do
+			for k = 0, 10 do
+				local x, z = x0 + (x1 - x0) * i / 10, z0 + (z1 - z0) * k / 10
+				for _, t in low do
+					local a, b, c = t[1], t[2], t[3]
+					local d1 = (x - b.X) * (a.Z - b.Z) - (a.X - b.X) * (z - b.Z)
+					local d2 = (x - c.X) * (b.Z - c.Z) - (b.X - c.X) * (z - c.Z)
+					local d3 = (x - a.X) * (c.Z - a.Z) - (c.X - a.X) * (z - a.Z)
+					local neg = d1 < -1e-6 or d2 < -1e-6 or d3 < -1e-6
+					local pos = d1 > 1e-6 or d2 > 1e-6 or d3 > 1e-6
+					if not (neg and pos) then
+						table.insert(pts, Vector3.new(x, minY, z))
+						break
+					end
+				end
+			end
+		end
+	end
+	if #pts == 0 then
+		for _, v in tris do
+			if v.Y <= minY + 0.5 then
+				table.insert(pts, v)
+			end
+		end
+	end
+	-- a base sunk into the ground (a trunk, a footing) is held by it
+	if o.ground then
+		local gp = RaycastParams.new()
+		gp.FilterType = Enum.RaycastFilterType.Include
+		gp.FilterDescendantsInstances = o.ground
+		gp.IgnoreWater = true
+		for _, v in pts do
+			local hit = workspace:Raycast(Vector3.new(v.X, v.Y + 400, v.Z), Vector3.new(0, -800, 0), gp)
+			if hit and hit.Position.Y > v.Y - 0.05 then
+				return false, 0
+			end
+		end
+	end
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.RespectCanCollide = false
 	local best = math.huge
-	for _, v in low do
-		local hit = workspace:Raycast(v + Vector3.new(0, 0.5, 0), Vector3.new(0, -40, 0), params)
-		if hit then
-			best = math.min(best, (v.Y - hit.Position.Y))
+	for _, v in pts do
+		local skip = table.clone(ex)
+		for _ = 1, 6 do
+			params.FilterDescendantsInstances = skip
+			local hit = workspace:Raycast(v + Vector3.new(0, 0.5, 0), Vector3.new(0, -40, 0), params)
+			if not hit then
+				break
+			end
+			if visible(hit.Instance) then
+				best = math.min(best, v.Y - hit.Position.Y)
+				break
+			end
+			table.insert(skip, hit.Instance)
+		end
+		if best <= (o.floatGap or 0.3) then
+			break
 		end
 	end
 	return best > (o.floatGap or 0.3), best
@@ -382,6 +495,56 @@ function FitCheck.overlapDepth(a: BasePart, ta: { Vector3 }, b: BasePart, tb: { 
 	return depth
 end
 
+-- world bounding boxes of parts in a grid; near(p) lists the other parts whose boxes touch p's (grown by pad).
+-- Our own index, not spatial queries, so art with CanQuery off (tree canopies) is still seen.
+function FitCheck.boxIndex(parts: { BasePart }, pad: number): (BasePart) -> { BasePart }
+	local boxes, grid = {}, {}
+	local G = 24
+	local function cells(lo: Vector3, hi: Vector3, fn)
+		for gx = math.floor(lo.X / G), math.floor(hi.X / G) do
+			for gy = math.floor(lo.Y / G), math.floor(hi.Y / G) do
+				for gz = math.floor(lo.Z / G), math.floor(hi.Z / G) do
+					fn(gx .. "," .. gy .. "," .. gz)
+				end
+			end
+		end
+	end
+	for _, p in parts do
+		local cf, h = p.CFrame, p.Size / 2
+		local r, u, l = cf.RightVector, cf.UpVector, cf.LookVector
+		local ext = Vector3.new(
+			math.abs(r.X) * h.X + math.abs(u.X) * h.Y + math.abs(l.X) * h.Z,
+			math.abs(r.Y) * h.X + math.abs(u.Y) * h.Y + math.abs(l.Y) * h.Z,
+			math.abs(r.Z) * h.X + math.abs(u.Z) * h.Y + math.abs(l.Z) * h.Z
+		) + Vector3.one * pad
+		local box = { cf.Position - ext, cf.Position + ext }
+		boxes[p] = box
+		cells(box[1], box[2], function(k)
+			grid[k] = grid[k] or {}
+			table.insert(grid[k], p)
+		end)
+	end
+	return function(p: BasePart): { BasePart }
+		local A = boxes[p]
+		local out, seen = {}, { [p] = true }
+		if not A then
+			return out
+		end
+		cells(A[1], A[2], function(k)
+			for _, q in grid[k] or {} do
+				if not seen[q] then
+					seen[q] = true
+					local B = boxes[q]
+					if A[1].X <= B[2].X and B[1].X <= A[2].X and A[1].Y <= B[2].Y and B[1].Y <= A[2].Y and A[1].Z <= B[2].Z and B[1].Z <= A[2].Z then
+						table.insert(out, q)
+					end
+				end
+			end
+		end)
+		return out
+	end
+end
+
 function FitCheck.run(parts: { BasePart }, opts: Opts?)
 	local o: Opts = opts or {}
 	local results = {}
@@ -403,21 +566,59 @@ function FitCheck.run(parts: { BasePart }, opts: Opts?)
 			t0 = os.clock()
 		end
 	end
+	-- support chains: a part touching a supported visible part is supported too (rails between posts, a canopy
+	-- on its branches, a glyph on its stone). Touching = world bounding boxes within 0.15 studs.
+	local okParts = {}
+	for _, r in results do
+		if r.ok then
+			table.insert(okParts, r.part)
+		end
+	end
+	local near = FitCheck.boxIndex(okParts, 0.15)
+	if not o.skipFloat then
+		local supported = {}
+		for _, r in results do
+			if r.ok and r.part.Transparency < 0.99 then
+				supported[r.part] = not r.floating
+			end
+		end
+		local changed = true
+		while changed do
+			changed = false
+			for p, ok in supported do
+				if not ok then
+					for _, other in near(p) do
+						if supported[other] then
+							supported[p] = true
+							changed = true
+							break
+						end
+					end
+				end
+			end
+		end
+		for _, r in results do
+			if r.ok and r.floating and supported[r.part] then
+				r.floating = false
+				for i = #r.issues, 1, -1 do
+					if r.issues[i]:sub(1, 8) == "floating" then
+						table.remove(r.issues, i)
+					end
+				end
+			end
+		end
+	end
 	if not o.skipOverlaps then
 		local set = {}
 		for _, p in parts do
 			set[p] = true
 		end
-		local q = OverlapParams.new()
-		q.FilterType = Enum.RaycastFilterType.Include
-		q.FilterDescendantsInstances = parts
-		q.RespectCanCollide = false
 		for _, r in results do
 			if r.ok then
 				local p = r.part
 				r.overlaps = {}
-				for _, other in workspace:GetPartBoundsInBox(p.CFrame, p.Size, q) do
-					if other ~= p and set[other] and (not o.allowOverlap or not o.allowOverlap(p, other)) then
+				for _, other in near(p) do
+					if set[other] and (not o.allowOverlap or not o.allowOverlap(p, other)) then
 						trisOf[p] = trisOf[p] or FitCheck.tris(p)
 						trisOf[other] = trisOf[other] or FitCheck.tris(other)
 						local d = 0
