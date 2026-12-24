@@ -42,9 +42,13 @@ local function build()
 			f:SetAttribute("Room", p.room)
 		end
 	end
-	-- floors: one slab per room and corridor, reaching under the walls
+	-- floors: one slab per room and corridor, reaching under the walls (a set piece brings its own floor, which
+	-- need not be flat: the Bridge of Lanterns' water garden lies 4 studs under its deck)
 	local floors = {}
 	for _, r in L.rects do
+		if r.def and r.def.set then
+			continue
+		end
 		local s = Instance.new("Part")
 		s.Name = "Floor_" .. r.id
 		s.Anchored = true

@@ -19,7 +19,7 @@ L.REACH = 760 -- clients build the art within this distance of the middle
 -- moon (studs across); corridors of `gap` tiles join each room to the next
 L.ROOMS = {
 	{ id = "Landing", w = 3, d = 3, oculus = 16, lanterns = 4, set = "SetRotunda" },
-	{ id = "Gallery", w = 3, d = 7, lanterns = 8, dark = true },
+	{ id = "Gallery", w = 3, d = 7, lanterns = 8, dark = true, set = "SetBridge" },
 	{ id = "Cistern", w = 5, d = 5, lanterns = 8 },
 	{ id = "Mirrors", w = 5, d = 5, lanterns = 4 },
 	{ id = "Bloom", w = 5, d = 5, oculus = 32, lanterns = 8 },

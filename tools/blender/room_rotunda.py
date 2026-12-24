@@ -95,10 +95,10 @@ for i in range(BAYS):
     a = ang(i) + math.pi / BAYS
     at = pol(R_PILLAR, a, 0)
     stone.extend(pillar(at))
-    # plinth and shaft as octagons: two square boxes each, turned 45 degrees apart
-    for turn in (0.0, math.pi / 4):
-        boxes.append((Vector((at.x, at.y, 0.6)), Vector((2.5, 2.5, 1.2)), a + turn))
-        boxes.append((Vector((at.x, at.y, (1.2 + H_RING) / 2)), Vector((1.55, 1.55, H_RING - 1.2)), a + turn))
+    # plinth and shaft: discs of strips (two squares turned 45 degrees would make a star poking out past them)
+    boxes.extend(S.disk_boxes(at.x, at.y, 1.3, 0.0, 0.75, n=5, yaw=a))
+    boxes.extend(S.disk_boxes(at.x, at.y, 1.08, 0.75, 1.2, n=4, yaw=a))
+    boxes.extend(S.disk_boxes(at.x, at.y, 0.84, 1.2, H_RING, n=4, yaw=a))
     # a cyan ring of light at each pillar's foot
     cyan.append(S.glow_obj(S.strip_arc(at.x, at.y, 1.55, 0.14, 0, 2 * math.pi, 0.03, steps=24)))
 

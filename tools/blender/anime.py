@@ -176,6 +176,23 @@ def pointed_arch(span, spring, rise, segs=10):
 # ---------------------------------------------------------------------------------------------------------------
 # glow geometry: flat strips and discs a hair above the stone
 
+def disk_boxes(cx, cy, R, z0, z1, n=6, yaw=0.0):
+    """Collision for a round shape: n parallel strips across the disc, each as wide as the disc at its outer edge,
+    so every corner stays inside the circle (no invisible floor past the art; two squares turned 45 degrees make a
+    star whose corners stand far outside it). Returns [(centre, size, yaw)] in Blender coordinates."""
+    out = []
+    Rs = R * math.cos(math.pi / (2 * n))  # the strips span a little less than the disc, so the outer ones keep width
+    h = 2 * Rs / n
+    for i in range(n):
+        y0, y1 = -Rs + h * i, -Rs + h * (i + 1)
+        ym = (y0 + y1) / 2
+        edge = 0.0 if y0 < 0 < y1 else max(abs(y0), abs(y1))
+        w = math.sqrt(max(0.0, R * R - edge * edge))
+        c = Vector((cx - math.sin(yaw) * ym, cy + math.cos(yaw) * ym, (z0 + z1) / 2))
+        out.append((c, Vector((2 * w, h, z1 - z0)), yaw))
+    return out
+
+
 def strip_arc(cx, cy, r, w, a0, a1, z, steps=None):
     steps = steps or max(4, int(abs(a1 - a0) * r / 1.2))
     bm = bmesh.new()
@@ -259,12 +276,18 @@ def export_set(outdir, name, stone, glows, boxes, anchors=None, cap=180000):
         per = max(500, int(cap / 24))
         k = 0
         names = []
-        for i in range(0, len(tris), per):
+        i = 0
+        while i < len(tris):
             k += 1
             nm = "%s_%s%d" % (name, prefix, k)
-            v, t, size = _write_chunk(os.path.join(outdir, nm + ".luau"), nm, tris[i:i + per])
-            if size > 195000:
-                print("WARNING", nm, size)
+            count = per
+            # a chunk of many small separate pieces carries more vertices per triangle: shrink it until it fits
+            while True:
+                v, t, size = _write_chunk(os.path.join(outdir, nm + ".luau"), nm, tris[i:i + count])
+                if size <= 190000 or count <= 500:
+                    break
+                count = int(count * min(0.9, 185000 / size))
+            i += count
             names.append(nm)
             print("chunk", nm, v, "verts", t, "tris", size, "bytes")
         return names

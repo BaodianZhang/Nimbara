@@ -109,9 +109,15 @@ local function setLights(set: Model, st, anchors)
 	for name, at in anchors do
 		if string.match(name, "^Lamp%d+$") then
 			light(set, cf * at, Color3.fromRGB(255, 196, 120), 12, 1.4)
+		elseif string.match(name, "^Moon%d+$") then
+			-- the hanging crescents: a faint cool pool of light under each
+			light(set, cf * at - Vector3.new(0, 1.5, 0), Color3.fromRGB(150, 200, 255), 16, 0.55)
 		end
 	end
 end
+
+-- a set piece's dark lantern towers (anchors Sconce1..n): flames that SanctumHud lights with the server's Sconce_i
+local SET_FLAME = { data = { light = Vector3.zero, lightSize = Vector3.new(0.75, 1.1, 0.75) } }
 
 local function build()
 	local folder = Instance.new("Folder")
@@ -155,6 +161,13 @@ local function build()
 			end
 		end
 		setLights(set, st, man.anchors)
+		for i = 1, 16 do
+			local at = man.anchors["Sconce" .. i]
+			if not at then
+				break
+			end
+			lantern(folder, st.cf * CFrame.new(at), SET_FLAME, i)
+		end
 		set.Parent = folder
 	end
 	folder.Parent = workspace

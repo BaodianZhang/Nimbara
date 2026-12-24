@@ -352,12 +352,28 @@ end
 Run.lit = lit
 
 local function buildSconces()
-	-- invisible anchors at the gallery's kit lanterns (SanctumArt dims or lights its art to match)
+	-- invisible anchors at the gallery's lanterns (SanctumArt dims or lights its art to match): the Bridge of
+	-- Lanterns' towers (set anchors Sconce1..8), or the old kit lanterns
+	local spots = {}
+	for k = 1, 16 do
+		local at = L.anchor("Gallery", "Sconce" .. k)
+		if not at then
+			break
+		end
+		table.insert(spots, CFrame.new(at))
+	end
+	if #spots == 0 then
+		for _, p in L.pieces() do
+			if p.mesh == "SanctumLantern" and p.room == "Gallery" then
+				table.insert(spots, p.cf * CFrame.new(0, 4.2, 0))
+			end
+		end
+	end
 	local i = 0
-	for _, p in L.pieces() do
-		if p.mesh == "SanctumLantern" and p.room == "Gallery" then
+	for _, cf in spots do
+		do
 			i += 1
-			local s = part(props, "Sconce_" .. i, Vector3.new(1.2, 1.2, 1.2), p.cf * CFrame.new(0, 4.2, 0), MOON)
+			local s = part(props, "Sconce_" .. i, Vector3.new(1.2, 1.2, 1.2), cf, MOON)
 			s.Transparency = 1
 			s.CanCollide = false
 			s:SetAttribute("Lit", false)
