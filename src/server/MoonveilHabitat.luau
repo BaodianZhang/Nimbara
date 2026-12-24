@@ -32,6 +32,11 @@ function Habitat.pick(island, origin, inside, fallback, pack, radius)
   for _,pl in game.Players:GetPlayers() do
    local r=pl.Character and pl.Character:FindFirstChild("HumanoidRootPart")
    if r and (r.Position-q).Magnitude<55 then ok=false break end
+   -- Spawn out of sight: no pack appears in front of a player within 150 studs with a clear view of it.
+   if r and (r.Position-q).Magnitude<150 then
+    local to=q+Vector3.yAxis*3-r.Position
+    if r.CFrame.LookVector:Dot(to.Unit)>-.2 and not workspace:Raycast(r.Position,to,p) then ok=false break end
+   end
   end
   if not ok or not clear(q) then continue end
   local sites={q}

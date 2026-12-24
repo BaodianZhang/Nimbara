@@ -1297,7 +1297,9 @@ local function stepMob(e, dt: number, now: number)
 					local spot = e.home + Vector3.new(math.cos(a), 0, math.sin(a)) * rng:NextNumber(3, e.roam)
 					local room = math.huge
 					for _, o in enemies do
-						if o ~= e and o.zone == e.zone then
+						-- every neighbour counts, whatever its species: Moonveil gives each species its own
+						-- zone, so a wolf pack and a mantis used to drift onto the same glade
+						if o ~= e and (o.zone == e.zone or flat(o.pos - e.home).Magnitude < e.roam + 30) then
 							room = math.min(room, flat(o.pos - spot).Magnitude)
 						end
 					end
@@ -1320,6 +1322,35 @@ local function stepMob(e, dt: number, now: number)
 				Remotes.Combat:FireAllClients("mobTell", e.model, "appear", 0, ground(e.pos))
 			end
 			e.move, e.windup, e.windupDur, e.blinkTo = nil, nil, nil, nil
+		end
+	end
+	-- unsticking: a hunter that wants to close in but has barely moved for 2 s (boxed in by rocks, a
+	-- ledge it can't climb, a crowd) first tries a detour to one side, then the other, and after a
+	-- third failure gives up and goes home instead of standing frozen in front of the player
+	if targetRoot and not e.windup and not e.move then
+		local far = flat(targetRoot.Position - e.pos).Magnitude > def.range + 6
+		if not e.progAt or now - e.progAt >= 2 then
+			if far and e.progPos and flat(e.pos - e.progPos).Magnitude < 1.2 then
+				e.stuckN = (e.stuckN or 0) + 1
+				if e.stuckN >= 3 then
+					e.stuckN = 0
+					giveUp(e, now)
+					targetRoot = nil
+					goal = e.wanderTo
+				else
+					local to = flat(targetRoot.Position - e.pos)
+					local side = Vector3.new(-to.Z, 0, to.X).Unit * (e.orbit or 1) * (if e.stuckN == 2 then -1 else 1)
+					e.detourTo = e.pos + side * 10 - to.Unit * 3
+					e.detourUntil = now + 1.4
+				end
+			elseif not far or (e.progPos and flat(e.pos - e.progPos).Magnitude > 4) then
+				e.stuckN = 0
+			end
+			e.progAt, e.progPos = now, e.pos
+		end
+		if targetRoot and e.detourUntil and now < e.detourUntil then
+			goal = e.detourTo
+			e.circling = false
 		end
 	end
 	if def.charge and e.windup then
