@@ -73,6 +73,19 @@ def paint(ob, fn):
             c = fn(p, n, poly.index, poly.material_index)
             col.data[li].color = (c[0], c[1], c[2], 1.0)
 
+def paint_flat(ob, fn):
+    """Like paint(), but one colour per face, read at the face's centre: crisp edges for painted markings."""
+    me = ob.data
+    if "Col" not in me.color_attributes:
+        me.color_attributes.new("Col", "BYTE_COLOR", "CORNER")
+    col = me.color_attributes["Col"]
+    mw = ob.matrix_world
+    for poly in me.polygons:
+        n = (mw.to_3x3() @ poly.normal).normalized()
+        c = fn(mw @ poly.center, n, poly.index, poly.material_index)
+        for li in poly.loop_indices:
+            col.data[li].color = (c[0], c[1], c[2], 1.0)
+
 def stone(p, n, base, dark, light, moss=None, moss_amt=0.0, scale=1.6):
     """Weathered stone: base tone broken by soft noise, darker in creases (low), lighter on top edges, moss on up faces."""
     k = noise.noise(Vector((p.x / scale, p.y / scale, p.z / scale)))

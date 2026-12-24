@@ -3139,4 +3139,71 @@ function Models.gloomling(parent: Instance, cf: CFrame, scale: number?)
 	return m
 end
 
+-- Hollowmask (Moonwell Sanctum, DUNGEON.md "Redesign v2"): a shadow yokai, a porcelain kitsune mask over a
+-- hooded cloak of ink ribbons, two clawed hands and two fox tails, modelled in Blender
+-- (tools/blender/mob_hollowmask.py). The server holds only the rig: an invisible Root and one bone per piece
+-- (Mask, Cloak, HandL, HandR, TailL, TailR) whose Pivot sits at the piece's joint. The client (MobDress) welds
+-- the Blender meshes to the pivots, because EditableMesh content does not replicate; MobFx animates the bones.
+-- Root at the body's centre; the art spans about 2.3 studs below it to 3.2 above (scale 1). Moon rim and
+-- shroud as the Gloomling had (attribute Lit, SanctumHud).
+Models.HOLLOWMASK_JOINTS = {
+	-- Blender (x, y, z) -> Roblox (x, z, -y)
+	Mask = Vector3.new(0, 1.05, -0.35),
+	Cloak = Vector3.new(0, 0.95, 0),
+	HandL = Vector3.new(-1.55, 0.25, -0.55),
+	HandR = Vector3.new(1.55, 0.25, -0.55),
+	TailL = Vector3.new(-0.35, 0.1, 0.65),
+	TailR = Vector3.new(0.35, 0.1, 0.65),
+}
+function Models.hollowmask(parent: Instance, cf: CFrame, scale: number?)
+	local m = model("Hollowmask", nil)
+	-- the hitbox: the cloak and mask column, hem to ear tips (the hands reach past it; Config radius 1.6 covers them)
+	local root = part(m, { Name = "Root", Size = Vector3.new(2.6, 6.3, 2.4), CFrame = cf, Transparency = 1, CanCollide = false })
+	m.PrimaryPart = root
+	for name, j in Models.HOLLOWMASK_JOINTS do
+		bone(m, name, cf * CFrame.new(j))
+	end
+	m:SetAttribute("Dress", "Hollowmask")
+	local mask = m:FindFirstChild("Mask")
+	local light = Instance.new("PointLight")
+	light.Name = "FoxFire"
+	light.Color = Color3.fromRGB(120, 226, 255)
+	light.Range = 10
+	light.Brightness = 1.4
+	light.Shadows = false
+	light.Parent = mask and mask:FindFirstChild("Pivot") or root
+	-- ink wisps shed from the cloak's hem, and the shroud the moonlight burns away
+	local wisp = Instance.new("ParticleEmitter")
+	wisp.Name = "Wisps"
+	wisp.Texture = "rbxasset://textures/particles/smoke_main.dds"
+	wisp.Color = ColorSequence.new(Color3.fromRGB(26, 22, 44), Color3.fromRGB(60, 52, 110))
+	wisp.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.5), NumberSequenceKeypoint.new(1, 1) })
+	wisp.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.9), NumberSequenceKeypoint.new(1, 0.2) })
+	wisp.Lifetime = NumberRange.new(0.9, 1.5)
+	wisp.Rate = 10
+	wisp.Speed = NumberRange.new(0.4, 1)
+	wisp.Acceleration = Vector3.new(0, -0.6, 0)
+	wisp.SpreadAngle = Vector2.new(60, 60)
+	wisp.EmissionDirection = Enum.NormalId.Bottom
+	wisp.Parent = root
+	local s = scale or 1
+	local shroud = Instance.new("ParticleEmitter")
+	shroud.Name = "Shroud"
+	shroud.Texture = "rbxasset://textures/particles/smoke_main.dds"
+	shroud.Color = ColorSequence.new(Color3.fromRGB(14, 14, 26))
+	shroud.Size = NumberSequence.new(2.2 * s, 3.2 * s)
+	shroud.Transparency = NumberSequence.new(0.35, 1)
+	shroud.Lifetime = NumberRange.new(0.8, 1.3)
+	shroud.Rate = 18
+	shroud.Speed = NumberRange.new(0.3, 0.8)
+	shroud.SpreadAngle = Vector2.new(180, 180)
+	shroud.Parent = root
+	weldAll(m, root)
+	if scale and scale ~= 1 then
+		m:ScaleTo(scale)
+	end
+	m.Parent = parent
+	return m
+end
+
 return Models

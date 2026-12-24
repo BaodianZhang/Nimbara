@@ -483,7 +483,7 @@ local function damageEnemy(e, amount: number, player: Player, crit: boolean?, re
 		Remotes.Combat:FireAllClients("hit", e.root.Position + Vector3.new(rng:NextNumber(-0.6, 0.6), 1.5, rng:NextNumber(-0.6, 0.6)), amount, e.model, player, crit, nil, nil, realCrit == true)
 		return
 	end
-	-- a guarded monster turns the blow aside (the Moonwell Sanctum's Gloomlings outside the light, the Lotus
+	-- a guarded monster turns the blow aside (the Moonwell Sanctum's Hollowmasks outside the light, the Lotus
 	-- Knight behind its petal shield): e.guard(e, player) returns a short reason the clients show
 	if e.guard then
 		local why = e.guard(e, player)

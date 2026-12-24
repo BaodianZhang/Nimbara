@@ -337,10 +337,11 @@ Config.Items.Moonsilver = { name = "Moonsilver", sell = 25, color = Color3.fromR
 Config.Items.NocturneScale = { name = "Nocturne Scale", sell = 150, color = Color3.fromRGB(176, 150, 255), noBag = true }
 table.insert(Config.ItemOrder, "Moonsilver")
 table.insert(Config.ItemOrder, "NocturneScale")
--- the sanctum's shadow wisps: a Mistling's moves, a little tougher; untouchable outside moonlight (SanctumRun)
+-- the sanctum's shadow yokai (Models.hollowmask): a Mistling's move set (rake, fox-fire bolt, blink) on a
+-- floating kitsune mask; untouchable outside moonlight (SanctumRun)
 do
 	local g = table.clone(Config.Enemies.Mistling)
-	g.name = "Gloomling"
+	g.name = "Hollowmask"
 	g.hp = 80
 	g.damage = 8
 	g.xp = 16
@@ -348,8 +349,11 @@ do
 	g.essence = { 0, 1 }
 	g.drop = { "MoonShard", 0, 1 }
 	g.aggro = 40
+	g.radius = 1.6
+	g.hover = 3.0
+	g.sizes = { 0.95, 1.1 }
 	g.moves = table.clone(Config.Enemies.Mistling.moves)
-	Config.Enemies.Gloomling = g
+	Config.Enemies.Hollowmask = g
 end
 for _, id in { "Skyglass", "Amber", "GloamPlume", "Compost", "WoolRod", "GlimmerRod" } do
 	table.insert(Config.ItemOrder, id)

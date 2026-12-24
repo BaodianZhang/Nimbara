@@ -518,6 +518,65 @@ local function animateMoonveil(m: Model, a, now: number, t: number, wind: number
 		-- each downstroke lifts the body a touch; the dive pitches it nose-down; it banks into the turn
 		bodyPose(a, root, CFrame.new(0, (math.max(0, -beat) * 0.18 - dive * 1.2) * sc, -dive * 1.5 * sc) * Ang(-0.5 * dive - rise + hurt * 0.2, 0, bank + hs * hurt * 0.12))
 		return true
+	elseif name == "Hollowmask" then
+		-- a yokai that drifts and never walks: the mask rides a slow float and looks about, the cloak and the
+		-- two fox tails trail behind its motion like cloth in water, the hands hover at its sides. Every pose
+		-- is sines plus eased wind-up/strike curves, so nothing snaps from one frame to the next.
+		local v, dt = groundSpeed(a, m, now)
+		a.drift = (a.drift or 0) + (math.clamp(v / 12, 0, 1) - (a.drift or 0)) * math.clamp(dt * 3, 0, 1)
+		local dr = a.drift
+		-- the tails' wave runs faster as it drifts faster: its phase is accumulated (never time * a changing
+		-- rate, which would leap whenever the rate changes)
+		a.tailPh = ((a.tailPh or a.phase) + dt * (1.9 + dr * 1.4)) % (2 * math.pi * 10)
+		local kind = if striking then mv else (if wind > 0 then a.tell else nil)
+		-- rake: both hands rise up and back over the shoulders, then sweep down and across in front
+		-- bolt: the hands come together before the mask, cupping fox-fire, then thrust it out
+		local raise, swipe, cup, thrust = 0, 0, 0, 0
+		if kind == "fan" or kind == "rake" then
+			if striking then
+				raise = 1 - ease(math.min(1, sp * 1.8))
+				swipe = math.sin(math.min(1, sp) * math.pi)
+			else
+				raise = ease(wind)
+			end
+		elseif kind == "bolt" then
+			if striking then
+				cup = 1 - ease(math.min(1, sp * 2))
+				thrust = math.sin(math.min(1, sp) * math.pi)
+			else
+				cup = ease(wind)
+			end
+		elseif kind == "blink" and not striking then
+			cup = 0.5 * ease(wind)
+		end
+		-- the curves above jump when a move begins, changes or is cut short; each pose follows its curve
+		-- through a quick exponential glide (a ~60 ms lag), so the claws whip without ever teleporting
+		local f = a.hmPose or { 0, 0, 0, 0 }
+		a.hmPose = f
+		local k = 1 - math.exp(-dt * 16)
+		f[1] += (raise - f[1]) * k
+		f[2] += (swipe - f[2]) * k
+		f[3] += (cup - f[3]) * k
+		f[4] += (thrust - f[4]) * k
+		raise, swipe, cup, thrust = f[1], f[2], f[3], f[4]
+		local look = 0.2 * math.sin(t * 0.37) * (1 - wind)
+		setPose(a, "Mask", CFrame.new(0, 0.07 * math.sin(t * 1.6 + 0.6) * sc, (-0.25 * swipe - 0.2 * thrust) * sc)
+			* Ang(0.05 * math.sin(t * 1.1) + 0.2 * raise - 0.3 * swipe + 0.12 * cup - 0.22 * thrust + hurt * 0.5, look, 0.09 * math.sin(t * 0.7) + hs * hurt * 0.35))
+		setPose(a, "Cloak", Ang(0.26 * dr + 0.04 * math.sin(t * 1.3) + 0.1 * swipe + hurt * 0.2, -look * 0.4, 0.05 * math.sin(t * 0.9) + hs * hurt * 0.1))
+		for _, s in SIDES do
+			local side = s[1]
+			local f = t * 1.8 + side * 1.3
+			local pos = Vector3.new(
+				-side * (0.75 * cup + 0.35 * swipe),
+				0.12 * math.sin(f) + 0.9 * raise - 0.55 * swipe + 0.3 * cup,
+				0.35 * dr + 0.5 * raise - 1.0 * swipe - 0.7 * cup - 0.8 * thrust
+			) * sc
+			setPose(a, "Hand" .. s[2], CFrame.new(pos) * Ang(0.15 * math.sin(f + 0.5) + 1.1 * raise - 1.5 * swipe + 0.35 * dr - 0.5 * cup + hurt * 0.4, side * (0.45 * swipe + 0.3 * cup), side * (0.12 * math.sin(f) + 0.5 * raise + 0.6 * hurt)))
+			local w = a.tailPh + side * 1.1
+			setPose(a, "Tail" .. s[2], Ang(0.16 * math.sin(w * 0.8) - 0.3 * dr + 0.3 * raise + hurt * 0.3, side * (0.12 + 0.28 * math.sin(w)), side * 0.14 * math.sin(w + 1)))
+		end
+		bodyPose(a, root, CFrame.new(0, 0.22 * math.sin(t * 1.6) * sc, 0) * Ang(-0.16 * dr - 0.12 * swipe + hurt * 0.15, 0, 0.05 * math.sin(t * 0.8) + hs * hurt * 0.1))
+		return true
 	end
 	return false
 end
@@ -1117,6 +1176,7 @@ local MOON_COL = {
 	CamelliaMantis = Color3.fromRGB(255, 70, 92),
 	Tidepin = Color3.fromRGB(70, 220, 230),
 	Shardbat = Color3.fromRGB(186, 120, 255),
+	Hollowmask = Color3.fromRGB(120, 226, 255),
 }
 local mobRocks = setmetatable({}, { __mode = "k" })
 

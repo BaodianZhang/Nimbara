@@ -3,9 +3,9 @@
 -- * The run panel (top middle, only while this player is in a run): room name, the run clock, the current goal,
 --   spirit butterflies found and deaths. When the run is complete it turns into the grade card (S+ to C, with the
 --   speed / skill / exploration breakdown, SkyBlock style).
--- * Gloomlings: their shroud of smoke thins and a pale moon rim appears while moonlight touches them (the
+-- * Hollowmasks: their shroud of smoke thins and a pale moon rim appears while moonlight touches them (the
 --   Moonlantern or a lit gallery lantern), so you can see when a blade will bite. A blow that lands in the dark
---   shows "Shrouded" over the Gloomling instead of damage.
+--   shows "Shrouded" over the Hollowmask instead of damage.
 -- * Gallery lanterns: lit by the Moonlantern's holder, each flame swells up from nothing (SanctumArt's art).
 -- * Spirit butterflies flutter and drift where they hide.
 local Players = game:GetService("Players")
@@ -131,10 +131,10 @@ local function isLit(pos: Vector3, list): boolean
 	return false
 end
 
--- Gloomlings: shroud thick in the dark, a moon rim in the light
+-- Hollowmasks: shroud thick in the dark, a moon rim in the light
 local function gloomlings(list)
 	for _, m in CollectionService:GetTagged("Monster") do
-		if m.Name == "Gloomling" and m:IsA("Model") and m.PrimaryPart then
+		if m.Name == "Hollowmask" and m:IsA("Model") and m.PrimaryPart then
 			local on = isLit(m.PrimaryPart.Position, list)
 			if m:GetAttribute("ClientLit") ~= on then
 				m:SetAttribute("ClientLit", on)

@@ -8,7 +8,7 @@
 --
 -- Rooms (each changes one rule, Genshin-domain style):
 --   Landing  take the Moonlantern from its pedestal; the seal to the Gallery opens
---   Gallery  dark: Gloomlings are wrapped in shadow and only the Moonlantern's light (or a lit lantern) lets a blade
+--   Gallery  dark: Hollowmasks are wrapped in shadow and only the Moonlantern's light (or a lit lantern) lets a blade
 --            touch them; the holder lights the gallery lanterns as they go; three waves, then the seal opens
 --   ...      later rooms open when reached until their mechanics land (milestone 4)
 --   Heart    the chests and the way home
@@ -38,7 +38,7 @@ Run.WIPES = 3
 Run.LIGHT = 18 -- the Moonlantern's reach
 Run.SCONCE_LIGHT = 16
 Run.LIGHT_MIN = 3 -- the Moonlantern dims to this in the Gallery's dark (about 40 s), and refills at a lit lantern:
--- dimmed, it no longer reaches a Gloomling at sword's length, so the fight moves into the lantern pools
+-- dimmed, it no longer reaches a Hollowmask at sword's length, so the fight moves into the lantern pools
 Run.DIM_RATE = 0.38 -- studs of reach lost per second in the dark
 Run.FILL_RATE = 8
 
@@ -457,7 +457,7 @@ local function buildChest(def, at: Vector3): Model
 end
 
 ---------------------------------------------------------------------------------------------------
--- the Gallery: Gloomlings in the dark
+-- the Gallery: Hollowmasks in the dark
 local GALLERY_WAVES = { 4, 5, 6 }
 
 local function galleryZone()
@@ -477,7 +477,7 @@ local function spawnWave(n: number, big: boolean)
 		local x = (math.random() - 0.5) * (r.x1 - r.x0 - 14)
 		local z = r.z0 + 30 + math.random() * (r.z1 - r.z0 - 40)
 		local pos = L.at(x, 0, z)
-		local e = Combat.spawnEnemy("Gloomling", pos, pos, { zone = zone, scale = if big and i == 1 then 1.7 else nil, hp = if big and i == 1 then 3 else nil })
+		local e = Combat.spawnEnemy("Hollowmask", pos, pos, { zone = zone, scale = if big and i == 1 then 1.7 else nil, hp = if big and i == 1 then 3 else nil })
 		e.guard = function(_, _player)
 			if lit(e.root.Position) then
 				return nil
@@ -536,13 +536,13 @@ local function galleryTick()
 			g.done = true
 			openSeal("Gallery")
 			state.cleared.Gallery = true
-			Run.say("The last Gloomling fades. The way to the Cistern opens.")
+			Run.say("The last Hollowmask fades. The way to the Cistern opens.")
 			return
 		end
 		g.wave += 1
 		g.alive = spawnWave(GALLERY_WAVES[g.wave], g.wave == #GALLERY_WAVES)
 		if g.wave == 1 then
-			Run.say("Shadows stir. Gloomlings can only be hurt inside the Moonlantern's light.")
+			Run.say("Shadows stir. Hollowmasks can only be hurt inside the Moonlantern's light.")
 		else
 			Run.say(string.format("Wave %d of %d.", g.wave, #GALLERY_WAVES))
 		end
@@ -554,7 +554,7 @@ local function galleryTick()
 		end
 	end
 	g.lit = litCount
-	sanctum:SetAttribute("RunGoal", string.format("Gloomlings only bleed in moonlight: wave %d/%d, %d left. Lanterns lit %d/%d. Moonlantern %d%%", g.wave, #GALLERY_WAVES, #g.alive, litCount, #sconces, math.floor(state.lightR / Run.LIGHT * 100 + 0.5)))
+	sanctum:SetAttribute("RunGoal", string.format("Hollowmasks only bleed in moonlight: wave %d/%d, %d left. Lanterns lit %d/%d. Moonlantern %d%%", g.wave, #GALLERY_WAVES, #g.alive, litCount, #sconces, math.floor(state.lightR / Run.LIGHT * 100 + 0.5)))
 end
 
 ---------------------------------------------------------------------------------------------------
