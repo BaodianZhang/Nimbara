@@ -26,6 +26,27 @@ peaceful, smooth, the best animation and smoothness ever." Every phase is judged
 Checks for "smooth": no frame where a monster or prop jumps more than it should (sampled positions per frame
 in Play), steady frame time on the slice (MicroProfiler), and a user look at each phase.
 
+## Style guide (references, 2026-12-24)
+
+Inspiration only: original Moonveil art, nothing copied from these games.
+
+- **Genshin Impact** (stylized open world): one controlled colour story per region, bold readable silhouettes,
+  a soft watercolour-like palette, layered sky + fog + bloom that change with time of day. Moonveil's story:
+  moonlit jade and blossom pink with warm lantern gold; cool blue-grey stone.
+- **Black Myth: Wukong** (grounded mythic): depth from distinct foreground / midground / background layers;
+  landmarks present but never dominating; temples with real proportions (bracketed eaves, stepped plinths);
+  dense, lifelike plants that tie every structure to the ground.
+- **Roblox terrain practice:** build big shapes first, then detail at every scale; match asset colours to the
+  terrain's; Atmosphere haze for depth; sky's lower half close to the ground colour.
+
+Rules that follow: every structure is seated in plants or a terrain mound, never on bare ground; no single loud
+colour; three depth layers in every view from the paths; soft curves over boxes; light pools, not uniform light.
+
+Sources: vanas.ca/en/blog/the-incredible-visuals-of-genshin-impact; gdcvault.com/play/1027538 ("Crafting an Anime
+Style Open World", miHoYo); 80.lv/articles/how-to-sculpt-a-detailed-environment-of-a-hidden-temple-using-zbrush;
+medium.com/roblox-developer/tips-for-building-beautiful-terrain-6a13fd1ba314;
+create.roblox.com/docs/environment/atmosphere; create.roblox.com/docs/parts/custom-terrain-materials.
+
 ## Why the current map fights us
 
 - The ground and rocks are one AI-generated island (6.2M triangles, 8,488 top-level parts). Roblox builds a loose
@@ -67,6 +88,18 @@ Collision that matches by construction, art kits checked by a tool, and a small 
   showing offender markers, and clearing them.
 - **IslandGen** (`tools/moonveil2/IslandGen.luau`): terrain from a spec (plateaus, cliffs, paths, stream, lake,
   rim), with a scale parameter.
+
+- **TerrainProbe** (`tools/moonveil2/TerrainProbe.luau`): can a player actually get everywhere? A ray grid (4 studs)
+  keeps up to three surfaces per column (roof, the floor under it, the ground under a bridge), marks each standable
+  (under the game's 46 degree climb limit, 5 studs of headroom), floods from the arrival with humanoid rules (step
+  2.5 studs on parts, walk any slope under the limit on terrain, drop at most 10) and floods back again to find
+  traps you can enter but not leave. Reports reachable %, unreachable areas with what they are made of, traps and
+  named targets, plus a topview dump.
+- **IslandFx** (`tools/moonveil2/IslandFx.luau`): the living layer: a beam-curtain waterfall with lip foam,
+  breathing mist and spray, stepping stones where dirt paths cross water, fireflies over the meadows, petals
+  drifting through the blossom zones, low mist over the water. Built-in textures only (nothing uploaded).
+- **MoonveilLook** (`tools/moonveil2/MoonveilLook.luau`): dusk and night lighting presets from the style guide
+  (sky, haze, bloom, grade, gentle far blur, clouds); `apply()` returns an exact `restore()`.
 
 ## Phases
 
@@ -128,4 +161,28 @@ Built at `workspace.MoonveilSlice`, origin (1480, 185, 1000), radius 150, away f
 
 Note for later phases: `IslandService.groundAt` treats LeafyGrass terrain as tree canopy, so when Moonveil moves to
 Terrain its ground lookup must stay Moonveil's own (it does today), or IslandGen must avoid LeafyGrass.
+
+## Phase 4 pilot: the full island at scale 2.5 (2026-12-24)
+
+Built at `workspace.MoonveilNew` (origin 1480, 185, 1000; ~750 studs across) from `MoonveilSpec.luau`; no role uses
+it yet. Terrain 1.2 s (699k cells), dressing 4.5 s.
+
+- **First TerrainProbe run found real problems:** the spring mesa was a sheer 41-stud cliff nobody could climb,
+  and the spring pool had been carved into its top as a 43-stud-deep well with a slot canyon (the stream started
+  inside the mesa). Reachable was 95.0%, mesa and shrine "not reachable".
+- **Fixes:** IslandGen got *graded paths* (`grade = true`: the ground follows an even ramp between the heights at
+  the path's points, with soft shoulders) and *pools on the ground* (`level = "top"`). The mesa is now 25 studs
+  with a dirt ramp up its east side (about 17 degrees), the spring sits on top by the north-east lip, a 25-stud
+  waterfall spills from it into a plunge pool at the foot, and the stream starts there. The probe also learnt
+  layers (it had counted the shrine roof as ground) and the game's 46 degree limit.
+- **After:** 99.2% of standable ground reachable from the arrival; every target reachable (shrine, mesa ramp,
+  spring top, plunge pool, lotus lake, wolf den, terraces); 3 trap cells left, single cells on the mesa's cliff
+  band. What stays unreachable is meant to: rock tops, the shrine roof, tree limbs.
+- **FitCheck:** 796/796 structure parts pass (fit and floating; arrival, shrine, bridge, lanterns, stones). The
+  cross-model overlap scan over all 4,089 visible parts found 7 clashing pairs: 6 tree crowns cutting into each
+  other (up to 3.3 studs) and 2 stepping stones touching. Trees now measure their real crown when placed and are
+  taken away again if it would cut into another crown (17 turned away, 28 kept); stones are 4-5 studs across
+  with clear gaps.
+- **Look:** MoonveilLook dusk preset ready (verified it restores every value). Screenshots wait for Studio's
+  playtest to end (Edit can't be captured while Play runs).
 

@@ -1,0 +1,24 @@
+TerrainProbe on workspace.MoonveilNew (scale 2.5), centre (1480, 185, 1000), radius 400, 4-stud grid, start = arrival
+Coordinates are studs from the island centre.
+
+BEFORE (mesa 41 studs, spring carved into its top, single-layer probe, 50 degrees)
+cells: walkable 27112, steep 746, water 312, nothing 11830 | reachable from start 25747 (95.0% of walkable) | traps 30 | unreachable 1365 in 98 areas
+  unreachable area 1: 1109 cells (17744 sq studs) around (-126, -251), top y 57.8      <- the spring mesa
+  unreachable area 2: 18 cells (288 sq studs) around (195, -144), top y 52.1           <- shrine roof (probe saw it as ground)
+  target mesa         NOT REACHABLE
+  target shrine       NOT REACHABLE
+
+AFTER (mesa 25 studs with a graded ramp, spring on top, waterfall; layered probe, 46 degree climb limit)
+surfaces: standable 27224, steep 1016, covered 400, water 302, empty columns 11830 | reachable 27007 (99.2% of standable) | traps 3 | unreachable 217 in 103 areas
+  unreachable 1: 17 cells (272 sq studs) at (195, -145), top y 52.1, mostly MoonveilNew.MoonShrine.Roof
+  unreachable 2: 11 cells (176 sq studs) at (71, -215), top y 8.7, mostly MoonveilNew.Rocks.Rock_Outcrop0262.Shell
+  unreachable 3: 10 cells (160 sq studs) at (-314, -136), top y 11.6, mostly MoonveilNew.Rocks.Rock_Outcrop05.Shell
+  unreachable 4: 10 cells (160 sq studs) at (266, -134), top y 31.8, mostly MoonveilNew.Trees.Tree_T4_01.BarkCells
+  traps at (-130, -170) (-198, -274) (-46, -246)                                        <- single cells on the mesa cliff band
+  target terraces     reachable
+  target wolfden      reachable
+  target mesaRamp     reachable
+  target plunge       reachable
+  target springTop    reachable
+  target lotus        reachable
+  target shrine       reachable
