@@ -401,6 +401,39 @@ local function areaCard(name: string, sub: string?)
 		gui:Destroy()
 	end)
 end
+-- zone ambience: a zone with an Ambience attribute (an rbxassetid) fades its loop in while you're
+-- inside, and AmbientReverb (e.g. "Cave") colours every sound until you step out again
+local SoundService = game:GetService("SoundService")
+local ambSound: Sound? = nil
+local baseReverb = SoundService.AmbientReverb
+local function zoneAmbience(z: BasePart?)
+	local old = ambSound
+	ambSound = nil
+	if old then
+		local tw = TweenService:Create(old, TweenInfo.new(2.2, Enum.EasingStyle.Sine), { Volume = 0 })
+		tw.Completed:Connect(function()
+			old:Destroy()
+		end)
+		tw:Play()
+	end
+	local id = z and z:GetAttribute("Ambience")
+	local rev = z and z:GetAttribute("AmbientReverb")
+	local ok, enum = pcall(function()
+		return (Enum.ReverbType :: any)[rev]
+	end)
+	SoundService.AmbientReverb = (rev and ok and enum) or baseReverb
+	if id then
+		local s = Instance.new("Sound")
+		s.Name = "ZoneAmbience"
+		s.SoundId = tostring(id)
+		s.Looped = true
+		s.Volume = 0
+		s.Parent = SoundService
+		s:Play()
+		TweenService:Create(s, TweenInfo.new(2.6, Enum.EasingStyle.Sine), { Volume = z:GetAttribute("AmbienceVolume") or 0.35 }):Play()
+		ambSound = s
+	end
+end
 task.spawn(function()
 	while true do
 		task.wait(0.3)
@@ -420,6 +453,9 @@ task.spawn(function()
 						found = z
 					end
 				end
+			end
+			if found ~= insideZone then
+				zoneAmbience(found)
 			end
 			if found and found ~= insideZone and now - (shownAt[found] or -math.huge) > 60 then
 				shownAt[found] = now

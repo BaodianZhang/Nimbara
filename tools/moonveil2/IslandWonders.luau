@@ -398,6 +398,10 @@ function W.hollow(root: Instance, opts)
 	-- the client shows the place's name when someone walks in (MoonveilWonders.client area cards)
 	zone:SetAttribute("AreaName", opts.areaName or "Moonlit Hollow")
 	zone:SetAttribute("AreaSub", opts.areaSub or "where the falls keep their secret")
+	-- licensed library loop (Pro Sound Effects "Water Cave Trickle", reverberant) + cave reverb
+	zone:SetAttribute("Ambience", opts.ambience or "rbxassetid://9120505101")
+	zone:SetAttribute("AmbienceVolume", opts.ambienceVolume or 0.32)
+	zone:SetAttribute("AmbientReverb", opts.reverb or "Cave")
 	-- slow luminous motes drifting in the still air
 	local motes = Instance.new("ParticleEmitter")
 	motes.Name = "Motes"
