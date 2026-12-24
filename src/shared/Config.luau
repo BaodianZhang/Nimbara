@@ -332,6 +332,25 @@ for id, def in extra do
 	Config.Items[id] = def
 end
 Config.Items.WardenCore.noBag = true
+-- Moonwell Sanctum rewards (server SanctumRun): earned from its chests, forged later at the Moonforge
+Config.Items.Moonsilver = { name = "Moonsilver", sell = 25, color = Color3.fromRGB(206, 220, 245), noBag = true }
+Config.Items.NocturneScale = { name = "Nocturne Scale", sell = 150, color = Color3.fromRGB(176, 150, 255), noBag = true }
+table.insert(Config.ItemOrder, "Moonsilver")
+table.insert(Config.ItemOrder, "NocturneScale")
+-- the sanctum's shadow wisps: a Mistling's moves, a little tougher; untouchable outside moonlight (SanctumRun)
+do
+	local g = table.clone(Config.Enemies.Mistling)
+	g.name = "Gloomling"
+	g.hp = 80
+	g.damage = 8
+	g.xp = 16
+	g.coins = 4
+	g.essence = { 0, 1 }
+	g.drop = { "MoonShard", 0, 1 }
+	g.aggro = 40
+	g.moves = table.clone(Config.Enemies.Mistling.moves)
+	Config.Enemies.Gloomling = g
+end
 for _, id in { "Skyglass", "Amber", "GloamPlume", "Compost", "WoolRod", "GlimmerRod" } do
 	table.insert(Config.ItemOrder, id)
 end

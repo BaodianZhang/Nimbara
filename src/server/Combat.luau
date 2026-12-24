@@ -483,6 +483,15 @@ local function damageEnemy(e, amount: number, player: Player, crit: boolean?, re
 		Remotes.Combat:FireAllClients("hit", e.root.Position + Vector3.new(rng:NextNumber(-0.6, 0.6), 1.5, rng:NextNumber(-0.6, 0.6)), amount, e.model, player, crit, nil, nil, realCrit == true)
 		return
 	end
+	-- a guarded monster turns the blow aside (the Moonwell Sanctum's Gloomlings outside the light, the Lotus
+	-- Knight behind its petal shield): e.guard(e, player) returns a short reason the clients show
+	if e.guard then
+		local why = e.guard(e, player)
+		if why then
+			Remotes.Combat:FireAllClients("guard", e.root.Position + Vector3.new(0, (e.radius or 1.5) * 1.6, 0), e.model, player, why)
+			return
+		end
+	end
 	e.hp -= amount
 	e.hitters[player] = (e.hitters[player] or 0) + amount
 	-- Field Journal: the first blow on a kind of monster records it (practice dummies returned above)
@@ -2469,6 +2478,7 @@ Combat.aliveRoot = aliveRoot
 Combat.telegraphAt = function(pos: Vector3, radius: number, duration: number)
 	return telegraphAt(pos, radius, duration)
 end
+Combat.hurtPlayer = hurtPlayer -- room hazards and boss moves outside the monster engine (Moonwell Sanctum)
 function Combat.isAlive(e): boolean
 	return e ~= nil and enemies[e.model] ~= nil
 end

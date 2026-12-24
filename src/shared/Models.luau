@@ -3104,4 +3104,39 @@ function Models.ruinArch(parent: Instance, cf: CFrame, rng: Random)
 	return m
 end
 
+-- Gloomling (Moonwell Sanctum): a Mistling steeped in the sanctum's dark. Ink-blue shadow with a cold moon core;
+-- it wears a shroud of dark smoke that the client thins away whenever moonlight touches it (attribute Lit).
+function Models.gloomling(parent: Instance, cf: CFrame, scale: number?)
+	local m = Models.mistling(parent, cf, scale)
+	m.Name = "Gloomling"
+	local ink = Color3.fromRGB(30, 32, 52)
+	for _, d in m:GetDescendants() do
+		if d:IsA("BasePart") and d.Transparency < 1 then
+			if d.Material == Enum.Material.Neon then
+				d.Color = Color3.fromRGB(176, 214, 255)
+			else
+				local h, sat, v = d.Color:ToHSV()
+				d.Color = ink:Lerp(Color3.fromHSV(0.66, math.min(sat, 0.35), v * 0.55), 0.35)
+			end
+		elseif d:IsA("ParticleEmitter") then
+			d.Color = ColorSequence.new(Color3.fromRGB(22, 22, 38))
+		end
+	end
+	local root = m.PrimaryPart
+	if root then
+		local shroud = Instance.new("ParticleEmitter")
+		shroud.Name = "Shroud"
+		shroud.Texture = "rbxasset://textures/particles/smoke_main.dds"
+		shroud.Color = ColorSequence.new(Color3.fromRGB(14, 14, 26))
+		shroud.Size = NumberSequence.new(2.2 * (scale or 1), 3.2 * (scale or 1))
+		shroud.Transparency = NumberSequence.new(0.35, 1)
+		shroud.Lifetime = NumberRange.new(0.8, 1.3)
+		shroud.Rate = 18
+		shroud.Speed = NumberRange.new(0.3, 0.8)
+		shroud.SpreadAngle = Vector2.new(180, 180)
+		shroud.Parent = root
+	end
+	return m
+end
+
 return Models

@@ -28,7 +28,7 @@ local function template(mesh: string)
 	return t
 end
 
-local function lantern(parent: Instance, cf: CFrame, t)
+local function lantern(parent: Instance, cf: CFrame, t, galleryIndex: number?)
 	local m = Instance.new("Model")
 	m.Name = "Lantern_Sanctum"
 	local d = t.data
@@ -50,20 +50,30 @@ local function lantern(parent: Instance, cf: CFrame, t)
 	light.Brightness = 1.6
 	light.Shadows = true
 	light.Parent = glow
+	if galleryIndex then
+		-- the Gloom Gallery starts dark: SanctumHud lights each lantern when the Moonlantern's holder does
+		m:SetAttribute("GalleryIndex", galleryIndex)
+		m:SetAttribute("On", false)
+		glow.Transparency = 1
+		light.Enabled = false
+	end
 	m.Parent = parent
 end
 
 local function build()
 	local folder = Instance.new("Folder")
 	folder.Name = "SanctumArt"
-	local n = 0
+	local n, gallery = 0, 0
 	for _, p in L.pieces() do
 		local t = template(p.mesh)
 		local part = t.part:Clone()
 		part.CFrame = p.cf * CFrame.new(t.offset)
 		part.Parent = folder
 		if p.mesh == "SanctumLantern" then
-			lantern(folder, p.cf, t)
+			if p.room == "Gallery" then
+				gallery += 1
+			end
+			lantern(folder, p.cf, t, if p.room == "Gallery" then gallery else nil)
 		end
 		n += 1
 		if n % 40 == 0 then

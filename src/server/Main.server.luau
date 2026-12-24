@@ -69,6 +69,7 @@ Moonveil.init(Combat, World.hosts("Moonveil"))
 -- the Moongate on the old island (Moon Shards wake its sigils) and the return gate on the new one
 require(script.Parent.Moongate).init(World.hosts("Moonveil"))
 require(script.Parent.Sanctum).init(World.hosts("Moonveil"))
+require(script.Parent.SanctumRun).init(World.hosts("Moonveil"))
 -- the rebuilt island's interactive places (koi pond, ...); the clients do the visuals
 require(script.Parent.MoonveilWonders).init(Remotes)
 if World.isRemote("Moonveil") then
@@ -132,6 +133,10 @@ end
 
 -- Where a player belongs on this server: their own island, the island they're visiting, or the plaza.
 local function spawnFor(player: Player): CFrame?
+	local hooked = World.spawnHook and World.spawnHook(player) -- the Moonwell Sanctum keeps its party below
+	if hooked then
+		return hooked
+	end
 	local island = IslandService.get(player)
 	if island then
 		return IslandService.spawnCFrame(island)
