@@ -133,7 +133,26 @@ def glass():
     for i in range(n):
         a = 2 * math.pi * (i + rr.uniform(-0.25, 0.25)) / n
         rim.append(polar(1.0 + rr.uniform(-0.035, 0.02), a))
-    ribbon(o, rim, 0.05, closed=True)
+    # rev 5: the rim is a crown of crystal points (a regular polygon outline read as "hexagon", not glass): between
+    # every two rim corners the edge kinks in, so the outline alternates sharp points and notches
+    crown = []
+    for i in range(n):
+        p, q = rim[i], rim[(i + 1) % n]
+        a_p, a_q = math.atan2(p[0], p[1]), math.atan2(q[0], q[1])
+        if a_q < a_p:
+            a_q += 2 * math.pi
+        crown.append(p)
+        # rev 12: notches of uneven depth, at uneven places, and some edges left straight: a regular zigzag read as a
+        # gear or a saw blade; broken glass is irregular
+        if rr.random() < 0.65:
+            crown.append(polar(rr.uniform(0.86, 0.96), a_p + (a_q - a_p) * rr.uniform(0.3, 0.7)))
+    ribbon(o, crown, 0.045, closed=True)
+    # rev 6: a starburst where the blow lands, the first thing to read
+    for k in range(8):
+        a = 2 * math.pi * k / 8 + 0.2
+        L = 0.16 if k % 2 == 0 else 0.09
+        ribbon(o, [(0.0, 0.0), polar(L, a)], 0.03, core=1.0, soft=0.5, taper=lambda t: 1 - t * 0.9)
+    dot(o, 0.0, 0.0, 0.035, a=1.0)
     # shards breaking off the rim, pointing out
     for i in rr.sample(range(n), 6):
         p = rim[i]
@@ -162,7 +181,8 @@ def glass():
     # fill: glass facets, every other one a shade brighter
     for i in range(n):
         p, q = rim[i], rim[(i + 1) % n]
-        a = 0.34 if i % 2 == 0 else 0.2
+        # rev 6: facets in three uneven shades (alternating two read as a pinwheel)
+        a = (0.36, 0.2, 0.28)[(i * 7) % 3] + rr.uniform(-0.03, 0.03)
         f.tri(V(0, 0, 0.1, 1.15), V(p[0], p[1], a, 1.15), V(q[0], q[1], a, 1.15))
     return o, f, {}
 
@@ -190,8 +210,9 @@ def ink():
         dot(o, c[0], c[1], 0.05, a=0.85)
         ribbon(o, [c, polar(1.1, s_ * half * 1.02)], 0.02, core=0.6, soft=0.2, taper=lambda t: 1 - t)
     # bristle streaks: many thin dry lines following the sweep
-    for k in range(14):
-        r = rr.uniform(0.74, 0.97)
+    for k in range(26):
+        # rev 7: dry-brush streaks across the whole sweep, not only near the lip (the 100% frame was a flat wedge)
+        r = rr.uniform(0.32, 0.97) if k >= 12 else rr.uniform(0.74, 0.97)
         t0 = rr.uniform(0.03, 0.4)
         t1 = t0 + rr.uniform(0.2, 0.6)
         ribbon(o, arc_pts(r, -half + 2 * half * t0, -half + 2 * half * min(t1, 0.95)), 0.012, core=0.7, soft=0.3, taper=lambda t: math.sin(math.pi * t))
@@ -220,9 +241,28 @@ def foxfire():
             lick = 0.5 + 0.035 * max(0.0, math.sin(t * math.pi * 14)) ** 2
             pts.append((s * lick, t))
         ribbon(o, pts, 0.05, taper=lambda t: min(1.0, t * 8, (1 - t) * 8))
-    for k in range(5):
-        t = 0.18 + 0.16 * k
-        ribbon(o, [(-0.3, t - 0.06), (0.0, t), (0.3, t - 0.06)], 0.05, core=0.7, soft=0.3)
+    # rev 8/13: kitsunebi flames in two staggered rows instead of arrow chevrons. Rev 13: thin teardrop outlines read
+    # as raindrops, so each flame is now filled and has a second tongue inside, a round body at the front and a tip
+    # flicking back toward the monster (fire trails behind a bolt that flies forward), with a wobble in the tip
+    for k in range(6):
+        t = 0.16 + 0.125 * k
+        x = -0.19 if k % 2 == 0 else 0.19
+        h = 0.085 + 0.008 * k
+        def flame_pts(scale, wob):
+            pts = []
+            for i in range(17):
+                u = 2 * math.pi * i / 16
+                body = (1 + math.cos(u)) / 2            # 1 at the round front, 0 at the tip
+                r = h * scale * (0.25 + 0.75 * body ** 0.6)
+                ff = t + math.cos(u) * h * scale * 0.55 - (1 - body) * h * scale * 0.9
+                xx = x + math.sin(u) * r * 0.75 + wob * (1 - body) ** 2 * h
+                pts.append((xx, ff))
+            return pts
+        outer = flame_pts(1.0, 0.35 if x > 0 else -0.35)
+        inner = flame_pts(0.5, 0.2 if x > 0 else -0.2)
+        ribbon(o, outer, 0.024, core=0.9, soft=0.35, closed=True)
+        fan(o, (x, t), outer, 0.32, 0.12)
+        fan(o, (x, t + h * 0.15), inner, 0.85, 0.45)
     # the far end: a fox-fire flame mark
     tip = [(0, 1.02), (0.16, 0.94), (0.1, 0.9), (0.2, 0.84), (0, 0.88), (-0.2, 0.84), (-0.1, 0.9), (-0.16, 0.94)]
     fan(o, (0, 0.92), tip, 0.7, 0.35)
@@ -303,10 +343,14 @@ def glaive():
     ribbon(o, pts, 0.045, taper=lambda t: min(1.0, t * 10, (1 - t) * 10))
     for s in (-1, 1):
         ribbon(o, [polar(0.12, s * half), polar(1.0, s * half)], 0.028, core=0.8, soft=0.35, taper=lambda t: 0.2 + 0.8 * t)
-    for r in (0.5, 0.76):
-        for k in range(5):
-            a0 = -half + 2 * half * (k + 0.15) / 5
-            ribbon(o, arc_pts(r, a0, a0 + 2 * half * 0.7 / 5), 0.014, core=0.4, soft=0.15, taper=lambda t: math.sin(math.pi * t))
+    # rev 10: speed lines that follow the swing (the dotted inner arcs read as decoration, not motion): long thin arcs
+    # at scattered radii, each fading at its trailing end, brighter toward the rim where the blade travels fastest
+    rs = random.Random(23)
+    for k in range(12):
+        r = rs.uniform(0.38, 0.95)
+        t0 = rs.uniform(0.0, 0.45)
+        t1 = min(0.98, t0 + rs.uniform(0.3, 0.55))
+        ribbon(o, arc_pts(r, -half + 2 * half * t0, -half + 2 * half * t1), 0.012 + 0.01 * r, core=0.3 + 0.5 * r, soft=0.15, taper=lambda t: t ** 1.5)
     rim = [polar(1.0, -half + 2 * half * i / 40) for i in range(41)]
     fan(f, (0, 0), rim, 0.05, 0.3, closed=False)
     return o, f, {}
@@ -361,6 +405,11 @@ def wing():
         ribbon(o, arc_pts(0.1, 0, 2 * math.pi, steps=20, cx=c[0], cf=c[1]), 0.03, closed=True)
         ribbon(o, arc_pts(0.06, -0.8, 0.8, steps=10, cx=c[0], cf=c[1]), 0.02, core=0.8, soft=0.3)
         dot(o, c[0], c[1], 0.035)
+        # rev 11: wing-scale dust shaken off the scalloped edge, a scatter of fine dots just past it
+        rd = random.Random(31 if sgn > 0 else 37)
+        for k in range(14):
+            t = rd.uniform(0.08, 0.95)
+            dot(o, *polar(rd.uniform(1.03, 1.14), sgn * half * t), rd.uniform(0.008, 0.02), a=0.8)
     # the body's line down the middle
     ribbon(o, [(0, 0.02), (0, 0.42)], 0.03, core=0.6, soft=0.25, taper=lambda t: 1 - t * 0.6)
     return o, f, {}
@@ -377,10 +426,99 @@ def halo():
     for k in range(24):
         a = 2 * math.pi * k / 24
         ribbon(o, [polar(r0 + 0.06, a), polar(0.94, a + 0.18)], 0.016, core=0.4, soft=0.15, taper=lambda t: math.sin(math.pi * t))
+    # rev 9: eight rune marks around the band (a plain ring read as a UI circle) and sun-ray ticks outside the rim
+    for k in range(8):
+        a = 2 * math.pi * k / 8 + math.pi / 8
+        c = polar(0.73, a)
+        tang = (math.cos(a), -math.sin(a))
+        rad = (math.sin(a), math.cos(a))
+        g = 0.055
+        # rev 14: moon glyphs alternate with the rune (the crossed strokes read as asterisks): a crescent and a dot
+        crescent = [(math.cos(w) * 0.9, math.sin(w) * 0.9) for w in [math.pi * (0.25 + 1.5 * i / 8) for i in range(9)]]
+        strokes = ([(-1, -1), (1, -1)], [(0, -1), (0, 1)], [(-1, 1), (0, 0.4), (1, 1)]) if k % 2 == 0 else (crescent,)
+        if k % 2 == 1:
+            dot(o, c[0] + tang[0] * g * 0.3, c[1] + tang[1] * g * 0.3, 0.012, a=0.9)
+        for st in strokes:
+            pts = [(c[0] + (tang[0] * u + rad[0] * v) * g, c[1] + (tang[1] * u + rad[1] * v) * g) for (u, v) in st]
+            ribbon(o, pts, 0.014, core=0.85, soft=0.3)
+    for k in range(32):
+        a = 2 * math.pi * k / 32
+        L = 0.07 if k % 4 == 0 else 0.035
+        ribbon(o, [polar(1.04, a), polar(1.04 + L, a)], 0.014, core=0.7, soft=0.25, taper=lambda t: 1 - t * 0.7)
     inner = [polar(r0, 2 * math.pi * i / 48) for i in range(49)]
     outer = [polar(1.0, 2 * math.pi * i / 48) for i in range(49)]
     band(f, inner, outer, 0.26, 0.18)
     return o, f, {"donut": r0}
+
+
+@design("Lance", "line", (206, 176, 255), "Shardveil crystal lance (long range): a long narrow lane, faceted double edges, shard marks running toward a spearhead")
+def lance():
+    """Rev 15 (user: 'some areas bigger, longer range, unique'). A long-range shot: the lane is drawn for a length
+    about ten times its width, so marks along it are pre-squashed (AR) to come out the right shape once stretched."""
+    o, f = Mesh(), Mesh()
+    AR = 10.0
+    # a faceted double edge: an outer line and a thinner inner one, kinking slightly like cut crystal
+    for s_ in (-1, 1):
+        outer = [(s_ * (0.5 - 0.02 * (i % 2)), i / 24) for i in range(25)]
+        ribbon(o, outer, 0.05, taper=lambda t: min(1.0, t * 12, (1 - t) * 6 + 0.3))
+        ribbon(o, [(s_ * 0.36, 0.04), (s_ * 0.36, 0.9)], 0.02, core=0.5, soft=0.2, taper=lambda t: math.sin(math.pi * t))
+    # shard marks: crystal diamonds pointing down the lane, brighter and closer together toward the tip (speed)
+    t = 0.1
+    k = 0
+    while t < 0.84:
+        L = 0.045 - 0.015 * t
+        w = 0.22 - 0.06 * t
+        dia = [(0, t + L), (w, t), (0, t - L * 0.6), (-w, t)]
+        ribbon(o, dia, 0.022, core=0.6 + 0.4 * t, soft=0.3, closed=True)
+        fan(o, (0, t), dia, 0.5 * t, 0.15)
+        t += 0.11 - 0.05 * t
+        k += 1
+    # the spearhead at the far end, with two barbs
+    head = [(0, 1.0), (0.42, 0.93), (0.16, 0.935), (0.3, 0.875), (0, 0.9), (-0.3, 0.875), (-0.16, 0.935), (-0.42, 0.93)]
+    ribbon(o, head, 0.03, core=1.0, soft=0.45, closed=True)
+    fan(o, (0, 0.93), head, 0.75, 0.3)
+    # the launch burst at the monster's end
+    for k in range(5):
+        a = -0.9 + 0.45 * k
+        ribbon(o, [(0, 0.0), (math.sin(a) * 0.45, 0.03 * math.cos(a))], 0.02, core=0.8, soft=0.3, taper=lambda t: 1 - t)
+    f.quad(V(-0.5, 0, 0.12), V(0.5, 0, 0.12), V(0.5, 1, 0.3), V(-0.5, 1, 0.3))
+    return o, f, {"lane": True, "pw": 3.5, "pl": 34.0}
+
+
+@design("Snare", "donut", (140, 220, 255), "Hollowmask foxfire snare (surrounds you): a ring of kitsunebi closing in, the centre safe")
+def snare():
+    """Rev 16 (user: 'things that surround you'). Drawn round the target, not the monster: twelve foxfire flames
+    pointing inward round a burning band, a dashed safe circle at the centre. Step into the middle or out."""
+    o, f = Mesh(), Mesh()
+    r0 = 0.34
+    ribbon(o, arc_pts(1.0, 0, 2 * math.pi, steps=72), 0.045, closed=True)
+    # rev 18: hitodama (spirit fire): a bright round head with a tail curling behind it, twelve chasing each other
+    # round the ring and spiralling a little inward, so the ring reads as circling and closing (filled teardrops read
+    # as arrowheads or paper planes)
+    for k in range(12):
+        a = 2 * math.pi * k / 12
+        head_r = 0.78
+        c = polar(head_r, a)
+        dot(o, c[0], c[1], 0.055, a=1.0)
+        ribbon(o, arc_pts(0.07, 0, 2 * math.pi, steps=14, cx=c[0], cf=c[1]), 0.02, core=0.8, soft=0.35, closed=True)
+        tail = []
+        for i in range(13):
+            t = i / 12
+            ang = a - t * 0.55                      # trails behind (they circle clockwise)
+            r = head_r + 0.1 * t + 0.03 * math.sin(t * math.pi * 2)
+            tail.append(polar(r, ang))
+        ribbon(o, tail, 0.06, core=0.85, soft=0.4, taper=lambda t: (1 - t) ** 1.3)
+    # the safe circle: dashed, with four small ticks pointing in (the way out)
+    for k in range(20):
+        a0 = 2 * math.pi * k / 20
+        ribbon(o, arc_pts(r0, a0 + 0.05, a0 + 2 * math.pi / 20 - 0.08), 0.025, core=0.8, soft=0.3)
+    for k in range(4):
+        a = 2 * math.pi * k / 4 + math.pi / 4
+        ribbon(o, [polar(r0 + 0.12, a), polar(r0 + 0.03, a)], 0.02, core=0.7, soft=0.25, taper=lambda t: 1 - t * 0.6)
+    inner = [polar(r0, 2 * math.pi * i / 48) for i in range(49)]
+    outer = [polar(1.0, 2 * math.pi * i / 48) for i in range(49)]
+    band(f, inner, outer, 0.3, 0.2)
+    return o, f, {"donut": r0, "spin": -0.9}
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -467,7 +605,7 @@ def render_design(name, scale, t_fill, out_path, extra_label="", hit=False, cam=
         for tri in m.tris:
             for (x, fw, a, t) in tri:
                 if lane:
-                    wx, wz = x * 4.0 * scale, -fw * 14.0 * scale * s_fill
+                    wx, wz = x * info.get("pw", 4.0) * scale, -fw * info.get("pl", 14.0) * scale * s_fill
                 else:
                     wx, wz = x * scale * s_fill, -fw * scale * s_fill
                 pts.append((wx, 0.05, wz + z0))

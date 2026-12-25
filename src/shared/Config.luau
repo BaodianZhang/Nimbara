@@ -353,6 +353,10 @@ do
 	g.hover = 3.0
 	g.sizes = { 0.95, 1.1 }
 	g.moves = table.clone(Config.Enemies.Mistling.moves)
+	-- its fox-fire bolt marks a long lane first and flies down it; and a snare of fox-fire that closes round its
+	-- prey from mid range (step into the middle or out of the ring)
+	g.moves.bolt = { min = 7, max = 26, windup = 0.85, speed = 46, dist = 32, damage = 0.9, weight = 1.6, lane = "Foxfire", laneWidth = 3.2 }
+	g.moves.snare = { min = 5, max = 18, windup = 1.2, radius = 9, inner = 0.34, damage = 1.25, weight = 1.3, snare = "Snare" }
 	Config.Enemies.Hollowmask = g
 end
 -- the Tidewheel Cistern's spirit koi (Models.koiwraith): it lives under the water, where no blade reaches it, and

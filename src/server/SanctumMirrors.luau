@@ -182,6 +182,10 @@ end
 
 local DRIFT_H = 2.8
 local CAST_WIND = 1.3
+-- the long-range lance: a narrow lane from the veil past its target (read it and step sideways)
+local LANCE_WIND, LANCE_LEN, LANCE_W = 1.15, 38, 3.4
+-- the starfall: small moon circles round the target, landing one after another
+local STAR_N, STAR_R, STAR_WIND, STAR_GAP = 5, 3.2, 1.0, 0.28
 local function nearestPlayer(p: Vector3): (Player?, BasePart?, number)
 	local best, br, bd = nil, nil, math.huge
 	for _, pl in s.party do
@@ -316,20 +320,69 @@ local function veilBrain(e, dt: number, _now: number)
 			if target then
 				v.state, v.t0, v.statue = "seek", now, target
 				e.model:SetAttribute("Veil", "seek")
-			elseif d < 26 then
+			elseif d < 42 then
+				-- three spells, so each fight has a different shape to read: a shard circle where you stand (close),
+				-- a crystal lance down a long lane (from range: step sideways), or a starfall of small moon circles
+				-- scattered round you that land one after another (keep moving)
 				v.state, v.t0 = "cast", now
 				v.at = r.Position - Vector3.new(0, 2.5, 0)
-				Combat.telegraphShape("Glass", v.at, nil, 5, CAST_WIND)
+				local roll = math.random()
+				-- (the veils circle at ~11 studs, so the lance opens at 9; the three come up about equally)
+				if d > 9 and roll < 0.38 then
+					v.spell = "lance"
+					local dir = (v.at - pos) * Vector3.new(1, 0, 1)
+					v.dir = if dir.Magnitude > 0.1 then dir.Unit else v.look
+					v.from = Vector3.new(pos.X, v.at.Y, pos.Z)
+					v.wind = LANCE_WIND
+					Combat.telegraphShape("Lance", v.from, v.dir, LANCE_LEN, LANCE_WIND, { width = LANCE_W })
+				elseif d > 6 and roll < 0.7 then
+					v.spell = "starfall"
+					v.spots = {}
+					for i = 1, STAR_N do
+						local off = if i == 1 then Vector3.zero else Vector3.new(math.random() * 2 - 1, 0, math.random() * 2 - 1).Unit * (3 + math.random() * 5)
+						local land = STAR_WIND + (i - 1) * STAR_GAP
+						table.insert(v.spots, { at = v.at + off, t = land, done = false })
+						Combat.telegraphShape("Moonfall", v.at + off, nil, STAR_R, land)
+					end
+					v.wind = STAR_WIND + (STAR_N - 1) * STAR_GAP
+				else
+					v.spell = "glass"
+					v.wind = CAST_WIND
+					Combat.telegraphShape("Glass", v.at, nil, 5, CAST_WIND)
+				end
 				e.model:SetAttribute("Veil", "cast")
+				e.model:SetAttribute("Spell", v.spell)
 			end
 			v.nextAct = now + 2.5 + math.random() * 2
 		end
 	elseif st == "cast" then
 		look = (v.at - pos) * Vector3.new(1, 0, 1)
-		if now - v.t0 >= CAST_WIND then
+		local el = now - v.t0
+		if v.spell == "starfall" then
+			for _, sp in v.spots do
+				if not sp.done and el >= sp.t then
+					sp.done = true
+					for _, pl in s.party do
+						local r = pl.Character and pl.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+						if r and ((r.Position - sp.at) * Vector3.new(1, 0, 1)).Magnitude <= STAR_R + 0.4 then
+							Combat.hurtPlayer(pl, math.floor(e.damage * 0.7 + 0.5), sp.at)
+						end
+					end
+				end
+			end
+		end
+		if el >= (v.wind or CAST_WIND) then
 			for _, pl in s.party do
 				local r = pl.Character and pl.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
-				if r and ((r.Position - v.at) * Vector3.new(1, 0, 1)).Magnitude <= 5.2 then
+				if r and v.spell == "lance" then
+					-- inside the lane: along it within its length, across it within half its width
+					local rel = (r.Position - v.from) * Vector3.new(1, 0, 1)
+					local along = rel:Dot(v.dir)
+					local across = (rel - v.dir * along).Magnitude
+					if along > -1 and along < LANCE_LEN + 1 and across <= LANCE_W / 2 + 0.6 then
+						Combat.hurtPlayer(pl, math.floor(e.damage * 1.2 + 0.5), r.Position)
+					end
+				elseif r and v.spell ~= "starfall" and ((r.Position - v.at) * Vector3.new(1, 0, 1)).Magnitude <= 5.2 then
 					Combat.hurtPlayer(pl, e.damage, v.at)
 				end
 			end

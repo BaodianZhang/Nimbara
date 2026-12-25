@@ -9,4 +9,6 @@ return {
 	Moonfall = { kind = "circle", colour = Color3.fromRGB(206, 222, 255), spin = 0.25 },
 	Wing = { kind = "cone", colour = Color3.fromRGB(232, 204, 255) },
 	Halo = { kind = "donut", colour = Color3.fromRGB(255, 214, 160), donut = 0.45 },
+	Lance = { kind = "line", colour = Color3.fromRGB(206, 176, 255), lane = true, pw = 3.5, pl = 34.0 },
+	Snare = { kind = "donut", colour = Color3.fromRGB(140, 220, 255), donut = 0.34, spin = -0.9 },
 }

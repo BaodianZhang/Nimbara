@@ -993,6 +993,11 @@ local function startMove(e, id: string, targetRoot: BasePart, now: number, windu
 	Remotes.Combat:FireAllClients("windup", e.model, dur)
 	if m.angle then
 		Remotes.Combat:FireAllClients("mobTell", e.model, "fan", dur, ground(e.pos), dir, moveRadius(e, m), m.angle)
+	elseif m.snare then
+		-- a ring closing round its prey, drawn where they stand now: only the middle (and outside) is safe
+		e.snareAt = ground(targetRoot.Position)
+		Combat.telegraphShape(m.snare, e.snareAt, nil, m.radius, dur)
+		Remotes.Combat:FireAllClients("mobTell", e.model, id, dur)
 	elseif id == "blink" then
 		-- it will come out of the mist beside or behind its prey
 		local back = -dir
@@ -1010,6 +1015,10 @@ local function startMove(e, id: string, targetRoot: BasePart, now: number, windu
 		e.blinkTo = dest
 		Remotes.Combat:FireAllClients("mobTell", e.model, "blink", dur, ground(dest))
 	else
+		if id == "bolt" and m.lane then
+			-- a marked shot: the lane shows where it will fly, and it flies exactly there (step out of it)
+			Combat.telegraphShape(m.lane, ground(e.pos), dir, m.dist, dur, { width = m.laneWidth or 3.2 })
+		end
 		Remotes.Combat:FireAllClients("mobTell", e.model, id, dur)
 	end
 end
@@ -1054,6 +1063,9 @@ local function releaseMove(e, targetRoot: BasePart?, now: number)
 		local from = e.pos + Vector3.new(0, 0.4 * e.scale, 0) + e.moveDir * 1.2 * e.scale
 		local dir = targetRoot.Position - from
 		dir = if dir.Magnitude > 0.1 then dir.Unit else e.moveDir
+		if m.lane then
+			dir = e.moveDir -- it keeps to the lane it marked
+		end
 		shotId += 1
 		local sid = shotId
 		Remotes.Combat:FireAllClients("strike", e.model, targetRoot.Position, "bolt")
@@ -1092,6 +1104,19 @@ local function releaseMove(e, targetRoot: BasePart?, now: number)
 				prev = pos
 			end
 		end)
+	elseif m.snare and e.snareAt then
+		local at, radius = e.snareAt, m.radius
+		e.snareAt = nil
+		Remotes.Combat:FireAllClients("strike", e.model, at, id)
+		for _, pl in Players:GetPlayers() do
+			local r = aliveRoot(pl)
+			if r and math.abs(r.Position.Y - at.Y) < 9 then
+				local d = flat(r.Position - at).Magnitude
+				if d >= radius * (m.inner or 0.34) - 0.3 and d <= radius + 0.6 then
+					hurtPlayer(pl, dmg, at)
+				end
+			end
+		end
 	elseif id == "blink" and e.blinkTo then
 		-- out of the mist beside its prey, and straight into a quick rake
 		local to = e.blinkTo
