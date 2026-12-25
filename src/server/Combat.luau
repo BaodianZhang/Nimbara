@@ -223,6 +223,7 @@ end
 
 -- In a combat zone the equipped blade is worn: drawn in the right hand, or sheathed across the back
 -- with the hilt over the right shoulder (player attribute "Drawn").
+local BLADE_SCALE = 1.3
 local function updateHeldWeapon(player: Player)
 	local char = player.Character
 	local hand = char and char:FindFirstChild("RightHand")
@@ -243,9 +244,9 @@ local function updateHeldWeapon(player: Player)
 	if want then
 		local w = Models.weapon(want)
 		local sc = char:GetScale() -- the blade matches the (smaller) body
-		if math.abs(sc - 1) > 0.001 then
-			w:ScaleTo(sc)
-		end
+		-- (2026-12-25, the user: "make the swords bigger") blades are worn and swung 1.3x their old size;
+		-- the grip offsets below still use the body's scale, so the hilt stays in the hand
+		w:ScaleTo(sc * BLADE_SCALE)
 		w:SetAttribute("Id", want)
 		w:SetAttribute("Drawn", drawn)
 		local data = DataService.get(player)
@@ -276,7 +277,7 @@ local function updateHeldWeapon(player: Player)
 			grip.Parent = hand
 		else
 			grip.Part0 = torso
-			grip.C0 = CFrame.new(Vector3.new(0.75, 0.85, 0.62) * sc) * CFrame.Angles(0, 0, math.rad(145))
+			grip.C0 = CFrame.new(Vector3.new(0.75, 1.1, 0.64) * sc) * CFrame.Angles(0, 0, math.rad(145))
 			grip.Parent = torso
 		end
 		w:PivotTo(grip.Part0.CFrame * grip.C0)
@@ -311,7 +312,13 @@ function Combat.draw(player: Player, on)
 		return false, "The Sky Plaza is a peaceful place - draw your blade on your island or out in the wilds"
 	end
 	player:SetAttribute("Drawn", on)
-	updateHeldWeapon(player)
+	-- the blade leaves the back (or goes home) when the hand reaches the shoulder in the draw move
+	-- (BladeDraw on the clients); an attack that draws it (autoDraw) moves it at once
+	task.delay(if on then 0.15 else 0.24, function()
+		if player.Parent and (player:GetAttribute("Drawn") == true) == on then
+			updateHeldWeapon(player)
+		end
+	end)
 	return true, on
 end
 
