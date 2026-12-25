@@ -67,7 +67,7 @@ local GLOW_LINE = 0.72 -- decor lines' brightness
 local GLOW_LINE_T = 0.32 -- and their transparency (Neon shines less through it)
 local GLOW_SOFT_T = 0.9 -- big sheets: a faint veil
 -- rooms with the most line glow (LightMeter 2026-12-24: median glare 110-140 against a budget of 110)
-local GLOW_SET_T = { SetRotunda = 0.56, SetBridge = 0.54, SetCistern = 0.58 }
+local GLOW_SET_T = { SetRotunda = 0.56, SetBridge = 0.54, SetCistern = 0.58, SetHeart = 0.6 }
 
 local GLOW = {
 	Cyan = Color3.fromRGB(120, 226, 255),

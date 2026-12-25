@@ -154,7 +154,211 @@ end
 
 ---------------------------------------------------------------------------------------------------
 
+---------------------------------------------------------------------------------------------------
 local eclipseK = 0
+-- the moth's moves, dressed: each Moth state the server sets gets its own effect, started on the change
+--   dive      two wingtip ribbons of moonlight (Trails) that stream behind it
+--   gust      wind slashes fanning out of its wings along the gust, curling as they fade
+--   nova      a white flash swelling from the well as the ring leaves it
+--   dazzled   starbursts round its head (the brazier's light in its eyes)
+--   eclipse   the moon above the oculus is swallowed: a dark disc slides over it and leaves a burning corona
+--   defeat    a burst of glowing scales and a last flare of light
+
+local fxFolder: Folder? = nil
+local function fx(): Folder
+	if not fxFolder or not fxFolder.Parent then
+		local ff = Instance.new("Folder")
+		ff.Name = "NocturneFx"
+		ff.Parent = workspace
+		fxFolder = ff
+	end
+	return fxFolder :: Folder
+end
+
+local boss: Model? = nil
+local lastState: string? = nil
+local trailBits: { Instance } = {}
+local live: { { part: BasePart, t0: number, life: number, step: (BasePart, number) -> () } } = {}
+
+local function findBoss(): Model?
+	if boss and boss.Parent then
+		return boss
+	end
+	local raid = workspace:FindFirstChild("Raid")
+	local en = raid and raid:FindFirstChild("Enemies")
+	boss = en and en:FindFirstChild("Nocturne") :: Model?
+	return boss
+end
+
+local function spawnLive(p: BasePart, life: number, step: (BasePart, number) -> ())
+	table.insert(live, { part = p, t0 = os.clock(), life = life, step = step })
+end
+
+local function setTrails(root: BasePart, on: boolean)
+	if on and #trailBits == 0 then
+		for _, sx in { -1, 1 } do
+			local a0 = Instance.new("Attachment")
+			a0.Position = Vector3.new(sx * 10.5, 0.4, -1.5)
+			a0.Parent = root
+			local a1 = Instance.new("Attachment")
+			a1.Position = Vector3.new(sx * 8.5, -0.4, 1.5)
+			a1.Parent = root
+			local tr = Instance.new("Trail")
+			tr.Attachment0, tr.Attachment1 = a0, a1
+			tr.Lifetime = 0.45
+			tr.LightEmission = 1
+			tr.Color = ColorSequence.new(Color3.fromRGB(240, 236, 255), BEAM)
+			tr.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.25), NumberSequenceKeypoint.new(1, 1) })
+			tr.WidthScale = NumberSequence.new(1, 0.2)
+			tr.FaceCamera = true
+			tr.Parent = root
+			table.insert(trailBits, a0)
+			table.insert(trailBits, a1)
+			table.insert(trailBits, tr)
+		end
+	elseif not on and #trailBits > 0 then
+		for _, b in trailBits do
+			if b:IsA("Trail") then
+				(b :: Trail).Enabled = false
+			end
+			task.delay(0.6, function()
+				b:Destroy()
+			end)
+		end
+		trailBits = {}
+	end
+end
+
+local function gustBurst(root: BasePart)
+	local cf = root.CFrame
+	local fwd = Vector3.new(cf.LookVector.X, 0, cf.LookVector.Z)
+	fwd = if fwd.Magnitude > 0.01 then fwd.Unit else Vector3.zAxis
+	local origin = Vector3.new(root.Position.X, L.centre("Heart").Y + 1.5, root.Position.Z)
+	for i = 1, 11 do
+		local a = math.rad(-38 + 76 * (i - 1) / 10) + (math.random() - 0.5) * 0.08
+		local dir = CFrame.fromAxisAngle(Vector3.yAxis, a):VectorToWorldSpace(fwd)
+		local len = 3 + math.random() * 2.5
+		local p = part(fx(), { Name = "GustSlash", Size = Vector3.new(0.18, 0.18, len), Color = Color3.fromRGB(226, 240, 255), Material = Enum.Material.Neon, Transparency = 0.2 })
+		local h = 0.6 + math.random() * 2.2
+		local curl = (math.random() - 0.5) * 1.4
+		spawnLive(p, 0.55 + math.random() * 0.2, function(bp, u)
+			local d = 4 + 20 * (1 - (1 - u) ^ 2)
+			local bend = CFrame.fromAxisAngle(Vector3.yAxis, curl * u):VectorToWorldSpace(dir)
+			local at = origin + dir * d + Vector3.new(0, h, 0)
+			bp.CFrame = CFrame.lookAt(at, at + bend)
+			bp.Size = Vector3.new(0.18 * (1 - u) + 0.04, 0.18 * (1 - u) + 0.04, len * (1 - 0.5 * u))
+			bp.Transparency = 0.2 + 0.8 * u
+		end)
+	end
+end
+
+local function novaFlash()
+	local c = L.centre("Heart") + Vector3.new(0, 4, 0)
+	local p = part(fx(), { Name = "NovaFlash", Shape = Enum.PartType.Ball, Size = Vector3.one * 4, Color = Color3.fromRGB(236, 232, 255), Material = Enum.Material.Neon, Transparency = 0.1, CFrame = CFrame.new(c) })
+	local l = Instance.new("PointLight")
+	l.Color, l.Range, l.Brightness = Color3.fromRGB(210, 200, 255), 40, 4
+	l.Parent = p
+	spawnLive(p, 0.6, function(bp, u)
+		bp.Size = Vector3.one * (4 + 16 * u)
+		bp.Transparency = 0.1 + 0.9 * u
+		l.Brightness = 4 * (1 - u)
+	end)
+end
+
+local function dazzleBurst(root: BasePart)
+	local head = root.CFrame * Vector3.new(0, 1.2, -4.5)
+	for i = 1, 6 do
+		local a = i * math.pi / 3
+		local p = part(fx(), { Name = "DazzleStar", Size = Vector3.new(0.2, 0.2, 2.2), Color = Color3.fromRGB(255, 236, 190), Material = Enum.Material.Neon, Transparency = 0 })
+		local dir = (root.CFrame:VectorToWorldSpace(Vector3.new(math.cos(a), math.sin(a), 0))).Unit
+		spawnLive(p, 0.5, function(bp, u)
+			local at = head + dir * (1 + 3.5 * u)
+			bp.CFrame = CFrame.lookAt(at, at + dir)
+			bp.Size = Vector3.new(0.2, 0.2, 2.2 * (1 - u) + 0.2)
+			bp.Transparency = u
+		end)
+	end
+end
+
+local function scaleBurst(at: Vector3)
+	local p = part(fx(), { Name = "ScaleBurst", Size = Vector3.one * 0.5, Transparency = 1, CFrame = CFrame.new(at) })
+	local e = emitter(p, {
+		Texture = "rbxasset://textures/particles/sparkles_main.dds", Color = ColorSequence.new(Color3.fromRGB(246, 240, 255), Color3.fromRGB(190, 170, 255)),
+		Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.8), NumberSequenceKeypoint.new(1, 0) }), Lifetime = NumberRange.new(1.5, 3),
+		Speed = NumberRange.new(8, 22), SpreadAngle = Vector2.new(180, 180), Acceleration = Vector3.new(0, -4, 0), Drag = 1.5, Rate = 0,
+	})
+	e:Emit(160)
+	local l = Instance.new("PointLight")
+	l.Color, l.Range, l.Brightness = Color3.fromRGB(220, 210, 255), 50, 6
+	l.Parent = p
+	spawnLive(p, 3.2, function(_, u)
+		l.Brightness = 6 * (1 - u) ^ 2
+	end)
+end
+
+-- the moon over the oculus and the disc that swallows it
+local moon: { disc: BasePart, shadow: BasePart, corona: BasePart }? = nil
+local function buildMoon()
+	local c = L.centre("Heart") + Vector3.new(0, 72, 0)
+	local down = CFrame.new(c) * CFrame.Angles(0, 0, math.pi / 2)
+	local disc = part(fx(), { Name = "HeartMoon", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.4, 26, 26), Color = Color3.fromRGB(232, 236, 255), Material = Enum.Material.Neon, CFrame = down })
+	local corona = part(fx(), { Name = "HeartCorona", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.3, 31, 31), Color = Color3.fromRGB(210, 190, 255), Material = Enum.Material.Neon, Transparency = 1, CFrame = down * CFrame.new(0.3, 0, 0) })
+	local shadow = part(fx(), { Name = "HeartEclipse", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.4, 26.6, 26.6), Color = Color3.fromRGB(8, 6, 20), Material = Enum.Material.SmoothPlastic, CFrame = down * CFrame.new(-0.4, 40, 0) })
+	moon = { disc = disc, shadow = shadow, corona = corona }
+end
+
+local function mothFx(dt: number, now: number, f: Folder)
+	if not moon or not moon.disc.Parent then
+		buildMoon()
+	end
+	local m = moon :: any
+	local c = L.centre("Heart") + Vector3.new(0, 72, 0)
+	local down = CFrame.new(c) * CFrame.Angles(0, 0, math.pi / 2)
+	-- the eclipse slides the dark disc over the moon (eclipseK), the corona flares as it covers
+	local k = eclipseK
+	m.shadow.CFrame = down * CFrame.new(-0.4, 30 * (1 - k), 4 * (1 - k))
+	m.corona.Transparency = 1 - 0.75 * math.clamp((k - 0.6) / 0.4, 0, 1) * (0.85 + 0.15 * math.sin(now * 3))
+	m.disc.Transparency = if f:GetAttribute("Defeated") then 0 else 0.05
+	local b = findBoss()
+	local root = b and b:FindFirstChild("Root") :: BasePart?
+	local st = b and b:GetAttribute("Moth") :: string?
+	if root and st ~= lastState then
+		if st == "gust" then
+			gustBurst(root)
+		elseif st == "nova" then
+			novaFlash()
+		elseif st == "dazzled" then
+			dazzleBurst(root)
+		end
+		setTrails(root, st == "dive")
+		lastState = st
+	end
+	if root and st == "dazzled" and math.random() < dt * 2.5 then
+		dazzleBurst(root)
+	end
+	if lastState and not root then
+		-- it fell: the burst where it last was
+		if boss == nil or not (boss :: Model).Parent then
+			local at = L.centre("Heart") + Vector3.new(0, 6, 0)
+			if f:GetAttribute("Defeated") then
+				scaleBurst(at)
+			end
+			lastState = nil
+			trailBits = {}
+		end
+	end
+	for i = #live, 1, -1 do
+		local it = live[i]
+		local u = (now - it.t0) / it.life
+		if u >= 1 or not it.part.Parent then
+			it.part:Destroy()
+			table.remove(live, i)
+		else
+			it.step(it.part, u)
+		end
+	end
+end
+
 RunService.RenderStepped:Connect(function(dt)
 	dt = math.min(dt, 0.1)
 	local f = folderNow()
@@ -225,4 +429,5 @@ RunService.RenderStepped:Connect(function(dt)
 	local want = if f:GetAttribute("Eclipse") then 1 else 0
 	eclipseK += (want - eclipseK) * (1 - math.exp(-dt * 1.5))
 	player:SetAttribute("EclipseK", eclipseK)
+	mothFx(dt, now, f)
 end)

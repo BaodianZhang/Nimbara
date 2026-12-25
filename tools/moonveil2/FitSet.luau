@@ -30,6 +30,10 @@ FS.WHERE = {
 		local onWater = p.Y > -7.5 and p.Y < -6.9 and math.abs(p.X) < 22.9 and p.Z > 16.1 and p.Z < 59.9
 		return math.abs(p.X) < 39.3 and p.Z > 0.1 and p.Z < 79.9 and not onWater
 	end,
+	-- inside the walls (the Moonwell Heart); grass, lilies and ivy leaves are meant to be walked through
+	SetHeart = function(p: Vector3): boolean
+		return math.abs(p.X) < 55.3 and p.Z > 0.1 and p.Z < 111.4
+	end,
 	-- inside the octagon (the alcove behind the south-east wall included)
 	SetMirrors = function(p: Vector3): boolean
 		local x, a = math.abs(p.X), math.abs(p.Z - 40)

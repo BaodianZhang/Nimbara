@@ -91,3 +91,19 @@ Mothra-style kaiju moths; Genshin and Ghibli moonlit spirit designs.
 6. Facets didn't show (the 14x5 eye lathe couldn't carry vertex colour) -> a 36x17 eye.
 7. Facets are invisible at in-game size anyway and the body reached 5980 triangles -> a 22x11 eye (4556); the
    glossy garnet orb keeps a faint facet shimmer.
+
+## Moonwell Heart set (room_heart.py), 2026-12-24
+References: Genshin's Enkanomiya (Greek-style white stone, columns, dark sky), Elden Ring's Moonlight Altar and
+Cathedral of Manus Celes (a ruined moon cathedral, an astrolabe sighted on the moon), Egyptian star-painted temple
+ceilings, the Pantheon's oculus, the luna moth for the floor mosaic.
+1. Concentric moonstone paving, gold rings, 12 moon phases, a gold luna-moth mosaic, brazier sigils; a two-tier
+   moonwell dais with glowing water and a crescent cradle; 20 Ionic columns (5 broken, drums fallen) with silk
+   swags; lancet windows with moth tracery; the Hollow Moon relief and altar; a star-painted vault, ribs, an
+   oculus ring with runes, cocoon lanterns; stone wings, rubble, ivy, silver grass. Found: the windows blew out
+   white, the silk hems' glow read as lightning, the new-moon disc read as a hole, the statue wing as a surfboard.
+2. Leaded, deeper-violet glass; dew beads on the hems; lighter phase discs; lilac wing fields inside the gold moth
+   (so it reads from above); gold bands, moon finials and star charms on the cradle; stars in the Hollow Moon's
+   bite; a scalloped wing outline. The wing still read as a band (its outline ran diagonally).
+3. The wing redrawn as a moth forewing (a triangle: root, hooked apex, tornus) with gold veins and an eyespot;
+   lighter wing fields. FitSet: phantom floor 0.4%, walk-through art 1.2%. LightMeter: light 0.44, glare 73,
+   bloom 27% (in the moonlit budget).
