@@ -471,7 +471,20 @@ local function killEnemy(e)
 		e.lane = nil
 	end
 	Remotes.Combat:FireAllClients("poof", e.root.Position, if e.kind == "Boss" then 3 elseif e.kind == "Stormhorn" then 2.4 elseif e.kind == "Bramblehog" then 1.4 * e.scale else e.scale, e.kind)
-	e.model:Destroy()
+	-- the body leaves the fight at once (counts and searches no longer see it) but stays in the world
+	-- for a moment, so every client can copy it for the killing-blow effect (KillFx) before it goes
+	local dying = workspace:FindFirstChild("DyingMobs")
+	if not dying then
+		dying = Instance.new("Folder")
+		dying.Name = "DyingMobs"
+		dying.Parent = workspace
+	end
+	e.model:SetAttribute("HP", 0)
+	e.model.Parent = dying
+	local model = e.model
+	task.delay(0.4, function()
+		model:Destroy()
+	end)
 end
 
 local finishBoss -- forward

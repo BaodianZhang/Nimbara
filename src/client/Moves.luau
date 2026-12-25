@@ -42,6 +42,11 @@ function Moves.breakRun()
 	moveTime = 0
 end
 -- widen the view for a moment (a perfect dodge, a big hit)
+-- a short punch-in (negative degrees narrow the view; the killing blow uses it)
+function Moves.zoom(degrees: number)
+	kick = math.min(kick, degrees)
+end
+
 function Moves.kick(degrees: number)
 	kick = math.max(kick, degrees)
 end

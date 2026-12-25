@@ -2180,6 +2180,22 @@ MobFxRef = MobFx
 -- anime-style cut crescents, impact lines, rings, flashes and the ability set pieces
 require(script.Parent.CombatFx).init({ Remotes = Remotes, Poses = Poses, MobFx = MobFx, addShake = addShake, burstAt = burstAt, sparksAt = sparksAt, fxFolder = fxFolder, Moves = Moves, Sfx = Sfx, sideButton = sideButton })
 MobFx.init({ fxFolder = fxFolder, burstAt = burstAt, sparksAt = sparksAt, streak = streak })
+do
+	local CombatFxK = require(script.Parent.CombatFx)
+	require(script.Parent.KillFx).init({
+		fxFolder = fxFolder,
+		ring = CombatFxK.ring,
+		dustRing = CombatFxK.dustRing,
+		groundBelow = MobFx.groundBelow,
+		addShake = addShake,
+		extendHitStop = function(t: number)
+			hitStopUntil = math.max(hitStopUntil, os.clock() + t)
+		end,
+		zoomPunch = function(deg: number)
+			Moves.zoom(deg)
+		end,
+	})
+end
 local SwordArts = require(script.Parent.SwordArts)
 SwordArts.init({
 	fxFolder = fxFolder,
@@ -2284,6 +2300,10 @@ Remotes.Combat.OnClientEvent:Connect(function(kind, a, b, c, d, e, f, g, h)
 		if d == player then
 			hitStopUntil = math.max(hitStopUntil, os.clock() + require(script.Parent.CombatFx).hitStop(e))
 			addShake(if e then 0.35 else 0.12)
+		end
+		-- the killing blow: the body splits, shatters and its wisps fly to whoever cut it (KillFx)
+		if f == 0 and g then
+			require(script.Parent.KillFx).play(c, a, d, e)
 		end
 	elseif kind == "dmgPlayer" then
 		require(script.Parent.DamageNumbers).show(a, b, "hurt", "p" .. math.floor(a.X / 4) .. "," .. math.floor(a.Z / 4))
