@@ -34,8 +34,8 @@ PALETTES = {
 }
 LIFE = {"ThornCleaver": 1.25, "StormBlade": 0.76}
 BANDS = [
-    dict(lo=0.13, hi=0.98, life=0.245, alpha=0.74, thick=0.16, kind="plastic"),
-    dict(lo=0.47, hi=1.015, life=0.177, alpha=0.5, thick=0.2, kind="forcefield"),
+    dict(lo=0.13, hi=0.98, life=0.17, alpha=0.88, thick=0.07, kind="plastic"),
+    dict(lo=0.47, hi=1.015, life=0.13, alpha=0.62, thick=0.1, kind="forcefield"),
     dict(lo=0.94, hi=1.02, life=0.1, alpha=0.2, thick=0.5, kind="neon"),
 ]
 COLS, V = 30, 6
@@ -352,53 +352,52 @@ import numpy as np  # noqa: E402
 
 
 def anime_ring(cut, now, ci):
-    """AnimeSlash.follow + spawn: the brush ring in the swing's plane, at its frame for `now`"""
-    center = rb(0, 0.7, 0)
+    """AnimeSlash land(): the brush ring fitted to the whole cut, laid when the trail ends"""
     smp = cut["samples"]
-    t0 = smp[0]["t"]
-    start = smp[0]["p"] - center
-    reach = start.length
-    hit = None
-    for s in smp[1:]:
-        cur = s["p"] - center
-        reach = max(reach, cur.length)
-        if s["t"] - t0 >= 0.04 and math.acos(max(-1, min(1, start.normalized().dot(cur.normalized())))) > math.radians(28):
-            hit = (s["t"], cur)
-            break
-    if hit is None:
+    if cut["ended"] is None or len(smp) < 3:
         return
-    ts, cur = hit
-    # AnimeSlash: fit the circle through start, middle and current tip; use it if it is a sensible swing
-    pts = [x["p"] for x in smp if x["t"] <= ts]
-    p1, p2, p3 = pts[0], pts[max(1, math.ceil(len(pts) / 2) - 1)], pts[-1]
-    A, B = p1 - p3, p2 - p3
-    axb = A.cross(B)
-    dd = 2 * axb.dot(axb)
-    reach = max(start.length, cur.length)
-    if dd > 1e-4:
-        cc = p3 + (B * A.dot(A) - A * B.dot(B)).cross(axb) / dd
-        rr = (p1 - cc).length
-        if reach * 0.45 < rr < reach * 1.8 and (cc - center).length < reach:
-            center, reach = cc, rr / 1.04 * 1.04
-            start, cur = p1 - center, p3 - center
+    ts = cut["ended"]
+    center = sum((x["b"] for x in smp), Vector((0, 0, 0))) / len(smp)
+    nsum = Vector((0, 0, 0))
+    for k in range(1, len(smp)):
+        nsum += (smp[k - 1]["p"] - center).cross(smp[k]["p"] - center)
+    n = nsum.normalized()
+    last = smp[-1]["p"] - center
+    l = (last - n * last.dot(n)).normalized()
+    phi = ASF.ARC * 0.9
+    start = l * math.cos(phi) - n.cross(l) * math.sin(phi)
+    reach = min(max((x["p"] - center).length for x in smp), 9)
     big = ci == 3
-    life = 0.36 * (1.25 if big else 1)
+    life = 0.42 * (1.25 if big else 1)
     t = (now - ts) / life
+    print("ring cut", ci, "t", round(t, 3))
     if t <= 0 or t >= 1:
         return
-    a = start.normalized()
-    n = a.cross(cur.normalized()).normalized()
-    a = (a - n * a.dot(n)).normalized()
+    # AnimeSlash.spawn: tip an edge-on plane toward the camera
+    view = (EYE[0] - center).normalized()
+    facing = abs(n.dot(view))
+    if facing < 0.45:
+        toward = view if n.dot(view) >= 0 else -view
+        blend = (0.45 - facing) / 0.45 * 0.62
+        n2 = (n + (toward - n * toward.dot(n)) * blend * 1.4).normalized()
+        start = start - n2 * start.dot(n2)
+        n = n2
+    a = (start - n * start.dot(n)).normalized()
     d = n.cross(a)
-    radius = max(reach * 1.04, 2.2) * (1.3 if big else 1)
+    radius = max(reach * 1.02, 2.2) * (1.15 if big else 1)
     diam = radius * 2 / ASF.R1
-    m, e, w = ASF.frame(t)
-    body = mixc(pal[1], pal[2], 0.35); edgec = mixc(pal[2], (1, 1, 1), 0.5); windc = mixc(pal[1], pal[0], 0.35)
+    m, e, w, shade = ASF.frame(t)
+    import colorsys
+    body = mixc(pal[1], pal[2], 0.12); edgec = mixc(pal[2], (1, 1, 1), 0.55)
+    hh, ss, vv = colorsys.rgb_to_hsv(*pal[1])
+    deep = colorsys.hsv_to_rgb((hh + 0.045) % 1, min(1, ss * 1.1 + 0.1), vv * 0.62)
+    windc = mixc(deep, pal[0], 0.25)
     N = ASF.N
     rgb = np.zeros((N, N, 3)); alpha = np.zeros((N, N))
     for layer, c, k in ((w, windc, 0.8), (m, body, 1.0), (e, edgec, 1.0)):
         a_ = np.clip(layer * k, 0, 1)
-        rgb = rgb * (1 - a_[..., None]) + np.array(c) * a_[..., None]
+        col = np.array(c)[None, None, :] * (shade[..., None] if layer is m else 1)
+        rgb = rgb * (1 - a_[..., None]) + col * a_[..., None]
         alpha = alpha + a_ * (1 - alpha)
     img = bpy.data.images.new("ring%d" % ci, N, N, alpha=True)
     px = np.concatenate([rgb, alpha[..., None]], axis=2)[::-1].astype(np.float32)  # blender rows go bottom-up
@@ -431,7 +430,11 @@ def anime_ring(cut, now, ci):
     ob.data.materials.append(mat)
 
 
+EYE = [Vector((0, 0, 0))]
+
+
 def render_at(cut_list, now_of, label, eye, target):
+    EYE[0] = eye
     sc, cam = scene_setup()
     neon = mat_neon()
     mats = [mat_plastic(), mat_forcefield(mixc(pal[1], pal[2], 0.35)), neon, neon, neon]
@@ -441,6 +444,8 @@ def render_at(cut_list, now_of, label, eye, target):
             continue
         now = now_of(cut)
         for bi, band in enumerate(BANDS):
+            if os.environ.get("RING_ONLY"):
+                break
             life = band["life"] * lifeK
             grid = layout(hist, band, bi, now, cut["ended"], life)
             ob = mesh_from(grid, "cut%d_band%d" % (ci, bi))
@@ -468,11 +473,16 @@ if MODE in ("mid", "all"):
     for ci, cut in enumerate(cuts):
         mid = lambda c: (c["samples"][1]["t"] + c["ended"]) / 2
         render_at([(ci, cut)], mid, "cut%d_mid" % (ci + 1), eye_side, target)
+if MODE == "swords":
+    eye_game = rb(1.5, 8.5, 12.0)
+    tg = rb(0, 0.3, -2.5)
+    for ci in (1, 3):
+        cut = cuts[ci]
+        render_at([(ci, cut)], lambda c: (c["samples"][1]["t"] + c["ended"]) / 2 + 0.05, "cut%d_game" % (ci + 1), eye_game, tg)
 if MODE == "game":
     eye_game = rb(1.5, 8.5, 12.0)
     tg = rb(0, 0.3, -2.5)
     for ci, cut in enumerate(cuts):
-        mid = lambda c: (c["samples"][1]["t"] + c["ended"]) / 2 + 0.05
-        render_at([(ci, cut)], mid, "cut%d_game" % (ci + 1), eye_game, tg)
-        render_at([(ci, cut)], lambda c: c["ended"] + 0.1, "cut%d_gamelate" % (ci + 1), eye_game, tg)
+        render_at([(ci, cut)], lambda c: c["ended"] + 0.04, "cut%d_game" % (ci + 1), eye_game, tg)
+        render_at([(ci, cut)], lambda c: c["ended"] + 0.16, "cut%d_gamelate" % (ci + 1), eye_game, tg)
 print("cuts", len(cuts))

@@ -39,8 +39,8 @@ Slash3D.PALETTES = PALETTES
 -- Codex's three silks: blade fractions lo..hi, life (s), head transparency, glow; ours adds lens thickness
 -- (as a share of the band's width) and the material that stands for the glow
 local BANDS = {
-	{ lo = 0.13, hi = 0.98, life = 0.245, alpha = 0.74, thick = 0.16, material = Enum.Material.SmoothPlastic },
-	{ lo = 0.47, hi = 1.015, life = 0.177, alpha = 0.5, thick = 0.2, material = Enum.Material.ForceField },
+	{ lo = 0.13, hi = 0.98, life = 0.17, alpha = 0.88, thick = 0.07, material = Enum.Material.SmoothPlastic },
+	{ lo = 0.47, hi = 1.015, life = 0.13, alpha = 0.62, thick = 0.1, material = Enum.Material.ForceField },
 	{ lo = 0.94, hi = 1.02, life = 0.1, alpha = 0.2, thick = 0.5, material = Enum.Material.Neon },
 	-- rev 2 (preview: "no fine detail"): two brush hairs, thin Neon strands that trail off the blade at their own
 	-- lengths, so the cut has the stringy edge of an ink stroke instead of one smooth slab
@@ -439,7 +439,7 @@ function Slash3D.start(key: any, tip: Attachment, base: Attachment, weaponId: st
 		mp.Material = band.material
 		mp.Transparency = if band.material == Enum.Material.ForceField then 0 else 0.02
 		mp.Color = if i == 2 then pal[2]:Lerp(pal[3], 0.35) elseif i == 3 then Color3.new(1, 1, 1) else Color3.new(1, 1, 1)
-		mp.Reflectance = if i == 1 then 0.12 else 0
+		mp.Reflectance = 0
 		paint(sh, i, pal)
 		mp.Parent = folder
 		table.insert(shells, sh)
@@ -467,7 +467,7 @@ function Slash3D.start(key: any, tip: Attachment, base: Attachment, weaponId: st
 	local root = typeof(key) == "Instance" and key:FindFirstChild("HumanoidRootPart")
 	if root then
 		local clip = Poses.clips[key]
-		AnimeSlash.follow(key, tip, root :: BasePart, pal, clip ~= nil and clip.pose.combo == Poses.COMBO)
+		AnimeSlash.follow(key, tip, root :: BasePart, pal, clip ~= nil and clip.pose.combo == Poses.COMBO, base)
 	end
 	return true
 end
@@ -477,6 +477,7 @@ function Slash3D.stop(key: any)
 	if cut and not cut.ended then
 		cut.ended = os.clock()
 	end
+	AnimeSlash.finish(key)
 end
 
 -- for tests: how many cuts are drawing and how many pooled shells exist

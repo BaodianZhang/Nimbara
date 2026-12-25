@@ -24,7 +24,7 @@ local FRAMES = 10
 local ARC = math.rad(250)
 local R0, R1 = 0.5, 0.98
 local POOL = 6
-local LIFE = 0.36
+local LIFE = 0.42
 
 type Layer = { [number]: EditableImage }
 local layers: { main: Layer, edge: Layer, wind: Layer }? = nil
@@ -86,20 +86,26 @@ local function build()
 		end
 		for f = 1, FRAMES do
 			local t = (f - 0.5) / FRAMES
-			local offset = math.max(0, 1 - t / 0.5)
-			local offW = math.max(0, 1 - t / 0.6)
+			-- it spawns once the blade is already ~30 degrees in, so the stroke starts a quarter along and
+			-- catches up with the blade inside the first fifth of its life (rev 3: it used to lag the cut)
+			local offset = math.max(0, 0.75 * (1 - t / 0.2))
+			local offW = math.max(0, 0.8 * (1 - t / 0.28))
 			local erosion = 0.3 + 0.7 * math.max(0, (t - 0.32) / 0.68) ^ 1.15
 			local ew = 0.95 * math.max(0, (t - 0.15) / 0.85) ^ 0.9
 			local bm, be, bw = buffer.create(n2 * 4), buffer.create(n2 * 4), buffer.create(n2 * 4)
 			for i = 1, n2 do
 				local o = (i - 1) * 4
 				local am, ae, aw = 0, 0, 0
+				local shade = 1
 				if IN[i] then
 					local u0, v, jag, ns = U[i], V[i], J[i], NS[i]
 					-- the arc's own end fades in, so the stroke slides out of nothing
 					local endFade = smooth(0, 0.08, u0)
 					local u = u0 + offset
 					local b, head = brush(u, v, jag)
+					-- value ramp baked into the stroke: deeper toward the inner side and the tail, full at
+					-- the outer edge and the head (the tint then reads as shade -> saturated -> white edge)
+					shade = 0.5 + 0.5 * math.clamp(0.55 * smooth(0.2, 1, v) + 0.45 * math.clamp(u, 0, 1) ^ 1.5, 0, 1)
 					if b > 0 then
 						am = b * smooth(erosion - 0.04, erosion + 0.06, ns + b * 0.35 - 0.12) * endFade
 						if u <= head then
@@ -111,7 +117,8 @@ local function build()
 						aw = b2 * smooth(ew, ew + 0.12, W[i]) * 0.55 * endFade
 					end
 				end
-				buffer.writeu32(bm, o, 0x00FFFFFF + bit32.lshift(math.floor(math.clamp(am, 0, 1) * 255), 24))
+				local g8 = math.floor(shade * 255)
+				buffer.writeu32(bm, o, g8 + g8 * 256 + g8 * 65536 + bit32.lshift(math.floor(math.clamp(am, 0, 1) * 255), 24))
 				buffer.writeu32(be, o, 0x00FFFFFF + bit32.lshift(math.floor(math.clamp(ae, 0, 1) * 255), 24))
 				buffer.writeu32(bw, o, 0x00FFFFFF + bit32.lshift(math.floor(math.clamp(aw, 0, 1) * 255), 24))
 			end
@@ -247,7 +254,7 @@ end
 -- spawn a slash. center: the pivot of the swing; a: unit, from the pivot to where the blade started;
 -- b: unit, from the pivot to where it went next (sets the plane and the way it runs); radius: reach.
 -- colors: { body, edge, wind } ; opts.big for finishers (bigger, impact line, more sparks)
-function AnimeSlash.spawn(center: Vector3, a: Vector3, b: Vector3, radius: number, colors: { Color3 }, opts: { big: boolean?, life: number? }?): boolean
+function AnimeSlash.spawn(center: Vector3, a: Vector3, b: Vector3, radius: number, colors: { Color3 }, opts: { big: boolean?, life: number?, landed: boolean? }?): boolean
 	if not ready or not layers then
 		return false
 	end
@@ -256,8 +263,25 @@ function AnimeSlash.spawn(center: Vector3, a: Vector3, b: Vector3, radius: numbe
 		return false
 	end
 	n = n.Unit
-	a = (a - n * a:Dot(n)).Unit
 	local cam = workspace.CurrentCamera
+	-- a plane seen edge-on is just a line: tip it toward the camera (up to 55 degrees, about the line
+	-- through the pivot that the stroke runs along at its middle) so overhead cuts still read as arcs
+	if cam then
+		local view = (cam.CFrame.Position - center).Unit
+		local facing = math.abs(n:Dot(view))
+		if facing < 0.45 then
+			local toward = if n:Dot(view) >= 0 then view else -view
+			local blend = (0.45 - facing) / 0.45 * 0.62
+			local n2 = (n + (toward - n * toward:Dot(n)) * blend * 1.4).Unit
+			-- carry a and b into the tipped plane
+			a = (a - n2 * a:Dot(n2))
+			b = (b - n2 * b:Dot(n2))
+			if a.Magnitude > 1e-3 and b.Magnitude > 1e-3 then
+				n, a, b = n2, a.Unit, b.Unit
+			end
+		end
+	end
+	a = (a - n * a:Dot(n)).Unit
 	-- the stroke runs from `a` toward `b`: image down must point the way the blade went
 	local d = n:Cross(a) -- the in-plane direction 90 degrees on from a, toward b
 	-- with image right = a and image down = d the plate faces -(a x d) = -n. If the camera is on the
@@ -267,7 +291,7 @@ function AnimeSlash.spawn(center: Vector3, a: Vector3, b: Vector3, radius: numbe
 	local face = if mirror then n else -n
 	local big = opts and opts.big
 	local life = (opts and opts.life) or (if big then LIFE * 1.25 else LIFE)
-	local scale = if big then 1.3 else 1
+	local scale = if big then 1.15 else 1
 	local diameter = radius * 2 / R1 * scale
 	local s = getSlot()
 	local dd = if mirror then -d else d
@@ -302,21 +326,21 @@ function AnimeSlash.spawn(center: Vector3, a: Vector3, b: Vector3, radius: numbe
 				s.windIm.ImageContent = Content.fromObject(L.wind[f])
 			end
 			-- sparks ride the stroke's head while it sweeps (first half of the life)
-			local headU = math.clamp(t / 0.5, 0, 1) * 0.9
-			while sparked < nSparks and t < 0.6 and sparked / nSparks < headU / 0.9 do
+			local headU = (0.25 + 0.75 * math.clamp(t / 0.2, 0, 1)) * 0.9
+			while sparked < nSparks and t < 0.4 and sparked / nSparks < headU / 0.9 do
 				sparked += 1
 				local ang = headU * ARC * (0.75 + math.random() * 0.25)
 				local rr = radius * scale * (0.75 + math.random() * 0.25)
 				local dir = a * math.cos(ang) + d * math.sin(ang)
 				local tan = -a * math.sin(ang) + d * math.cos(ang)
-				sparkle(center + dir * rr, (tan + dir * 0.35).Unit, colors[2])
+				sparkle(center + dir * rr, (tan + dir * 0.35).Unit, if sparked % 3 == 0 then colors[4] or colors[2] else colors[2])
 			end
 			if big and not lined and t > 0.3 then
 				lined = true
 				local ang = ARC * 0.55
 				local dir = a * math.cos(ang) + d * math.sin(ang)
 				local tan = -a * math.sin(ang) + d * math.cos(ang)
-				impactLine(center + dir * radius * scale, tan, radius * 4, colors[1])
+				impactLine(center + dir * radius * scale, tan, radius * 4, colors[4] or colors[1])
 			end
 			return t < 1
 		end,
@@ -330,11 +354,26 @@ end
 -- follow a live blade for a moment and lay the slash in the plane it actually swings through (so the
 -- brush arc matches the cut the sword form plays). pal: Codex's palette { deep, main, light, accent }
 local following: { [any]: any } = {}
-function AnimeSlash.follow(key: any, tip: Attachment, root: BasePart, pal: { Color3 }, big: boolean?)
+
+-- colour (see tools/combat/RESEARCH.md, colour): a white-hot edge, the sword's saturated body with a
+-- baked value ramp, a wind layer pushed deeper and a step round the hue wheel, and Codex's accent - already
+-- the complement of each body (cyan/gold, green/red, blue/gold, violet/pink) - kept to the small things:
+-- sparks and the impact line
+function AnimeSlash.colors(p: { Color3 }): { Color3 }
+	local h, sat, val = p[2]:ToHSV()
+	local deep = Color3.fromHSV((h + 0.045) % 1, math.min(1, sat * 1.1 + 0.1), val * 0.62)
+	return {
+		p[2]:Lerp(p[3], 0.12),
+		p[3]:Lerp(Color3.new(1, 1, 1), 0.55),
+		deep:Lerp(p[1], 0.25),
+		p[4] or p[3],
+	}
+end
+function AnimeSlash.follow(key: any, tip: Attachment, root: BasePart, pal: { Color3 }, big: boolean?, base: Attachment?)
 	if not ready then
 		return
 	end
-	following[key] = { t0 = os.clock(), tip = tip, root = root, pts = { tip.WorldPosition }, pal = pal, big = big }
+	following[key] = { t0 = os.clock(), tip = tip, base = base, root = root, pts = { tip.WorldPosition }, bases = { if base then base.WorldPosition else root.Position }, pal = pal, big = big }
 end
 
 -- the circle through three points (the blade tip at the start, the middle and now): its centre is the
@@ -350,35 +389,69 @@ local function circle(p1: Vector3, p2: Vector3, p3: Vector3): (Vector3?, number)
 	return c, (p1 - c).Magnitude
 end
 
+-- the brush mark lands as the cut finishes (rev 5): fitted to the whole swing, it takes over from the
+-- 3D shells as they fade, so the two never sit across each other (a real swing sweeps a cone, not a
+-- flat plane, so a ring laid mid-swing crossed the shell)
+local function land(fo)
+	local pivot = Vector3.zero
+	for _, b in fo.bases do
+		pivot += b
+	end
+	pivot /= #fo.bases
+	local first, last = fo.pts[1] - pivot, fo.pts[#fo.pts] - pivot
+	if first.Magnitude < 0.3 or last.Magnitude < 0.3 then
+		return
+	end
+	local nsum = Vector3.zero
+	local turned = 0
+	for i = 2, #fo.pts do
+		local u, v = fo.pts[i - 1] - pivot, fo.pts[i] - pivot
+		nsum += u:Cross(v)
+		if u.Magnitude > 0.2 and v.Magnitude > 0.2 then
+			turned += math.acos(math.clamp(u.Unit:Dot(v.Unit), -1, 1))
+		end
+	end
+	if nsum.Magnitude < 1e-4 or turned < math.rad(35) then
+		return -- a stab or a twitch: no arc to paint
+	end
+	local n = nsum.Unit
+	-- the stroke's head (0.9 of the arc) lands where the blade stopped; the ring runs back from there
+	local l = (last - n * last:Dot(n)).Unit
+	local phi = ARC * 0.9
+	local a = l * math.cos(phi) - n:Cross(l) * math.sin(phi)
+	local b = n:Cross(a)
+	local _ = first
+	local reach = 0
+	for _, p in fo.pts do
+		reach = math.max(reach, (p - pivot).Magnitude)
+	end
+	reach = math.min(reach, 9)
+	AnimeSlash.spawn(pivot, a.Unit, b.Unit, math.max(reach * 1.02, 2.2), AnimeSlash.colors(fo.pal), { big = fo.big, landed = true })
+end
+
 local function stepFollow()
 	local now = os.clock()
 	for key, fo in following do
 		local age = now - fo.t0
-		if not fo.tip.Parent or not fo.root.Parent or age > 0.22 then
-			following[key] = nil
-			continue
+		local gone = not fo.tip.Parent or not fo.root.Parent
+		if not gone then
+			table.insert(fo.pts, fo.tip.WorldPosition)
+			table.insert(fo.bases, if fo.base then fo.base.WorldPosition else fo.root.Position)
 		end
-		local tipNow = fo.tip.WorldPosition
-		table.insert(fo.pts, tipNow)
-		local pivot = fo.root.Position + Vector3.new(0, 0.7, 0)
-		local start = fo.pts[1] - pivot
-		local cur = tipNow - pivot
-		if age >= 0.04 and start.Magnitude > 0.3 and cur.Magnitude > 0.3 then
-			local ang = math.acos(math.clamp(start.Unit:Dot(cur.Unit), -1, 1))
-			if ang > math.rad(28) then
-				following[key] = nil
-				local reach = math.max(start.Magnitude, cur.Magnitude)
-				local center, radius = pivot, reach
-				local c, r = circle(fo.pts[1], fo.pts[math.max(2, math.ceil(#fo.pts / 2))], tipNow)
-				-- trust the fitted circle only when it is a sensible swing (not a near-straight stab)
-				if c and r > reach * 0.45 and r < reach * 1.8 and (c - pivot).Magnitude < reach then
-					center, radius = c, r
-				end
-				local p = fo.pal
-				-- body: the sword's main colour lifted toward white; edge: near white; wind: deeper
-				AnimeSlash.spawn(center, (fo.pts[1] - center).Unit, (tipNow - center).Unit, math.max(radius * 1.04, 2.2), { p[2]:Lerp(p[3], 0.35), p[3]:Lerp(Color3.new(1, 1, 1), 0.5), p[2]:Lerp(p[1], 0.35) }, { big = fo.big })
+		if gone or fo.ended or age > 0.3 then
+			following[key] = nil
+			if not gone and #fo.pts >= 3 then
+				land(fo)
 			end
 		end
+	end
+end
+
+-- the blade's cut ended (its trail turned off): lay the brush mark now
+function AnimeSlash.finish(key: any)
+	local fo = following[key]
+	if fo then
+		fo.ended = true
 	end
 end
 

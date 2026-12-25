@@ -74,7 +74,7 @@ def brush(u):
 
 
 def frame(t):
-    offset = max(0.0, 1 - t / 0.5)
+    offset = max(0.0, 0.75 * (1 - t / 0.2))
     u = U + offset
     b, head = brush(u)
     erosion = 0.3 + 0.7 * max(0.0, (t - 0.32) / 0.68) ** 1.15
@@ -85,11 +85,12 @@ def frame(t):
     e = smooth(head - 0.07, head - 0.015, u) * (u <= head)
     edge = np.where(inside, e * (b > 0.05) * smooth(erosion - 0.1, erosion + 0.02, NOISE + 0.2), 0)
     # wind: its own sweep a touch behind, streaks, gone faster
-    uw = U + max(0.0, 1 - t / 0.6)
+    uw = U + max(0.0, 0.8 * (1 - t / 0.28))
     bw, _ = brush(uw)
     ew = 0.0 + 0.95 * max(0.0, (t - 0.15) / 0.85) ** 0.9
     wind = np.where(inside, bw * smooth(ew, ew + 0.12, WIND) * 0.55, 0)
-    return main, edge, wind
+    shade = 0.5 + 0.5 * np.clip(0.55 * smooth(0.2, 1, V) + 0.45 * np.clip(u, 0, 1) ** 1.5, 0, 1)
+    return main, edge, wind, shade
 
 
 def composite(main, edge, wind, col=(94, 206, 217), edgec=(245, 255, 250)):
@@ -121,7 +122,7 @@ def main():
     tiles = []
     for i in range(n):
         t = (i + 0.5) / n
-        m, e, w = frame(t)
+        m, e, w, _ = frame(t)
         im = composite(m, e, w).resize((256, 256), Image.LANCZOS)
         im.save(os.path.join(out, f"frame_{i:02d}.png"))
         tiles.append(im)
