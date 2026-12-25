@@ -15,6 +15,7 @@ import bpy, bmesh
 from mathutils import Vector, Matrix, noise
 import nimlib as N
 import anime as S
+import sculpt as K
 
 args = N.args()
 outdir = args[0]
@@ -30,6 +31,23 @@ GOLD = S.GOLD
 INK = N.rgb(20, 18, 34)
 INK2 = N.rgb(44, 38, 72)
 VIOLET = N.rgb(110, 84, 170)
+INK_SH = N.rgb(12, 10, 30)
+INK_RIM = N.rgb(126, 110, 220)
+FOX = N.rgb(120, 220, 255)
+PAPER = N.rgb(238, 226, 196)
+PAPER_SH = N.rgb(186, 168, 150)
+GOLD_SH = N.rgb(150, 98, 52)
+
+
+def gold(p, n, ao, fi):
+    c = K.cel(GOLD, GOLD_SH, n, ao, edge=0.07)
+    return N.mix(c, (1, 0.96, 0.8), max(0.0, n.dot(K.KEY)) ** 14 * 0.8)
+
+
+def ink(p, n, ao, fi, lift=0.0):
+    # the shadow body: near-black ink lit in violet, a cool rim where it turns away (anime "dark" materials are
+    # never flat black: they keep a readable light side and a rim)
+    return K.cel(N.mix(INK2, VIOLET, 0.25 + lift), INK_SH, n, ao, rim=INK_RIM)
 EYE = (1, 1, 1)
 
 # joints (Blender, body frame: root at the origin, facing +Y)
@@ -92,7 +110,7 @@ def mask_shape(p):
     return Vector((x, y, z))
 
 
-mask = shell(0.82, 0.42, 0.98, segs_u=56, segs_v=40, fn=mask_shape)
+mask = shell(0.82, 0.42, 0.98, segs_u=50, segs_v=36, fn=mask_shape)
 
 
 def mask_paint(p, n, fi, mi):
@@ -105,7 +123,19 @@ def mask_paint(p, n, fi, mi):
     return PORCELAIN if n.z > -0.35 else PORC_SH
 
 
-N.paint_flat(mask, mask_paint)
+def mask_glaze(p, n, ao, fi):
+    x, y, z = p.x, p.y, p.z
+    if n.y < -0.3 and y < 0.3:
+        return INK2
+    if y < 0.1 and n.y > -0.3:
+        return gold(p, n, ao, fi)
+    # porcelain: a warm lit side, a cool lilac shadow, a soft pink at the muzzle and the cheeks
+    c = K.cel(PORCELAIN, PORC_SH, n, ao, edge=0.16)
+    blush = math.exp(-(((abs(x) - 0.42) / 0.14) ** 2 + ((z + 0.05) / 0.1) ** 2))
+    return N.mix(c, N.rgb(246, 196, 206), 0.45 * blush)
+
+
+K.paint(mask, mask_glaze, dist=0.3, rays=8)
 
 # --- decals: the brush markings as thin meshes laid on the glaze (crisp at any distance) --------------------------
 from mathutils.bvhtree import BVHTree
@@ -206,25 +236,58 @@ decals.append(decal_poly([(0.0, -0.1), (0.07, -0.16), (0.0, -0.24), (-0.07, -0.1
 decals = [d for d in decals if d is not None]
 print("decals", len(decals))
 parts_mask = [mask] + decals
-# ears: curved triangular plates, white with a vermillion inner face
+# ears (rev 3): curved, thick, cupped plates; vermillion inside with white fur tufts, a gold ring at the base
 for sgn in (-1, 1):
-    bm = bmesh.new()
-    base_l = Vector((sgn * 0.25, 0.05, 0.78))
-    base_r = Vector((sgn * 0.7, 0.0, 0.55))
-    tip = Vector((sgn * 0.72, 0.18, 1.55))
-    mid = (base_l + base_r) / 2 + Vector((0, 0.16, 0))
-    for off, flip in ((0.0, False), (-0.08, True)):
-        o = Vector((0, off, 0))
-        vs = [bm.verts.new(q + o) for q in (base_l, mid, base_r, tip)]
-        f1 = bm.faces.new((vs[0], vs[1], vs[3]) if not flip else (vs[3], vs[1], vs[0]))
-        f2 = bm.faces.new((vs[1], vs[2], vs[3]) if not flip else (vs[3], vs[2], vs[1]))
-    ear = N.obj_from_bmesh(bm, "ear")
-    N.paint(ear, lambda p, n, fi, mi: VERM if n.y > 0.3 and abs(p.x) < 0.66 and p.z < 1.35 else S.cel(PORCELAIN, PORC_SH, bands=2, scale=2)(p, n, fi, mi))
+    rows = []
+    for j in range(9):
+        v = j / 8
+        row = []
+        for i in range(9):
+            u = -1 + 2 * i / 8
+            w = 0.24 * (1 - v ** 1.3)
+            x = sgn * (0.47 + 0.18 * v) + u * w
+            cup = 0.07 * (1 - u * u) * (1 - v)
+            y = 0.06 + 0.12 * v - cup
+            z = 0.66 + 0.85 * v + 0.05 * abs(u) * (1 - v)
+            row.append((x, y, z))
+        rows.append(row)
+    ear = K.sheet(rows, name="ear", thick=0.05)
+    def ear_col(p, n, ao, fi, sgn=sgn):
+        inner = n.y > 0.25 and abs(abs(p.x) - (0.47 + 0.18 * (p.z - 0.66) / 0.85)) < 0.16 * (1.6 - (p.z - 0.66) / 0.85)
+        if inner and p.z < 1.38:
+            return K.cel(VERM, VERM_D, n, ao)
+        return K.cel(PORCELAIN, PORC_SH, n, ao, edge=0.16)
+    K.paint(ear, ear_col, dist=0.25, rays=6)
     parts_mask.append(ear)
-# little gold tassel ornaments hanging from the mask's sides
+    for q in range(4):
+        b0 = Vector((sgn * (0.42 + 0.06 * q), 0.13, 0.72 + 0.05 * q))
+        tuft = K.bez(b0, b0 + Vector((sgn * 0.02, 0.04, 0.12)), b0 + Vector((sgn * 0.05, 0.03, 0.24)), b0 + Vector((sgn * 0.08, 0.0, 0.34 - 0.04 * q)), n=8)
+        t_ob = K.tube(tuft, lambda t: 0.022 * (1 - t) + 0.002, sides=4, flat=0.4, name="tuft")
+        parts_mask.append(K.paint(t_ob, lambda p, n, ao, fi: K.cel(PORCELAIN, PORC_SH, n, ao), occlusion=False))
+    ring = [Vector((sgn * 0.62 + math.cos(t) * 0.05, 0.12, 0.8 + math.sin(t) * 0.07)) for t in [2 * math.pi * i / 12 for i in range(13)]]
+    parts_mask.append(K.paint(K.tube(ring, 0.014, sides=5, name="earring"), gold, occlusion=False))
+# a suzu bell on a vermillion cord at each side of the mask, an ofuda talisman strip hanging beside it
+def suzu(at):
+    b = K.skin([at, at + Vector((0, 0, 0.001))], [(0, 1)], [0.085, 0.085], subdiv=2, name="bell")
+    K.paint(b, gold, dist=0.1)
+    out = [b]
+    slot = [at + Vector((math.sin(t) * 0.07, 0.07, -0.035)) for t in [-1.0 + 2.0 * i / 6 for i in range(7)]]
+    out.append(K.paint(K.tube(slot, 0.008, sides=4, name="slot"), lambda p, n, ao, fi: INK, occlusion=False))
+    return out
 for sgn in (-1, 1):
-    parts_mask.append(S.lathe([(0.001, 0.0), (0.07, -0.05), (0.07, -0.25), (0.001, -0.32)], 6, S.flat(GOLD), at=Vector((sgn * 0.8, 0.1, -0.05)), name="bead", closed=False))
-    parts_mask.append(S.boxo((sgn * 0.8 - 0.03, 0.07, -0.75), (sgn * 0.8 + 0.03, 0.13, -0.35), S.flat(VERM), bev=0.0, name="cord"))
+    top = Vector((sgn * 0.8, 0.1, 0.05))
+    cord = K.bez(top, top + Vector((sgn * 0.05, 0.02, -0.15)), top + Vector((sgn * 0.02, 0.03, -0.3)), top + Vector((0, 0.02, -0.42)), n=10)
+    parts_mask.append(K.paint(K.tube(cord, 0.016, sides=5, name="cord", twist=8), lambda p, n, ao, fi: K.cel(VERM, VERM_D, n, ao), occlusion=False))
+    parts_mask += suzu(cord[-1] + Vector((0, 0, -0.08)))
+    # the paper strip: slightly curled, ink brush glyphs down it
+    ox = sgn * 0.93
+    strip = [[(ox + u * 0.045 + 0.02 * math.sin(v * 3), 0.02 + 0.03 * math.sin(v * 2.4 + u), 0.15 - v * 0.75) for u in (-1, 1)] for v in [i / 10 for i in range(11)]]
+    paper = K.sheet(strip, name="ofuda", thick=0.006)
+    parts_mask.append(K.paint(paper, lambda p, n, ao, fi: K.cel(PAPER, PAPER_SH, n, ao), occlusion=False))
+    for g in range(4):
+        z0 = 0.06 - g * 0.17
+        gl_ = [Vector((ox - 0.022 + 0.044 * t, 0.075 + 0.03 * math.sin((0.15 - z0) * 2.4), z0 - 0.04 * math.sin(t * 3 + g))) for t in (0, 0.5, 1)]
+        parts_mask.append(K.paint(K.tube(gl_, 0.007, sides=3, name="glyph"), lambda p, n, ao, fi: VERM_D if g == 0 else INK, occlusion=False))
 # the glowing eyes: crescents floating a hair in front of the sockets
 for sgn in (-1, 1):
     bm = bmesh.new()
@@ -251,10 +314,29 @@ for sgn in (-1, 1):
         up = Vector((0, 0, 0.05))
         S.quad(bm, a0 - up, a1 - up, a1 + up, a0 + up)
     glows["Mask"].append(S.glow_obj(bm))
-# the hood behind the mask: ink, rising to two soft points behind the ears
-# the hood: the back half of a shell close round the mask, peaked a little, open at the front
-hood = shell(0.84, 0.24, 1.0, front_only=True, fn=lambda p: Vector((p.x, -p.y - 0.06, p.z + max(0, p.z - 0.6) * 0.35 * (1 - abs(p.x)))))
-N.paint(hood, lambda p, n, fi, mi: N.mix(INK, INK2, max(0, min(1, (p.z + 1) / 2)) * 0.8))
+# the hood (rev 3): soft cloth falling from a peak behind the ears to the shoulders, folds catching violet light
+hrows = []
+for j in range(15):
+    v = j / 14
+    row = []
+    for i in range(21):
+        th = math.pi * (0.06 + 0.88 * i / 20)
+        if j <= 8:
+            # a dome over the back of the head, peaking just behind the brow
+            phi = 0.18 + (math.pi / 2 - 0.18) * j / 8
+            r = 0.8 * math.sin(phi)
+            z = 0.1 + 0.62 * math.cos(phi)
+        else:
+            w = (j - 8) / 6
+            r = 0.8 + 0.28 * w ** 1.2
+            z = 0.1 - 0.95 * w
+        r *= 1 + 0.05 * (j / 14) * math.sin(th * 7)
+        x = -math.cos(th) * r
+        y = -math.sin(th) * r * 0.6 - 0.02
+        row.append((x, y, z))
+    hrows.append(row)
+hood = K.sheet(hrows, name="hood", thick=0.04)
+K.paint(hood, lambda p, n, ao, fi: ink(p, n, ao, fi, 0.1), dist=0.5, rays=8)
 parts_mask.append(hood)
 MASK_C = Vector((0, 0.55, 1.65))  # where the mask's centre sits in the body frame
 for ob in parts_mask:
@@ -263,106 +345,124 @@ for ob in glows["Mask"]:
     ob.matrix_world = Matrix.Translation(MASK_C - J["Mask"]) @ ob.matrix_world
 pieces["Mask"] = parts_mask
 
-# --- the cloak: ink ribbons from the shoulders fraying into wisps --------------------------------------------------
+# --- the cloak (rev 3): torn layered ink cloth from the collar, the hem curling into wisps tipped with foxfire --
 rr = random.Random(3)
 cloak = []
-NR = 14
-for k in range(NR):
-    a = 2 * math.pi * k / NR
-    length = rr.uniform(2.4, 3.2)
-    width = rr.uniform(0.42, 0.6)
-    pts = []
-    for s in range(9):
-        t = s / 8
-        r = 0.95 + 0.55 * math.sin(t * math.pi * 0.8) - 0.5 * t
-        swirl = a + 0.35 * t * (1 if k % 2 else -1)
-        pts.append(Vector((math.cos(swirl) * r, math.sin(swirl) * r * 0.85, -t * length)))
-    # a flat ribbon: the sweep's section is wide along the tangent of the cloak's circle and thin across
-    bm = bmesh.new()
-    rows = []
-    for s, p in enumerate(pts):
-        t = s / 8
-        tangent = Vector((-math.sin(a), math.cos(a), 0))
-        w = width * (1 - t * 0.85)
-        outward = Vector((math.cos(a), math.sin(a), 0)) * 0.03
-        rows.append([bm.verts.new(p - tangent * w / 2 + outward), bm.verts.new(p + tangent * w / 2 + outward),
-                     bm.verts.new(p + tangent * w / 2 - outward), bm.verts.new(p - tangent * w / 2 - outward)])
-    for s in range(len(rows) - 1):
-        r0, r1 = rows[s], rows[s + 1]
-        for q in range(4):
-            bm.faces.new((r0[q], r0[(q + 1) % 4], r1[(q + 1) % 4], r1[q]))
-    rib = N.obj_from_bmesh(bm, "ribbon")
-    N.paint(rib, lambda p, n, fi, mi, L=length: N.mix(INK2, INK, min(1, -p.z / L * 1.4)) if p.z > -L * 0.8 else N.mix(INK, VIOLET, 0.35))
-    cloak.append(rib)
-    # a thin glowing edge down one side of every other ribbon (the cyan "magic" line)
-    if k % 4 == 1:
-        bmg = bmesh.new()
-        for s in range(len(pts) - 2):
-            t0, t1 = s / 8, (s + 1) / 8
-            tangent = Vector((-math.sin(a), math.cos(a), 0))
-            p0 = pts[s] + tangent * width * (1 - t0 * 0.85) / 2 + Vector((math.cos(a), math.sin(a), 0)) * 0.05
-            p1 = pts[s + 1] + tangent * width * (1 - t1 * 0.85) / 2 + Vector((math.cos(a), math.sin(a), 0)) * 0.05
-            S.quad(bmg, p0, p1, p1 - tangent * 0.06, p0 - tangent * 0.06)
-        glows["Cloak"].append(S.glow_obj(bmg))
-# the body under the ribbons: a dark cone so you never see through the gaps
-cloak.append(S.lathe([(0.001, 0.25), (0.95, 0.05), (1.05, -0.6), (0.75, -1.6), (0.25, -2.3), (0.001, -2.4)], 16, lambda p, n, fi, mi: INK, closed=False, name="core"))
-# a vermillion cord tied at the collar, gold clasp
-cloak.append(S.sweep([Vector((math.cos(a) * 0.9, math.sin(a) * 0.8, 0.0)) for a in [i * 2 * math.pi / 24 for i in range(24)]], [(-0.09, -0.09), (0.09, -0.09), (0.09, 0.09), (-0.09, 0.09)], S.flat(VERM), name="collar", closed=True))
-# a big bow at the back of the collar, its two ends trailing
-for sgn in (-1, 1):
-    cloak.append(S.sweep([Vector((0, -0.82, 0.0)), Vector((sgn * 0.32, -0.95, 0.18)), Vector((sgn * 0.42, -0.98, -0.05)), Vector((0, -0.84, -0.02))], [(-0.12, -0.03), (0.12, -0.03), (0.12, 0.03), (-0.12, 0.03)], S.flat(VERM), name="bow"))
-    cloak.append(S.sweep([Vector((sgn * 0.05, -0.86, -0.05)), Vector((sgn * 0.18, -1.0, -0.6)), Vector((sgn * 0.3, -1.05, -1.2))], [(-0.08, -0.02), (0.08, -0.02), (0.08, 0.02), (-0.08, 0.02)], S.flat(VERM_D), name="bowtail"))
-cloak.append(S.lathe([(0.001, 0.12), (0.14, 0.06), (0.14, -0.06), (0.001, -0.12)], 8, S.flat(GOLD), at=Vector((0, 0.9, 0.0)), name="clasp", closed=False))
+
+
+def cloak_layer(r0, r1, length, folds, amp, open_front, segs, rows, tear, lift):
+    th0, th1 = open_front, 2 * math.pi - open_front
+    grid = []
+    for j in range(rows + 1):
+        v = j / rows
+        row = []
+        for i in range(segs + 1):
+            th = th0 + (th1 - th0) * i / segs
+            r = r0 + (r1 - r0) * (v ** 0.8)
+            r *= 1 + 0.08 * v * math.sin(th * 2 + 1.3)
+            r *= 1 + (0.03 + amp * v) * (math.sin(folds * th + v * 3) * 0.6 + math.sin(folds * 2.3 * th + 1.1) * 0.25 * v)
+            L = length * (0.85 + 0.15 * math.cos(th) * -1)
+            z = -v * L
+            if j == rows:
+                z -= tear * (0.3 + 0.7 * ((i * 7919) % 13) / 12) * (1 if i % 2 == 0 else 0.3)
+            row.append((math.sin(th) * r, math.cos(th) * r * 0.85, z))
+        grid.append(row)
+    ob = K.sheet(grid, name="cloak", thick=0.035)
+    K.paint(ob, lambda p, n, ao, fi: ink(p, n, ao, fi, lift * (1 + p.z / 3)), dist=0.6, rays=8)
+    return ob, grid
+
+
+inner, gi = cloak_layer(0.62, 1.2, 2.3, 13, 0.1, 0.0, 48, 13, 0.32, 0.0)
+outer, go = cloak_layer(0.72, 1.5, 1.85, 9, 0.15, 0.55, 44, 12, 0.5, 0.15)
+cloak += [inner, outer]
+# wisps: the torn hem's points curl away as ink smoke, foxfire at the ends of a few
+for i in range(0, len(gi[-1]), 3):
+    b0 = Vector(gi[-1][i])
+    out = Vector((b0.x, b0.y, 0)).normalized()
+    curl = 1 if i % 4 == 0 else -1
+    L = rr.uniform(0.25, 0.45)
+    tang = Vector((-out.y, out.x, 0)) * curl
+    pts = K.bez(b0, b0 + out * 0.12 + Vector((0, 0, -L * 0.5)), b0 + out * 0.3 + tang * 0.2 + Vector((0, 0, -L * 0.6)), b0 + out * 0.38 + tang * 0.32 + Vector((0, 0, -L * 0.2)), n=10)
+    w = K.tube(pts, lambda t: 0.09 * (1 - t) ** 1.1 + 0.003, sides=6, flat=0.3, name="wisp")
+    cloak.append(K.paint(w, lambda p, n, ao, fi: ink(p, n, ao, fi, 0.35), occlusion=False))
+    if i % 6 == 0:
+        glows["Cloak"].append(K.tube(pts[-3:], lambda t: 0.014 * (1 - t) + 0.002, sides=4, name="wisptip"))
+# the lining: a thin line of foxfire down both front edges of the outer cloak
+for e in (0, -1):
+    glows["Cloak"].append(K.tube([Vector(r[e]) * 0.99 for r in go], 0.012, sides=4, name="lining"))
+# the core: a smooth dark body so the gaps never show through
+core = K.skin([(0, 0, 0.1), (0, 0, -0.8), (0, 0, -1.7), (0, 0, -2.3)], [(0, 1), (1, 2), (2, 3)], [(0.6, 0.52), (0.85, 0.72), (0.6, 0.52), (0.2, 0.2)], subdiv=2, name="core")
+cloak.append(K.paint(core, lambda p, n, ao, fi: INK_SH, occlusion=False))
+# a twisted vermillion cord at the collar (a shimenawa rope, the shrine's boundary), gold clasp, paper streamers
+for k in range(2):
+    rope = [Vector((math.cos(a) * (0.76 + 0.035 * math.cos(a * 18 + k * math.pi)), math.sin(a) * 0.66 + 0.035 * math.sin(a * 18 + k * math.pi), 0.02 * math.sin(a * 18 + k * math.pi))) for a in [i * 2 * math.pi / 96 for i in range(97)]]
+    cloak.append(K.paint(K.tube(rope, 0.05, sides=5, name="rope"), lambda p, n, ao, fi: K.cel(VERM, VERM_D, n, ao), occlusion=False))
+for q in range(6):
+    a = math.pi * (0.6 + 0.16 * q) + (math.pi * 0.2 if q >= 3 else 0)
+    p0 = Vector((math.cos(a) * 0.78, math.sin(a) * 0.69, -0.04))
+    zig = [p0, p0 + Vector((0.07, 0, -0.12)), p0 + Vector((-0.04, 0, -0.24)), p0 + Vector((0.06, 0, -0.38))]
+    rows_ = [[tuple(z + Vector((-math.sin(a), math.cos(a), 0)) * w * 0.06) for w in (-1, 1)] for z in zig]
+    sh = K.sheet(rows_, name="shide", thick=0.006)
+    cloak.append(K.paint(sh, lambda p, n, ao, fi: K.cel(PAPER, PAPER_SH, n, ao), occlusion=False))
+clasp = K.skin([(0, 0.7, 0.0), (0, 0.73, 0.001)], [(0, 1)], [(0.13, 0.05), (0.13, 0.05)], subdiv=2, name="clasp")
+cloak.append(K.paint(clasp, gold, occlusion=False))
+glows["Cloak"].append(K.crystal(Vector((0, 0.78, -0.05)), (0, 0.2, 1), 0.12, 0.04, sides=4, name="claspgem", seed=4))
 pieces["Cloak"] = cloak
 
 
 # --- hands: a slim palm, four long jointed fingers ending in claws, a thumb; tips glow ----------------------------
 def hand(sgn):
+    """Rev 3: a sculpted shadow hand. A skin-modifier skeleton (palm, four three-jointed fingers curling in, a thumb),
+    subdivided smooth, knuckles picked out in violet light, long pale claws, a vermillion cord at the wrist with a
+    paper talisman fluttering from it, and ink smoke trailing from the wrist."""
     out, gl = [], []
-    palm = S.lathe([(0.001, 0.32), (0.22, 0.25), (0.28, 0.0), (0.22, -0.25), (0.001, -0.3)], 10, S.cel(INK2, INK, None, bands=2, scale=1), closed=False, name="palm")
-    palm.matrix_world = Matrix.Scale(0.55, 4, (0, 0, 1)) @ Matrix.Rotation(math.pi / 2, 4, "X")
-    out.append(palm)
-    # cuff: wisps of ink trailing from the wrist
+    P = [(0, -0.2, 0), (0, 0.05, 0), (0, 0.24, 0.02)]
+    E = [(0, 1), (1, 2)]
+    R = [(0.17, 0.12), (0.2, 0.1), (0.21, 0.09)]
+    tips = []
+    for f in range(4):
+        spread = (f - 1.5) * 0.12
+        base = Vector((spread, 0.3, 0.02))
+        d = Vector((spread * 0.6, 1, 0)).normalized()
+        idx = len(P)
+        P.append(tuple(base)); E.append((2, idx)); R.append((0.05, 0.045))
+        p = base
+        curl = 0.0
+        L0 = 0.42 - abs(f - 1.5) * 0.06
+        for s_, L in enumerate((L0 * 0.42, L0 * 0.33, L0 * 0.25)):
+            curl += 0.38
+            dd = Vector((d.x, d.y * math.cos(curl), -math.sin(curl))).normalized()
+            p = p + dd * L
+            P.append(tuple(p)); E.append((len(P) - 2, len(P) - 1)); R.append((0.042 - 0.008 * s_, 0.038 - 0.008 * s_))
+        tips.append((Vector(P[-2]), Vector(P[-1])))
+    tb = Vector((-0.17, 0.05, 0.0))
+    P += [tuple(tb), tuple(tb + Vector((-0.16, 0.16, -0.04))), tuple(tb + Vector((-0.2, 0.34, -0.12)))]
+    n0 = len(P) - 3
+    E += [(1, n0), (n0, n0 + 1), (n0 + 1, n0 + 2)]
+    R += [(0.06, 0.05), (0.045, 0.04), (0.035, 0.032)]
+    tips.append((Vector(P[-2]), Vector(P[-1])))
+    hb = K.skin(P, E, R, subdiv=1, name="hand")
+    K.paint(hb, lambda p, n, ao, fi: ink(p, n, ao, fi, 0.15), dist=0.2, rays=8)
+    out.append(hb)
+    for (a, b) in tips:
+        d = (b - a).normalized()
+        cl = K.bez(b, b + d * 0.1, b + d * 0.2 + Vector((0, 0, -0.06)), b + d * 0.26 + Vector((0, 0, -0.14)), n=8)
+        c = K.tube(cl, lambda t: 0.03 * (1 - t) ** 0.9 + 0.002, sides=5, flat=0.7, name="claw")
+        out.append(K.paint(c, lambda p, n, ao, fi: K.cel(N.rgb(214, 206, 246), N.rgb(120, 104, 190), n, ao), occlusion=False))
+        gl.append(K.tube(cl[-3:], lambda t: 0.01 * (1 - t) + 0.001, sides=3, name="clawtip"))
+    # knuckle lights: a short foxfire line over each knuckle
+    for f in range(4):
+        k0 = Vector(P[4 + f * 4]) + Vector((0, 0.02, 0.05))
+        gl.append(K.tube([k0 - Vector((0.025, 0, 0)), k0 + Vector((0.025, 0, 0))], 0.007, sides=3, name="knuckle"))
+    cord = [Vector((math.cos(a) * 0.19, -0.14 + 0.02 * math.sin(a * 3), math.sin(a) * 0.14)) for a in [i * 2 * math.pi / 20 for i in range(21)]]
+    out.append(K.paint(K.tube(cord, 0.024, sides=5, name="cord", twist=10), lambda p, n, ao, fi: K.cel(VERM, VERM_D, n, ao), occlusion=False))
+    strip = [[(0.17 + 0.05 * u, -0.16 - 0.05 * v - 0.03 * math.sin(v * 4), -0.08 - v * 0.42) for u in (-1, 1)] for v in [i / 7 for i in range(8)]]
+    out.append(K.paint(K.sheet(strip, name="ofuda", thick=0.005), lambda p, n, ao, fi: K.cel(PAPER, PAPER_SH, n, ao), occlusion=False))
     for k in range(5):
         a = 2 * math.pi * k / 5
-        out.append(S.sweep([Vector((math.cos(a) * 0.18, -0.05 - 0.4 * t, math.sin(a) * 0.12 - 0.15 * t * t)) for t in (0, 0.33, 0.66, 1.0)], [(-0.06, 0), (0.06, 0), (0.0, 0.05)], S.flat(INK), name="wisp"))
-    for f in range(4):
-        spread = (f - 1.5) * 0.22
-        base = Vector((spread * 0.9, 0.28, 0.0))
-        pts = [base]
-        d = Vector((spread * 0.5, 1, 0)).normalized()
-        seg = [0.42, 0.34, 0.3]
-        curl = 0.0
-        p = base
-        for s, L in enumerate(seg):
-            curl += 0.35
-            dd = Vector((d.x, d.y * math.cos(curl), -math.sin(curl) * 0.9)).normalized()
-            p = p + dd * L
-            pts.append(p)
-        out.append(S.sweep(pts, [(-0.055, -0.05), (0.055, -0.05), (0.04, 0.05), (-0.04, 0.05)], S.cel(INK2, INK, bands=2, scale=1), name="finger"))
-        # claw: a curved cone, pale violet, its tip glowing
-        tip_dir = (pts[-1] - pts[-2]).normalized()
-        claw_tip = pts[-1] + tip_dir * 0.28 + Vector((0, 0, -0.08))
-        bmc = bmesh.new()
-        side = tip_dir.cross(Vector((0, 0, 1))).normalized() * 0.05
-        b0, b1, b2 = pts[-1] + side, pts[-1] - side, pts[-1] + Vector((0, 0, 0.06))
-        vt = bmc.verts.new(claw_tip)
-        vb = [bmc.verts.new(q) for q in (b0, b2, b1)]
-        bmc.faces.new((vb[0], vb[1], vt)); bmc.faces.new((vb[1], vb[2], vt)); bmc.faces.new((vb[2], vb[0], vt)); bmc.faces.new((vb[2], vb[1], vb[0]))
-        claw = N.obj_from_bmesh(bmc, "claw")
-        N.paint(claw, S.flat(N.rgb(200, 190, 236)))
-        out.append(claw)
-        bmg = bmesh.new()
-        q = claw_tip
-        s2 = side * 0.6
-        S.quad(bmg, q - s2 - tip_dir * 0.12, q + s2 - tip_dir * 0.12, q + s2 * 0.2, q - s2 * 0.2)
-        gl.append(S.glow_obj(bmg))
-    # thumb
-    tb = Vector((-0.24, 0.1, 0.0))
-    tpts = [tb, tb + Vector((-0.2, 0.18, -0.05)), tb + Vector((-0.24, 0.42, -0.14))]
-    out.append(S.sweep(tpts, [(-0.05, -0.05), (0.05, -0.05), (0.04, 0.05), (-0.04, 0.05)], S.flat(INK2), name="thumb"))
-    # a vermillion cord bound round the wrist (it ties the hands to the mask's colours)
-    out.append(S.sweep([Vector((math.cos(a) * 0.2, -0.12, math.sin(a) * 0.14)) for a in [i * 2 * math.pi / 12 for i in range(12)]], [(-0.035, -0.035), (0.035, -0.035), (0.035, 0.035), (-0.035, 0.035)], S.flat(VERM), name="cord", closed=True, up=Vector((0, 1, 0))))
+        b0 = Vector((math.cos(a) * 0.15, -0.2, math.sin(a) * 0.1))
+        w = K.bez(b0, b0 + Vector((0, -0.2, 0)), b0 + Vector((math.cos(a) * 0.1, -0.4, -0.05)), b0 + Vector((math.cos(a) * 0.05, -0.62, -0.18)), n=8)
+        out.append(K.paint(K.tube(w, lambda t: 0.045 * (1 - t) + 0.003, sides=5, flat=0.5, name="wisp"), lambda p, n, ao, fi: ink(p, n, ao, fi, 0.3), occlusion=False))
     if sgn > 0:
         for ob in out + gl:
             ob.matrix_world = Matrix.Scale(-1, 4, (1, 0, 0)) @ ob.matrix_world
@@ -375,51 +475,54 @@ pieces["HandR"], glows["HandR"] = hand(1)
 
 # --- tails: flowing fox-tail ribbons, ink to violet, a cyan line along the spine ---------------------------------
 def tail(sgn):
+    """Rev 3: a kitsune's tail drawn the anime way: a full brush built from overlapping pointed fur clumps that
+    sweep back along the spine, ink at the root through violet to a white tip with a vermillion band, and two
+    kitsunebi (foxfire) flames floating beside it."""
     out, gl = [], []
-    pts = []
-    for s in range(12):
-        t = s / 11
-        pts.append(Vector((sgn * (0.2 + 0.6 * t), -0.2 - 2.4 * t, 0.2 + 1.2 * math.sin(t * math.pi * 0.9) - 0.5 * t)))
-    bm = bmesh.new()
-    rows = []
-    K = 10
-    for s, p in enumerate(pts):
-        t = s / 11
-        # a fox tail: thin at the root, a full brush in the middle, drawn to a point at the tip
-        bulge = math.sin(math.pi * min(1, t * 1.05 + 0.04)) ** 0.7
-        w = 0.55 * bulge + 0.05
-        th = 0.34 * bulge + 0.04
-        nxt = pts[min(s + 1, 11)] - pts[max(s - 1, 0)]
-        side = nxt.cross(Vector((0, 0, 1))).normalized()
-        up = side.cross(nxt).normalized()
-        ring = []
-        for q in range(K):
-            a_ = 2 * math.pi * q / K
-            tuft = 1 + 0.12 * (q % 2)  # a soft scallop: fur tufts under cel light
-            ring.append(bm.verts.new(p + side * math.cos(a_) * w * tuft + up * math.sin(a_) * th * tuft))
-        rows.append(ring)
-    for s in range(len(rows) - 1):
-        for q in range(K):
-            bm.faces.new((rows[s][q], rows[s][(q + 1) % K], rows[s + 1][(q + 1) % K], rows[s + 1][q]))
-    tl = N.obj_from_bmesh(bm, "tail")
-    # ink at the root, deepening to violet, and a white brush tip with a vermillion band (a kitsune's tail)
-    def tail_col(p, n, fi, mi):
-        t = (-p.y - 0.2) / 2.4
-        if t > 0.74:
-            return PORCELAIN
-        if t > 0.66:
-            return VERM
-        return N.mix(INK, VIOLET, max(0, min(1, (t - 0.3) / 0.5)) * 0.7)
-    N.paint_flat(tl, tail_col)
-    out.append(tl)
-    # the tip: a vermillion-and-white brush flick
-    bmg = bmesh.new()
-    for s in range(1, 8):
-        p0, p1 = pts[s], pts[s + 1]
-        upv = Vector((0, 0, 0.34 * math.sin(math.pi * min(1, s / 11 * 1.05 + 0.04)) ** 0.7 + 0.06))
-        side = (p1 - p0).cross(Vector((0, 0, 1))).normalized() * 0.035
-        S.quad(bmg, p0 + upv - side, p1 + upv - side, p1 + upv + side, p0 + upv + side)
-    gl.append(S.glow_obj(bmg))
+    spine = [Vector((sgn * (0.2 + 0.6 * t), -0.2 - 2.4 * t, 0.2 + 1.2 * math.sin(t * math.pi * 0.9) - 0.5 * t)) for t in [s_ / 15 for s_ in range(16)]]
+    def bulge(t):
+        return math.sin(math.pi * min(1, t * 1.05 + 0.04)) ** 0.7
+    core = K.tube(spine, lambda t: 0.32 * bulge(t) + 0.012, sides=10, flat=0.7, name="tailcore")
+    def tcol(p, n, ao, fi):
+        t = max(0.0, min(1.0, (-p.y - 0.2) / 2.4))
+        if t > 0.76:
+            base = PORCELAIN
+            sh = PORC_SH
+        elif t > 0.66:
+            base, sh = VERM, VERM_D
+        else:
+            base = N.mix(INK2, VIOLET, max(0.0, min(1.0, (t - 0.2) / 0.5)) * 0.8)
+            sh = INK_SH
+        return K.cel(base, sh, n, ao, rim=INK_RIM if t < 0.66 else None)
+    K.paint(core, tcol, dist=0.4, rays=6)
+    out.append(core)
+    rt = random.Random(11 if sgn > 0 else 12)
+    for s_ in range(1, 15):
+        t = s_ / 15
+        a, b = spine[s_], spine[min(15, s_ + 1)]
+        d = (b - a).normalized()
+        side = d.cross(Vector((0, 0, 1))).normalized()
+        up = side.cross(d).normalized()
+        for q in range(3):
+            ang = 2 * math.pi * q / 3 + s_ * 1.1
+            off = (side * math.cos(ang) + up * math.sin(ang) * 0.7) * (0.3 * bulge(t) + 0.03)
+            p0 = a + off * 0.7
+            L = 0.2 + 0.14 * bulge(t)
+            out_d = off.normalized()
+            pts = K.bez(p0, p0 + d * L * 0.4 + out_d * 0.03, p0 + d * L * 0.8 + out_d * 0.02, p0 + d * L - out_d * 0.03 + Vector((0, 0, rt.uniform(-0.02, 0.02))), n=6)
+            cl = K.tube(pts, lambda tt, w=0.17 * bulge(t) + 0.03: w * math.sin(math.pi * min(1.0, 0.35 + tt * 0.7)) ** 0.5 + 0.004, sides=6, flat=0.55, name="fur")
+            out.append(K.paint(cl, tcol, occlusion=False))
+    # the brush tip: one long white clump sweeping past the end of the spine
+    a, b = spine[13], spine[15]
+    d = (b - a).normalized()
+    tip = K.bez(a, a + d * 0.2, b, b + d * 0.14 + Vector((0, 0, 0.05)), n=8)
+    out.append(K.paint(K.tube(tip, lambda tt: 0.16 * math.sin(math.pi * min(1.0, 0.3 + tt * 0.7)) ** 0.6 + 0.006, sides=8, flat=0.65, name="tailtip"), tcol, occlusion=False))
+    # a line of foxfire down the spine's top and two kitsunebi flames riding beside the tail
+    gl.append(K.tube([p + Vector((0, 0, 0.24 * bulge(i / 15) + 0.05)) for i, p in enumerate(spine[2:12], 2)], 0.012, sides=4, name="spineglow"))
+    for q, t in enumerate((0.45, 0.9)):
+        c = spine[int(t * 15)] + Vector((sgn * 0.55, 0.1, 0.35 + 0.2 * q))
+        flame = [c + Vector((0.03 * math.sin(z * 9), 0, z)) for z in [i * 0.05 for i in range(8)]]
+        gl.append(K.tube(flame, lambda tt: 0.11 * math.sin(math.pi * min(1.0, 0.15 + tt * 0.9)) ** 0.6 * (1 - tt) ** 0.5 + 0.004, sides=8, name="kitsunebi"))
     return out, gl
 
 

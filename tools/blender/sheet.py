@@ -14,8 +14,10 @@ else:
     d, prefix = sys.argv[1], sys.argv[2]
     out = sys.argv[3] if len(sys.argv) > 3 else os.path.join(d, "sheet.png")
     w = int(sys.argv[4]) if len(sys.argv) > 4 else 480
-    files = [os.path.join(d, f"{prefix}_{v}.png") for v in ("front", "side", "back", "face")]
-    files = [f for f in files if os.path.exists(f)]
+    order = ["front", "side", "back", "face", "top"]
+    found = [f[len(prefix) + 1:-4] for f in os.listdir(d) if f.startswith(prefix + "_") and f.endswith(".png")]
+    found.sort(key=lambda v: (order.index(v) if v in order else 99, v))
+    files = [os.path.join(d, f"{prefix}_{v}.png") for v in found]
 ims = [Image.open(f).convert("RGB") for f in files]
 ims = [im.resize((w, int(im.height * w / im.width))) for im in ims]
 h = max(im.height for im in ims)

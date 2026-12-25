@@ -28,3 +28,19 @@ References: kitsune masks (white glaze, vermillion markings), kitsunebi (foxfire
 | 1-2 | (earlier session) Blocky low-poly mask on a lathe cone, stick fingers, flat ribbons | First Blender build |
 | 3 | User: "looks like a 1/10". Flat-coloured faceted glaze, a cone body, stick claws, ribbon tails | Rebuilt on sculpt.py: smooth cel-shaded porcelain with cheek blush; cupped ears with fur tufts and gold rings; suzu bells and ofuda talismans; a cloth hood; two torn cloak layers with foxfire lining; a shimenawa rope collar with shide streamers and a gemmed clasp; skin-modifier hands with three-jointed fingers, knuckle lights, claws, a wrist cord and talisman; fluffy clump-built fox tails with kitsunebi flames |
 | 4 | Hood rose into a chimney; hem wisps hung like spider legs; tail fur spiky like a feather duster; ofuda too wide | Hood sits behind the mask; wisps are short wide smoke flames curling sideways; three broad fur clumps per ring lying along the tail; narrower talismans |
+| 5 | From behind it read as a sack; the hood still rose above the mask | Hood lowered behind the mask; cloak narrows at the shoulders and flares out; collar rope, streamers and clasp refitted |
+| 6 | The porcelain looked faceted. Cause: noise in the baked occlusion (a few random rays per vertex), which the sharp cel terminator turned into blotchy triangles. This affected every model | `sculpt.ao` now blurs occlusion over neighbouring vertices (three passes) |
+| 7 | Cloak panels flat like cardboard | Denser cloth (56 and 52 columns), more folds with a second harmonic so crests catch light |
+| 8 | From behind the hood was a flat-topped slab; the tail fur read as spikes | Domed hood over the back of the head; fur as short broad scales lying along the tail |
+| 9 | The tail spine stuck out past the fur as a blunt white stick | Spine tapers inside the fur; a white brush clump closes the tail |
+| 10 | The brush tip read as a horn; the hands were about 6k triangles each | Rounded brush tip; hands at one subdivision level (2.3k triangles). Mask and cloak trimmed to fit Studio's 200,000-character script limit |
+
+## Koi Wraith (spirit temple koi)
+
+References: kohaku/showa koi patterns and scale rows; yurei ukiyo-e (the body fading); Genshin Oceanids; Spirited Away's river spirit.
+
+| Rev | Problem seen | Change |
+|---|---|---|
+| 1 | Baseline with honest colour: markings in stair-stepped pixel blocks, fins stiff flat boards with straight ribs, tiny eyes, a blimp body | (render only) |
+| 2 | (fixes) | Smooth painted kohaku patches with noise-warped soft edges; real overlapping scale rows outlined in gold; anime cel shading (vermillion shades to wine); a slimmer body; gold-ringed eyes with dark pupils and catchlights; fins as rippling cloth with ribs following the cloth |
+| 3 | Fins crumpled like paper; fins grey; the side glow line too strong | Long soft waves rolling to the fin edge; veils run from the koi's colour through aqua to a white glowing rim; the lateral line is fine gold instead of a glow bar |
