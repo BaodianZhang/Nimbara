@@ -17,6 +17,7 @@
 --   Dress.parts(marker) -> { [group] = MeshPart } once built (nil before)
 
 local RunService = game:GetService("RunService")
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Recipes = require(ReplicatedStorage:WaitForChild("Nimbara"):WaitForChild("MeshRecipes"))
@@ -152,6 +153,12 @@ local function buildBlender(m: BasePart, rec)
 	if amp then
 		local seed = (m.Position.X * 0.13 + m.Position.Z * 0.071) % (2 * math.pi)
 		rec.sway = { pivot = cf, parts = list, cfg = { amp = amp, speed = 0.7, phase = seed } }
+		-- ground cover (ferns, flowers, lilies, reeds) also parts round anyone walking through it
+		local mesh = m:GetAttribute("Mesh")
+		if typeof(mesh) == "string" and (string.find(mesh, "Fern", 1, true) or string.find(mesh, "Wildflower", 1, true)
+			or string.find(mesh, "SpiderLily", 1, true) or string.find(mesh, "Reeds", 1, true)) then
+			rec.sway.push = { lean = Vector3.zero, v = Vector3.zero }
+		end
 	end
 end
 
@@ -248,6 +255,9 @@ function Dress.start()
 	-- sway: a slow breeze strength that drifts (eased toward a new target every few seconds), shared by all
 	local breeze, breezeTo, breezeAt = 0.6, 0.6, 0
 	local swayParts, swayCFs = {}, {}
+	-- characters that push ground cover aside: refreshed a few times a second
+	local walkers, walkersAt = {}, 0
+	local PUSH_R, PUSH_LEAN = 3.4, 0.6
 	RunService.RenderStepped:Connect(function(dt)
 		local now = os.clock()
 		if now >= breezeAt then
@@ -258,6 +268,16 @@ function Dress.start()
 		local cam = camera.CFrame.Position
 		table.clear(swayParts)
 		table.clear(swayCFs)
+		if now >= walkersAt then
+			walkersAt = now + 0.2
+			table.clear(walkers)
+			for _, pl in Players:GetPlayers() do
+				local r = pl.Character and pl.Character:FindFirstChild("HumanoidRootPart")
+				if r and (r.Position - cam).Magnitude < 70 then
+					table.insert(walkers, r)
+				end
+			end
+		end
 		-- trees first: a strand on a tree hangs from where the tree is this frame
 		for _, tr in trees do
 			if tr.near then
@@ -281,6 +301,35 @@ function Dress.start()
 				local ax = c.amp * breeze * (math.sin(t) + 0.35 * math.sin(t * 2.3 + 1.1))
 				local az = c.amp * breeze * 0.7 * (math.sin(t * 0.83 + 2.0) + 0.3 * math.sin(t * 1.9))
 				local pcf = (if tr then tr.T else CFrame.identity) * sw.pivot * CFrame.Angles(ax, 0, az)
+				local push = sw.push
+				if push and #walkers > 0 and (sw.pivot.Position - cam).Magnitude < 60 then
+					-- lean away from the nearest walker: a stiff spring going out, a soft one coming back
+					local foot = sw.pivot.Position
+					local goal = Vector3.zero
+					for _, r in walkers do
+						local d = foot - r.Position
+						if math.abs(d.Y) < 4.5 then
+							local flat = Vector3.new(d.X, 0, d.Z)
+							local dist = flat.Magnitude
+							if dist < PUSH_R then
+								local dir = if dist > 0.05 then flat / dist else Vector3.xAxis
+								goal += dir * (1 - dist / PUSH_R) ^ 1.3
+							end
+						end
+					end
+					if goal.Magnitude > 1 then
+						goal = goal.Unit
+					end
+					local k = if goal.Magnitude > push.lean.Magnitude then 90 else 14
+					local damp = if goal.Magnitude > push.lean.Magnitude then 14 else 5.5
+					push.v += ((goal - push.lean) * k - push.v * damp) * math.min(dt, 1 / 30)
+					push.lean += push.v * math.min(dt, 1 / 30)
+					local l = push.lean.Magnitude
+					if l > 0.01 then
+						local axis = Vector3.yAxis:Cross(push.lean / l)
+						pcf = CFrame.new(foot) * CFrame.fromAxisAngle(axis, math.min(l, 1.2) * PUSH_LEAN) * CFrame.new(-foot) * pcf
+					end
+				end
 				for _, e in sw.parts do
 					if e[1].Parent then
 						table.insert(swayParts, e[1])
