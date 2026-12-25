@@ -73,7 +73,7 @@ local overlap = OverlapParams.new()
 overlap.FilterType = Enum.RaycastFilterType.Include
 
 -- is anything solid or visible already standing in this box? (ignores invisible markers and soft ground cover)
-local SOFT = { Fern = true, Flowers = true, Carpet = true, Moss = true, Plants = true, Wildflowers = true, Lily = true, Mushroom = true }
+local SOFT = { Fern = true, Flowers = true, Carpet = true, Moss = true, Plants = true, Wildflowers = true, Lily = true, Mushroom = true, Reeds = true }
 local function blocked(pos: Vector3, r: number, h: number): boolean
 	for _, p in workspace:GetPartBoundsInBox(CFrame.new(pos + Vector3.new(0, h / 2 + 0.3, 0)), Vector3.new(r * 2, h, r * 2), overlap) do
 		if p:IsA("BasePart") and (p.CanCollide or p.Transparency < 0.9) then
@@ -679,6 +679,131 @@ function F.arrivalGarden()
 	end
 	table.sort(out)
 	return "arrival garden: " .. table.concat(out, ", ")
+end
+
+-- the Moonwell waterfall lands on bare slate at the mesa foot, a few studs short of its stream: dress it as a plunge
+-- basin. Wet boulders in an arc round the splash (solid, left clear of the strands' landing points), moss and ferns
+-- on the cliff foot, reeds along the first stretch of stream and lily pads where the pool is wide enough.
+-- Built as FillAccents.MoonwellBasin.
+local function isWater(x: number, z: number): (boolean, Vector3?)
+	local h = workspace:Raycast(Vector3.new(x, 400, z), Vector3.new(0, -500, 0), terrainOnly)
+	return h ~= nil and h.Material == Enum.Material.Water, h and h.Position
+end
+
+function F.wellDress()
+	island = workspace.MoonveilNew
+	terrainOnly.FilterDescendantsInstances = { workspace.Terrain }
+	overlap.FilterDescendantsInstances = { island }
+	counts = {}
+	local acc = island:FindFirstChild("FillAccents")
+	local wf = island:FindFirstChild("Waterfall")
+	if not acc or not wf then
+		return "needs FillAccents and Waterfall"
+	end
+	if acc:FindFirstChild("MoonwellBasin") then
+		return "MoonwellBasin already exists"
+	end
+	-- where the strands land
+	local lands = {}
+	for _, a in wf:GetDescendants() do
+		if a:IsA("Attachment") and string.sub(a.Name, 1, 6) == "Bottom" then
+			table.insert(lands, a.WorldPosition)
+		end
+	end
+	if #lands == 0 then
+		return "no strand landings"
+	end
+	local c = Vector3.zero
+	for _, p in lands do
+		c += p
+	end
+	c /= #lands
+	local function clearOfStrands(p: Vector3, r: number): boolean
+		for _, q in lands do
+			if ((p - q) * Vector3.new(1, 0, 1)).Magnitude < r + 2.2 then
+				return false
+			end
+		end
+		return true
+	end
+	local group = Instance.new("Model")
+	group.Name = "MoonwellBasin"
+	local rng = Random.new(8344)
+	-- boulders: an arc round the splash, bigger at the back against the cliff
+	local placed = 0
+	for k = 0, 17 do
+		local a = k / 18 * math.pi * 2 + rng:NextNumber(-0.12, 0.12)
+		local r = rng:NextNumber(6.5, 10)
+		local q = c + Vector3.new(math.cos(a) * r, 0, math.sin(a) * r)
+		local p, mat, n = probe(q.X, q.Z)
+		local wet = isWater(q.X, q.Z)
+		if p and p.Y < c.Y + 4 and not wet and n.Y > 0.6 and clearOfStrands(p, 2) and not blocked(p, 2, 4) then
+			plantRock(group, p, pick(ROCKS, rng), rng:NextNumber(0.55, 1.05))
+			plantSoft(group, "Moss", p + Vector3.new(rng:NextNumber(-1.4, 1.4), 0, rng:NextNumber(-1.4, 1.4)), pick(MOSS, rng), rng:NextNumber(0.7, 1.1), nil)
+			placed += 1
+		end
+	end
+	-- ferns and moss along the cliff foot either side of the fall
+	for _ = 1, 22 do
+		local q = c + Vector3.new(rng:NextNumber(-16, 16), 0, rng:NextNumber(-12, 6))
+		local p, mat, n = probe(q.X, q.Z)
+		-- stay on the basin floor: ledges up the cliff face read as plants hanging in the air
+		if p and p.Y < c.Y + 3.5 and not isWater(q.X, q.Z) and n.Y > 0.7 and clearOfStrands(p, 1) and not blocked(p, 0.6, 1.5) then
+			if rng:NextNumber() < 0.6 then
+				plantSoft(group, "Fern", p, pick(FERNS, rng), rng:NextNumber(0.7, 1.1), 2)
+			else
+				plantSoft(group, "Moss", p, pick(MOSS, rng), rng:NextNumber(0.8, 1.2), nil)
+			end
+		end
+	end
+	-- reeds on the banks and lily pads on open water, down the first 45 studs of stream
+	local pads = {}
+	for _ = 1, 140 do
+		local q = c + Vector3.new(rng:NextNumber(-14, 22), 0, rng:NextNumber(0, 45))
+		local wet, hit = isWater(q.X, q.Z)
+		if wet then
+			-- lily pads only where water reaches 2.5 studs on every side
+			local open = true
+			for _, o in { Vector3.new(2.5, 0, 0), Vector3.new(-2.5, 0, 0), Vector3.new(0, 0, 2.5), Vector3.new(0, 0, -2.5) } do
+				if not isWater(q.X + o.X, q.Z + o.Z) then
+					open = false
+					break
+				end
+			end
+			local spaced = true
+			for _, o in pads do
+				if (o - hit).Magnitude < 3.2 then
+					spaced = false
+					break
+				end
+			end
+			if open and spaced and rng:NextNumber() < 0.5 then
+				table.insert(pads, hit)
+				plantSoft(group, "Lily", hit + Vector3.new(0, 0.05, 0), pick({ "PropLilyPad1", "PropLilyPad2" }, rng), rng:NextNumber(0.7, 1.0), nil)
+			end
+		else
+			local bank = false
+			for _, o in { Vector3.new(2, 0, 0), Vector3.new(-2, 0, 0), Vector3.new(0, 0, 2), Vector3.new(0, 0, -2) } do
+				if isWater(q.X + o.X, q.Z + o.Z) then
+					bank = true
+					break
+				end
+			end
+			if bank then
+				local p, mat, n = probe(q.X, q.Z)
+				if p and n.Y > 0.6 and not blocked(p, 0.5, 1.5) then
+					plantSoft(group, "Reeds", p, pick({ "PropReeds1", "PropReeds2" }, rng), rng:NextNumber(0.7, 1.05), 3)
+				end
+			end
+		end
+	end
+	group.Parent = acc
+	local out = {}
+	for k, v in counts do
+		table.insert(out, k .. " " .. v)
+	end
+	table.sort(out)
+	return string.format("Moonwell basin (splash at %d,%d,%d): %s", c.X, c.Y, c.Z, table.concat(out, ", "))
 end
 
 function F.restoreAccents()

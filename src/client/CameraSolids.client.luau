@@ -63,12 +63,99 @@ CollectionService:GetInstanceAddedSignal("CameraSolid"):Connect(retag)
 CollectionService:GetInstanceRemovedSignal("CameraSolid"):Connect(retag)
 retag()
 
+-- the rebuilt island (MoonveilNew, since 2026-12-25): trunks, boulders, bamboo and the hidden structural parts
+-- the Blender props stand on all collide through invisible boxes (the visible models are render-only, built by
+-- ForgeDress), so Popper passes straight through them too. Collect those invisible collidable parts once and
+-- keep the list current as the island streams in.
+local NEW_RANGE = 900
+local newIsland: Instance? = nil
+local newCentre: Vector3? = nil
+local newSolids = {}
+local newIndex = {}
+local newParams = RaycastParams.new()
+newParams.FilterType = Enum.RaycastFilterType.Include
+newParams.IgnoreWater = true
+local newDirty = false
+local function isStandIn(p: Instance): boolean
+	-- trunks (stacked short boxes), rocks, walls. Bush boxes (Grass) are lower than the camera ever needs and
+	-- would only make it twitch as you walk past
+	return p:IsA("BasePart")
+		and p.CanCollide
+		and p.Transparency >= 0.95
+		and p.Material ~= Enum.Material.Grass
+		and p.Size.Magnitude > 2.5
+end
+local function addNew(p: Instance)
+	if isStandIn(p) and not newIndex[p] then
+		newIndex[p] = true
+		table.insert(newSolids, p)
+		newDirty = true
+	end
+end
+task.spawn(function()
+	local isl = workspace:WaitForChild("MoonveilNew", 60)
+	if not isl then
+		return
+	end
+	newIsland = isl
+	-- the island's centre on the map: with streaming the model is still empty when this runs, so its pivot
+	-- reads as the world origin
+	newCentre = Vector3.new(1480, 186, 1000)
+	for i, p in isl:GetDescendants() do
+		addNew(p)
+		if i % 4000 == 0 then
+			task.wait()
+		end
+	end
+	isl.DescendantAdded:Connect(addNew)
+	isl.DescendantRemoving:Connect(function(p)
+		if newIndex[p] then
+			newIndex[p] = nil
+			local k = table.find(newSolids, p)
+			if k then
+				table.remove(newSolids, k)
+			end
+			newDirty = true
+		end
+	end)
+end)
+
+local function stepNew(cam: Camera, focus: Vector3)
+	if newDirty then
+		newDirty = false
+		newParams.FilterDescendantsInstances = newSolids
+	end
+	local cf = cam.CFrame
+	local offset = cf.Position - focus
+	local dist = offset.Magnitude
+	if dist < 1 or #newSolids == 0 then
+		return
+	end
+	local unit = offset.Unit
+	local hit = workspace:Raycast(focus, offset, newParams)
+	-- a box touching the focus (standing hard against a trunk or its root flare) is not between you and the
+	-- camera: look past it, or the camera would jam into first person
+	local start = 0
+	while hit and hit.Distance + start < 1.2 and start < dist do
+		start += hit.Distance + 0.6
+		hit = workspace:Raycast(focus + unit * start, unit * (dist - start), newParams)
+	end
+	if hit then
+		local d = math.max(1.2, start + hit.Distance - MARGIN)
+		cam.CFrame = cf.Rotation + (focus + unit * d)
+	end
+end
+
 local function step()
 	local cam = workspace.CurrentCamera
 	if not cam or cam.CameraType ~= Enum.CameraType.Custom then
 		return
 	end
 	local focus = cam.Focus.Position
+	if newIsland and newIsland.Parent and newCentre and ((focus - newCentre) * Vector3.new(1, 0, 1)).Magnitude < NEW_RANGE then
+		stepNew(cam, focus)
+		return
+	end
 	if ((focus - ORIGIN) * Vector3.new(1, 0, 1)).Magnitude > RANGE then
 		return
 	end
