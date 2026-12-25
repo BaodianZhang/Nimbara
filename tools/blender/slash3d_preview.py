@@ -34,11 +34,9 @@ PALETTES = {
 }
 LIFE = {"ThornCleaver": 1.25, "StormBlade": 0.76}
 BANDS = [
-    dict(lo=0.13, hi=0.98, life=0.245, alpha=0.43, thick=0.16, kind="plastic"),
-    dict(lo=0.47, hi=1.015, life=0.177, alpha=0.19, thick=0.2, kind="forcefield"),
-    dict(lo=0.925, hi=1.025, life=0.135, alpha=0.05, thick=0.5, kind="neon"),
-    dict(lo=0.7, hi=0.735, life=0.21, alpha=0.3, thick=0.9, kind="neon"),
-    dict(lo=0.84, hi=0.865, life=0.165, alpha=0.25, thick=0.9, kind="neon"),
+    dict(lo=0.13, hi=0.98, life=0.245, alpha=0.74, thick=0.16, kind="plastic"),
+    dict(lo=0.47, hi=1.015, life=0.177, alpha=0.5, thick=0.2, kind="forcefield"),
+    dict(lo=0.94, hi=1.02, life=0.1, alpha=0.2, thick=0.5, kind="neon"),
 ]
 COLS, V = 30, 6
 RING = 2 * (V - 1)
@@ -348,6 +346,91 @@ def scene_setup():
     return sc, cam
 
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "vfx"))
+import anime_slash_frames as ASF  # noqa: E402
+import numpy as np  # noqa: E402
+
+
+def anime_ring(cut, now, ci):
+    """AnimeSlash.follow + spawn: the brush ring in the swing's plane, at its frame for `now`"""
+    center = rb(0, 0.7, 0)
+    smp = cut["samples"]
+    t0 = smp[0]["t"]
+    start = smp[0]["p"] - center
+    reach = start.length
+    hit = None
+    for s in smp[1:]:
+        cur = s["p"] - center
+        reach = max(reach, cur.length)
+        if s["t"] - t0 >= 0.04 and math.acos(max(-1, min(1, start.normalized().dot(cur.normalized())))) > math.radians(28):
+            hit = (s["t"], cur)
+            break
+    if hit is None:
+        return
+    ts, cur = hit
+    # AnimeSlash: fit the circle through start, middle and current tip; use it if it is a sensible swing
+    pts = [x["p"] for x in smp if x["t"] <= ts]
+    p1, p2, p3 = pts[0], pts[max(1, math.ceil(len(pts) / 2) - 1)], pts[-1]
+    A, B = p1 - p3, p2 - p3
+    axb = A.cross(B)
+    dd = 2 * axb.dot(axb)
+    reach = max(start.length, cur.length)
+    if dd > 1e-4:
+        cc = p3 + (B * A.dot(A) - A * B.dot(B)).cross(axb) / dd
+        rr = (p1 - cc).length
+        if reach * 0.45 < rr < reach * 1.8 and (cc - center).length < reach:
+            center, reach = cc, rr / 1.04 * 1.04
+            start, cur = p1 - center, p3 - center
+    big = ci == 3
+    life = 0.36 * (1.25 if big else 1)
+    t = (now - ts) / life
+    if t <= 0 or t >= 1:
+        return
+    a = start.normalized()
+    n = a.cross(cur.normalized()).normalized()
+    a = (a - n * a.dot(n)).normalized()
+    d = n.cross(a)
+    radius = max(reach * 1.04, 2.2) * (1.3 if big else 1)
+    diam = radius * 2 / ASF.R1
+    m, e, w = ASF.frame(t)
+    body = mixc(pal[1], pal[2], 0.35); edgec = mixc(pal[2], (1, 1, 1), 0.5); windc = mixc(pal[1], pal[0], 0.35)
+    N = ASF.N
+    rgb = np.zeros((N, N, 3)); alpha = np.zeros((N, N))
+    for layer, c, k in ((w, windc, 0.8), (m, body, 1.0), (e, edgec, 1.0)):
+        a_ = np.clip(layer * k, 0, 1)
+        rgb = rgb * (1 - a_[..., None]) + np.array(c) * a_[..., None]
+        alpha = alpha + a_ * (1 - alpha)
+    img = bpy.data.images.new("ring%d" % ci, N, N, alpha=True)
+    px = np.concatenate([rgb, alpha[..., None]], axis=2)[::-1].astype(np.float32)  # blender rows go bottom-up
+    img.pixels = px.ravel()
+    mat = bpy.data.materials.new("ringmat%d" % ci); mat.use_nodes = True
+    nt = mat.node_tree; nt.nodes.clear()
+    o = nt.nodes.new("ShaderNodeOutputMaterial"); tx = nt.nodes.new("ShaderNodeTexImage"); tx.image = img
+    em = nt.nodes.new("ShaderNodeEmission"); em.inputs["Strength"].default_value = 5.0
+    tr = nt.nodes.new("ShaderNodeBsdfTransparent"); mx = nt.nodes.new("ShaderNodeMixShader")
+    nt.links.new(tx.outputs["Color"], em.inputs["Color"])
+    nt.links.new(tx.outputs["Alpha"], mx.inputs[0])
+    nt.links.new(tr.outputs[0], mx.inputs[1]); nt.links.new(em.outputs[0], mx.inputs[2])
+    nt.links.new(mx.outputs[0], o.inputs["Surface"])
+    try:
+        mat.surface_render_method = "BLENDED"
+    except Exception:
+        pass
+    # quad: image right = a, image down = d (uv (0,1) top-left)
+    h = diam / 2
+    c0 = center
+    verts = [c0 - a * h - d * h, c0 + a * h - d * h, c0 + a * h + d * h, c0 - a * h + d * h]
+    uvs = [(0, 1), (1, 1), (1, 0), (0, 0)]
+    me = bpy.data.meshes.new("ring%d" % ci)
+    me.from_pydata([tuple(v) for v in verts], [], [(0, 1, 2, 3)])
+    uvl = me.uv_layers.new()
+    for li, loop in enumerate(me.loops):
+        uvl.data[li].uv = uvs[loop.vertex_index]
+    ob = bpy.data.objects.new("ring%d" % ci, me)
+    bpy.context.scene.collection.objects.link(ob)
+    ob.data.materials.append(mat)
+
+
 def render_at(cut_list, now_of, label, eye, target):
     sc, cam = scene_setup()
     neon = mat_neon()
@@ -362,6 +445,7 @@ def render_at(cut_list, now_of, label, eye, target):
             grid = layout(hist, band, bi, now, cut["ended"], life)
             ob = mesh_from(grid, "cut%d_band%d" % (ci, bi))
             ob.data.materials.append(mats[bi])
+        anime_ring(cut, now, ci)
         # the head light
         head = hist[-1]
         bpy.ops.object.light_add(type="POINT", location=head["p"])
@@ -384,4 +468,11 @@ if MODE in ("mid", "all"):
     for ci, cut in enumerate(cuts):
         mid = lambda c: (c["samples"][1]["t"] + c["ended"]) / 2
         render_at([(ci, cut)], mid, "cut%d_mid" % (ci + 1), eye_side, target)
+if MODE == "game":
+    eye_game = rb(1.5, 8.5, 12.0)
+    tg = rb(0, 0.3, -2.5)
+    for ci, cut in enumerate(cuts):
+        mid = lambda c: (c["samples"][1]["t"] + c["ended"]) / 2 + 0.05
+        render_at([(ci, cut)], mid, "cut%d_game" % (ci + 1), eye_game, tg)
+        render_at([(ci, cut)], lambda c: c["ended"] + 0.1, "cut%d_gamelate" % (ci + 1), eye_game, tg)
 print("cuts", len(cuts))
