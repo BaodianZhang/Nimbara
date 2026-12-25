@@ -51,6 +51,8 @@ local function clear()
 end
 local ticked=0
 local nextMusic=0
+local newCentre=Vector3.new(1480,185,1000)
+local playingNew,retryNew=false,0
 game:GetService("RunService").Heartbeat:Connect(function(dt)
  ticked+=dt
  if ticked<.04 then return end
@@ -58,6 +60,14 @@ game:GetService("RunService").Heartbeat:Connect(function(dt)
  local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
  local island=workspace:FindFirstChild("MoonveilSanctuary")
  if current~=island then clear() end
+ -- the rebuilt island (MoonveilNew, since 2026-12-25): MoonveilSky paints the grade there, so only its music
+ local rebuilt=not island and workspace:FindFirstChild("MoonveilNew")
+ local onRebuilt=rebuilt~=nil and root~=nil and ((root.Position-newCentre)*Vector3.new(1,0,1)).Magnitude<=470
+ if onRebuilt~=playingNew or (onRebuilt and os.clock()>=retryNew) then
+  playingNew=onRebuilt
+  retryNew=os.clock()+.5 -- (a track still loading is skipped: ask again until it plays; repeats are free)
+  sfx.moonZone(if onRebuilt then "MoonveilNight" else nil)
+ end
  if not root or not island or (root.Position-origin).Magnitude>990 then clear() return end
  if not current then
   current=island

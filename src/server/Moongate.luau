@@ -1,15 +1,16 @@
--- Moongate (server): the way from the old Moonveil to the new island (task 019, user idea 2026-12-24).
+-- Moongate (server): a pair of broken moon gates on Moonveil, linked to each other (task 019; user idea 2026-12-24,
+-- moved to the rebuilt island 2026-12-25 when the old map was retired).
 --
--- A broken moon gate stands a little north of the old island's arrival. Its ring carries five sigils, all dark.
--- Moonveil's beasts drop Moon Shards (MoonveilWildlife); each sigil wakes for MoonGate.PER shards offered at the
--- altar. The restoring is each player's own: data.moonveil.gate counts their lit sigils (saved), the player
--- attribute MoongateSigils mirrors it, and every client lights its own copy of the gate (Moongate.client). With
--- all five lit the gate is open for that player for good: the same prompt carries them to the new island, and a
--- return gate beside the new arrival circle (always open) carries anyone back.
--- The model is built here at server start (so it is the same on every Moonveil server and nothing is stored in
--- the place). Moongate.build(cf, name, open) also makes a preview in Studio Edit for FitCheck.
--- The old island's fall backstop (Moonveil.luau) only covers the old island, so this also catches a fall off
--- the new one and sets the player back at its arrival.
+-- One gate stands on the arrival plateau by the path out of the arrival circle, its twin at the foot of the moon
+-- hill where the shrine path and the wolf meadow trail part.
+-- Each ring carries five sigils, all dark. Moonveil's beasts drop Moon Shards (MoonveilWildlife); each sigil wakes
+-- for Moongate.PER shards offered at either altar. The restoring is each player's own: data.moonveil.gate counts
+-- their lit sigils (saved, and carried over from the old island's gate), the player attribute MoongateSigils
+-- mirrors it, and every client lights its own copy of both gates (Moongate.client). With all five lit, each gate
+-- carries that player to the other.
+-- The models are built here at server start (seated on the terrain under them), so they are the same on every
+-- Moonveil server and nothing is stored in the place. Moongate.build(cf, name, open) also makes a preview in
+-- Studio Edit for FitCheck. Falls off the island are Moonveil.luau's backstop.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -20,12 +21,11 @@ Moongate.SIGILS = 5
 Moongate.PER = 5 -- Moon Shards per sigil
 Moongate.ITEM = "MoonShard"
 
-local OLD_ARRIVAL = CFrame.new(1480, 226, -625)
-local GATE_AT = Vector3.new(1488, 222.3, -585) -- ground under the gate's centre, facing the old arrival
-local NEW_CENTRE = Vector3.new(1480, 185, 1000)
-local NEW_REACH = 560 -- horizontal reach of the new island
-local NEW_FALL_Y = 120
-local RETURN_AT = Vector3.new(1170, 195.0, 1015) -- beside the new arrival circle, facing it
+-- where the two gates stand (world XZ) and the point each one faces
+local GATES = {
+	{ name = "Moongate", at = Vector3.new(1240, 0, 977), face = Vector3.new(1236, 0, 1022) }, -- north of the path out of the arrival
+	{ name = "ShrineGate", at = Vector3.new(1552, 0, 928), face = Vector3.new(1565, 0, 945) }, -- the moon hill's foot, by the fork
+}
 
 local STONE = Color3.fromRGB(150, 156, 176) -- moonlit blue-grey, the new island's stone
 local STONE_DARK = Color3.fromRGB(104, 110, 134)
@@ -72,7 +72,9 @@ function Moongate.build(cf: CFrame, name: string, open: boolean): Model
 	m.Name = name
 	local R, H = 6.6, 1.6 -- ring radius, dais height
 	local cy = H + R + 0.75 -- ring centre: its bottom rests on the dais
-	-- dais: three soft tiers and a moss skirt, so it grows out of the ground
+	-- dais: a stone footing that steps down into a slope, three soft tiers and a moss skirt, so it grows out of
+	-- the ground
+	disc(m, "Footing", 19.6, 3, Vector3.new(0, -1.5, 0), STONE_DARK:Lerp(MOSS, 0.18))
 	disc(m, "Dais", 19, 0.8, Vector3.new(0, 0.4, 0), STONE_DARK)
 	disc(m, "Dais", 16.5, 0.6, Vector3.new(0, 1.1, 0), STONE)
 	disc(m, "DaisTrim", 16.9, 0.12, Vector3.new(0, 1.46, 0), TRIM, Enum.Material.Marble)
@@ -87,6 +89,11 @@ function Moongate.build(cf: CFrame, name: string, open: boolean): Model
 	ring(m, "Ring", R, cy, 1.5, 1.7, 26, STONE)
 	ring(m, "RingTrim", R + 0.95, cy, 0.4, 1.2, 26, TRIM, Enum.Material.Marble)
 	ring(m, "Groove", R - 0.82, cy, 0.18, 1.0, 26, if open then GLOW else SIGIL_DIM, if open then Enum.Material.Neon else Enum.Material.SmoothPlastic)
+	for _, g in m:GetChildren() do
+		if g.Name == "Groove" then
+			(g :: BasePart).CanCollide = false -- inlaid trim inside the ring, out of reach: the ring is the solid
+		end
+	end
 	-- crescent crest on top
 	for i = -2, 2 do
 		-- seated on the trim (its outer face is at R + 1.15), tapering to the tips
@@ -157,8 +164,32 @@ function Moongate.build(cf: CFrame, name: string, open: boolean): Model
 	return m
 end
 
-local function standable(at: Vector3): CFrame
-	return CFrame.new(at + Vector3.new(0, 4, 0))
+-- the gate's ground: 17 terrain samples under its dais; it sits 60% of the way from the lowest to the highest, so
+-- the uphill edge beds into the slope and the stone footing under the dais shows on the downhill side
+local function seat(at: Vector3, face: Vector3): CFrame
+	local rp = RaycastParams.new()
+	rp.FilterType = Enum.RaycastFilterType.Include
+	rp.FilterDescendantsInstances = { workspace.Terrain }
+	rp.IgnoreWater = false
+	local low, high = math.huge, -math.huge
+	for i = 0, 16 do
+		local off = if i == 0 then Vector3.zero else Vector3.new(math.cos(i * math.pi / 8), 0, math.sin(i * math.pi / 8)) * 9.5
+		local hit = workspace:Raycast(Vector3.new(at.X + off.X, 600, at.Z + off.Z), Vector3.new(0, -500, 0), rp)
+		if hit then
+			low = math.min(low, hit.Position.Y)
+			high = math.max(high, hit.Position.Y)
+		end
+	end
+	local y = if low < math.huge then low + (high - low) * 0.6 - 0.15 else 195
+	local p = Vector3.new(at.X, y, at.Z)
+	return CFrame.lookAt(p, Vector3.new(face.X, y, face.Z))
+end
+
+-- standing in front of a gate's altar, facing away from it (out of the portal)
+local function front(gate: Model): CFrame
+	local cf = gate.WorldPivot
+	local stand = cf * CFrame.new(0, 3.5, -9)
+	return CFrame.lookAt(stand.Position, stand.Position + cf.LookVector)
 end
 
 local function travel(pl: Player, to: CFrame)
@@ -185,15 +216,22 @@ function Moongate.init(hosted: boolean)
 	local DataService = require(script.Parent.DataService)
 	local folder = Instance.new("Folder")
 	folder.Name = "Moongate"
-	local flat = Vector3.new(OLD_ARRIVAL.Position.X, GATE_AT.Y, OLD_ARRIVAL.Position.Z)
-	local gate = Moongate.build(CFrame.lookAt(GATE_AT, flat), "Moongate", false)
-	gate.Parent = folder
-	local newArrival = workspace:FindFirstChild("MoonveilNew") and workspace.MoonveilNew:FindFirstChild("ArrivalCircle")
-	local arrivalAt = if newArrival then (if newArrival:IsA("Model") then newArrival:GetBoundingBox().Position else (newArrival :: BasePart).Position) else Vector3.new(1200, 201, 1025)
-	local back = Moongate.build(CFrame.lookAt(RETURN_AT, Vector3.new(arrivalAt.X, RETURN_AT.Y, arrivalAt.Z)), "ReturnGate", true)
-	back.Parent = folder
+	local gates = {}
+	local plants = workspace:FindFirstChild("MoonveilNew") and workspace.MoonveilNew:FindFirstChild("Plants")
+	for i, g in GATES do
+		local cf = seat(g.at, g.face)
+		gates[i] = Moongate.build(cf, g.name, false)
+		gates[i].Parent = folder
+		-- clear the meadow grass and flowers under the dais (they would poke through the stone)
+		if plants then
+			for _, d in plants:GetDescendants() do
+				if d:IsA("BasePart") and ((d.Position - cf.Position) * Vector3.new(1, 0, 1)).Magnitude < 11.5 then
+					d:Destroy()
+				end
+			end
+		end
+	end
 	folder.Parent = workspace
-	local NEW_ARRIVAL = standable(arrivalAt)
 
 	local function lit(pl: Player): number
 		local data = DataService.get(pl)
@@ -221,59 +259,42 @@ function Moongate.init(hosted: boolean)
 	end
 
 	local busy: { [Player]: boolean } = {}
-	gate.Altar.GatePrompt.Triggered:Connect(function(pl)
-		if busy[pl] then
-			return
-		end
-		local data = DataService.get(pl)
-		if not data then
-			return
-		end
-		busy[pl] = true
-		data.moonveil = data.moonveil or {}
-		local n = data.moonveil.gate or 0
-		if n >= Moongate.SIGILS then
-			travel(pl, NEW_ARRIVAL)
-		elseif Progress.take(pl, { [Moongate.ITEM] = Moongate.PER }) then
-			n += 1
-			data.moonveil.gate = n
-			mirror(pl)
-			if n >= Moongate.SIGILS then
-				Progress.notify(pl, "The fifth sigil wakes. The Moongate is open! Step through to the new island.", "reward")
-			else
-				Progress.notify(pl, string.format("A sigil wakes on the Moongate. (%d of %d)", n, Moongate.SIGILS), "reward")
+	for i, gate in gates do
+		local other = gates[3 - i]
+		gate.Altar.GatePrompt.Triggered:Connect(function(pl)
+			if busy[pl] then
+				return
 			end
-		else
-			Progress.notify(pl, string.format("Each sigil needs %d Moon Shards. Moonveil's beasts carry them.", Moongate.PER), "info")
-		end
-		busy[pl] = nil
-	end)
-	back.Altar.GatePrompt.Triggered:Connect(function(pl)
-		if not busy[pl] then
+			local root = pl.Character and pl.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+			local data = DataService.get(pl)
+			if not data or not root or (root.Position - gate.Altar.Position).Magnitude > 14 then
+				return
+			end
 			busy[pl] = true
-			travel(pl, OLD_ARRIVAL)
+			data.moonveil = data.moonveil or {}
+			local n = data.moonveil.gate or 0
+			if n >= Moongate.SIGILS then
+				pcall(function()
+					pl:RequestStreamAroundAsync(other.WorldPivot.Position, 4)
+				end)
+				travel(pl, front(other))
+			elseif Progress.take(pl, { [Moongate.ITEM] = Moongate.PER }) then
+				n += 1
+				data.moonveil.gate = n
+				mirror(pl)
+				if n >= Moongate.SIGILS then
+					Progress.notify(pl, "The fifth sigil wakes. The Moongates are open: each now carries you to the other.", "reward")
+				else
+					Progress.notify(pl, string.format("A sigil wakes on the Moongates. (%d of %d)", n, Moongate.SIGILS), "reward")
+				end
+			else
+				Progress.notify(pl, string.format("Each sigil needs %d Moon Shards. Moonveil's beasts carry them.", Moongate.PER), "info")
+			end
 			busy[pl] = nil
-		end
-	end)
+		end)
+	end
 	Players.PlayerRemoving:Connect(function(pl)
 		busy[pl] = nil
-	end)
-
-	-- the new island's fall backstop
-	task.spawn(function()
-		while true do
-			task.wait(0.5)
-			for _, pl in Players:GetPlayers() do
-				local root = pl.Character and pl.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
-				if root then
-					local p = root.Position
-					if p.Y < NEW_FALL_Y and ((p - NEW_CENTRE) * Vector3.new(1, 0, 1)).Magnitude < NEW_REACH then
-						pl.Character:PivotTo(NEW_ARRIVAL)
-						root.AssemblyLinearVelocity = Vector3.zero
-					end
-				end
-			end
-		end
 	end)
 end
 

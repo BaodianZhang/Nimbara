@@ -13,17 +13,17 @@
 --    the stuck timers, holds the character still (up to 5 s) until the ground under it has streamed in, and
 --    makes the arrival spot the rescue point until the player has stood somewhere safe there. Coming into
 --    range (the first trip here, a new character) counts as a teleport.
--- The invisible floors, skins and walls themselves are place parts (Workspace.MoonveilSanctuary.Safety,
--- see tools/moonveil/MAP-PATCHES.md).
+-- Since 2026-12-25 Moonveil is the rebuilt island (Workspace.MoonveilNew): Terrain ground plus its structures. Trees,
+-- plants and lotus pads are never safe ground.
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 
 local player = Players.LocalPlayer
-local ORIGIN = Vector3.new(1480, 184.954, -990.5)
-local RANGE = 1050 -- horizontal reach, the same the other Moonveil client scripts use
+local ORIGIN = Vector3.new(1480, 185, 1000) -- MoonveilSpec.origin
+local RANGE = 470 -- horizontal reach (server Moonveil.REACH)
 local CLIMB_LIMIT = 46 -- degrees; the default is 89
 local SAFE_SLOPE = math.cos(math.rad(38)) -- ground this flat counts as a safe place to stand
-local FLOOR_Y = ORIGIN.Y - 50 -- below every walkable surface (the lowest, lake beds and notch floors, are at -17);
+local FLOOR_Y = ORIGIN.Y - 50 -- below every walkable surface (the lowest, the lake and pool beds, are near -12);
 -- above Config.CloudSeaY (110), where players are sent home
 local STEEP = math.cos(math.rad(CLIMB_LIMIT)) -- ground steeper than this can't hold anyone up
 local WARP = 40 -- a move this far in one frame is a teleport, not walking or falling
@@ -73,8 +73,14 @@ local function safeGround(hit: RaycastResult?, island: Instance): boolean
 	end
 	-- the Moongate's dais (server Moongate) is island ground too
 	local gates = workspace:FindFirstChild("Moongate")
-	if not (inst:IsDescendantOf(island) or (gates and inst:IsDescendantOf(gates))) or inst.Name == "Rim" or inst.Name == "NotchWall" then
+	if not (inst:IsDescendantOf(island) or (gates and inst:IsDescendantOf(gates))) then
 		return false
+	end
+	for _, name in { "Trees", "Plants", "Lotus" } do
+		local m = island:FindFirstChild(name)
+		if m and inst:IsDescendantOf(m) then
+			return false -- up in a tree, on a bush or a lily pad
+		end
 	end
 	return true
 end
@@ -141,7 +147,7 @@ RunService.Heartbeat:Connect(function(dt)
 	local char = player.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
-	local island = workspace:FindFirstChild("MoonveilSanctuary")
+	local island = workspace:FindFirstChild("MoonveilNew")
 	if not (char and root and hum and island) or hum.Health <= 0 then
 		if humanoidOf then
 			leave()

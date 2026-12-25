@@ -260,3 +260,32 @@ it yet. Terrain 1.2 s (699k cells), dressing 4.5 s.
 - Tested end to end in Play: sigils 1 -> 5, prompt text follows, portal and motes appear, step through lands on
   the arrival circle, the return gate brings you back. MoonveilSafety now counts the gate as island ground (it
   had flagged a player on the dais as wedged).
+
+## Phase 5: the switch, and dense anime pockets (2026-12-25)
+
+- **Switched.** Moonveil spawns on `workspace.MoonveilNew` (arrival circle, 1200,200,1025). The old map is kept,
+  out of play, at `ServerStorage.MoonveilRetired.MoonveilSanctuary`; servers destroy the copies at start so it
+  costs nothing at runtime. `Moonveil.luau` hosts the new island (inside/covers, fall backstop, Travel home
+  prompt on the WayPost); `MoonveilHabitat` picks Terrain sites on the new island; `MoonveilWildlife` districts
+  re-sited (Petalwolf meadow, Rootwarden old grove, Camellia south grove, Tidepin ring 28-50 round the lotus lake,
+  Shardbat woods), with the arrival, shrine, Moonwell and lake trail kept calm. Two Moongates (arrival and shrine
+  foot) share each player's five sigils. Client scripts (Safety, Events, Underwater, Flipbook) follow the new
+  centre.
+- **Playtested** as a player: spawn, gates (5 offerings, step-through both ways), fall rescue, monsters in their
+  districts and hovering at their Height, pathfinding from the arrival to every district and pocket.
+- **Pockets** (user: "some part of the island not empty ... anime style"; "smooth and detailed, natural"):
+  `tools/moonveil2/Pockets.luau` (installed as NimbaraDev.Pockets) builds `MoonveilNew.Pockets`, seeded so it
+  rebuilds the same: a torii run up the shrine path ending in a close-set torii tunnel; a tea garden (jade hip-roof
+  pavilion with entry step, lanterns, hedge ring, big blossom tree, bamboo fence and grove); a stepping-stone trail
+  to the KoiDock with a moored skiff and reeds; a roadside fox shrine (hokora, two stone foxes, spider lilies); a
+  wildflower field in colour drifts along the wolf-meadow path; tea hedges along the terraces' flat rings;
+  festival lantern strings over the lotus-lake path (lowest lantern clears a 1.7x player); blossom trees, bushes
+  and trailing vines on the moss rock pillars; ~60 small vignettes (bloom patches, mossy rock nooks, sapling
+  groves) on the empty grass near the paths. Hard objects grow out of moss cushions; soft plants never collide.
+  About 9.5k parts, minor puffs cast no shadow.
+- **Checked**: IslandCheck (whole island, pocket plants count as plants): 11589 visible parts, 764 collidable
+  parts all fit, 0 floating, 0 overlaps. Terrain scan: the only rough terrain is the pillars' and mesa's cliff
+  walls (by design); walkable ground is smooth.
+- **Seeing it**: Studio's viewport captures come back blank here, so `NimbaraDev.AreaDump` dumps an area (parts,
+  real mesh geometry, terrain heightmap) through the Builder bridge and `tools/blender/area_view.py` renders it
+  offline. Renders: `screenshots/moonveil-pockets-*-2026-12-25.png`.

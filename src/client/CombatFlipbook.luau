@@ -189,7 +189,7 @@ function CombatFlipbook.init(remotes)
 	end)
 	-- preload: the sword in hand, and Moonveil's monsters while you're on Moonveil
 	local player = Players.LocalPlayer
-	local ORIGIN = Vector3.new(1480, 184.954, -990.5)
+	local ORIGIN = Vector3.new(1480, 185, 1000) -- the Moonveil island
 	task.spawn(function()
 		while true do
 			local char = player.Character

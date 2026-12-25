@@ -3,7 +3,7 @@
 local Lighting = game:GetService("Lighting")
 local RunService = game:GetService("RunService")
 
-local ORIGIN = Vector3.new(1480, 184.954, -990.5)
+local ORIGIN = Vector3.new(1480, 185, 1000) -- the Moonveil island (MoonveilSpec.origin)
 
 local tint = Instance.new("ColorCorrectionEffect")
 tint.Name = "MoonveilUnderwater"
