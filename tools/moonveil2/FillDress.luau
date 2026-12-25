@@ -511,6 +511,129 @@ function F.run()
 	return string.format("filled %d cells: %s", cells, table.concat(out, ", "))
 end
 
+-- accents (second pass): the first fill counted any part as "dressed", so slopes covered only in small flowers
+-- stayed open. This pass counts only big things (trees, bushes, rocks, bamboo, buildings) on a half-offset grid
+-- and plants a small copse wherever a cell has none: a tree or two, bushes and a mossy rock. Built into
+-- MoonveilNew.FillAccents; restoreAccents() moves it to MoonveilRetired.
+local BIG = { Tree = true } -- bushes, rocks and bamboo alone still read as open ground from eye height
+local function isBig(p: BasePart): boolean
+	local mesh = p:GetAttribute("Mesh")
+	if typeof(mesh) == "string" then
+		for prefix in BIG do
+			if string.sub(mesh, 1, #prefix) == prefix then
+				return true
+			end
+		end
+		-- built props (bridge, shrine, lanterns, torii...) also count; ground cover does not
+		if string.sub(mesh, 1, 4) == "Prop" then
+			for _, soft in { "Fern", "Wildflower", "Carpet", "Moss", "SpiderLily", "Mushroom", "StepStone", "Lily", "Reed", "Petal" } do
+				if string.find(mesh, soft, 5, true) then
+					return false
+				end
+			end
+			return true
+		end
+		return false
+	end
+	return p.Transparency < 1 and p.Size.Magnitude > 8 and not p:IsDescendantOf(workspace.Terrain)
+end
+
+function F.accents()
+	island = workspace.MoonveilNew
+	terrainOnly.FilterDescendantsInstances = { workspace.Terrain }
+	overlap.FilterDescendantsInstances = { island }
+	counts = {}
+	setupZones()
+	trees = {}
+	if island:FindFirstChild("FillAccents") then
+		return "FillAccents already exists; restoreAccents() first"
+	end
+	local big = {}
+	local cf, size = island:GetBoundingBox()
+	local x0, z0 = cf.X - size.X / 2 + CELL / 2, cf.Z - size.Z / 2 + CELL / 2
+	for _, p in island:GetDescendants() do
+		if p:IsA("BasePart") and isBig(p) then
+			local k = math.floor((p.Position.X - x0) / CELL) .. "," .. math.floor((p.Position.Z - z0) / CELL)
+			big[k] = (big[k] or 0) + 1
+			local mesh = p:GetAttribute("Mesh")
+			if typeof(mesh) == "string" and string.sub(mesh, 1, 4) == "Tree" then
+				table.insert(trees, p.Position)
+			end
+		end
+	end
+	folder = Instance.new("Folder")
+	folder.Name = "FillAccents"
+	folder.Parent = island
+	local nx, nz = math.ceil(size.X / CELL), math.ceil(size.Z / CELL)
+	local cells = 0
+	for j = 0, nz - 2 do
+		for i = 0, nx - 2 do
+			if (big[i .. "," .. j] or 0) > 0 then
+				continue
+			end
+			local cx, cz = x0 + (i + 0.5) * CELL, z0 + (j + 0.5) * CELL
+			local p, mat = probe(cx, cz)
+			if not p or mat ~= Enum.Material.Grass or inZones(CLEAR, p) then
+				continue
+			end
+			local rng = Random.new(i * 6271 + j * 99991 + 5)
+			local group = Instance.new("Model")
+			group.Name = "Accent_" .. i .. "_" .. j
+			local open = inZones(PLANTS_ONLY, p)
+			if open then
+				-- the wolf meadow and lake shore stay open for fights: clumps of flowers and ferns only
+				softRing(group, cx, cz, rng, rng:NextInteger(4, 6), FLOWERS, "Flowers", 0.9, 1.3, 3, CELL * 0.4)
+				softRing(group, cx, cz, rng, rng:NextInteger(2, 4), FERNS, "Fern", 0.6, 0.9, 2, CELL * 0.4)
+			else
+				local pool = if rng:NextNumber() < 0.45 then { "TreeMaple1", "TreeMaple2" } else TREES_BLOSSOM
+				for _ = 1, rng:NextInteger(1, 2) do
+					local q = spot(cx, cz, rng, 6, true, CELL * 0.35)
+					if q and treeClear(q, 14) then
+						plantTree(group, q, pick(pool, rng), rng:NextNumber(0.7, 1.0))
+					end
+				end
+				for _ = 1, rng:NextInteger(1, 3) do
+					local q = spot(cx, cz, rng, 2.5, true, CELL * 0.4)
+					if q then
+						plantBush(group, q, pick(BUSHES, rng), rng:NextNumber(0.6, 0.95))
+						plantSoft(group, "Fern", q + Vector3.new(rng:NextNumber(-2, 2), 0, rng:NextNumber(-2, 2)), pick(FERNS, rng), 0.7, 2)
+					end
+				end
+				local q = spot(cx, cz, rng, 2, true, CELL * 0.4)
+				if q and rng:NextNumber() < 0.6 then
+					plantRock(group, q, pick(ROCKS, rng), rng:NextNumber(0.6, 1.0))
+					plantSoft(group, "Moss", q + Vector3.new(1.1, 0, 0.7), pick(MOSS, rng), 0.8, nil)
+				end
+				softRing(group, cx, cz, rng, rng:NextInteger(3, 5), FLOWERS, "Flowers", 0.8, 1.2, 3, CELL * 0.4)
+			end
+			if #group:GetChildren() > 0 then
+				group.Parent = folder
+				cells += 1
+			else
+				group:Destroy()
+			end
+			if cells % 6 == 0 then
+				task.wait()
+			end
+		end
+	end
+	local out = {}
+	for k, v in counts do
+		table.insert(out, k .. " " .. v)
+	end
+	table.sort(out)
+	return string.format("accented %d cells: %s", cells, table.concat(out, ", "))
+end
+
+function F.restoreAccents()
+	local f = workspace.MoonveilNew:FindFirstChild("FillAccents")
+	if f then
+		f.Parent = game.ServerStorage:FindFirstChild("MoonveilRetired") or game.ServerStorage
+		f.Name = "FillAccents_retired"
+	end
+	return "ok"
+end
+
 -- maple accents (TreeMaple1-2, added after the first fill): every third filled moon-oak becomes a maple at the
 -- same foot (the oak model is retired, never deleted)
 function F.addMaples()

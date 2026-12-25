@@ -173,7 +173,11 @@ for key, c in meshparts:
     if len(me.materials) == 0:
         me.materials.append(None)
     ob.material_slots[0].link = "OBJECT"
-    ob.material_slots[0].material = material(c[15], c[16], c[17], int(c[18]), c[19])
+    r_, g_, b_ = c[15], c[16], c[17]
+    if min(r_, g_, b_) > 0.98:
+        # pure white MeshParts are textured in game (rock outcrops): draw them as moss-grey stone
+        r_, g_, b_ = 0.46, 0.47, 0.5
+    ob.material_slots[0].material = material(r_, g_, b_, int(c[18]), c[19])
 
 # Blender-made models (trees): decode their data modules from src/shared/Meshes, as the game does
 import re
