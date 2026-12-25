@@ -101,6 +101,16 @@ local ZONES = {
 }
 Combat.Zones = ZONES
 
+-- a zone may also carry `rect = { x0, x1, z0, z1 }` (world studs): walls its monsters may not cross (a Moonwell
+-- Sanctum room - the circle alone reached past the Gallery's side walls and Hollowmasks drifted through them)
+local function clampRect(pos: Vector3, zone, pad: number): Vector3
+	local r = zone.rect
+	if not r then
+		return pos
+	end
+	return Vector3.new(math.clamp(pos.X, r.x0 + pad, r.x1 - pad), pos.Y, math.clamp(pos.Z, r.z0 + pad, r.z1 - pad))
+end
+
 local function inZone(pos: Vector3, zone): boolean
 	return flat(pos - zone.center).Magnitude < zone.radius + 6 and math.abs(pos.Y - zone.center.Y) < 60
 end
@@ -1013,7 +1023,7 @@ local function startMove(e, id: string, targetRoot: BasePart, now: number, windu
 			local spot = MobNav.clearTo(chest, Vector3.new(dest.X, chest.Y, dest.Z), 1.2)
 			dest = Vector3.new(spot.X, dest.Y, spot.Z)
 		end
-		e.blinkTo = dest
+		e.blinkTo = clampRect(dest, e.zone, (e.radius or 2) + 0.5)
 		Remotes.Combat:FireAllClients("mobTell", e.model, "blink", dur, ground(dest))
 	else
 		if id == "bolt" and m.lane then
@@ -1471,6 +1481,22 @@ local function stepMob(e, dt: number, now: number)
 	local fromCenter = flat(e.pos - zc)
 	if fromCenter.Magnitude > zr - 4 then
 		e.pos = zc + fromCenter.Unit * (zr - 4) + Vector3.new(0, e.pos.Y - zc.Y, 0)
+	end
+	-- and inside its room's walls
+	if e.zone.rect then
+		local was = e.pos
+		e.pos = clampRect(e.pos, e.zone, (e.radius or 2) + 0.5)
+		if e.pos ~= was and e.vel then
+			-- lose the part of its velocity that drives into the wall, so it slides along it
+			local pushed = flat(e.pos - was)
+			if pushed.Magnitude > 0.001 then
+				local n = pushed.Unit
+				local into = e.vel:Dot(n)
+				if into < 0 then
+					e.vel -= n * into
+				end
+			end
+		end
 	end
 	-- and out of the safe camp
 	local safe = e.zone.safe

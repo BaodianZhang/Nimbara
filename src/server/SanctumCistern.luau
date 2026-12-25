@@ -430,7 +430,7 @@ function C.init(sanctumFolder: Folder, propsFolder: Folder)
 	gate.Size = Vector3.new(4.6, 5.6, 0.3)
 	gate.CFrame = CFrame.new(g)
 	gate.Parent = folder
-	zone = { center = at(0, C.WATER, 38), radius = 40, leash = 80, arena = true }
+	zone = { center = at(0, C.WATER, 38), radius = 40, leash = 80, arena = true, rect = L.rect("Cistern", 1.5) }
 	Combat.Zones.SanctumCistern = zone
 	C.reset()
 end

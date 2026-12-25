@@ -309,27 +309,29 @@ local function fx(class: string, name: string): any
 	return e
 end
 local function grade()
-	Lighting.Ambient = Color3.fromRGB(34, 38, 72)
-	Lighting.OutdoorAmbient = Color3.fromRGB(30, 34, 66)
-	Lighting.Brightness = 0.6
+	-- rev 2026-12-24b (user: "the dungeon is too bright"): about half the ambient and brightness, lower exposure, a
+	-- weaker and later bloom; the lantern, braziers and attacks keep their light and read stronger against it
+	Lighting.Ambient = Color3.fromRGB(18, 20, 44)
+	Lighting.OutdoorAmbient = Color3.fromRGB(16, 18, 40)
+	Lighting.Brightness = 0.32
 	Lighting.ClockTime = 0
-	Lighting.EnvironmentDiffuseScale = 0.25
+	Lighting.EnvironmentDiffuseScale = 0.12
 	Lighting.EnvironmentSpecularScale = 0.4
-	Lighting.ExposureCompensation = -0.25
+	Lighting.ExposureCompensation = -0.5
 	Lighting.ColorShift_Top = Color3.fromRGB(150, 180, 255)
 	Lighting.ColorShift_Bottom = Color3.fromRGB(20, 24, 60)
 	local bloom = fx("BloomEffect", "MoonveilSkyBloomEffect")
-	bloom.Intensity, bloom.Size, bloom.Threshold = 0.62, 22, 0.95
+	bloom.Intensity, bloom.Size, bloom.Threshold = 0.42, 20, 1.05
 	local cc = fx("ColorCorrectionEffect", "NimbaraGrade")
-	cc.Brightness, cc.Contrast, cc.Saturation, cc.TintColor = -0.02, 0.2, 0.14, Color3.fromRGB(222, 228, 255)
+	cc.Brightness, cc.Contrast, cc.Saturation, cc.TintColor = -0.05, 0.18, 0.12, Color3.fromRGB(214, 220, 255)
 	-- Nocturne's Eclipse (NocturneFx eases EclipseK): the room sinks toward black and violet, so the pools of
 	-- moonlight and the brazier fire are what you see
 	local ek = player:GetAttribute("EclipseK")
 	if type(ek) == "number" and ek > 0.001 then
 		Lighting.Ambient = Lighting.Ambient:Lerp(Color3.fromRGB(8, 6, 20), ek)
 		Lighting.OutdoorAmbient = Lighting.OutdoorAmbient:Lerp(Color3.fromRGB(6, 4, 16), ek)
-		Lighting.Brightness = 0.6 * (1 - 0.8 * ek)
-		cc.Brightness = -0.02 - 0.1 * ek
+		Lighting.Brightness = 0.32 * (1 - 0.8 * ek)
+		cc.Brightness = -0.05 - 0.08 * ek
 		cc.Saturation = 0.14 - 0.25 * ek
 		cc.TintColor = cc.TintColor:Lerp(Color3.fromRGB(170, 150, 230), ek)
 	end
@@ -364,6 +366,20 @@ RunService.RenderStepped:Connect(function()
 	end
 	inSanctum = now
 end)
+-- the server's island sky loop (MoonveilSky.run) replicates its Lighting every half second; down here that flashed
+-- the room back to island daylight for a frame twice a second (LightMeter caught it: 1.48 / 0.32 alternating).
+-- Re-grade the moment anything else writes Lighting while we are below.
+local regrading = false
+local function hold()
+	if inSanctum and not regrading then
+		regrading = true
+		grade()
+		regrading = false
+	end
+end
+for _, prop in { "Brightness", "Ambient", "OutdoorAmbient", "ExposureCompensation", "ClockTime", "EnvironmentDiffuseScale" } do
+	Lighting:GetPropertyChangedSignal(prop):Connect(hold)
+end
 
 ---------------------------------------------------------------------------------------------------
 task.spawn(function()
@@ -381,5 +397,22 @@ task.spawn(function()
 			galleryLanterns()
 		end
 		task.wait(0.15)
+	end
+end)
+
+---------------------------------------------------------------------------------------------------
+-- the Moonlantern's "Take" prompt rides on the lantern, so once you carry it the prompt followed you round with
+-- its E still showing. Hide it locally for the holder only; teammates still see it and can take the light.
+local myId = Players.LocalPlayer.UserId
+RunService.Heartbeat:Connect(function()
+	for _, m in CollectionService:GetTagged("Moonlantern") do
+		local orb = m:IsA("Model") and m.PrimaryPart
+		local pr = orb and orb:FindFirstChild("LanternPrompt") :: ProximityPrompt?
+		if pr then
+			local mine = m:GetAttribute("Holder") == myId
+			if pr.Enabled == mine then
+				pr.Enabled = not mine
+			end
+		end
 	end
 end)

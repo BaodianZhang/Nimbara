@@ -22,7 +22,9 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local LM = {}
 -- a glow room (anime set piece) may glow more than a plain one, but its median view stays calm: calibrated
 -- 2026-12-24 against the tile rooms (glare ~15) and the first set pieces (median 300-600 read as "too bright")
-LM.BUDGET = { lightLo = 0.25, lightHi = 1.4, glare = 110, glareP90 = 320, bloomShare = 0.35 }
+-- recalibrated 2026-12-24b: the user still found light ~0.4-0.7 / glare ~55-107 "too bright"; the new budget is
+-- about half (a dark dungeon lit by its lanterns)
+LM.BUDGET = { lightLo = 0.12, lightHi = 0.7, glare = 55, glareP90 = 170, bloomShare = 0.2 }
 
 local DIGIT = {}
 for i = 1, 64 do

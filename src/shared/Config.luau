@@ -365,7 +365,7 @@ do
 	local k = table.clone(Config.Enemies.Mistling)
 	k.name = "Koi Wraith"
 	k.hp = 110
-	k.damage = 13
+	k.damage = 10 -- 13 cost a test player 463 HP in 40 s (5 koi); eased
 	k.xp = 22
 	k.coins = 6
 	k.essence = { 0, 1 }

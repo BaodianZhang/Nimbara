@@ -687,7 +687,7 @@ function H.init(_sanctumFolder: Folder, propsFolder: Folder, sanctumBoss: Object
 		braziers[i] = p
 	end
 	bossRef = sanctumBoss
-	zone = { center = centre(), radius = 58, leash = 120, arena = true }
+	zone = { center = centre(), radius = 58, leash = 120, arena = true, rect = L.rect("Heart", 1.5) }
 	Combat.Zones.SanctumHeart = zone
 	H.reset()
 end

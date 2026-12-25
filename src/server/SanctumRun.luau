@@ -45,9 +45,10 @@ Run.LIMIT = 20 * 60
 Run.WIPES = 3
 Run.LIGHT = 18 -- the Moonlantern's reach
 Run.SCONCE_LIGHT = 16
-Run.LIGHT_MIN = 3 -- the Moonlantern dims to this in the Gallery's dark (about 40 s), and refills at a lit lantern:
--- dimmed, it no longer reaches a Hollowmask at sword's length, so the fight moves into the lantern pools
-Run.DIM_RATE = 0.38 -- studs of reach lost per second in the dark
+Run.LIGHT_MIN = 6 -- the Moonlantern dims to this in the Gallery's dark (about 48 s), and refills at a lit lantern:
+-- dimmed, it only lights a Hollowmask you are hugging, so the fight moves into the lantern pools. (Test-through
+-- 2026-12-24: at 3 a dimmed lantern turned aside every blow even point-blank, 87 hits for 0 damage)
+Run.DIM_RATE = 0.25 -- studs of reach lost per second in the dark
 Run.FILL_RATE = 8
 
 local MOON = Color3.fromRGB(196, 222, 255)
@@ -206,7 +207,7 @@ end
 local function sealFor(room: string): BasePart
 	local r = L.room(room)
 	local s = part(props, "Seal_" .. room, Vector3.new(11, 14.6, 0.4), CFrame.new(L.at(0, 7.3, r.z1 + 1.9)), MOON, Enum.Material.Neon)
-	s.Transparency = 0.45
+	s.Transparency = 0.62 -- rev 24c: 0.45 gave the Landing seal 20 glare points on its own
 	s.CastShadow = false
 	s:SetAttribute("Open", false)
 	return s
@@ -226,7 +227,7 @@ local function closeSeals()
 	for _, s in seals do
 		s:SetAttribute("Open", false)
 		s.CanCollide = true
-		s.Transparency = 0.45
+		s.Transparency = 0.62
 	end
 end
 
@@ -487,7 +488,18 @@ local GALLERY_WAVES = { 4, 5, 6 }
 local function galleryZone()
 	if not zones.Gallery then
 		local r = L.room("Gallery")
-		zones.Gallery = { center = L.centre("Gallery"), radius = (r.z1 - r.z0) / 2 + 4, leash = 80, arena = true }
+		zones.Gallery = { center = L.centre("Gallery"), radius = (r.z1 - r.z0) / 2 + 4, leash = 80, arena = true, rect = L.rect("Gallery", 1.5) }
+		-- the lantern towers in the bays (set anchors Sconce1..8): obstacles they go round, not over (DungeonProbe
+		-- found Hollowmasks riding up over the towers, 5 studs off the floor)
+		local obstacles = {}
+		for k = 1, 16 do
+			local at = L.anchor("Gallery", "Sconce" .. k)
+			if not at then
+				break
+			end
+			table.insert(obstacles, { at = at, r = 1.8 })
+		end
+		zones.Gallery.obstacles = if #obstacles > 0 then obstacles else nil
 		Combat.Zones.SanctumGallery = zones.Gallery
 	end
 	return zones.Gallery

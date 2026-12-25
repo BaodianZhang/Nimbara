@@ -464,7 +464,7 @@ function B.init(sanctumFolder: Folder, propsFolder: Folder)
 	bossRef = Instance.new("ObjectValue")
 	bossRef.Name = "Boss"
 	bossRef.Parent = sanctumFolder
-	zone = { center = at(0, 0, 40), radius = 42, leash = 90, arena = true }
+	zone = { center = at(0, 0, 40), radius = 42, leash = 90, arena = true, rect = L.rect("Bloom", 1.5) }
 	Combat.Zones.SanctumBloom = zone
 	B.reset()
 end

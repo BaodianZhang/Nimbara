@@ -64,10 +64,12 @@ end
 
 -- the set glow budget (LightMeter: bloom share under ~35%, glare p90 near the tile rooms')
 local GLOW_LINE = 0.72 -- decor lines' brightness
-local GLOW_LINE_T = 0.32 -- and their transparency (Neon shines less through it)
-local GLOW_SOFT_T = 0.9 -- big sheets: a faint veil
+local GLOW_LINE_T = 0.46 -- and their transparency (Neon shines less through it; rev 24b: dimmer)
+local GLOW_SOFT_T = 0.93 -- big sheets: a faint veil
 -- rooms with the most line glow (LightMeter 2026-12-24: median glare 110-140 against a budget of 110)
-local GLOW_SET_T = { SetRotunda = 0.56, SetBridge = 0.54, SetCistern = 0.58, SetHeart = 0.6 }
+-- rev 24c (LightMeter with the player in each room: Landing/Gallery/Cistern/Bloom glare 54-81, budget 55, p90 180-209
+-- over 170): every set's lines dimmer again; Bloom Court and the Mirrors join the table
+local GLOW_SET_T = { SetRotunda = 0.8, SetBridge = 0.8, SetCistern = 0.8, SetHeart = 0.8, SetBloom = 0.78, SetMirrors = 0.62 }
 
 local GLOW = {
 	Cyan = Color3.fromRGB(120, 226, 255),
@@ -94,7 +96,7 @@ local function light(parent: Instance, at: Vector3, color: Color3, range: number
 	local l = Instance.new("PointLight")
 	l.Color = color
 	l.Range = range
-	l.Brightness = brightness
+	l.Brightness = brightness * 0.6 -- rev 24b: the set lights at 60% ("the dungeon is too bright")
 	l.Shadows = shadows == true
 	l.Parent = p
 	p.Parent = parent
@@ -116,7 +118,7 @@ local function setLights(set: Model, st, anchors)
 		beam.Shape = Enum.PartType.Cylinder
 		beam.Material = Enum.Material.Neon
 		beam.Color = Color3.fromRGB(170, 205, 255)
-		beam.Transparency = 0.86
+		beam.Transparency = 0.9
 		local h = (top - bottom).Magnitude
 		beam.Size = Vector3.new(h, 5, 5)
 		beam.CFrame = CFrame.new((top + bottom) / 2) * CFrame.Angles(0, 0, math.pi / 2)
@@ -614,7 +616,7 @@ local function build()
 				-- glow budget (tools/moonveil2/LightMeter): decor lines sit just under the bloom threshold, big
 				-- sheets (mist, water light, pools: "<colour>Soft") are a faint veil; only focal lights bloom
 				local base = string.gsub(colour, "Soft$", "")
-				local soft = base ~= colour
+				local soft = base ~= colour or base == "Mist" -- Bloom Court's mist ribbons are big sheets too
 				local c = GLOW[base] or Color3.new(1, 1, 1)
 				local h, sat, val = c:ToHSV()
 				part.Color = Color3.fromHSV(h, math.min(1, sat * 1.12), val * (if soft then 0.62 else GLOW_LINE))

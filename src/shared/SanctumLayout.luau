@@ -244,6 +244,16 @@ function L.anchor(room: string, name: string): Vector3?
 	return if a then L.at(0, 0, r.z0) + a else nil
 end
 
+-- a room's floor rectangle in world studs, pulled in by `inset` (monster zones use it as their walls)
+function L.rect(id: string, inset: number?): { x0: number, x1: number, z0: number, z1: number }?
+	local r = L.room(id)
+	if not r then
+		return nil
+	end
+	local k = inset or 0
+	return { x0 = L.ORIGIN.X + r.x0 + k, x1 = L.ORIGIN.X + r.x1 - k, z0 = L.ORIGIN.Z + r.z0 + k, z1 = L.ORIGIN.Z + r.z1 - k }
+end
+
 function L.inside(pos: Vector3, pad: number?): boolean
 	local p = pos - L.ORIGIN
 	pad = pad or 0

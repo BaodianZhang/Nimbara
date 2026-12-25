@@ -571,7 +571,7 @@ function M.init(sanctumFolder: Folder, propsFolder: Folder)
 		door.CFrame = CFrame.lookAt(c, c + Vector3.new(-1, 0, 1)) -- facing into the room
 		door.Parent = folder
 	end
-	zone = { center = at(0, 0, 40), radius = 40, leash = 80, arena = true }
+	zone = { center = at(0, 0, 40), radius = 40, leash = 80, arena = true, rect = L.rect("Mirrors", 1.5) }
 	Combat.Zones.SanctumMirrors = zone
 	M.reset()
 end
