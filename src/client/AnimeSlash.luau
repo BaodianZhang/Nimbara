@@ -254,7 +254,7 @@ end
 -- spawn a slash. center: the pivot of the swing; a: unit, from the pivot to where the blade started;
 -- b: unit, from the pivot to where it went next (sets the plane and the way it runs); radius: reach.
 -- colors: { body, edge, wind } ; opts.big for finishers (bigger, impact line, more sparks)
-function AnimeSlash.spawn(center: Vector3, a: Vector3, b: Vector3, radius: number, colors: { Color3 }, opts: { big: boolean?, life: number?, landed: boolean? }?): boolean
+function AnimeSlash.spawn(center: Vector3, a: Vector3, b: Vector3, radius: number, colors: { Color3 }, opts: { big: boolean?, life: number?, landed: boolean?, velocity: Vector3?, grow: number?, quiet: boolean? }?): boolean
 	if not ready or not layers then
 		return false
 	end
@@ -311,13 +311,30 @@ function AnimeSlash.spawn(center: Vector3, a: Vector3, b: Vector3, radius: numbe
 	local L = layers :: any
 	local lastF = 0
 	local sparked = 0
-	local nSparks = if big then 9 else 5
+	local nSparks = if opts and opts.quiet then 0 elseif big then 9 else 5
+	local vel = opts and opts.velocity
+	local grow = opts and opts.grow
+	local d0 = diameter
 	local lined = false
 	table.insert(live, {
 		age = 0,
 		life = life,
-		step = function(fx, _dt)
+		step = function(fx, dt)
 			local t = fx.age / fx.life
+			if vel then
+				-- a flying crescent (ultimates): the plates travel together
+				local move = vel * dt
+				center += move
+				s.main.CFrame += move
+				s.edge.CFrame += move
+				s.wind.CFrame += move
+			end
+			if grow then
+				local k = 1 + grow * t
+				s.main.Size = Vector3.new(d0 * k, d0 * k, 0.05)
+				s.edge.Size = s.main.Size
+				s.wind.Size = Vector3.new(d0 * k * 1.16, d0 * k * 1.16, 0.05)
+			end
 			local f = math.clamp(math.floor(t * FRAMES) + 1, 1, FRAMES)
 			if f ~= lastF then
 				lastF = f

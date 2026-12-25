@@ -183,6 +183,41 @@ Config.Arts = {
 	GaleBlade = { name = "Skyrend", kind = "storm", cooldown = 12, mult = 0.7, range = 24, radius = 8, ticks = 5, color = Color3.fromRGB(180, 245, 255), desc = "A tornado of blades at your target, hitting five times" },
 	Voidrend = { name = "Abyss Rend", kind = "void", cooldown = 14, mult = 0.5, range = 22, radius = 9, ticks = 6, finale = 2.0, color = Color3.fromRGB(70, 90, 255), desc = "Six blue-black rifts slash the target area, then collapse inwards" },
 }
+-- Resolve: the ultimate meter (Black Myth: Wukong's Focus, Genshin's Burst energy). Cuts that land, finishers,
+-- perfect dodges and kills fill it; out of the fight it drains slowly. Full, G (L3 / the Ultimate button)
+-- unleashes the blade's ultimate. Each blade has two to choose from (V / L2 switches, remembered per blade).
+Config.Resolve = { Max = 100, Hit = 3, Heavy = 6, Perfect = 14, Kill = 7, DecayAfter = 9, DecayPerSec = 5 }
+-- kinds: quake (rings burst outward in turn), flurry (a storm of cuts on one spot, then a last great cut),
+-- blink (dash cut to cut through several foes), wave (one giant crescent rolls forward), field (a zone that
+-- keeps cutting and drags foes in), strikes (bolts fall on the nearest foes). mult scales the blade's damage
+-- per hit. busy: the move's own length (the caster can't be hurt while it plays).
+Config.Ultimates = {
+	StoneBlade = {
+		{ id = "MountainSunder", name = "Mountain Sunder", kind = "quake", mult = 1.7, rings = { 5, 9.5, 14, 18.5 }, gap = 0.16, busy = 1.1, color = Color3.fromRGB(230, 206, 160), desc = "Drive the blade down: four rings of stone burst outward" },
+		{ id = "AvalancheEdge", name = "Avalanche Edge", kind = "wave", mult = 3.2, range = 38, width = 10, speed = 70, busy = 0.9, color = Color3.fromRGB(150, 230, 236), desc = "One huge crescent of cutting wind rolls forward" },
+	},
+	GlimmerBlade = {
+		{ id = "ThousandPrisms", name = "Thousand Prisms", kind = "blink", mult = 1.9, targets = 6, range = 26, step = 0.13, busy = 1.2, color = Color3.fromRGB(120, 245, 225), desc = "Blink cut to cut through up to six foes" },
+		{ id = "HaloNova", name = "Halo Nova", kind = "quake", mult = 1.4, rings = { 4, 8, 12, 16, 20 }, gap = 0.12, busy = 1.0, color = Color3.fromRGB(200, 240, 255), desc = "Five halos of light ripple out from you" },
+	},
+	ThornCleaver = {
+		{ id = "GardenOfThorns", name = "Garden of Thorns", kind = "field", mult = 0.75, radius = 14, ticks = 6, tick = 0.28, pull = true, busy = 1.0, color = Color3.fromRGB(160, 230, 90), desc = "A thicket of thorns erupts round the target, dragging foes in" },
+		{ id = "BriarStorm", name = "Briar Storm", kind = "flurry", mult = 0.55, radius = 9, hits = 10, step = 0.07, finale = 3.0, range = 20, busy = 1.2, color = Color3.fromRGB(255, 120, 110), desc = "Ten cuts in a breath, then one that splits the ground" },
+	},
+	StormBlade = {
+		{ id = "RaijinDescent", name = "Raijin Descent", kind = "strikes", mult = 2.1, bolts = 7, range = 26, step = 0.1, busy = 1.1, color = Color3.fromRGB(140, 175, 255), desc = "Seven lightning bolts fall on the nearest foes" },
+		{ id = "ThunderStep", name = "Thunder Step", kind = "blink", mult = 2.0, targets = 5, range = 24, step = 0.11, busy = 1.0, color = Color3.fromRGB(245, 205, 110), desc = "Flash between five foes like lightning" },
+	},
+	GaleBlade = {
+		{ id = "HeavenlyGale", name = "Heavenly Gale", kind = "wave", mult = 3.0, range = 44, width = 12, speed = 80, busy = 0.9, color = Color3.fromRGB(190, 250, 255), desc = "A sky-wide crescent of wind tears forward" },
+		{ id = "EyeOfTheStorm", name = "Eye of the Storm", kind = "field", mult = 0.6, radius = 13, ticks = 7, tick = 0.24, pull = true, busy = 1.1, color = Color3.fromRGB(170, 240, 220), desc = "A cyclone of blades that pulls everything in" },
+	},
+	Voidrend = {
+		{ id = "Eclipse", name = "Eclipse", kind = "flurry", mult = 0.5, radius = 10, hits = 14, step = 0.06, finale = 3.6, range = 22, busy = 1.4, color = Color3.fromRGB(150, 110, 255), desc = "The world dims: fourteen void cuts, then the collapse" },
+		{ id = "AbyssCrown", name = "Abyss Crown", kind = "strikes", mult = 2.3, bolts = 6, range = 24, step = 0.12, busy = 1.1, color = Color3.fromRGB(250, 90, 170), desc = "Rifts open beneath six foes and swallow them" },
+	},
+}
+Config.Ultimates.Club = Config.Ultimates.StoneBlade
 Config.Enemies = {
 	-- small and quick, in packs. Each spawns at a random size: bigger ones have more health and hit harder.
 	Mistling = { hp = 60, damage = 7, range = 5, cooldown = 1.8, speed = 15, dart = 1.45, accel = 9, xp = 12, coins = 3, essence = { 1, 2 }, aggro = 22, windup = 0.45, radius = 1.5, hover = 3.1, knock = 1, sizes = { 0.8, 1.35 }, ground = true,

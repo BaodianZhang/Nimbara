@@ -55,6 +55,26 @@ local function reserve(player: Player, seconds: number): boolean
 end
 local mobTurn: { [Player]: number } = {}
 local fightAt: { [Player]: number } = {} -- last swing, ability or hit taken
+-- Resolve (the ultimate meter, Config.Resolve): a player attribute so the HUD can show it
+local ulting: { [Player]: boolean } = {} -- an ultimate is playing: its own hits don't refill the meter
+local function syncUltPicks(player: Player)
+	if player:GetAttribute("UltSynced") then
+		return
+	end
+	player:SetAttribute("UltSynced", true)
+	local record = DataService.get(player)
+	for w, idx in (record and record.ultPick) or {} do
+		player:SetAttribute("Ult_" .. w, idx)
+	end
+end
+local function gainResolve(player: Player, amount: number)
+	if ulting[player] or amount <= 0 then
+		return
+	end
+	syncUltPicks(player)
+	local R = Config.Resolve
+	player:SetAttribute("Resolve", math.min(R.Max, (player:GetAttribute("Resolve") or 0) + amount))
+end
 local AbilityById = {}
 for _, a in Config.Abilities do
 	AbilityById[a.id] = a
@@ -362,9 +382,10 @@ local function hurtPlayer(player: Player, amount: number, from: Vector3?)
 	local now = os.clock()
 	if now < (invulnUntil[player] or 0) then
 		-- dodged at the last moment: reward it with a guaranteed critical on the next hit
-		if now > (critBuffUntil[player] or 0) then
+		if now > (critBuffUntil[player] or 0) and not ulting[player] then
 			critBuffUntil[player] = now + CC.PerfectDodgeBuff
 			Remotes.Combat:FireClient(player, "perfect")
+			gainResolve(player, Config.Resolve.Perfect)
 		end
 		return
 	end
@@ -518,6 +539,9 @@ local function damageEnemy(e, amount: number, player: Player, crit: boolean?, re
 	end
 	e.hp -= amount
 	e.hitters[player] = (e.hitters[player] or 0) + amount
+	if amount > 0 then
+		gainResolve(player, if crit then Config.Resolve.Heavy else Config.Resolve.Hit)
+	end
 	-- Field Journal: the first blow on a kind of monster records it (practice dummies returned above)
 	if amount > 0 then
 		local record = DataService.get(player)
@@ -559,6 +583,7 @@ local function damageEnemy(e, amount: number, player: Player, crit: boolean?, re
 			finishBoss(true)
 		else
 			rewardKill(e, player)
+			gainResolve(player, Config.Resolve.Kill)
 			killEnemy(e)
 		end
 	end
@@ -1618,6 +1643,177 @@ end
 -- locked on to; it is used only if it is real and in reach. Hit timings match the client effects.
 local artReady: { [Player]: number } = {}
 
+-- Ultimates: the blade's big move, paid for with a full Resolve meter (Config.Ultimates)
+local function ultDef(player: Player): (string?, any)
+	local w = weaponOf(player)
+	local list = w and Config.Ultimates[w]
+	if not list then
+		return w, nil
+	end
+	syncUltPicks(player)
+	local pick = player:GetAttribute("Ult_" .. w)
+	return w, list[if pick == 2 then 2 else 1]
+end
+
+function Combat.ultPick(player: Player, idx)
+	local w = weaponOf(player)
+	local list = w and Config.Ultimates[w]
+	if not list or (idx ~= 1 and idx ~= 2) then
+		return false
+	end
+	syncUltPicks(player)
+	player:SetAttribute("Ult_" .. w, idx)
+	local record = DataService.get(player)
+	if record then
+		record.ultPick = record.ultPick or {}
+		record.ultPick[w] = idx
+	end
+	return true, list[idx].name
+end
+
+function Combat.ultimate(player: Player, dir, target)
+	local root = aliveRoot(player)
+	if not root then
+		return false
+	end
+	if not player:GetAttribute("InRaid") then
+		return false, "Ultimates work in combat zones"
+	end
+	local w, def = ultDef(player)
+	if not def then
+		return false, "Forge a blade at the Sky Forge to wield an ultimate"
+	end
+	if (player:GetAttribute("Resolve") or 0) < Config.Resolve.Max - 0.01 then
+		return false, "Resolve isn't full yet"
+	end
+	if ulting[player] or not reserve(player, def.busy) then
+		return false, "busy"
+	end
+	local now = os.clock()
+	player:SetAttribute("Resolve", 0)
+	ulting[player] = true
+	fightAt[player] = now
+	invulnUntil[player] = math.max(invulnUntil[player] or 0, now + def.busy + 0.15)
+	autoDraw(player)
+	local look = facing(root, dir)
+	local dmg = weaponDamage(player) * def.mult
+	local start = root.Position
+	local te = if typeof(target) == "Instance" then enemies[target] else nil
+	local reach = def.range or def.radius or 16
+	if te and (flat(te.root.Position - start).Magnitude > reach + (te.radius or 1.5) + 4 or math.abs(te.root.Position.Y - start.Y) > 20) then
+		te = nil
+	end
+	if not te then
+		local list = enemiesNear(start, reach, look, 0.2)
+		te = list[1] and list[1].e
+	end
+	local function strike(e, amount: number)
+		if enemies[e.model] then
+			local crit = rollCrit(player)
+			damageEnemy(e, if crit then amount * 1.5 else amount, player, true, crit)
+		end
+	end
+	local kind = def.kind
+	local payload: any
+	if kind == "quake" then
+		payload = ground(start)
+		task.spawn(function()
+			local hit = {}
+			for i, r in def.rings do
+				task.wait(if i == 1 then 0.32 else def.gap)
+				local rr = aliveRoot(player)
+				for _, cand in enemiesNear(payload, r) do
+					local e = cand.e
+					-- each ring cuts what it reaches for the first time, plus a smaller share again
+					strike(e, if hit[e] then dmg * 0.35 else dmg)
+					hit[e] = true
+				end
+				local _ = rr
+			end
+		end)
+	elseif kind == "wave" then
+		local from = ground(start)
+		payload = { from, look }
+		for _, e in enemies do
+			local rel = flat(e.root.Position - start)
+			local along = rel:Dot(look)
+			local side = (rel - look * along).Magnitude
+			if along > -2 and along < def.range + (e.radius or 1.5) and side < def.width / 2 + (e.radius or 1.5) and math.abs(e.root.Position.Y - start.Y) < 14 then
+				task.delay(0.3 + math.max(0, along) / def.speed, function()
+					strike(e, dmg)
+				end)
+			end
+		end
+	elseif kind == "flurry" then
+		local at = if te then ground(te.root.Position) else ground(start + look * 7)
+		payload = at
+		task.spawn(function()
+			task.wait(0.3)
+			for _ = 1, def.hits do
+				for _, cand in enemiesNear(at, def.radius) do
+					strike(cand.e, dmg)
+				end
+				task.wait(def.step)
+			end
+			task.wait(0.12)
+			for _, cand in enemiesNear(at, def.radius + 2) do
+				strike(cand.e, dmg * def.finale)
+			end
+		end)
+	elseif kind == "field" then
+		local at = if te then ground(te.root.Position) else ground(start + look * 8)
+		payload = at
+		task.spawn(function()
+			task.wait(0.3)
+			for _ = 1, def.ticks do
+				for _, cand in enemiesNear(at, def.radius) do
+					local e = cand.e
+					if def.pull and e.kind ~= "Boss" and not e.def.poise then
+						local pull = flat(at - e.pos)
+						if pull.Magnitude > 2 then
+							e.pos += pull.Unit * math.min(2.4, pull.Magnitude - 2)
+						end
+					end
+					strike(e, dmg)
+				end
+				task.wait(def.tick)
+			end
+		end)
+	elseif kind == "blink" or kind == "strikes" then
+		local count = def.targets or def.bolts
+		local list = enemiesNear(start, def.range)
+		local chosen = {}
+		if te then
+			table.insert(chosen, te)
+		end
+		for _, cand in list do
+			if #chosen >= count then
+				break
+			end
+			if cand.e ~= te then
+				table.insert(chosen, cand.e)
+			end
+		end
+		local models = {}
+		for _, e in chosen do
+			table.insert(models, e.model)
+		end
+		payload = models
+		task.spawn(function()
+			task.wait(0.3)
+			for _, e in chosen do
+				strike(e, dmg)
+				task.wait(def.step)
+			end
+		end)
+	end
+	Remotes.Combat:FireAllClients("ult", player, w, def.id, payload)
+	task.delay(def.busy + 0.1, function()
+		ulting[player] = nil
+	end)
+	return true
+end
+
 function Combat.art(player: Player, dir, target)
 	local root = aliveRoot(player)
 	local w = weaponOf(player)
@@ -2598,4 +2794,22 @@ function Combat.clearZone(zone)
 		end
 	end
 end
+-- Resolve drains slowly once the fight is over
+task.spawn(function()
+	local R = Config.Resolve
+	while true do
+		task.wait(0.5)
+		local now = os.clock()
+		for _, p in Players:GetPlayers() do
+			local v = p:GetAttribute("Resolve")
+			if v and v > 0 and now - (fightAt[p] or 0) > R.DecayAfter then
+				p:SetAttribute("Resolve", math.max(0, v - R.DecayPerSec * 0.5))
+			end
+		end
+	end
+end)
+Players.PlayerRemoving:Connect(function(p)
+	ulting[p] = nil
+end)
+
 return Combat

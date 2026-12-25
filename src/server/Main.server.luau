@@ -261,6 +261,12 @@ local handlers = {
 	Art = function(p, dir, target)
 		return Combat.art(p, dir, target)
 	end,
+	Ultimate = function(p, dir, target)
+		return Combat.ultimate(p, dir, target)
+	end,
+	UltPick = function(p, idx)
+		return Combat.ultPick(p, idx)
+	end,
 	Draw = function(p, on)
 		return Combat.draw(p, on)
 	end,
