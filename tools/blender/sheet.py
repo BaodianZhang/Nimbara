@@ -1,9 +1,22 @@
-"""Contact sheet: python sheet.py out.png a.png b.png ... (2 columns, each image scaled to 480 wide)."""
-import sys
+"""Contact sheet, two forms (2 columns, each image scaled to 480 wide):
+
+    python sheet.py out.png a.png b.png ...          the images given, in order
+    python sheet.py <dir> <prefix> [out.png] [size]  a model's <prefix>_front/side/back/face.png renders in <dir>
+                                                     (out defaults to <dir>/sheet.png)
+"""
+import sys, os
 from PIL import Image
-out, files = sys.argv[1], sys.argv[2:]
+
+if sys.argv[1].lower().endswith(".png"):
+    out, files = sys.argv[1], sys.argv[2:]
+    w = 480
+else:
+    d, prefix = sys.argv[1], sys.argv[2]
+    out = sys.argv[3] if len(sys.argv) > 3 else os.path.join(d, "sheet.png")
+    w = int(sys.argv[4]) if len(sys.argv) > 4 else 480
+    files = [os.path.join(d, f"{prefix}_{v}.png") for v in ("front", "side", "back", "face")]
+    files = [f for f in files if os.path.exists(f)]
 ims = [Image.open(f).convert("RGB") for f in files]
-w = 480
 ims = [im.resize((w, int(im.height * w / im.width))) for im in ims]
 h = max(im.height for im in ims)
 cols = 2
@@ -12,3 +25,4 @@ sheet = Image.new("RGB", (w * cols, h * rows), (20, 20, 30))
 for i, im in enumerate(ims):
     sheet.paste(im, ((i % cols) * w, (i // cols) * h))
 sheet.save(out)
+print(out)

@@ -344,7 +344,12 @@ def _vc_material(name, emission=None, strength=0.0):
     bsdf = nt.nodes["Principled BSDF"]
     attr = nt.nodes.new("ShaderNodeVertexColor")
     attr.layer_name = "Col"
-    nt.links.new(attr.outputs["Color"], bsdf.inputs["Base Color"])
+    # the colour attribute holds the sRGB numbers the game shows (written through .color, read back the same way by
+    # the exporter); Blender reads them as linear, so decode them here or every preview looks washed out
+    gam = nt.nodes.new("ShaderNodeGamma")
+    gam.inputs["Gamma"].default_value = 2.2
+    nt.links.new(attr.outputs["Color"], gam.inputs["Color"])
+    nt.links.new(gam.outputs["Color"], bsdf.inputs["Base Color"])
     bsdf.inputs["Roughness"].default_value = 0.85
     if emission:
         bsdf.inputs["Emission Color"].default_value = (*emission, 1)
@@ -363,6 +368,12 @@ def render_set(stone, glows, outdir, name, views, size=(960, 540), lights=(), su
     m = _vc_material("stone")
     for ob in stone:
         ob.data.materials.clear(); ob.data.materials.append(m)
+        # shade like the game: the exporter shares (smooths) vertex normals across edges under 30 degrees
+        try:
+            ob.data.shade_smooth()
+            ob.data.set_sharp_from_angle(angle=math.radians(30))
+        except Exception as e:
+            print("smooth failed", ob.name, e)
     for cname, (obs, colour) in glows.items():
         gm = _vc_material("glow_" + cname, colour, 9.0)
         for ob in obs:
