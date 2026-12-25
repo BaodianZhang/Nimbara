@@ -8,7 +8,16 @@
 --   * keep moving and you build into a run: faster, leaning in, the camera widening a little.
 --     Attacks, dodges and stopping break it. Moves owns the camera's field of view (run widening
 --     plus short kicks from other effects).
+-- 2026-12-25 movement pass (the user: "change all the movements"; tools/combat/RESEARCH.md, movement):
+--   * gaits: walk -> jog (the run builds in after a moment) -> sprint (hold Shift, or keep the stick
+--     pinned for a while): each faster, leaning further in, the view widening
+--   * a start ramps up over ~0.22 s instead of snapping to full speed; a stop from speed carries a little
+--     momentum for a moment instead of halting dead (both measured: tools/combat/movement_probe notes)
+--   * the lean and bank come from the body's actual acceleration (forward/back and sideways, smoothed),
+--     the way physics-driven procedural lean works, so strafes, cuts and brakes all tilt the body right
+--   * a jump at full speed becomes a long, low leap with the arms swept back
 local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
 local Debris = game:GetService("Debris")
 
@@ -22,6 +31,47 @@ local RUN_AFTER = 0.6 -- seconds of moving before the run starts
 local moveTime = 0
 local stillTime = 0
 local runBlend = 0 -- 0 walking .. 1 running
+local bindCount = 0
+-- the player's own keys/stick. The Humanoid's MoveDirection also holds the carry steer, so it can't
+-- tell a let-go from our own steering; this place has no PlayerModule (the engine runs the controls),
+-- so read the keyboard and the gamepad stick directly, and on touch fall back to MoveDirection unless
+-- it is still exactly the steer we gave it
+local MOVE_KEYS = { Enum.KeyCode.W, Enum.KeyCode.A, Enum.KeyCode.S, Enum.KeyCode.D, Enum.KeyCode.Up, Enum.KeyCode.Down, Enum.KeyCode.Left, Enum.KeyCode.Right }
+local lastSteer: Vector3? = nil
+local function rawInput(): number
+	if not UserInputService:GetFocusedTextBox() then
+		for _, k in MOVE_KEYS do
+			if UserInputService:IsKeyDown(k) then
+				return 1
+			end
+		end
+	end
+	for _, io in UserInputService:GetGamepadState(Enum.UserInputType.Gamepad1) do
+		if io.KeyCode == Enum.KeyCode.Thumbstick1 and io.Position.Magnitude > 0.25 then
+			return math.min(1, io.Position.Magnitude)
+		end
+	end
+	if UserInputService.TouchEnabled then
+		local char = player.Character
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		if hum then
+			local md = hum.MoveDirection
+			if lastSteer and (md - lastSteer).Magnitude < 1e-3 then
+				return 0
+			end
+			return md.Magnitude
+		end
+	end
+	return 0
+end
+local sprintBlend = 0 -- 0 .. 1 sprinting (Shift, or a long straight run on a stick)
+local SPRINT_BONUS = 5 -- studs/s on top of the run
+local LEAP = { dur = 0.6, noIK = true, keys = {
+	{ 0, {} },
+	{ 0.25, { rp = -0.7, rr = 0.25, re = 0.3, lp = -0.7, lr = 0.25, le = 0.3, wx = -0.18, bx = -0.22, kt = 0.4 }, "out" },
+	{ 0.7, { rp = -0.45, re = 0.5, lp = -0.45, le = 0.5, wx = -0.1, bx = -0.12, kt = 0.25 }, "smooth" },
+	{ 1, {}, "smooth" },
+} }
 local kick = 0 -- extra field of view, decays
 
 -- which footstep layer each floor plays (anything else gets just the heel strike)
@@ -139,6 +189,12 @@ local function bind(char: Model)
 	local dipVel = 0
 	local lean, bank = 0, 0
 	local lastYaw = 0
+	local prevFlat = Vector3.zero
+	local acc = Vector3.zero -- smoothed horizontal acceleration
+	local startK = 1 -- 0..1 through the start-up ramp
+	local carry, carryT = Vector3.zero, 0 -- momentum kept for a moment after letting go
+	local lastMove = Vector3.zero
+	local leapBoost, leapAt = 0, 0
 	local stepClock = 0
 	local footClock = 0
 	local baseRoot, baseWaist = CFrame.identity, CFrame.identity
@@ -147,6 +203,18 @@ local function bind(char: Model)
 
 	table.insert(conns, hum.StateChanged:Connect(function(_, new)
 		if new == Enum.HumanoidStateType.Jumping then
+			-- at full speed the jump is a leap: a push along the way you run, arms swept back
+			local v = root.AssemblyLinearVelocity
+			local f = Vector3.new(v.X, 0, v.Z)
+			if f.Magnitude > ctx.Config.RunSpeed - 1.5 then
+				-- the Humanoid holds air speed to its WalkSpeed, so the leap raises that until landing
+				leapBoost, leapAt = 8, os.clock()
+				root.AssemblyLinearVelocity = v + f.Unit * 8
+				local ok, Poses = pcall(require, script.Parent.Poses)
+				if ok and Poses and not Poses.playing(char) then
+					Poses.play(char, LEAP)
+				end
+			end
 			ctx.Sfx.play("jump", root)
 			local at, color = ground(char, root.Position, 4)
 			if at and color then
@@ -177,6 +245,28 @@ local function bind(char: Model)
 		end
 	end))
 
+	-- the carry has to steer in the render step, right after the control script sets the move: a move
+	-- given later in the frame (PreSimulation) is not picked up by the Humanoid this engine version
+	bindCount += 1
+	local bindName = "NimbaraCarry" .. bindCount
+	RunService:BindToRenderStep(bindName, Enum.RenderPriority.Input.Value + 1, function()
+		-- start the carry on the very frame the stick or key is let go (else one frame drops to a halt)
+		if carryT == 0 and lastMove.Magnitude > 12 and rawInput() < 0.5 and not hum.Sit and hum.FloorMaterial ~= Enum.Material.Air then
+			carry = lastMove
+			carryT = 0.2
+			lastMove = Vector3.zero
+		end
+		if carry.Magnitude > 2 and rawInput() < 0.5 and hum.Health > 0 then
+			local d = carry.Unit
+			hum:Move(d)
+			lastSteer = hum.MoveDirection
+			hum.WalkSpeed = carry.Magnitude
+		end
+	end)
+	table.insert(conns, { Disconnect = function()
+		pcall(RunService.UnbindFromRenderStep, RunService, bindName)
+	end })
+
 	table.insert(conns, RunService.PreSimulation:Connect(function(dt)
 		if not char.Parent or hum.Health <= 0 then
 			return
@@ -192,10 +282,12 @@ local function bind(char: Model)
 
 		-- the run: holding a direction builds into it; it eases in and drops out quicker
 		-- (a moment's grace: flicking the stick through the middle doesn't drop the run)
-		if hum.MoveDirection.Magnitude < 0.5 or hum.Sit then
+		local input = rawInput()
+		if input < 0.5 or hum.Sit then
 			stillTime += dt
 			if stillTime > 0.15 then
 				moveTime = 0
+				startK = 0 -- the next start ramps up again
 			end
 		else
 			stillTime = 0
@@ -205,16 +297,60 @@ local function bind(char: Model)
 		end
 		local wantRun = if moveTime > RUN_AFTER then 1 else 0
 		runBlend += (wantRun - runBlend) * (1 - math.exp(-dt * (if wantRun > runBlend then 5 else 12)))
+		-- sprint: Shift while moving, or a long run with the stick pinned (pads and phones)
+		local wantSprint = if input > 0.5 and (UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) or (input > 0.95 and moveTime > 2.2 and UserInputService.PreferredInput ~= Enum.PreferredInput.KeyboardAndMouse)) and not hum:GetAttribute("NoSprint") then 1 else 0
+		sprintBlend += (wantSprint - sprintBlend) * (1 - math.exp(-dt * (if wantSprint > sprintBlend then 4 else 10)))
 		Moves.running = runBlend > 0.6
+		Moves.sprinting = sprintBlend > 0.6
+		-- the start-up ramp: 45% of the speed at once, the rest over ~0.22 s (eased)
+		if input >= 0.5 then
+			startK = math.min(1, startK + dt / 0.22)
+		end
+		local ramp = 0.45 + 0.55 * (1 - (1 - startK) ^ 2)
 		local walk = ctx.Config.WalkSpeed
-		local ws = walk + (ctx.Config.RunSpeed - walk) * runBlend
+		local ws = (walk + (ctx.Config.RunSpeed - walk) * runBlend + SPRINT_BONUS * sprintBlend) * ramp
+		-- a stop from speed keeps a little momentum: the Humanoid halts dead and overwrites any velocity
+		-- set on it, so for ~0.2 s it is steered on along the last heading with a fading speed instead
+		-- (the control script sets its move each frame before this runs, so real input always wins)
+		if input >= 0.5 then
+			if grounded then
+				lastMove = flat
+			end
+			carryT = 0
+		elseif carryT == 0 and grounded and lastMove.Magnitude > 12 and not hum.Sit then
+			carry = lastMove
+			carryT = 0.2
+			lastMove = Vector3.zero
+		end
+		if carryT > 0 and input < 0.5 then
+			carryT = math.max(0, carryT - dt)
+			carry *= math.exp(-dt * 9)
+			if not (carry.Magnitude > 2 and carryT > 0 and grounded) then
+				carryT = 0
+				carry = Vector3.zero
+			end
+		elseif input >= 0.5 then
+			carry = Vector3.zero
+		end
+		if leapBoost > 0 then
+			if grounded and os.clock() - leapAt > 0.2 then
+				leapBoost *= math.exp(-dt * 10) -- landed: ease back to running speed
+				if leapBoost < 0.3 then
+					leapBoost = 0
+				end
+			end
+			ws += leapBoost
+		end
+		if carry.Magnitude > 2 then
+			ws = carry.Magnitude -- the carry's fading speed holds through this physics step
+		end
 		if math.abs(hum.WalkSpeed - ws) > 0.05 then
 			hum.WalkSpeed = ws
 		end
 		kick *= math.exp(-dt * 5)
 		local cam = workspace.CurrentCamera
 		if cam and cam.CameraType == Enum.CameraType.Custom then
-			cam.FieldOfView = BASE_FOV + runBlend * 6 + kick
+			cam.FieldOfView = BASE_FOV + runBlend * 6 + sprintBlend * 4 + kick
 		end
 
 		-- lean forward with speed (relative to the way the body faces), bank into turns
@@ -224,8 +360,21 @@ local function bind(char: Model)
 		local dYaw = (yaw - lastYaw + math.pi) % (2 * math.pi) - math.pi
 		lastYaw = yaw
 		local turnRate = if dt > 0 then dYaw / dt else 0
-		local wantLean = if grounded then math.clamp(fwd, -0.5, 1.6) * math.rad(5) + runBlend * math.rad(4) else math.rad(-2)
-		local wantBank = if grounded and speed > 4 then math.clamp(turnRate * 0.06, -1, 1) * math.rad(9) else 0
+		-- the body's real acceleration, smoothed: forward/back tips the chest, sideways banks the body
+		if dt > 0 then
+			local raw = (flat - prevFlat) / dt
+			if raw.Magnitude > 400 then
+				raw = raw.Unit * 400 -- a teleport or a knock: not a lean
+			end
+			acc = acc:Lerp(raw, 1 - math.exp(-dt * 10))
+		end
+		prevFlat = flat
+		local fl = Vector3.new(look.X, 0, look.Z)
+		fl = if fl.Magnitude > 1e-3 then fl.Unit else Vector3.new(0, 0, -1)
+		local right = fl:Cross(Vector3.yAxis)
+		local fwdAcc, latAcc = acc:Dot(fl), acc:Dot(right)
+		local wantLean = if grounded then math.clamp(fwd, -0.5, 1.2) * math.rad(5) + runBlend * math.rad(4) + sprintBlend * math.rad(2.5) + math.clamp(fwdAcc / 90, -1, 1) * math.rad(6) else math.rad(-2)
+		local wantBank = if grounded and speed > 3 then math.clamp(-latAcc / 45 + turnRate * 0.035, -1, 1) * math.rad(11) else 0
 		local a = 1 - math.exp(-dt * 8)
 		lean += (wantLean - lean) * a
 		bank += (wantBank - bank) * a
