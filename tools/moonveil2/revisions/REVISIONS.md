@@ -38,3 +38,32 @@ smaller leaves. 7 variants (Camellia 1-3, Azalea 1-2, Moonbell 1-2), one module 
 TreePlant.run / .saplings, BushPlant.run (old models kept in ServerStorage.MoonveilRetired); CollisionAudit
 run / sweep / art: 0 under-boxed trees, 758 of 760 solid objects stop a player from all 8 sides (the two are
 tiny trees on the rock-pillar tops), 1-2 art clips left; all main routes still pathfind.
+
+## Props (tools/blender/moon_props.py + nimfoliage.py), "some of them are still circles"
+The last ball-and-block props remade in Blender (sheets: props_r01a/b .. props_r06.png):
+| rev | change | verdict |
+|---|---|---|
+| r01 | 15 kinds first pass | carpet blooms big, wildflower cups square, stems thick, rock low-poly, vine off camera |
+| r02 | five-petal flowers, splayed thin stems + grass blades, rounder cattails, lotus pad, red festival chochin, finer rock | flowers read right |
+| r03 | fuller drooping vine (8 leaves a node), wavier strand; stronger moss on stone | vine full |
+| r04 | torii coloured per face (no red-to-black smear), lighter foot | gate clean |
+| r05 | stone lantern firebox opened: six posts round a glowing core | lit lantern reads |
+| r06 | + lily pads, mushroom clusters (spread, spotted), lantern roof (kasa) for the wonders' lanterns | final |
+38 modules: Carpet x5 colours, Wildflower x5, SpiderLily 1-2, Reeds 1-2, Moss 1-3, TeaHedge 1-2, Vine 1-3, Lotus,
+LilyPad 1-2, Mushroom 1-2, Chochin, Kasa, Rock 1-3, Toro 1-2, Torii, Pavilion, Hokora, Fox.
+
+Trees r18: moss mound lowered (R0x0.24 crown, radius R0x3.2) and faded into the grass sooner, so the roots run
+straight into the ground (no raised cushion); wisteria undersides carry small soft petals instead of big points.
+
+## PropSwap (tools/moonveil2/PropSwap.luau)
+run() swapped 1,000+ props, 913 old items kept in ServerStorage.MoonveilRetired.PropSwap (restore() puts them
+back): carpets 112, wildflowers 164, flowers 115, spider lilies 10, reeds 10, stone lanterns 28 (lights carried),
+torii 10, hokora + 2 foxes, tea pavilion (table set lifted onto the new plinth), tea rows 8 -> 183 hedge segments,
+vines 79, rock nooks 13 (rocks, moss, mushrooms), festival chochin 45, lotus 9 + lily pads 24 (none under the
+dock), wonders' lantern roofs 6, loose moss 35, paper lanterns 3. Ball parts on the island: 3,055 -> 32 (moon
+orbs, bells, finials, rice-cake offerings: things that are round).
+Checks: CollisionAudit sweep 624 of 625 solid objects stop a player (soft art and pebbles excluded; terrain counts
+as blocking); 3 floating pillar-top saplings moved onto the tops; art clips 11 (moss touching stepping-stone
+edges, a lantern cord meeting its lantern; pavilion/table are inside its own bounds). Playtest 60 fps everywhere
+(worst frame 20-22 ms), no errors; ForgeDress now retries a mesh that met a full EditableMesh budget instead of
+keeping an empty stand-in.

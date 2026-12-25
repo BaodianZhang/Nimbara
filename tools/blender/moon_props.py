@@ -1,0 +1,836 @@
+"""Moonveil props, rebuilt in Blender (model rework 2026-12-25: "some of them are still circles").
+
+    blender -b -P tools/blender/moon_props.py -- <outdir> <kind> <variant> [--export] [--tag rNN]
+
+Kinds (each replaces a ball- or block-built Pockets model):
+  Carpet<Colour>      flower ground cover: a low leafy mound with cupped blooms        (was 8 balls)
+  Wildflower<Colour>  a clump of curved stems, leaves and five-petal flowers          (was stick + ball heads)
+  SpiderLily          red higanbana: bare stems topped with curling thread petals
+  Reeds               a clump of tall blades with cattail heads
+  Rock                a soft-faceted stone with moss on its upper faces              (was balls)
+  Moss                a low moss cushion with clover cards (feet of lanterns, gates) (was balls)
+  TeaHedge            a clipped tea-hedge segment of leaf cards                       (was balls along a row)
+  Vine                a drooping strand of leaf cards with a few blooms               (was balls on a stick)
+  Chochin             a ribbed paper lantern with black caps                          (was a ball)
+  Lotus               a lotus bloom: two rings of cupped petals round a seed pod      (was balls)
+  Toro                a stone lantern: hex base, shaft, platform, firebox with lit windows, curled roof, finial
+  Torii               a vermilion gate: tapered pillars, black sleeves, nuki, plaque, upswept kasagi
+  Pavilion            the tea garden azumaya: stone plinth, round posts, beams, brackets, curved hip roof
+                      with tile rows, hip ridges and a finial
+  Hokora              a small roadside shrine: stone base, wooden box, gabled roof
+  Fox                 a sitting stone fox (kitsune) with a red bib
+Every model is painted with vertex colours (the only colour the game shows) and exported to
+src/shared/Meshes/Prop<Kind><Variant>.luau, its pivot at the foot (origin) so the game places it on the ground.
+"""
+import sys, os, math, random
+sys.path.insert(0, os.path.dirname(__file__))
+import bpy, bmesh
+from mathutils import Vector, Matrix, noise
+import nimlib as N
+import nimfoliage as F
+from nimfoliage import srgb, mix
+
+a = N.args()
+outdir, kind, variant = a[0], a[1], int(a[2])
+EXPORT = "--export" in a
+TAG = a[a.index("--tag") + 1] if "--tag" in a else "preview"
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+rng = random.Random(variant * 7907 + sum(map(ord, kind)))
+N.reset()
+sc = bpy.context.scene
+
+FLOWER = {
+    "Pink": ((246, 150, 190), (255, 220, 234)), "Lilac": ((190, 150, 236), (240, 226, 255)),
+    "Gold": ((250, 206, 96), (255, 240, 190)), "Blue": ((120, 160, 240), (220, 232, 255)),
+    "White": ((246, 244, 250), (255, 255, 255)), "Red": ((222, 58, 64), (255, 150, 140)),
+}
+LEAF = ((30, 70, 52), (58, 120, 80), (132, 182, 118))
+KEY = Vector((0.35, -0.25, 0.9)).normalized()
+
+
+def leaf_shade(lo, hi, pal=LEAF):
+    shade, base, top = (srgb(c) for c in pal)
+
+    def fn(co, n):
+        lf = 0.5 + 0.5 * n.dot(KEY)
+        hz = (co.z - lo) / max(1e-3, hi - lo)
+        c = mix(shade, base, 0.15 + lf * 0.95)
+        c = mix(c, top, max(0.0, lf - 0.62) * 2.2)
+        return mix(c, shade, max(0.0, 0.4 - hz) * 0.9)
+    return fn, shade, top
+
+
+def paint(ob, fn):
+    me = ob.data
+    col = me.color_attributes.get("Col") or me.color_attributes.new("Col", "BYTE_COLOR", "CORNER")
+    me.calc_loop_triangles()
+    for p in me.polygons:
+        for li in p.loop_indices:
+            v = me.vertices[me.loops[li].vertex_index]
+            c = fn(v.co, p.normal if not p.use_smooth else v.normal, p)
+            col.data[li].color = (c[0], c[1], c[2], 1)
+
+
+def smooth(ob, on=True):
+    for p in ob.data.polygons:
+        p.use_smooth = on
+
+
+def prim(kind_, **kw):
+    """a primitive as an object (bmesh ops), placed by kw: loc, rot (euler), scale"""
+    bm = bmesh.new()
+    if kind_ == "cyl":
+        bmesh.ops.create_cone(bm, cap_ends=True, segments=kw.get("seg", 16), radius1=kw["r1"], radius2=kw.get("r2", kw["r1"]), depth=kw["h"])
+    elif kind_ == "box":
+        bmesh.ops.create_cube(bm, size=1)
+        bmesh.ops.scale(bm, vec=Vector(kw["size"]), verts=bm.verts)
+    elif kind_ == "ico":
+        bmesh.ops.create_icosphere(bm, subdivisions=kw.get("sub", 3), radius=kw["r"])
+    elif kind_ == "uv":
+        bmesh.ops.create_uvsphere(bm, u_segments=kw.get("u", 16), v_segments=kw.get("v", 10), radius=kw["r"])
+    ob = N.obj_from_bmesh(bm, kw.get("name", kind_))
+    if "scale" in kw:
+        ob.scale = kw["scale"]
+    if "rot" in kw:
+        ob.rotation_euler = kw["rot"]
+    ob.location = kw.get("loc", (0, 0, 0))
+    bpy.context.view_layer.objects.active = ob
+    for o in sc.objects:
+        o.select_set(o == ob)
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    if kw.get("bevel"):
+        N.bevel(ob, width=kw["bevel"], segments=kw.get("bseg", 2), angle=kw.get("bangle", 35))
+        N.apply_mods(ob)
+    return ob
+
+
+def loft(points, frames, profile, closed=True, name="loft"):
+    """rings of a 2D profile placed along points with (side, up) frames; returns an object"""
+    bm = bmesh.new()
+    rings = []
+    for p, (s, u) in zip(points, frames):
+        rings.append([bm.verts.new(p + s * x + u * y) for (x, y) in profile])
+    n = len(rings[0])
+    for i in range(len(rings) - 1):
+        for j in range(n if closed else n - 1):
+            k = (j + 1) % n
+            bm.faces.new((rings[i][j], rings[i][k], rings[i + 1][k], rings[i + 1][j]))
+    if closed:
+        bm.faces.new(list(reversed(rings[0])))
+        bm.faces.new(rings[-1])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return N.obj_from_bmesh(bm, name)
+
+
+def stone_fn(base=(146, 146, 156), dark=(80, 80, 94), light=(204, 204, 210), moss=(96, 150, 84), moss_amt=0.6, seed=0, top_z=None):
+    b, d, l, m = srgb(base), srgb(dark), srgb(light), srgb(moss)
+
+    def fn(co, n, p=None):
+        k = 0.5 + 0.5 * noise.noise(co * 0.8 + Vector((seed, 2, 5)))
+        c = mix(d, b, 0.35 + 0.65 * k)
+        c = mix(c, l, max(0.0, n.z) * 0.35 * k)
+        c = mix(c, d, max(0.0, -n.z) * 0.5)
+        mk = max(0.0, n.z - 0.2) * 1.8 * (0.4 + 0.6 * (0.5 + 0.5 * noise.noise(co * 1.3 + Vector((0, seed, 9)))))
+        if mk * moss_amt > 0.12:
+            c = mix(c, m, min(1.0, mk * moss_amt))
+        return c
+    return fn
+
+
+def export(obs, name, normals=False, boxes=None, sharp=40, extra=None):
+    ob = N.join(obs, name) if len(obs) > 1 else obs[0]
+    path = os.path.join(ROOT, "src", "shared", "Meshes", name + ".luau")
+    nv, nt = N.export_luau(ob, path, name, normals=normals, origin=(0, 0, 0), quant=4, boxes=boxes, sharp=sharp, extra=extra)
+    print("EXPORT", name, nv, nt, os.path.getsize(path))
+    return ob
+
+
+def flower5(c, n, R, colour, centre, petals=5):
+    """a flat five-petal flower: each petal a rounded 5-point card, slightly cupped, pale at the heart"""
+    t = n.cross(Vector((0, 0, 1)))
+    if t.length < 0.1:
+        t = Vector((1, 0, 0))
+    t.normalize()
+    b = n.cross(t).normalized()
+    pts, cols = [c + n * R * 0.12], [centre]
+    rot = rng.uniform(0, math.tau)
+    heart = mix(colour, (1, 1, 1), 0.35)
+    for k in range(petals * 3):
+        ang = rot + k / (petals * 3) * math.tau
+        ph = (k % 3)
+        rr = R * (1.0 if ph == 1 else 0.78) if ph else R * 0.28
+        lift = R * 0.18 if ph else R * 0.04
+        pts.append(c + (t * math.cos(ang) + b * math.sin(ang)) * rr + n * lift)
+        cols.append(colour if ph else heart)
+    # a fan of petals*3 rim points round the heart (n-gon fan in cards_object)
+    pts.append(pts[1])
+    cols.append(cols[1])
+    return (tuple(pts), n, tuple(cols))
+
+
+def bloom_spots(ob, nrm, n, size, colours, min_nz=-0.1):
+    me = ob.data
+    cum, tris, area = F._tris(me)
+    out = []
+    for _ in range(n):
+        p, nn = F._sample(me, nrm, cum, tris, area, rng)
+        if nn.z < min_nz:
+            continue
+        out.append((p + nn * size * 0.4, (nn + Vector((0, 0, 0.6))).normalized(), size * rng.uniform(0.75, 1.2), colours[rng.randrange(len(colours))]))
+    return out
+
+
+obs, boxes, normals_mode, dist, views = [], None, False, None, ((30, 18), (200, 28))
+floor = 0.0
+name = "Prop%s%d" % (kind, variant)
+
+# ------------------------------------------------------------------------------------------------- foliage
+if kind.startswith("Carpet"):
+    colour = kind[6:]
+    W, H = rng.uniform(3.6, 4.6), rng.uniform(0.9, 1.3)
+    blobs = []
+    for i in range(rng.randint(4, 6)):
+        ang = rng.uniform(0, math.tau)
+        rr = W * 0.25 * rng.random()
+        blobs.append((Vector((math.cos(ang) * rr, math.sin(ang) * rr, 0.15)), W * rng.uniform(0.22, 0.3), H / (W * 0.27), Vector((i, variant, 0)), 0.15))
+    hull = F.blob_hull(blobs, W * 0.05, cut_below=-0.2, max_verts=700)
+    lo = min(v.co.z for v in hull.data.vertices)
+    hi = max(v.co.z for v in hull.data.vertices)
+    nrm = F.hull_normals(hull, Vector((0, 0, -0.3)), Vector((W / 2, W / 2, H + 0.3)))
+    fn, shade, top = leaf_shade(lo, hi)
+    cards = F.scatter_cards(hull, nrm, fn, 380, 0.4, rng, min_z=0.05, shade=shade, top=top)
+    fc, fc2 = (srgb(c) for c in FLOWER[colour])
+    cards += [flower5(p_, n_, r_, c_, srgb((255, 226, 120))) for (p_, n_, r_, c_) in bloom_spots(hull, nrm, 95, 0.27, [fc, fc, mix(fc, fc2, 0.5), fc2])]
+    F.paint_hull(hull, nrm, fn, darken=shade, amount=0.3, pull=0.12)
+    obs = [hull, F.cards_object(cards, "cards")]
+    normals_mode = True
+
+elif kind.startswith("Wildflower") or kind == "SpiderLily":
+    colour = kind[10:] if kind.startswith("Wildflower") else "Red"
+    fc, fc2 = (srgb(c) for c in FLOWER[colour])
+    stem_c = srgb((62, 118, 70))
+    stems = []
+    cards = []
+    n = rng.randint(7, 11)
+    lily = kind == "SpiderLily"
+    for i in range(n):
+        ang = rng.uniform(0, math.tau)
+        r0 = rng.uniform(0, 0.35)
+        h = rng.uniform(1.2, 2.3) * (1.15 if lily else 1)
+        lean = Vector((math.cos(ang), math.sin(ang), 0)) * rng.uniform(0.35, 0.8)
+        base = Vector((math.cos(ang) * r0, math.sin(ang) * r0, -0.1))
+        pts = [base + lean * (t * t) + Vector((0, 0, h * t)) for t in (0, 0.25, 0.5, 0.75, 1.0)]
+        # a thin square-section stem (cheap, reads round at this size)
+        fr = []
+        for k in range(5):
+            d = (pts[min(4, k + 1)] - pts[max(0, k - 1)]).normalized()
+            s = d.cross(Vector((1, 0, 0))).normalized()
+            fr.append((s, d.cross(s).normalized()))
+        w = 0.028
+        stems.append(loft(pts, fr, [(-w, -w), (w, -w), (w, w), (-w, w)], name="stem"))
+        tip = pts[-1]
+        up = (pts[-1] - pts[-2]).normalized()
+        if lily:
+            # higanbana: 6 thin petals curling back, with long stamens
+            for k in range(6):
+                ang2 = k / 6 * math.tau + rng.uniform(-0.2, 0.2)
+                out = Vector((math.cos(ang2), math.sin(ang2), 0))
+                q = [tip, tip + out * 0.25 + up * 0.08, tip + out * 0.45 + up * -0.05, tip + out * 0.5 + up * -0.2]
+                for j in range(3):
+                    a_, b_ = q[j], q[j + 1]
+                    side = out.cross(up).normalized() * 0.05 * (1 - j / 3)
+                    cards.append(((a_ - side, a_ + side, b_ + side * 0.6, b_ - side * 0.6), up, (fc, fc, mix(fc, fc2, 0.3), fc)))
+                st = tip + out * 0.2 + up * 0.55
+                cards.append(((tip, tip + out.cross(up) * 0.01, st), up, (fc, fc, fc2)))
+        else:
+            R = rng.uniform(0.2, 0.3)
+            cards.append(flower5(tip, (up + Vector((0, 0, 0.8))).normalized(), R * 1.1, fc if rng.random() > 0.25 else mix(fc, fc2, 0.5), srgb((255, 226, 120))))
+            # two leaves on the stem
+            for t in (0.25, 0.5):
+                p = pts[1] if t == 0.25 else pts[2]
+                out = Vector((math.cos(ang + t * 9), math.sin(ang + t * 9), 0.4)).normalized()
+                q = F.leaf_card(p + out * 0.22, out, 0.5, 0.2, rng, tilt=0.2)
+                cards.append((q, Vector((0, 0, 1)), (stem_c,) * 6))
+    for i in range(10):   # grass blades round the foot
+        ang = rng.uniform(0, math.tau)
+        out = Vector((math.cos(ang), math.sin(ang), 0))
+        side = Vector((-math.sin(ang), math.cos(ang), 0))
+        h = rng.uniform(0.6, 1.1)
+        base = out * rng.uniform(0, 0.3) + Vector((0, 0, -0.05))
+        tip = base + out * h * 0.45 + Vector((0, 0, h))
+        mid = base + out * h * 0.12 + Vector((0, 0, h * 0.55))
+        c0, c1 = srgb((44, 92, 58)), srgb((120, 170, 100))
+        cards.append(((base - side * 0.07, base + side * 0.07, mid + side * 0.05, tip, mid - side * 0.05), Vector((0, 0, 1)), (c0, c0, mix(c0, c1, 0.5), c1, mix(c0, c1, 0.5))))
+    st = N.join(stems, "stems")
+    smooth(st)
+    paint(st, lambda co, n, p: mix(stem_c, srgb((96, 150, 90)), co.z / 2.5))
+    obs = [st, F.cards_object(cards, "petals")]
+    normals_mode = False
+    dist = 7
+
+elif kind == "Reeds":
+    blades, heads = [], []
+    for i in range(rng.randint(14, 20)):
+        ang = rng.uniform(0, math.tau)
+        r0 = rng.uniform(0, 0.7)
+        h = rng.uniform(3.0, 5.4)
+        lean = Vector((math.cos(ang), math.sin(ang), 0)) * rng.uniform(0.2, 0.9)
+        base = Vector((math.cos(ang) * r0, math.sin(ang) * r0, -0.2))
+        side = Vector((-math.sin(ang), math.cos(ang), 0))
+        pts = [base + lean * (t * t) + Vector((0, 0, h * t)) for t in (0, 0.33, 0.66, 1.0)]
+        w = rng.uniform(0.1, 0.16)
+        q = []
+        for k, p in enumerate(pts):
+            ww = w * (1 - k / 3.2)
+            q.append((p - side * ww, p + side * ww))
+        c0, c1 = srgb((54, 102, 70)), srgb((150, 176, 110))
+        for k in range(3):
+            heads.append(((q[k][0], q[k][1], q[k + 1][1], q[k + 1][0]), Vector((0, 0, 1)), (mix(c0, c1, k / 3), mix(c0, c1, k / 3), mix(c0, c1, (k + 1) / 3), mix(c0, c1, (k + 1) / 3))))
+        if i % 3 == 0:   # a cattail
+            tip = pts[-2] + (pts[-1] - pts[-2]) * 0.6
+            ct = prim("uv", r=0.13, u=10, v=8, loc=tip, scale=(1, 1, 3.2))
+            blades.append(ct)
+    obs = [F.cards_object(heads, "blades")]
+    if blades:
+        ct = N.join(blades, "cattails")
+        smooth(ct)
+        paint(ct, lambda co, n, p: srgb((112, 74, 52)))
+        obs.append(ct)
+    dist = 12
+
+elif kind == "Moss":
+    W = rng.uniform(2.6, 3.4)
+    blobs = [(Vector((rng.uniform(-0.5, 0.5), rng.uniform(-0.5, 0.5), 0)), W * rng.uniform(0.28, 0.36), 0.35, Vector((i, variant, 1)), 0.25) for i in range(4)]
+    hull = F.blob_hull(blobs, 0.16, cut_below=-0.1, max_verts=600)
+    lo = min(v.co.z for v in hull.data.vertices)
+    hi = max(v.co.z for v in hull.data.vertices)
+    nrm = F.hull_normals(hull, Vector((0, 0, -0.5)), Vector((W / 2, W / 2, 1.0)))
+    pal = ((40, 82, 54), (76, 132, 78), (150, 192, 112))
+    fn, shade, top = leaf_shade(lo, hi, pal)
+    cards = F.scatter_cards(hull, nrm, fn, 240, 0.28, rng, min_z=0.02, shade=shade, top=top, width=0.9)
+    F.paint_hull(hull, nrm, fn, darken=shade, amount=0.15, pull=0.05)
+    obs = [hull, F.cards_object(cards, "clover")]
+    normals_mode = True
+    dist = 8
+
+elif kind == "TeaHedge":
+    L, Wd, H = 7.0, 2.8, 2.5
+    blobs = []
+    for i in range(6):
+        x = -L / 2 + L * (i + 0.5) / 6 + rng.uniform(-0.3, 0.3)
+        blobs.append((Vector((x, rng.uniform(-0.2, 0.2), H * 0.52)), Wd * rng.uniform(0.5, 0.58), 0.9, Vector((i, variant, 3)), 0.1))
+    hull = F.blob_hull(blobs, 0.2, cut_below=-0.2, max_verts=1000)
+    # clip the ends so segments butt into a continuous row
+    hb = bmesh.new()
+    hb.from_mesh(hull.data)
+    for v in hb.verts:
+        v.co.x = max(-L / 2 - 0.4, min(L / 2 + 0.4, v.co.x))
+    hb.to_mesh(hull.data)
+    hb.free()
+    lo = min(v.co.z for v in hull.data.vertices)
+    hi = max(v.co.z for v in hull.data.vertices)
+    nrm = F.hull_normals(hull, Vector((0, 0, H * 0.3)), Vector((L * 0.7, Wd / 2, H * 0.8)))
+    pal = ((22, 62, 46), (44, 108, 70), (124, 178, 104))
+    fn, shade, top = leaf_shade(lo, hi, pal)
+    cards = F.scatter_cards(hull, nrm, fn, 600, 0.56, rng, min_z=0.3, shade=shade, top=top)
+    # fresh tea tips: pale yellow-green flecks on top
+    tips = F.scatter_cards(hull, nrm, lambda co, n: srgb((176, 214, 120)), 120, 0.35, rng, min_z=H * 0.7, min_nz=0.5)
+    F.paint_hull(hull, nrm, fn, darken=shade, amount=0.3, pull=0.15)
+    obs = [hull, F.cards_object(cards + tips, "tea")]
+    normals_mode = True
+    boxes = [((-L / 2, -Wd * 0.4, 0), (L / 2, Wd * 0.4, H * 0.85))]
+    dist = 14
+
+elif kind == "Vine":
+    Lv = rng.uniform(6.5, 9.0)
+    cards = []
+    stem = []
+    pts = [Vector((math.sin(t * 5.5 + variant) * 0.45 * t + 0.6 * t * t, math.cos(t * 3.7 + variant) * 0.3 * t, -Lv * t)) for t in [k / 14 for k in range(15)]]
+    leafc = ((30, 74, 56), (60, 124, 82), (130, 180, 116))
+    for k, p in enumerate(pts):
+        for j in range(8):
+            out = Vector((rng.uniform(-1, 1), rng.uniform(-1, 1), rng.uniform(-0.6, 0.3))).normalized()
+            q = F.leaf_card(p + out * rng.uniform(0.2, 0.5) + Vector((0, 0, rng.uniform(-0.35, 0.35))), out, 0.75 * (1 - k / 16), 0.5, rng, tilt=0.35)
+            c = mix(srgb(leafc[1]), srgb(leafc[2]), rng.random() * 0.5)
+            cards.append((q, out, (srgb(leafc[0]), c, c, c, c, c)))
+        if k % 3 == 2 and rng.random() < 0.8:
+            cards.append(F.bloom(p + Vector((0.3, 0, 0)), Vector((1, 0, 0.3)).normalized(), 0.22, srgb((230, 200, 250)), srgb((255, 240, 180))))
+    fr = []
+    for k in range(len(pts)):
+        d = (pts[min(len(pts) - 1, k + 1)] - pts[max(0, k - 1)]).normalized()
+        s = d.cross(Vector((1, 0, 0))).normalized()
+        fr.append((s, d.cross(s).normalized()))
+    w = 0.06
+    st = loft(pts, fr, [(-w, -w), (w, -w), (w, w), (-w, w)], name="vine")
+    smooth(st)
+    paint(st, lambda co, n, p: srgb((70, 96, 60)))
+    obs = [st, F.cards_object(cards, "leaves")]
+    dist = 16
+    floor = -Lv - 0.4
+
+elif kind == "Lotus":
+    cards = []
+    pk, wh = srgb((246, 160, 196)), srgb((255, 236, 244))
+    for ring, (n, R, lift, L) in enumerate(((9, 0.0, 0.5, 1.2), (7, 0.0, 0.85, 1.0))):
+        for k in range(n):
+            ang = k / n * math.tau + ring * 0.35
+            out = Vector((math.cos(ang), math.sin(ang), 0))
+            side = Vector((-math.sin(ang), math.cos(ang), 0))
+            base = Vector((0, 0, 0.15 + ring * 0.08))
+            mid = base + out * L * 0.5 + Vector((0, 0, L * lift * 0.5))
+            tip = base + out * L * (0.75 - ring * 0.15) + Vector((0, 0, L * lift))
+            wv = L * 0.32
+            q = (base, mid + side * wv, tip, mid - side * wv, base + Vector((0, 0, 0.05)))
+            nn = (Vector((0, 0, 1)) - out * 0.5).normalized()
+            cards.append((q[:4], nn, (pk, mix(pk, wh, 0.4), wh, mix(pk, wh, 0.4))))
+    pod = prim("cyl", r1=0.3, r2=0.24, h=0.25, seg=12, loc=(0, 0, 0.45))
+    smooth(pod)
+    paint(pod, lambda co, n, p: srgb((246, 214, 96)) if n.z > 0.5 else srgb((186, 190, 90)))
+    pad = []
+    gp, gl = srgb((52, 118, 74)), srgb((110, 168, 96))
+    for k in range(28):   # a round pad with a notch, drawn as a fan
+        ang = 0.25 + k / 27 * (math.tau - 0.5)
+        pad.append(Vector((math.cos(ang) * 1.9, math.sin(ang) * 1.9, 0.02 + 0.04 * math.sin(k))))
+    cards.append(((Vector((0, 0, 0.06)),) + tuple(pad), Vector((0, 0, 1)), (gl,) + tuple(mix(gp, gl, 0.3 + 0.3 * math.sin(k * 1.7)) for k in range(28))))
+    obs = [pod, F.cards_object(cards, "petals")]
+    dist = 8
+
+elif kind == "Chochin":
+    # ribbed paper lantern: an oval lathe with rib grooves, black top and bottom caps
+    bm = bmesh.new()
+    seg, rings = 18, 14
+    Hc, Rc = 1.9, 0.75
+    vs = []
+    for i in range(rings + 1):
+        t = i / rings
+        z = -Hc / 2 + Hc * t
+        r = Rc * math.sin(math.pi * (0.12 + 0.76 * t)) * (0.96 if i % 2 else 1.0)
+        vs.append([bm.verts.new((math.cos(j / seg * math.tau) * r, math.sin(j / seg * math.tau) * r, z)) for j in range(seg)])
+    for i in range(rings):
+        for j in range(seg):
+            k = (j + 1) % seg
+            bm.faces.new((vs[i][j], vs[i][k], vs[i + 1][k], vs[i + 1][j]))
+    body = N.obj_from_bmesh(bm, "body")
+    smooth(body)
+    lit, rim, rib = srgb((255, 196, 140)), srgb((214, 58, 50)), srgb((150, 36, 36))
+    paint(body, lambda co, n, p: mix(mix(lit, rim, min(1.0, (abs(co.z) / (Hc / 2)) ** 1.4 + 0.15)), rib, 0.3 if int((co.z + Hc / 2) / Hc * rings + 0.5) % 2 else 0.0))
+    caps = [prim("cyl", r1=0.42, h=0.22, seg=16, loc=(0, 0, Hc / 2 - 0.05)), prim("cyl", r1=0.42, h=0.22, seg=16, loc=(0, 0, -Hc / 2 + 0.05))]
+    cp = N.join(caps, "caps")
+    paint(cp, lambda co, n, p: srgb((30, 26, 30)))
+    obs = [body, cp]
+    for o in obs:
+        for v in o.data.vertices:
+            v.co.z += Hc / 2 + 0.1
+    dist = 9
+
+elif kind == "LilyPad":
+    cards = []
+    for j in range(rng.randint(1, 3)):
+        R = rng.uniform(1.2, 2.0)
+        c = Vector((rng.uniform(-1.5, 1.5), rng.uniform(-1.5, 1.5), 0.03 * j))
+        gp, gl = srgb((48, 112, 72)), srgb((112, 170, 98))
+        rot = rng.uniform(0, math.tau)
+        pad = []
+        for k in range(26):
+            ang = rot + 0.22 + k / 25 * (math.tau - 0.44)
+            pad.append(c + Vector((math.cos(ang) * R, math.sin(ang) * R, 0.03 * math.sin(k * 1.3))))
+        cards.append(((c + Vector((0, 0, 0.04)),) + tuple(pad), Vector((0, 0, 1)), (gl,) + tuple(mix(gp, gl, 0.25 + 0.3 * math.sin(k * 1.9 + j)) for k in range(26))))
+    obs = [F.cards_object(cards, "pads")]
+    dist = 10
+
+elif kind == "Mushroom":
+    parts, caps = [], []
+    capc, spot, gill = srgb((186, 150, 224)), srgb((246, 236, 255)), srgb((120, 96, 150))
+    for j in range(rng.randint(3, 4)):
+        h = rng.uniform(0.6, 1.4)
+        R = h * rng.uniform(0.45, 0.6)
+        ang0 = j * 2.1 + rng.uniform(-0.3, 0.3)
+        c = Vector((math.cos(ang0), math.sin(ang0), 0)) * (0 if j == 0 else rng.uniform(0.8, 1.2))
+        tilt = (rng.uniform(-0.15, 0.15), rng.uniform(-0.15, 0.15), 0)
+        parts.append(prim("cyl", r1=R * 0.32, r2=R * 0.22, h=h, seg=10, loc=c + Vector((0, 0, h / 2)), rot=tilt))
+        # cap: a lathe that bulges out and curls under at the rim
+        bm = bmesh.new()
+        prof = [(0.0, 1.0), (0.45, 0.92), (0.8, 0.7), (1.0, 0.38), (1.02, 0.2), (0.85, 0.12), (0.3, 0.05)]
+        seg = 18
+        rings = []
+        for (r, z) in prof:
+            rings.append([bm.verts.new((math.cos(k / seg * math.tau) * r * R, math.sin(k / seg * math.tau) * r * R, z * R * 0.9)) for k in range(seg)])
+        for i in range(len(rings) - 1):
+            for k in range(seg):
+                kk = (k + 1) % seg
+                bm.faces.new((rings[i][k], rings[i + 1][k], rings[i + 1][kk], rings[i][kk]))
+        bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-4)
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        cap = N.obj_from_bmesh(bm, "cap")
+        cap.location = c + Vector((0, 0, h - R * 0.1))
+        cap.rotation_euler = tilt
+        bpy.context.view_layer.objects.active = cap
+        for o in sc.objects:
+            o.select_set(o == cap)
+        bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+        smooth(cap)
+        sd = j * 3.1
+
+        def cfn(co, n_, p, sd=sd, R=R):
+            if n_.z < -0.2:
+                return gill
+            k = noise.noise(co * 5.0 / R + Vector((sd, 0, 0)))
+            return spot if k > 0.3 and n_.z > 0.2 else mix(capc, srgb((230, 200, 250)), max(0.0, n_.z) * 0.35)
+        paint(cap, cfn)
+        caps.append(cap)
+    st = N.join(parts, "stems")
+    smooth(st)
+    paint(st, lambda co, n_, p: mix(srgb((200, 196, 210)), srgb((240, 236, 246)), min(1.0, co.z)))
+    obs = [st] + caps
+    dist = 6
+
+elif kind == "Kasa":
+    # a stone-lantern roof on its own (the wonders' lanterns keep their bodies): curled hex roof, neck, finial
+    bm = bmesh.new()
+    rim = [bm.verts.new((math.cos(k / 6 * math.tau) * 1.55, math.sin(k / 6 * math.tau) * 1.55, 0.15)) for k in range(6)]
+    mid = [bm.verts.new((math.cos(k / 6 * math.tau) * 0.85, math.sin(k / 6 * math.tau) * 0.85, 0.55)) for k in range(6)]
+    topv = bm.verts.new((0, 0, 0.85))
+    under = [bm.verts.new((v.co.x * 0.92, v.co.y * 0.92, 0.0)) for v in rim]
+    for k in range(6):
+        j = (k + 1) % 6
+        bm.faces.new((rim[k], rim[j], mid[j], mid[k]))
+        bm.faces.new((mid[k], mid[j], topv))
+        bm.faces.new((under[j], under[k], rim[k], rim[j]))
+    bm.faces.new(list(reversed(under)))
+    roof = N.obj_from_bmesh(bm, "roof")
+    sub = roof.modifiers.new("s", "SUBSURF")
+    sub.levels = 2
+    N.apply_mods(roof)
+    for v in roof.data.vertices:
+        r = Vector((v.co.x, v.co.y)).length
+        ang = math.atan2(v.co.y, v.co.x)
+        if r > 1.1:
+            v.co.z += (abs(math.cos(3 * ang)) ** 6) * (r - 1.1) * 0.9
+    smooth(roof)
+    neck = prim("cyl", r1=0.3, h=0.2, loc=(0, 0, 0.85), seg=12)
+    hoju = prim("uv", r=0.26, loc=(0, 0, 1.12), u=12, v=8)
+    for v in hoju.data.vertices:
+        if v.co.z > 1.12:
+            v.co.z = 1.12 + (v.co.z - 1.12) * 1.7
+    smooth(hoju)
+    kfn = stone_fn(seed=variant, moss_amt=0.8)
+    obs = []
+    for o in (roof, neck, hoju):
+        paint(o, lambda co, n_, p: kfn(co, n_))
+        obs.append(o)
+    dist = 7
+
+# ------------------------------------------------------------------------------------------------- stone
+elif kind == "Rock":
+    W = rng.uniform(4.5, 6.5)
+    ob = prim("ico", r=1.0, sub=5)
+    me = ob.data
+    sq = Vector((W / 2, W / 2 * rng.uniform(0.7, 1.0), W / 2 * rng.uniform(0.45, 0.65)))
+    planes = [(Vector((rng.uniform(-1, 1), rng.uniform(-1, 1), rng.uniform(-0.3, 1))).normalized(), rng.uniform(0.7, 0.9)) for _ in range(9)]
+    for v in me.vertices:
+        d = v.co.normalized()
+        r = 1 + 0.12 * noise.noise(d * 2.1 + Vector((variant, 0, 0)))
+        p = d * r
+        # soft facets: pull the surface onto a few cut planes (stylised stone, not a ball)
+        for (pn, off) in planes:
+            k = p.dot(pn) - off
+            if k > 0:
+                p -= pn * k * 0.85
+        v.co = Vector((p.x * sq.x, p.y * sq.y, p.z * sq.z))
+        if v.co.z < -0.4:
+            v.co.z = -0.4 + (v.co.z + 0.4) * 0.3
+    zmin = min(v.co.z for v in me.vertices)
+    for v in me.vertices:
+        v.co.z -= zmin + 0.5
+    smooth(ob)
+    me.update()
+    rfn = stone_fn(seed=variant, moss_amt=1.3)
+    paint(ob, lambda co, n, p: rfn(co, n))
+    obs = [ob]
+    boxes = [((-sq.x * 0.75, -sq.y * 0.75, 0), (sq.x * 0.75, sq.y * 0.75, sq.z * 1.4))]
+    dist = W * 2.2
+
+elif kind == "Toro":
+    parts = []
+    s6 = dict(seg=6, bevel=0.06, bangle=30)
+    parts.append(prim("cyl", r1=1.35, r2=1.25, h=0.5, loc=(0, 0, 0.25), **s6))                 # kiso
+    parts.append(prim("cyl", r1=0.9, r2=0.75, h=0.35, loc=(0, 0, 0.67), **s6))
+    parts.append(prim("cyl", r1=0.42, r2=0.38, h=2.0, loc=(0, 0, 1.85), seg=16, bevel=0.04))   # sao
+    parts.append(prim("cyl", r1=0.5, h=0.16, loc=(0, 0, 1.9), seg=16, bevel=0.03))              # mid ring
+    parts.append(prim("cyl", r1=0.78, r2=1.1, h=0.4, loc=(0, 0, 3.05), **s6))                    # chudai
+    # hibukuro: an open firebox, six corner posts and rails round a glowing core
+    core = prim("cyl", r1=0.6, h=1.0, loc=(0, 0, 3.83), seg=6)
+    for k in range(6):
+        ang = (k + 0.5) / 6 * math.tau
+        parts.append(prim("box", size=(0.24, 0.24, 1.15), loc=(math.cos(ang) * 0.76, math.sin(ang) * 0.76, 3.83), rot=(0, 0, ang), bevel=0.03))
+    parts.append(prim("cyl", r1=0.86, h=0.16, loc=(0, 0, 3.33), seg=6, bevel=0.03))
+    parts.append(prim("cyl", r1=0.86, h=0.16, loc=(0, 0, 4.33), seg=6, bevel=0.03))
+    # roof: a hex cone whose corners curl up (warabite)
+    bm = bmesh.new()
+    rim = []
+    for k in range(6):
+        ang = k / 6 * math.tau
+        rim.append(bm.verts.new((math.cos(ang) * 1.65, math.sin(ang) * 1.65, 4.55)))
+    mid = [bm.verts.new((math.cos(k / 6 * math.tau) * 0.9, math.sin(k / 6 * math.tau) * 0.9, 4.95)) for k in range(6)]
+    topv = bm.verts.new((0, 0, 5.25))
+    under = [bm.verts.new((v.co.x * 0.92, v.co.y * 0.92, 4.4)) for v in rim]
+    for k in range(6):
+        j = (k + 1) % 6
+        bm.faces.new((rim[k], rim[j], mid[j], mid[k]))
+        bm.faces.new((mid[k], mid[j], topv))
+        bm.faces.new((under[j], under[k], rim[k], rim[j]))
+    bm.faces.new(list(reversed(under)))
+    roof = N.obj_from_bmesh(bm, "roof")
+    sub = roof.modifiers.new("s", "SUBSURF")
+    sub.levels = 2
+    N.apply_mods(roof)
+    for v in roof.data.vertices:
+        r = Vector((v.co.x, v.co.y)).length
+        ang = math.atan2(v.co.y, v.co.x)
+        corner = abs(math.cos(3 * ang))   # 1 at the six corners
+        if r > 1.2:
+            v.co.z += (corner ** 6) * (r - 1.2) * 0.9
+    smooth(roof)
+    parts.append(roof)
+    hoju = prim("uv", r=0.28, loc=(0, 0, 5.45), u=12, v=8)
+    for v in hoju.data.vertices:
+        if v.co.z > 5.45:
+            v.co.z = 5.45 + (v.co.z - 5.45) * 1.7
+    smooth(hoju)
+    parts.append(hoju)
+    parts.append(prim("cyl", r1=0.32, h=0.18, loc=(0, 0, 5.2), seg=12))
+    sfn = stone_fn(seed=variant, moss_amt=0.7)
+    for o in parts:
+        paint(o, lambda co, n, p: sfn(co, n))
+    paint(core, lambda co, n, p: srgb((255, 222, 150)) if abs(n.z) < 0.5 else srgb((255, 190, 110)))
+    st = N.join(parts + [core], "toro")
+
+    obs = [st]
+    boxes = [((-1.0, -1.0, 0), (1.0, 1.0, 5.3))]
+    dist = 13
+
+# ------------------------------------------------------------------------------------------------- wood
+elif kind == "Torii":
+    V, Bk = srgb((214, 66, 44)), srgb((28, 26, 30))
+    Hh, half = 13.6, 6.4
+    parts = []
+    for sx in (-1, 1):
+        p = prim("cyl", r1=0.76, r2=0.64, h=Hh - 1.5, loc=(sx * half, 0, 1.5 + (Hh - 1.5) / 2), seg=20, rot=(0, sx * -0.025, 0))
+        parts.append(p)
+        parts.append(prim("cyl", r1=0.98, r2=0.92, h=1.4, loc=(sx * half, 0, 0.7), seg=20, bevel=0.05, name="sleeve"))
+        parts.append(prim("cyl", r1=1.2, r2=1.1, h=0.35, loc=(sx * half, 0, 0.1), seg=8, bevel=0.06, name="foot"))
+        parts.append(prim("cyl", r1=0.86, h=0.3, loc=(sx * half, 0, 1.55), seg=20, name="sleevering"))
+    parts.append(prim("box", size=(half * 2 + 3.2, 0.62, 0.78), loc=(0, 0, 10.6), bevel=0.06, name="nuki"))
+    parts.append(prim("box", size=(0.7, 0.55, 2.2), loc=(0, 0, 11.9), bevel=0.05, name="strut"))
+    parts.append(prim("box", size=(1.7, 0.35, 2.3), loc=(0, -0.3, 11.95), bevel=0.06, name="plaque"))
+    # shimaki + kasagi: a long beam that sweeps up at both ends
+    pts, fr = [], []
+    span = half + 3.6
+    for i in range(33):
+        x = -span + 2 * span * i / 32
+        z = Hh + 0.55 + 0.75 * (abs(x) / span) ** 2.6
+        pts.append(Vector((x, 0, z)))
+        dz = 0.75 * 2.6 * (abs(x) / span) ** 1.6 / span * (1 if x > 0 else -1)
+        tang = Vector((1, 0, dz)).normalized()
+        up = Vector((-tang.z, 0, tang.x))
+        fr.append((Vector((0, 1, 0)), up))
+    prof = [(-0.5, -0.5), (0.5, -0.5), (0.55, 0.35), (0.45, 0.55), (-0.45, 0.55), (-0.55, 0.35)]
+    kas = loft(pts, fr, prof, name="shimaki")
+    smooth(kas, False)
+    cap = loft([p + u * 0.75 for p, (s, u) in zip(pts, fr)], fr, [(-0.62, -0.2), (0.62, -0.2), (0.6, 0.18), (-0.6, 0.18)], name="kasagi")
+    parts += [kas, cap]
+    tor = N.join(parts, "torii")
+
+    def wfn(co, n, p):
+        co = p.center
+        if co.z < 1.75 or co.z > Hh + 0.9 + 0.75 * (abs(co.x) / span) ** 2.6:
+            return mix(Bk, srgb((60, 56, 62)), max(0.0, n.z) * 0.5)
+        if -0.6 < co.x < 0.6 and 10.9 < co.z < 13.0 and co.y < -0.4:
+            # plaque: dark board with a gold rim
+            edge = abs(co.x) > 0.68 or co.z < 10.95 or co.z > 12.95
+            return srgb((214, 176, 90)) if edge else srgb((34, 30, 40))
+        k = 0.5 + 0.5 * noise.noise(Vector((co.x * 0.3, co.y * 3, co.z * 0.15)) + Vector((variant, 0, 0)))
+        c = mix(srgb((176, 48, 36)), V, 0.45 + 0.55 * k)
+        return mix(c, srgb((150, 40, 34)), max(0.0, 1 - co.z / 4) * 0.25)
+    paint(tor, wfn)
+    obs = [tor]
+    boxes = [((sx * half - 1.0, -1.0, 0), (sx * half + 1.0, 1.0, Hh)) for sx in (-1, 1)]
+    dist = 34
+
+elif kind == "Pavilion":
+    E, Hp, ph = 8.6, 8.4, 1.6   # eave half-width, eave height, plinth height
+    parts = []
+    # plinth: dressed stone, bevelled, with a step band
+    parts.append(prim("box", size=(14.6, 14.6, ph), loc=(0, 0, ph / 2), bevel=0.15, bseg=2, name="plinth"))
+    parts.append(prim("box", size=(13.8, 13.8, 0.25), loc=(0, 0, ph + 0.12), bevel=0.08, name="plinthtop"))
+    posts = []
+    P = 5.2
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            posts.append(prim("cyl", r1=0.42, h=Hp - ph, loc=(sx * P, sy * P, ph + (Hp - ph) / 2), seg=16, name="post"))
+            posts.append(prim("cyl", r1=0.62, r2=0.55, h=0.45, loc=(sx * P, sy * P, ph + 0.35), seg=8, bevel=0.05, name="foot"))
+            # bracket: a stepped block under the eave
+            posts.append(prim("box", size=(1.3, 1.3, 0.4), loc=(sx * P, sy * P, Hp - 0.1), bevel=0.06, name="bracket"))
+    for (x, y, sx_, sy_) in ((0, P, 2 * P + 1.2, 0.5), (0, -P, 2 * P + 1.2, 0.5), (P, 0, 0.5, 2 * P + 1.2), (-P, 0, 0.5, 2 * P + 1.2)):
+        posts.append(prim("box", size=(sx_, sy_, 0.6), loc=(x, y, Hp - 0.55), bevel=0.05, name="beam"))
+        posts.append(prim("box", size=(sx_ * (0.9 if sx_ > 1 else 1), sy_ * (0.9 if sy_ > 1 else 1), 0.25), loc=(x, y, Hp - 1.45), bevel=0.04, name="tiebeam"))
+    parts += posts
+    # roof: a curved hip roof over a square, concave slopes, corners swept up, tile rows and hip ridges
+    bm = bmesh.new()
+    n = 44
+    grid = {}
+    Hr = 4.6
+
+    def roof_z(x, y):
+        r = max(abs(x), abs(y)) / E
+        z = Hp + 0.2 + Hr * (1 - r) ** 1.7
+        c = min(abs(x), abs(y)) / E
+        z += 0.9 * (r ** 6) * (c ** 4)   # upswept corners
+        # hip ridges: a raised roll along the diagonals
+        dd = abs(abs(x) - abs(y))
+        if dd < 0.35 and r > 0.05:
+            z += 0.22 * (1 - dd / 0.35)
+        return z
+    for i in range(n + 1):
+        for j in range(n + 1):
+            x = -E + 2 * E * i / n
+            y = -E + 2 * E * j / n
+            grid[(i, j)] = bm.verts.new((x, y, roof_z(x, y)))
+    for i in range(n):
+        for j in range(n):
+            bm.faces.new((grid[(i, j)], grid[(i + 1, j)], grid[(i + 1, j + 1)], grid[(i, j + 1)]))
+    # underside (a ceiling a little below), and the fascia band joining them round the rim
+    under = {}
+    for i in range(n + 1):
+        for j in range(n + 1):
+            v = grid[(i, j)]
+            under[(i, j)] = bm.verts.new((v.co.x, v.co.y, v.co.z - 0.45))
+    for i in range(n):
+        for j in range(n):
+            bm.faces.new((under[(i, j + 1)], under[(i + 1, j + 1)], under[(i + 1, j)], under[(i, j)]))
+    edge = [(i, 0) for i in range(n)] + [(n, j) for j in range(n)] + [(i, n) for i in range(n, 0, -1)] + [(0, j) for j in range(n, 0, -1)]
+    for k in range(len(edge)):
+        a_, b_ = edge[k], edge[(k + 1) % len(edge)]
+        bm.faces.new((grid[a_], under[a_], under[b_], grid[b_]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    roof = N.obj_from_bmesh(bm, "roof")
+    smooth(roof)
+    parts.append(roof)
+    fin = prim("cyl", r1=0.5, r2=0.2, h=0.9, loc=(0, 0, Hp + 0.2 + Hr + 0.4), seg=12)
+    ball = prim("uv", r=0.32, loc=(0, 0, Hp + 0.2 + Hr + 1.05), u=12, v=8)
+    spire = prim("cyl", r1=0.08, r2=0.02, h=1.0, loc=(0, 0, Hp + 0.2 + Hr + 1.7), seg=8)
+    parts += [fin, ball, spire]
+    pav = N.join(parts, "pavilion")
+    tile, tileD, ridge = srgb((58, 120, 110)), srgb((34, 78, 76)), srgb((40, 52, 58))
+    wood, woodD, stone = srgb((150, 50, 38)), srgb((96, 34, 30)), srgb((150, 150, 158))
+
+    def pfn(co, n_, p):
+        if co.z <= ph + 0.26:
+            # plinth: stone with block joints
+            j = (abs(math.sin(co.x * 1.1)) < 0.06) or (abs(math.sin(co.y * 1.1)) < 0.06) or abs(co.z - ph * 0.5) < 0.05
+            c = mix(stone, srgb((110, 112, 122)), 0.5 + 0.5 * noise.noise(co * 0.7))
+            c = mix(c, srgb((84, 120, 84)), max(0.0, n_.z - 0.6) * 0.6 * (0.5 + 0.5 * noise.noise(co * 0.9)))
+            return mix(c, srgb((80, 80, 90)), 0.6) if j else c
+        if co.z > Hp + 0.1 and max(abs(co.x), abs(co.y)) < E + 0.01 and co.z > Hp - 0.2:
+            r = max(abs(co.x), abs(co.y))
+            dd = abs(abs(co.x) - abs(co.y))
+            if r > Hr * 0 and co.z >= Hp + 1.5 + Hr and r < 0.7:
+                return srgb((214, 176, 90))   # finial: gilded
+            if n_.z < -0.2:
+                return srgb((110, 40, 34))     # ceiling and underside of the eaves
+            if abs(n_.z) < 0.35 and r > E - 0.05:
+                return woodD                   # fascia
+            if dd < 0.32:
+                return ridge
+            # tile rows: stripes running down the slope (along the face's axis)
+            along = co.x if abs(co.y) > abs(co.x) else co.y
+            s = 0.5 + 0.5 * math.cos(along * 3.4)
+            c = mix(tileD, tile, s)
+            return mix(c, srgb((120, 170, 150)), max(0.0, 1 - r / E) * 0.25)
+        # timber
+        return mix(woodD, wood, 0.5 + 0.5 * noise.noise(Vector((co.x * 0.4, co.y * 0.4, co.z * 2.0))))
+    paint(pav, pfn)
+    obs = [pav]
+    boxes = [((-7.3, -7.3, 0), (7.3, 7.3, ph + 0.25))] + [((sx * P - 0.45, sy * P - 0.45, ph), (sx * P + 0.45, sy * P + 0.45, Hp)) for sx in (-1, 1) for sy in (-1, 1)]
+    dist = 34
+
+elif kind == "Hokora":
+    parts = []
+    parts.append(prim("box", size=(3.6, 3.0, 1.2), loc=(0, 0, 0.6), bevel=0.1, name="base"))
+    parts.append(prim("box", size=(2.8, 2.3, 0.3), loc=(0, 0, 1.35), bevel=0.05, name="step"))
+    parts.append(prim("box", size=(2.0, 1.7, 1.7), loc=(0, 0, 2.35), bevel=0.04, name="box"))
+    parts.append(prim("box", size=(1.2, 0.08, 1.2), loc=(0, -0.86, 2.35), bevel=0.02, name="door"))
+    # gabled roof: two curved slabs meeting at a ridge, eaves swept out
+    bm = bmesh.new()
+    for sy in (-1, 1):
+        rows = []
+        for i in range(9):
+            t = i / 8
+            y = sy * (0.05 + 1.65 * t)
+            z = 4.15 - 1.05 * t ** 1.3
+            rows.append([bm.verts.new((x, y, z)) for x in (-1.75, -0.6, 0.6, 1.75)])
+        for i in range(8):
+            for j in range(3):
+                f = (rows[i][j], rows[i][j + 1], rows[i + 1][j + 1], rows[i + 1][j])
+                bm.faces.new(f if sy > 0 else tuple(reversed(f)))
+    roof = N.obj_from_bmesh(bm, "roof")
+    sol = roof.modifiers.new("solid", "SOLIDIFY")
+    sol.thickness = 0.22
+    N.apply_mods(roof)
+    smooth(roof)
+    parts.append(roof)
+    parts.append(prim("cyl", r1=0.12, h=3.6, loc=(0, 0, 4.2), rot=(0, math.pi / 2, 0), seg=10, name="ridge"))
+    hk = N.join(parts, "hokora")
+    sfn = stone_fn(seed=variant, moss_amt=0.8)
+
+    def hfn(co, n_, p):
+        if co.z < 1.5:
+            return sfn(co, n_)
+        if co.z > 3.15:
+            return srgb((48, 56, 66)) if n_.z > 0 else srgb((90, 60, 44))
+        if co.y < -0.8 and abs(co.x) < 0.6:
+            return srgb((200, 64, 50)) if abs(co.x) > 0.5 or co.z > 2.85 else srgb((60, 40, 34))
+        return mix(srgb((122, 84, 58)), srgb((156, 112, 76)), 0.5 + 0.5 * noise.noise(Vector((co.x * 0.5, co.y * 0.5, co.z * 3))))
+    paint(hk, hfn)
+    obs = [hk]
+    boxes = [((-1.8, -1.5, 0), (1.8, 1.5, 3.3))]
+    dist = 14
+
+elif kind == "Fox":
+    blobs = [
+        (Vector((0, 0.1, 0.75)), 0.62, 1.15, Vector((1, 0, 0)), 0.04),     # haunches
+        (Vector((0, -0.1, 1.45)), 0.42, 1.35, Vector((2, 0, 0)), 0.03),    # chest
+        (Vector((0, -0.2, 2.15)), 0.36, 0.95, Vector((3, 0, 0)), 0.03),    # head
+        (Vector((0, -0.55, 2.05)), 0.17, 0.8, Vector((4, 0, 0)), 0.02),    # snout
+        (Vector((0.42, 0.45, 0.55)), 0.3, 1.0, Vector((5, 0, 0)), 0.05),   # tail base
+        (Vector((0.55, 0.35, 1.15)), 0.26, 1.2, Vector((6, 0, 0)), 0.05),  # tail rising
+        (Vector((0.4, 0.15, 1.65)), 0.2, 1.0, Vector((7, 0, 0)), 0.05),    # tail tip
+        (Vector((0.18, -0.3, 0.35)), 0.15, 2.4, Vector((8, 0, 0)), 0.02),  # forelegs
+        (Vector((-0.18, -0.3, 0.35)), 0.15, 2.4, Vector((9, 0, 0)), 0.02),
+    ]
+    body = F.blob_hull(blobs, 0.07, cut_below=0.0, max_verts=3000, name="fox")
+    ears = [prim("cyl", r1=0.13, r2=0.01, h=0.42, seg=8, loc=(sx * 0.17, -0.15, 2.5), rot=(0.25, sx * 0.25, 0)) for sx in (-1, 1)]
+    bib = prim("cyl", r1=0.42, r2=0.3, h=0.32, seg=16, loc=(0, -0.12, 1.75))
+    base = prim("box", size=(1.6, 1.8, 0.5), loc=(0, 0, -0.25), bevel=0.08, name="pedestal")
+    for o in [body] + ears + [bib, base]:
+        for v in o.data.vertices:
+            v.co.z += 0.5
+    sfn = stone_fn(base=(176, 176, 182), dark=(104, 104, 114), light=(214, 214, 220), seed=variant, moss_amt=0.5)
+    smooth(body)
+    paint(body, lambda co, n_, p: sfn(co, n_))
+    for e in ears:
+        paint(e, lambda co, n_, p: sfn(co, n_))
+    paint(bib, lambda co, n_, p: srgb((210, 52, 48)))
+    paint(base, lambda co, n_, p: stone_fn(seed=variant + 3)(co, n_))
+    obs = [body] + ears + [bib, base]
+    boxes = [((-0.8, -0.9, 0), (0.8, 0.9, 3.0))]
+    dist = 9
+
+else:
+    raise SystemExit("unknown kind " + kind)
+
+os.makedirs(outdir, exist_ok=True)
+print("PROP", name, "verts", sum(len(o.data.vertices) for o in obs))
+N.render(obs, outdir, "%s_%s" % (name, TAG), views=views, size=(640, 480), mood="day", dist=dist, floor=floor)
+if EXPORT:
+    export(obs, name, normals=normals_mode, boxes=boxes)

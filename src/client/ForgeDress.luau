@@ -60,17 +60,29 @@ end
 -- per mesh and cloned for every other marker of it (a baked MeshPart clones with its content). SwayAmp (radians)
 -- makes the whole model lean about its foot in the shared breeze; Scale (default 1) sizes the model about its foot.
 local baked: { [string]: MeshPart } = {}
+local failedAt: { [string]: number } = {}
+local RETRY = 12 -- seconds before a mesh that found the EditableMesh budget full is tried again
 local function blenderPart(name: string): MeshPart?
 	local p = baked[name]
 	if p and p.Parent ~= nil then
 		return p:Clone()
+	end
+	if failedAt[name] and os.clock() - failedAt[name] < RETRY then
+		return nil
 	end
 	local mod = MeshData:FindFirstChild(name)
 	if not mod then
 		warn("ForgeDress: no mesh data " .. name)
 		return nil
 	end
-	local part = BM.build(require(mod), CFrame.identity, nil)
+	local part, live = BM.build(require(mod), CFrame.identity, nil)
+	if live and live.stub then
+		-- the budget was full: never keep the empty stand-in as the template; try again in a little while
+		part:Destroy()
+		failedAt[name] = os.clock()
+		return nil
+	end
+	failedAt[name] = nil
 	part.Anchored, part.CanCollide, part.CanQuery, part.CanTouch = true, false, false, false
 	local keep = part:Clone()
 	keep.Parent = script -- a template kept out of the world, cloned for every other placement
@@ -84,6 +96,7 @@ local function buildBlender(m: BasePart, rec)
 	local model = Instance.new("Model")
 	model.Name = "Dress_" .. m.Name
 	local parts, list = {}, {}
+	local missing = 0
 	local scale = m:GetAttribute("Scale") or 1
 	local single = m:GetAttribute("Parts") == nil -- a one-module model (Bush<Kind><Seed>): no part suffix
 	for name in string.gmatch(m:GetAttribute("Parts") or "Main", "[^,]+") do
@@ -96,14 +109,18 @@ local function buildBlender(m: BasePart, rec)
 				rel = CFrame.new(rel.Position * scale) * rel.Rotation
 			end
 			part.CFrame = cf * rel
-			part.CastShadow = true
+			part.CastShadow = not m:GetAttribute("NoShadow")
 			part.Parent = model
 			parts[name] = part
 			table.insert(list, { part, rel })
+		else
+			missing += 1
 		end
 		task.wait()
 	end
-	if rec.gone then
+	if rec.gone or missing > 0 then
+		-- (a part waiting on the mesh budget: leave the marker undressed, so the next scan queues it again; the
+		-- parts that did build are cached templates by now, so the retry is cheap)
 		model:Destroy()
 		return
 	end

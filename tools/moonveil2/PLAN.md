@@ -301,3 +301,10 @@ User: "models look like Lego", trees squarish with a poor ground join, nobody ma
   art vs other objects).
 - Next: lower/blend the moss mounds further, soften Wisteria cards seen from below, remake stone lanterns, torii,
   rocks and the pavilion the same way.
+
+### Phase 6b: props remade (2026-12-25)
+Every remaining ball-built prop is now a Blender model (moon_props.py): flowers, carpets, lilies, reeds, moss,
+tea hedges, vines, lotus and pads, mushrooms, rocks, stone lanterns, torii, the tea pavilion, the hokora, the
+foxes, festival lanterns and the wonders' lantern roofs. PropSwap.luau places them (old ones kept, restore()).
+Tree mounds lowered and blended. CollisionAudit sweep skips soft art; ForgeDress retries budget-skipped meshes.
+

@@ -231,8 +231,8 @@ for poly in me.polygons:
 mb = bmesh.new()
 # a radial disc (rings x spokes): a clean round rim, denser near the trunk where the roots meet it
 RINGS, SPOKES = 11, 44
-RMAX = R0 * 3.6
-centre_v = mb.verts.new((0, 0, R0 * 0.45))
+RMAX = R0 * 3.2
+centre_v = mb.verts.new((0, 0, R0 * 0.2))
 ringv = []
 for i in range(1, RINGS + 1):
     t = (i / RINGS) ** 1.25
@@ -242,7 +242,7 @@ for i in range(1, RINGS + 1):
         edge = 0.82 + 0.14 * noise.noise(Vector((math.cos(ang) * 2, math.sin(ang) * 2, seed)))
         r = t * RMAX * edge
         k = max(0.0, 1 - t)
-        z = (k ** 1.4) * R0 * 0.5 + 0.22 * noise.noise(Vector((math.cos(ang) * r, math.sin(ang) * r, 0)) * 0.5) * k - 0.25
+        z = (k ** 1.6) * R0 * 0.24 + 0.12 * noise.noise(Vector((math.cos(ang) * r, math.sin(ang) * r, 0)) * 0.5) * k - 0.25
         if t > 0.8:
             z -= (t - 0.8) / 0.2 * 1.6   # the rim dives under the terrain
         row.append(mb.verts.new((math.cos(ang) * r, math.sin(ang) * r, z)))
@@ -265,7 +265,7 @@ for poly in mossM.data.polygons:
         f = 0.5 + 0.5 * noise.noise(v.co * 0.45 + Vector((seed, 9, 0)))
         c = mix(srgb((50, 92, 58)), srgb((112, 154, 88)), f * 0.8)
         rr = Vector((v.co.x, v.co.y)).length / RMAX
-        c = mix(c, GRASS, max(0.0, min(1.0, (rr - 0.45) / 0.4)))
+        c = mix(c, GRASS, max(0.0, min(1.0, (rr - 0.3) / 0.35)))
         c = mix(c, srgb((70, 58, 50)), max(0.0, 0.18 - rr) * 2.5)   # bare earth right at the foot
         mcol.data[li].color = (c[0], c[1], c[2], 1)
 bark = N.join([bark, mossM], "bark")
@@ -426,6 +426,9 @@ for i in range(NCARD):
     col = tuple(sum(vcol[vs[j]][ch] * bc[j] for j in range(3)) for ch in range(3))
     L = S.get("card", 2.0) * rng.uniform(0.75, 1.3)
     W = L * S.get("cardW", 0.62)
+    if S.get("drip") and n.z < -0.25:
+        L *= 0.6   # wisteria undersides: small soft petals, not big leaf points seen from below
+        W = L * 0.85
     c = p + n * rng.uniform(0.0, 0.3) * L
     # card plane: mostly facing out, tilted and twisted at random; tips droop a little
     t = n.cross(Vector((0, 0, 1)))

@@ -253,24 +253,49 @@ function CA.run(opts)
 end
 
 -- End-to-end: shapecast a player-sized box at each tree and big solid prop from 8 directions at waist height.
+local function solidOwner(m: Instance): boolean
+	-- soft art (flowers, moss, vines, lily pads) is meant to be walked through: only props with colliders count
+	for _, d in m:GetChildren() do
+		if d:IsA("BasePart") and d.CanCollide and d.Transparency >= 0.9 then
+			return true
+		end
+		if d:IsA("Folder") and d.Name:match("Collision$") then
+			return true
+		end
+	end
+	return false
+end
+
+local SOLID = { "Bush", "PropRock", "PropToro", "PropHokora", "PropFox", "PropTeaHedge", "PropPavilion" }
+local function solidMesh(mesh: string): boolean
+	for _, p in SOLID do
+		if mesh:sub(1, #p) == p then
+			return true
+		end
+	end
+	return false
+end
+
 function CA.sweep()
 	local island = workspace.MoonveilNew
 	local targets = {}
 	for _, m in island:GetDescendants() do
-		if m:IsA("BasePart") and m:GetAttribute("Forge") == "blender" then
+		if m:IsA("BasePart") and m:GetAttribute("Forge") == "blender" and m:GetAttribute("Parts") then
 			table.insert(targets, { name = m.Parent.Name, at = m.Position, owner = m.Parent })
 		end
 	end
 	for _, m in island:GetDescendants() do
-		if m:IsA("BasePart") and m:GetAttribute("Forge") == "blender" and not m:GetAttribute("Parts") then
-			table.insert(targets, { name = "Bush " .. tostring(m:GetAttribute("Mesh")), at = m.Position, owner = m.Parent, r = 4 })
+		if m:IsA("BasePart") and m:GetAttribute("Forge") == "blender" and not m:GetAttribute("Parts") and solidOwner(m.Parent) and solidMesh(tostring(m:GetAttribute("Mesh"))) and (m:GetAttribute("Scale") or 1) >= 0.45 then
+			-- (a pebble under half scale is a step, not a wall)
+			local mesh = tostring(m:GetAttribute("Mesh"))
+			table.insert(targets, { name = (if mesh:sub(1, 4) == "Bush" then "Bush " else "Prop ") .. mesh, at = m.Position, owner = m.Parent, r = if mesh:sub(1, 4) == "Bush" then 4 else nil })
 		end
 	end
 	for _, f in { "Pockets", "Rocks", "MoonShrine", "PathLanterns" } do
 		local folder = island:FindFirstChild(f)
 		if folder then
 			for _, m in folder:GetDescendants() do
-				if m:IsA("Model") and not isSoft(m, island) and m.Name ~= "Torii" and not m:FindFirstAncestor("Torii") then
+				if m:IsA("Model") and not isSoft(m, island) and not m:GetAttribute("PropSwap") and m.Name ~= "SteppingStone" and m.Name ~= "Torii" and not m:FindFirstAncestor("Torii") then
 					local cf, s = m:GetBoundingBox()
 					if s.X > 1.5 and s.Z > 1.5 and s.Y > 2 and s.X < 40 and s.Z < 40 then
 						table.insert(targets, { name = m:GetFullName():gsub("^Workspace%.MoonveilNew%.", ""), at = cf.Position, owner = m, r = math.max(s.X, s.Z) / 2 })
@@ -297,7 +322,8 @@ function CA.sweep()
 			local r = (t.r or 6) + 6
 			local from = Vector3.new(t.at.X, g + 0.6 + body.Y / 2, t.at.Z) + dir * r -- feet to head
 			local hit = workspace:Blockcast(CFrame.new(from), body, -dir * r, params)
-			if not hit or not hit.Instance:IsDescendantOf(t.owner) then
+			-- terrain in the way (a slope, a cliff lip) stops the player as surely as the collider does
+			if not hit or not (hit.Instance:IsDescendantOf(t.owner) or hit.Instance == workspace.Terrain) then
 				-- stopped by something else first (a neighbour) also keeps the player out; only a clean miss leaks
 				if not hit then
 					leaks += 1
