@@ -246,6 +246,13 @@ end
 -- opts.static = true bakes the mesh into opaque content and destroys the EditableMesh (live.mesh is nil): the
 -- client's EditableMesh memory budget is small, and a mesh that never changes needn't hold it (a moss collar,
 -- wisteria, crystals). Only meshes whose vertices move every frame (koi) should stay editable.
+-- budget telemetry: counts kept as attributes on this module's script, so a playtest can read how often the
+-- client's EditableMesh budget made a build wait, skip, or stay editable (dev tools read them; nothing depends on it)
+function Forge.note(key: string)
+	local holder = script
+	holder:SetAttribute(key, (holder:GetAttribute(key) or 0) + 1)
+end
+
 function Forge:build(group: string?, opts: any?)
 	opts = opts or {}
 	-- The client's EditableMesh budget fills for a moment while many meshes build at once (sets, monster dress,
@@ -254,12 +261,14 @@ function Forge:build(group: string?, opts: any?)
 	local em = AssetService:CreateEditableMesh({})
 	local waited = 0
 	while not em and waited < 20 do
+		Forge.note("MeshBudgetWaits")
 		task.wait(0.2 + math.min(waited * 0.1, 0.8))
 		waited += 1
 		em = AssetService:CreateEditableMesh({})
 	end
 	if not em then
 		Forge.budgetFailures = (Forge.budgetFailures or 0) + 1
+		Forge.note("MeshBudgetSkips")
 		warn("MeshForge: no EditableMesh budget after waiting; this mesh is skipped")
 		local stub = Instance.new("Part")
 		stub.Anchored, stub.CanCollide, stub.CanQuery, stub.CanTouch = true, false, false, false
@@ -307,6 +316,7 @@ function Forge:build(group: string?, opts: any?)
 			end
 			if attempt == 4 then
 				Forge.bakeFailures = (Forge.bakeFailures or 0) + 1
+				Forge.note("MeshBakeFails")
 				warn("MeshForge: static bake failed, mesh stays editable:", if ok then res else baked)
 			else
 				task.wait(0.1 * attempt)
