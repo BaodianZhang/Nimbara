@@ -345,8 +345,11 @@ RunService.RenderStepped:Connect(function()
 		-- back up on the island: hand Lighting back to Moonveil's sky
 		local ok, Sky = pcall(require, ReplicatedStorage.Nimbara:FindFirstChild("MoonveilSky"))
 		if ok and Sky and workspace:GetAttribute("MoonveilSky") then
-			Sky.write(Sky.phase(workspace:GetServerTimeNow()))
+			Sky.write(Sky.phase(workspace:GetServerTimeNow()), true)
 		end
+	end
+	if now ~= inSanctum then
+		player:SetAttribute("SkyOverride", if now then "sanctum" else nil) -- SkySync stands aside while the grade rules
 	end
 	inSanctum = now
 end)

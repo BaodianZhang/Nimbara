@@ -93,6 +93,7 @@ end
 
 local fx: { [string]: Instance } = {}
 
+local noCreate = false -- the client (SkySync) paints only what Lighting holds; the server makes what is missing
 local function effect(class: string, name: string?): any
 	local key = name or class
 	local e = fx[key]
@@ -100,6 +101,9 @@ local function effect(class: string, name: string?): any
 		return e
 	end
 	e = if name then Lighting:FindFirstChild(name) else Lighting:FindFirstChildOfClass(class)
+	if noCreate and not (e and e:IsA(class)) then
+		return nil
+	end
 	if not e or not e:IsA(class) then
 		e = Instance.new(class)
 		e.Name = name or ("MoonveilSky" .. class)
@@ -109,7 +113,8 @@ local function effect(class: string, name: string?): any
 	return e
 end
 
-function MoonveilSky.write(k: number)
+function MoonveilSky.write(k: number, clientSide: boolean?)
+	noCreate = clientSide == true
 	local s = MoonveilSky.at(k)
 	Lighting.ClockTime = s.ClockTime
 	Lighting.GeographicLatitude = 28
@@ -123,18 +128,28 @@ function MoonveilSky.write(k: number)
 	Lighting.ExposureCompensation = s.ExposureCompensation
 	Lighting.ShadowSoftness = 0.38
 	local atm = effect("Atmosphere")
-	atm.Density, atm.Offset, atm.Color, atm.Decay, atm.Glare, atm.Haze =
-		s.aDensity, s.aOffset, s.aColor, s.aDecay, s.aGlare, s.aHaze
+	if atm then
+		atm.Density, atm.Offset, atm.Color, atm.Decay, atm.Glare, atm.Haze =
+			s.aDensity, s.aOffset, s.aColor, s.aDecay, s.aGlare, s.aHaze
+	end
 	local bloom = effect("BloomEffect")
-	bloom.Intensity, bloom.Size, bloom.Threshold = s.bIntensity, s.bSize, s.bThreshold
+	if bloom then
+		bloom.Intensity, bloom.Size, bloom.Threshold = s.bIntensity, s.bSize, s.bThreshold
+	end
 	-- the place's day grade is the one Ambience drives elsewhere; here it carries Moonveil's grade
 	local grade = effect("ColorCorrectionEffect", "NimbaraGrade")
-	grade.Brightness, grade.Contrast, grade.Saturation, grade.TintColor =
-		s.gBrightness, s.gContrast, s.gSaturation, s.gTint
+	if grade then
+		grade.Brightness, grade.Contrast, grade.Saturation, grade.TintColor =
+			s.gBrightness, s.gContrast, s.gSaturation, s.gTint
+	end
 	local rays = effect("SunRaysEffect")
-	rays.Intensity, rays.Spread = s.rIntensity, 0.5
+	if rays then
+		rays.Intensity, rays.Spread = s.rIntensity, 0.5
+	end
 	local depth = effect("DepthOfFieldEffect")
-	depth.FarIntensity, depth.FocusDistance, depth.InFocusRadius, depth.NearIntensity = s.dFar, 90, 120, 0
+	if depth then
+		depth.FarIntensity, depth.FocusDistance, depth.InFocusRadius, depth.NearIntensity = s.dFar, 90, 120, 0
+	end
 	local clouds = workspace.Terrain:FindFirstChildOfClass("Clouds")
 	if clouds then
 		clouds.Cover, clouds.Density, clouds.Color = s.cCover, s.cDensity, s.cColor
