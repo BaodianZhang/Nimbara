@@ -3656,3 +3656,18 @@ do
 	hintText()
 	toast("Welcome to Nimbara! Chop trees, mine rocks, plant crops and build your sky island.", "level")
 end
+
+
+-- (Claude, task 013) Studio-only test hook: automated playtests swing through the same attack() a click runs
+if RunService:IsStudio() then
+	local dev = Instance.new("BindableFunction")
+	dev.Name = "DevCombat"
+	dev.OnInvoke = function(what: string)
+		if what == "attack" then
+			attack()
+			return true
+		end
+		return false
+	end
+	dev.Parent = player
+end

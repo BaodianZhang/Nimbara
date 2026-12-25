@@ -217,7 +217,10 @@ function WildsFx.init(d)
 				end
 			end
 		end
-		fog += ((if inside then 1 else 0) - fog) * math.min(1, dt * 1.5)
+		-- (just back from another window: snap, so the fog is not seen rolling back in)
+		local refocus = player:GetAttribute("SkyRefocus")
+		local snap = type(refocus) == "number" and os.clock() - refocus < 0.2
+		fog += ((if inside then 1 else 0) - fog) * (if snap then 1 else math.min(1, dt * 1.5))
 		if atm and base then
 			for k, v in base do
 				if wrote[k] == nil or atm[k] ~= wrote[k] then

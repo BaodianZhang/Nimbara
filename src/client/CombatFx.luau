@@ -14,6 +14,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage:WaitForChild("Nimbara"):WaitForChild("Config"))
 local SlashMesh = require(script.Parent.SlashMesh)
+local Slash3D = require(script.Parent.Slash3D)
 local FxTextures = require(script.Parent.FxTextures)
 local AbilityFx = require(script.Parent.AbilityFx)
 local CombatFlipbook = require(script.Parent.CombatFlipbook)
@@ -777,6 +778,7 @@ function CombatFx.onTrail(char: Model, on: boolean)
 		finishArc(old)
 		SlashMesh.stop(char)
 	end
+	Slash3D.stop(char)
 	if not on or not deps then
 		return
 	end
@@ -793,6 +795,11 @@ function CombatFx.onTrail(char: Model, on: boolean)
 	local pose = clip and clip.pose
 	-- gathering chops leave a fainter, narrower cut than fighting
 	local scale = if pose == deps.Poses.LIB.chop then 0.55 else 1
+	-- (Claude, task 013) swords cut in 3D: Slash3D sweeps Codex's three silk bands as volumes along the blade's
+	-- real path; the flat crescent, flat smear and flat Silk trails below are the fallback when it can't run
+	if quality > 0.4 and w:GetAttribute("Id") and Slash3D.start(char, trail.Attachment1, trail.Attachment0, w:GetAttribute("Id"), scale) then
+		return
+	end
 	arcs[char] = newArc(char, trail.Attachment1, trail.Attachment0, scale)
 	if quality > 0.4 then
 		SlashMesh.start(char, trail.Attachment1, trail.Attachment0, arcs[char].edge, scale)
@@ -1249,6 +1256,7 @@ end
 function CombatFx.init(d)
 	deps = d
 	SlashMesh.init()
+	Slash3D.init()
 	CombatFlipbook.init(d.Remotes)
 	AbilityFx.init(d)
 	if d.sideButton then
