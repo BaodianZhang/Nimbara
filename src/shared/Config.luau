@@ -395,6 +395,27 @@ do
 	v.moves = table.clone(Config.Enemies.Mistling.moves)
 	Config.Enemies.Shardveil = v
 end
+-- the Bloom Court's mini-boss (Models.lotusknight): its Petal Shield turns blades from the front except in the
+-- breath after a big attack; at half and a quarter health it raises the Bloom Ward, broken only by ringing the
+-- court's four bells (SanctumBloom drives it)
+do
+	local k = table.clone(Config.Enemies.Mistling)
+	k.name = "The Lotus Knight"
+	k.hp = 2400
+	k.damage = 18
+	k.xp = 240
+	k.coins = 60
+	k.essence = { 2, 4 }
+	k.drop = { "MoonShard", 3, 5 }
+	k.aggro = 60
+	k.radius = 2.4
+	k.hover = 4
+	k.poise = true
+	k.knock = 0
+	k.sizes = { 1, 1 }
+	k.moves = table.clone(Config.Enemies.Mistling.moves)
+	Config.Enemies.LotusKnight = k
+end
 for _, id in { "Skyglass", "Amber", "GloamPlume", "Compost", "WoolRod", "GlimmerRod" } do
 	table.insert(Config.ItemOrder, id)
 end

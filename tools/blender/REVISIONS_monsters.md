@@ -44,3 +44,26 @@ References: kohaku/showa koi patterns and scale rows; yurei ukiyo-e (the body fa
 | 1 | Baseline with honest colour: markings in stair-stepped pixel blocks, fins stiff flat boards with straight ribs, tiny eyes, a blimp body | (render only) |
 | 2 | (fixes) | Smooth painted kohaku patches with noise-warped soft edges; real overlapping scale rows outlined in gold; anime cel shading (vermillion shades to wine); a slimmer body; gold-ringed eyes with dark pupils and catchlights; fins as rippling cloth with ribs following the cloth |
 | 3 | Fins crumpled like paper; fins grey; the side glow line too strong | Long soft waves rolling to the fin edge; veils run from the koi's colour through aqua to a white glowing rim; the lateral line is fine gold instead of a glow bar |
+
+## Lotus Knight (mob_lotusknight.py), 2026-12-24
+References: Tang mingguang armour (chest mirrors, lamellar skirt, lion-mouth shoulder bosses), Song temple guardians,
+Genshin lotus motifs, Black Myth: Wukong armoured silhouettes.
+1. First pass: indigo skin-modifier body, porcelain cuirass, petal skirt, lotus-bud helm, Petal Shield, crescent glaive, crimson cape.
+2. Chest mirrors and two visor squares read as cartoon eyes -> one curved slit visor, a gold nose bar and cheek vents;
+   the egg helm became an angular war helm with a keel and a jutting brow peak; tiny wing-like pauldrons -> three
+   layered lames down the arm plus a pink lotus bloom at the collar; round belly -> broad chest, narrow waist;
+   the board-flat cape -> draped folds that flare and part into two tails.
+3. The mirror "rings" were capped discs (lathe caps) -> thin glow rings with an engraved lotus.
+
+## Bloom Court (room_bloom.py), 2026-12-24
+References: Humble Administrator's Garden (fan pavilion, zigzag galleries), Lingering Garden leak windows,
+Master of the Nets' moon gate, Yuyuan nine-turn bridge and dragon walls, cracked-ice paving, Taihu rocks.
+1. First pass: moon gate, zigzag bridge, lotus pond, Moon Terrace with cracked-ice paving and lotus inlay, three
+   pavilions (hexagon, water, fan) and the Moonbloom tree bell, cloud walls with 12 different leak windows, lang
+   galleries, bamboo, pines, cavern with oculus and wisteria.
+2. Pond glow sheet blew out white -> dark water with a moon-reflection streak and faint ripple rings; leak windows read
+   as blobs -> thicker dark lattice, dimmer moonlight behind; oversized grotto glow -> moss specks and moon
+   mushrooms; holes round the lotus inlay -> a carved ring; black empty lawn -> pebble-mosaic paths, river-stone
+   edging, grass tufts, moon lilies; grey blossom -> smaller, pinker puffs.
+3. Both gate openings poked above their wall -> 15.6-stud gatehouses with brick-bracket friezes, medallions and
+   name boards; the vase door scaled to fit; blossom pinker.

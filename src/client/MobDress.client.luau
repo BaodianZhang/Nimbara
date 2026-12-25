@@ -17,6 +17,7 @@ local GLOW = {
 	Hollowmask = Color3.fromRGB(150, 232, 255),
 	KoiWraith = Color3.fromRGB(160, 240, 255),
 	Shardveil = Color3.fromRGB(200, 160, 255),
+	LotusKnight = Color3.fromRGB(255, 180, 216),
 }
 
 -- name -> { part, offset } or false (no such mesh)

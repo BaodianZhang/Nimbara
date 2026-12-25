@@ -3294,6 +3294,15 @@ RunService.Heartbeat:Connect(function()
 	local bossModel = raid and raid:FindFirstChild("Enemies") and raid.Enemies:FindFirstChild("Boss")
 	local myRoot = rootOf(player)
 	local show = bossModel ~= nil and inRaid() and (bossModel:GetAttribute("HP") or 0) > 0 and bossModel.PrimaryPart ~= nil and myRoot ~= nil and (bossModel.PrimaryPart.Position - myRoot.Position).Magnitude < 140
+	if not show then
+		-- the Moonwell Sanctum's bosses (the Lotus Knight): SanctumBloom points workspace.Sanctum.Boss at the model
+		local sb = workspace:FindFirstChild("Sanctum")
+		local ref = sb and sb:FindFirstChild("Boss") :: ObjectValue?
+		local m = ref and ref.Value :: Model?
+		if m and m.Parent and m.PrimaryPart and myRoot and (m:GetAttribute("HP") or 0) > 0 and (m.PrimaryPart.Position - myRoot.Position).Magnitude < 90 then
+			bossModel, show = m, true
+		end
+	end
 	bossBar.update(bossModel, show)
 	toastHolder.Position = UDim2.new(0.5, 0, 0, if show then 98 else 12)
 end)

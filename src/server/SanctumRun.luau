@@ -33,6 +33,7 @@ local Progress = require(script.Parent.Progress)
 local World = require(script.Parent.World)
 local Cistern = require(script.Parent.SanctumCistern)
 local Mirrors = require(script.Parent.SanctumMirrors)
+local Bloom = require(script.Parent.SanctumBloom)
 
 local Run = {}
 
@@ -729,6 +730,10 @@ local function reach(id: string)
 		Mirrors.begin(state.party)
 		sanctum:SetAttribute("RunGoal", Mirrors.goal())
 		Run.say("The Starglass Orrery. The moon's light waits in the lens; the attendants hold their mirrors. Something made of glass is dancing.")
+	elseif id == "Bloom" then
+		Bloom.begin(state.party)
+		sanctum:SetAttribute("RunGoal", Bloom.goal())
+		Run.say("The Bloom Court. Under the moon, a knight in porcelain and lotus rises from its knee and lifts its glaive.")
 	elseif id ~= "Landing" then
 		-- rooms whose puzzles are still being built (milestone 4): they open for you
 		local room = id
@@ -765,6 +770,7 @@ local function resetProps()
 	end
 	Cistern.reset()
 	Mirrors.reset()
+	Bloom.reset()
 end
 
 function Run.leave(pl: Player, quiet: boolean?)
@@ -1105,6 +1111,43 @@ function Run.init(hosted: boolean)
 		end
 	end)
 
+	-- the Bloom Court: the Lotus Knight and its four bells
+	Bloom.init(sanctum, props)
+	Bloom.say = function(text: string)
+		Run.say(text)
+	end
+	for i, bell in Bloom.bells do
+		on(bell:FindFirstChild("RingPrompt") :: ProximityPrompt, function(pl)
+			if inParty(pl) then
+				Bloom.ring(i, pl)
+			end
+		end)
+	end
+	task.spawn(function()
+		while true do
+			task.wait(0.2)
+			if state and state.reached == "Bloom" and not state.cleared.Bloom then
+				if Bloom.tick() == "defeated" then
+					state.cleared.Bloom = true
+					openSeal("Bloom")
+					Run.say("The Lotus Knight kneels one last time and scatters into petals. The vase door opens to the Heart.")
+					for _, pl in state.party do
+						if pl.Parent then
+							Progress.addItem(pl, "MoonShard", 4)
+							Progress.addCoins(pl, 120)
+							Progress.notify(pl, "The Lotus Knight falls: 4 Moon Shards, 120 coins.", "reward")
+						end
+					end
+				else
+					local g = Bloom.goal()
+					if sanctum:GetAttribute("RunGoal") ~= g then
+						sanctum:SetAttribute("RunGoal", g)
+					end
+				end
+			end
+		end
+	end)
+
 	for _, b in butterflies do
 		on((b.PrimaryPart :: BasePart).ButterflyPrompt, function(pl)
 			if not inParty(pl) or b.Parent ~= props then
@@ -1161,6 +1204,19 @@ Run.cisternSet = function(a: number, b: number, c: number)
 end
 Run.devEnd = function()
 	endRun("dev")
+end
+-- dev (the Bloom Court): set the knight's health to a fraction, ring bell i as this player, read the fight
+Run.bloomHp = function(frac: number)
+	return Bloom.devHp(frac)
+end
+Run.bloomRing = function(pl: Player, i: number)
+	return Bloom.ring(i, pl)
+end
+Run.bloom = function()
+	return Bloom.stats()
+end
+Run.bloomKill = function(pl: Player)
+	return Bloom.devKill(pl)
 end
 Run.mirrors = function()
 	return Mirrors.stats()

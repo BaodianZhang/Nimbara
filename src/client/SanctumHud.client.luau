@@ -280,7 +280,7 @@ Remotes:WaitForChild("Combat").OnClientEvent:Connect(function(kind, pos, model, 
 		TextSize = 20,
 		TextColor3 = Color3.fromRGB(190, 190, 220),
 		TextStrokeTransparency = 0.4,
-		Text = if why == "dark" then "Shrouded: bring it into the moonlight" elseif why == "deep" then "Under the water: strike when it lands" elseif why == "mirror" then "Its mirror turns your blade: strike from behind, or burn it in the beam" elseif why == "inside" then "It hides in the statue: turn the statue to throw it out" else "Guarded",
+		Text = if why == "dark" then "Shrouded: bring it into the moonlight" elseif why == "deep" then "Under the water: strike when it lands" elseif why == "mirror" then "Its mirror turns your blade: strike from behind, or burn it in the beam" elseif why == "inside" then "It hides in the statue: turn the statue to throw it out" elseif why == "petal" then "The Petal Shield turns your blade: strike from behind, or when its guard drops" elseif why == "ward" then "The Bloom Ward holds: ring the four bells!" else "Guarded",
 		Parent = bb,
 	})
 	TweenService:Create(bb, TweenInfo.new(1.1, Enum.EasingStyle.Sine), { StudsOffset = Vector3.new(0, 3, 0) }):Play()

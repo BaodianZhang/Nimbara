@@ -3256,6 +3256,60 @@ function Models.shardveil(parent: Instance, cf: CFrame, scale: number?)
 	return m
 end
 
+-- Lotus Knight (the Bloom Court's mini-boss, tools/blender/mob_lotusknight.py): porcelain-and-lotus armour, the
+-- Petal Shield on the left arm, a crescent glaive in the right. Bones only; MobDress dresses it, MobFx moves it
+-- from the "Knight" attribute SanctumBloom sets (idle / guard / sweep / thrust / step / ward / broken / dead).
+-- The joints sit 4 studs under the root's middle: the root is the hitbox from the boots to the crest.
+Models.LOTUSKNIGHT_JOINTS = {
+	-- Blender (x, y, z) -> Roblox (x, z - 4, -y)
+	Body = Vector3.new(0, -4, 0),
+	Head = Vector3.new(0, 1.55, -0.06),
+	ArmL = Vector3.new(-1.08, 1.0, 0),
+	ArmR = Vector3.new(1.08, 1.0, 0),
+	LegL = Vector3.new(-0.46, -0.95, 0),
+	LegR = Vector3.new(0.46, -0.95, 0),
+	Cape = Vector3.new(0, 1.15, 0.55),
+}
+function Models.lotusknight(parent: Instance, cf: CFrame, scale: number?)
+	local m = model("LotusKnight", nil)
+	local root = part(m, { Name = "Root", Size = Vector3.new(3.4, 8, 2.8), CFrame = cf, Transparency = 1, CanCollide = false })
+	m.PrimaryPart = root
+	for name, j in Models.LOTUSKNIGHT_JOINTS do
+		bone(m, name, cf * CFrame.new(j))
+	end
+	m:SetAttribute("Dress", "LotusKnight")
+	m:SetAttribute("BossName", "The Lotus Knight")
+	local head = m:FindFirstChild("Head")
+	local light = Instance.new("PointLight")
+	light.Name = "VisorGlow"
+	light.Color = Color3.fromRGB(255, 180, 215)
+	light.Range = 10
+	light.Brightness = 0.9
+	light.Shadows = false
+	light.Parent = head and head:FindFirstChild("Pivot") or root
+	-- petals shed from the armour as it moves
+	local petals = Instance.new("ParticleEmitter")
+	petals.Name = "Petals"
+	petals.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	petals.Color = ColorSequence.new(Color3.fromRGB(255, 200, 225), Color3.fromRGB(255, 150, 200))
+	petals.LightEmission = 0.6
+	petals.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.2), NumberSequenceKeypoint.new(1, 1) })
+	petals.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.3), NumberSequenceKeypoint.new(1, 0.08) })
+	petals.Lifetime = NumberRange.new(1.4, 2.4)
+	petals.Rate = 5
+	petals.Speed = NumberRange.new(0.4, 1.2)
+	petals.Acceleration = Vector3.new(0, -1.2, 0)
+	petals.RotSpeed = NumberRange.new(-90, 90)
+	petals.SpreadAngle = Vector2.new(180, 180)
+	petals.Parent = root
+	weldAll(m, root)
+	if scale and scale ~= 1 then
+		m:ScaleTo(scale)
+	end
+	m.Parent = parent
+	return m
+end
+
 Models.KOIWRAITH_JOINTS = {
 	-- Blender (x, y, z) -> Roblox (x, z, -y)
 	Body = Vector3.new(0, 0, 0),

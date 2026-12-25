@@ -22,7 +22,7 @@ L.ROOMS = {
 	{ id = "Gallery", w = 3, d = 7, lanterns = 8, dark = true, set = "SetBridge" },
 	{ id = "Cistern", w = 5, d = 5, lanterns = 8, set = "SetCistern" },
 	{ id = "Mirrors", w = 5, d = 5, lanterns = 4, set = "SetMirrors" },
-	{ id = "Bloom", w = 5, d = 5, oculus = 32, lanterns = 8 },
+	{ id = "Bloom", w = 5, d = 5, oculus = 32, lanterns = 8, set = "SetBloom" },
 	{ id = "Heart", w = 7, d = 7, oculus = 64, lanterns = 8 },
 }
 L.GAP = 2

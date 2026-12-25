@@ -639,6 +639,63 @@ local function animateMoonveil(m: Model, a, now: number, t: number, wind: number
 			shadow.CFrame = CFrame.new(pos.X, (if st == "swim" then surf else pos.Y + 1.2) + 0.05, pos.Z) * CFrame.Angles(0, 0, math.pi / 2)
 		end
 		return true
+	elseif name == "LotusKnight" then
+		-- a temple guardian's weight: every pose is a blend of seven stances (kneel, guard, raise, thrust, lean, open,
+		-- stagger) gliding toward the server state's mix, so nothing pops. The strike itself is the one fast motion:
+		-- a "Strike" attribute change starts a 0.32 s swing (ease-out), and the follow-through holds while it
+		-- breathes "open". Its shield arm stays toward you in guard; the glaive rides high behind it.
+		local _, dt = groundSpeed(a, m, now)
+		local st = m:GetAttribute("Knight") or "guard"
+		local want = ({
+			intro = { 1, 0, 0, 0, 0, 0, 0 },
+			guard = { 0, 1, 0, 0, 0, 0, 0 },
+			sweep = { 0, 0.25, 1, 0, 0, 0, 0 },
+			thrust = { 0, 0.2, 0, 1, 0, 0, 0 },
+			step = { 0, 0.5, 0, 0, 1, 0, 0 },
+			open = { 0, 0, 0, 0, 0, 1, 0 },
+			leap = { 0.55, 0, 0, 0, 0.6, 0, 0 },
+			ward = { 1, 0, 0, 0, 0, 0, 0 },
+			broken = { 0.35, 0, 0, 0, 0, 0, 1 },
+		})[st] or { 0, 1, 0, 0, 0, 0, 0 }
+		local g = a.knightMix or table.clone(want)
+		a.knightMix = g
+		local k = 1 - math.exp(-dt * (if st == "sweep" or st == "thrust" then 7 else 4.5))
+		for i = 1, 7 do
+			g[i] += (want[i] - g[i]) * k
+		end
+		local kneel, guardK, raise, thrust, lean, openK, stagger = g[1], g[2], g[3], g[4], g[5], g[6], g[7]
+		local strikeV = m:GetAttribute("Strike")
+		if strikeV ~= a.knightStrikeV then
+			a.knightStrikeV = strikeV
+			a.knightStrikeT = if a.knightStrikeV ~= nil and a.knightSeen then now else -99
+			a.knightSeen = true
+		end
+		local sw = math.clamp((now - (a.knightStrikeT or -99)) / 0.32, 0, 1)
+		sw = 1 - (1 - sw) ^ 3
+		local follow = sw * (raise + thrust + openK) -- the swing's follow-through, held while it breathes
+		local breath = math.sin(t * 1.6)
+		local enr = if m:GetAttribute("Enraged") then 1 else 0
+		local twitch = enr * 0.03 * math.sin(t * 23)
+		-- body: kneels low, leans into steps and thrusts, twists for the sweep (wound right, unwinding left)
+		local twist = 0.55 * raise * (1 - sw) - 0.65 * raise * sw + 0.25 * thrust * (1 - sw) - 0.15 * thrust * sw
+		local pitch = 0.3 * lean + 0.22 * kneel + 0.18 * thrust * sw - 0.28 * stagger + 0.04 * openK * breath
+		bodyPose(a, root, CFrame.new(0, (-1.5 * kneel + 0.05 * breath * (guardK + openK) + 0.4 * stagger * math.sin(t * 3)) * sc, 0) * Ang(pitch + hurt * 0.12, twist + twitch, 0.04 * math.sin(t * 0.7) + hs * hurt * 0.08 + 0.12 * stagger * math.sin(t * 2.4)))
+		setPose(a, "Head", Ang(0.55 * kneel - 0.1 * guardK - 0.35 * stagger + 0.08 * openK * breath + hurt * 0.35, -0.5 * twist + 0.12 * math.sin(t * 0.4) * guardK, hs * hurt * 0.25))
+		-- the shield arm: up and forward in guard, lowered when open, flung out when staggered
+		setPose(a, "ArmL", Ang(1.15 * guardK + 0.45 * kneel + 0.5 * lean + 0.15 * openK + 0.4 * raise - 0.2 * stagger + hurt * 0.3, 0.45 * guardK + 0.2 * raise, -0.9 * stagger - 0.15 * openK))
+		-- the glaive arm: high behind in the wind-up, sweeping across on the strike; drawn back then driven forward
+		-- in the thrust; resting point-down when it kneels
+		local rx = 0.55 * guardK + 2.3 * raise * (1 - sw) + 1.1 * raise * sw + 0.15 * thrust * (1 - sw) + 1.55 * thrust * sw + 0.25 * kneel + 0.6 * lean + 0.35 * openK * (1 - follow) - 0.3 * stagger
+		local ry = 0.55 * raise * (1 - sw) - 1.35 * raise * sw + 0.7 * thrust * (1 - sw) - 0.1 * thrust * sw
+		local rz = 0.45 * raise * (1 - sw) + 0.25 * stagger + 0.1 * guardK
+		setPose(a, "ArmR", Ang(rx + hurt * 0.25, ry, rz))
+		-- legs: a planted stance, one knee down to kneel, stepping when it blinks
+		local stride = math.sin(t * 6) * 0.35 * lean
+		setPose(a, "LegL", Ang(0.3 * guardK + 1.35 * kneel + stride + 0.45 * thrust * sw + 0.2 * openK, 0, -0.08 * guardK - 0.2 * stagger))
+		setPose(a, "LegR", Ang(-0.25 * guardK - 0.35 * kneel - stride - 0.4 * thrust * sw - 0.1 * openK, 0, 0.08 * guardK + 0.2 * stagger))
+		-- the cape streams behind: lifts with motion and in the leap, settles in a slow ripple
+		setPose(a, "Cape", Ang(-0.12 - 0.5 * lean - 0.35 * thrust * sw - 0.25 * raise * sw + 0.05 * math.sin(t * 1.3), 0.08 * math.sin(t * 0.9), 0.06 * math.sin(t * 1.1 + 1)))
+		return true
 	elseif name == "Shardveil" then
 		-- a glass dancer drifting on the air: a slow figure-of-eight sway, the shard skirt trailing a beat behind,
 		-- arms floating in a dance, the hagoromo rippling, the broken halo turning. Casting, it raises both arms

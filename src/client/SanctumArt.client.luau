@@ -76,6 +76,8 @@ local GLOW = {
 	Violet = Color3.fromRGB(186, 150, 255),
 	Pearl = Color3.fromRGB(226, 232, 255),
 	Warm = Color3.fromRGB(255, 202, 140),
+	Rose = Color3.fromRGB(255, 176, 214),
+	Mist = Color3.fromRGB(96, 118, 170), -- the Bloom Court's ripples and leak-window moonlight: a faint veil
 }
 
 -- the set pieces' light: a moonbeam and its pool where the room has an oculus, warm lamps, a cool fill
@@ -311,6 +313,82 @@ local function neon(parent: Instance, color: Color3, transparency: number, name:
 	p.Size = Vector3.new(0.1, 0.3, 0.3)
 	p.Parent = parent
 	return p
+end
+
+-- the Bloom Court's four bells (BloomBell, tools/blender/room_bloom.py): each hangs at its Bell anchor and swings
+-- like a heavy bronze pendulum when the server's Bell<i>Rings count rises (a struck bell rocks hard and settles
+-- over a few seconds), a rose halo and light gather on it once it counts inside the Bloom Ward, and the ward itself
+-- is a slowly turning dome of petal light round the knight
+local bloomConn: RBXScriptConnection? = nil
+local Sfx = require(script.Parent:WaitForChild("Sfx"))
+local function buildBloom(folder: Instance, st, anchors)
+	local cf = st.cf
+	local list = {}
+	for i = 1, 4 do
+		local a = anchors["Bell" .. i]
+		local parts = a and cloneMover("BloomBell", folder)
+		if parts then
+			local halo = neon(folder, GLOW.Rose, 1, "BellHalo")
+			halo.Shape = Enum.PartType.Ball
+			halo.Size = Vector3.new(3.6, 3.6, 3.6)
+			local pl = Instance.new("PointLight")
+			pl.Color = GLOW.Rose
+			pl.Range = 14
+			pl.Brightness = 0
+			pl.Shadows = false
+			pl.Parent = halo
+			list[i] = { parts = parts, at = cf * a, ang = 0, vel = 0, yaw = 0, rings = nil, lit = 0, halo = halo, light = pl }
+			place(parts, CFrame.new(cf * a))
+		end
+	end
+	local dome = neon(folder, GLOW.Rose, 1, "BloomWard")
+	dome.Shape = Enum.PartType.Ball
+	dome.Material = Enum.Material.ForceField
+	dome.Size = Vector3.new(11, 11, 11)
+	local wardK = 0
+	if bloomConn then
+		bloomConn:Disconnect()
+	end
+	bloomConn = RunService.RenderStepped:Connect(function(dt)
+		dt = math.min(dt, 1 / 20)
+		local sanctum = workspace:FindFirstChild("Sanctum")
+		local props = sanctum and sanctum:FindFirstChild("Props")
+		local f = props and props:FindFirstChild("Bloom")
+		for i, b in list do
+			local rings = f and f:GetAttribute("Bell" .. i .. "Rings") or 0
+			if b.rings == nil then
+				b.rings = rings
+			elseif rings > b.rings then
+				b.rings = rings
+				b.vel += 2.6 * (if b.ang >= 0 then 1 else -1)
+				b.yaw = math.random() * 0.6 - 0.3
+				Sfx.play("chime", b.at, 1.0, 0.55 + i * 0.07)
+			end
+			-- a damped pendulum (a bronze bell's long, slow swing)
+			local acc = -9 * b.ang - 1.1 * b.vel
+			b.vel += acc * dt
+			b.ang += b.vel * dt
+			place(b.parts, CFrame.new(b.at) * CFrame.Angles(0, b.yaw, 0) * CFrame.Angles(b.ang, 0, 0))
+			local want = if f and f:GetAttribute("Bell" .. i .. "Lit") then 1 else 0
+			b.lit += (want - b.lit) * (1 - math.exp(-dt * 4))
+			b.halo.CFrame = CFrame.new(b.at) * CFrame.Angles(0, b.yaw, 0) * CFrame.Angles(b.ang, 0, 0) * CFrame.new(0, -1.1, 0)
+			b.halo.Transparency = 1 - 0.55 * b.lit
+			b.light.Brightness = 1.6 * b.lit
+		end
+		-- the ward dome round the knight
+		local ref = sanctum and sanctum:FindFirstChild("Boss") :: ObjectValue?
+		local m = ref and ref.Value :: Model?
+		local want = if f and f:GetAttribute("Ward") and m and m.PrimaryPart then 1 else 0
+		wardK += (want - wardK) * (1 - math.exp(-dt * (if want > wardK then 3 else 7)))
+		if m and m.PrimaryPart and wardK > 0.01 then
+			local t = os.clock()
+			dome.CFrame = CFrame.new(m.PrimaryPart.Position) * CFrame.Angles(0, t * 0.4, 0)
+			dome.Size = Vector3.one * (10 + 1.2 * wardK + 0.3 * math.sin(t * 2.2))
+			dome.Transparency = 1 - 0.75 * wardK
+		else
+			dome.Transparency = 1
+		end
+	end)
 end
 
 local function buildMirrors(folder: Instance, st, anchors)
@@ -550,6 +628,8 @@ local function build()
 			buildCistern(folder, st, man.anchors)
 		elseif st.manifest == "SetMirrors" then
 			buildMirrors(folder, st, man.anchors)
+		elseif st.manifest == "SetBloom" then
+			buildBloom(folder, st, man.anchors)
 		end
 		for i = 1, 16 do
 			local at = man.anchors["Sconce" .. i]
