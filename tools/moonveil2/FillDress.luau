@@ -625,6 +625,62 @@ function F.accents()
 	return string.format("accented %d cells: %s", cells, table.concat(out, ", "))
 end
 
+-- the arrival is the first thing a player sees, but its lawn stays clear of solids for spawning: ring it with
+-- walk-through drifts (carpets, wildflowers, spider lilies, ferns) from just outside the circle out to the
+-- clear-zone edge, keeping the paths open. Built as FillAccents.ArrivalGarden.
+function F.arrivalGarden()
+	island = workspace.MoonveilNew
+	terrainOnly.FilterDescendantsInstances = { workspace.Terrain }
+	overlap.FilterDescendantsInstances = { island }
+	counts = {}
+	local acc = island:FindFirstChild("FillAccents")
+	if not acc then
+		return "run accents() first"
+	end
+	if acc:FindFirstChild("ArrivalGarden") then
+		return "ArrivalGarden already exists"
+	end
+	local circle = island:FindFirstChild("ArrivalCircle")
+	local c = circle:GetBoundingBox().Position
+	local group = Instance.new("Model")
+	group.Name = "ArrivalGarden"
+	local rng = Random.new(2412)
+	-- drifts: a centre and a few plants of one kind around it, so colour reads in clumps, not confetti
+	for _ = 1, 26 do
+		local a = rng:NextNumber(0, math.pi * 2)
+		local r = rng:NextNumber(17, 33)
+		local dc = c + Vector3.new(math.cos(a) * r, 0, math.sin(a) * r)
+		local p0, mat = probe(dc.X, dc.Z)
+		if p0 and mat == Enum.Material.Grass and not nearPath(p0, 3) then
+			local roll = rng:NextNumber()
+			local pool, name, s0, s1, sway =
+				CARPETS, "Carpet", 1.0, 1.5, nil
+			if roll < 0.4 then
+				pool, name, s0, s1, sway = FLOWERS, "Flowers", 0.9, 1.3, 3
+			elseif roll < 0.55 then
+				pool, name, s0, s1, sway = LILIES, "Lily", 0.8, 1.1, 2
+			elseif roll < 0.7 then
+				pool, name, s0, s1, sway = FERNS, "Fern", 0.6, 0.95, 2
+			end
+			local kind = pick(pool, rng)
+			for _ = 1, rng:NextInteger(3, 6) do
+				local q = dc + Vector3.new(rng:NextNumber(-3.5, 3.5), 0, rng:NextNumber(-3.5, 3.5))
+				local p, m2, n = probe(q.X, q.Z)
+				if p and m2 == Enum.Material.Grass and n.Y > 0.8 and not nearPath(p, 2) and not blocked(p, 0.6, 1.5) then
+					plantSoft(group, name, p, kind, rng:NextNumber(s0, s1), sway)
+				end
+			end
+		end
+	end
+	group.Parent = acc
+	local out = {}
+	for k, v in counts do
+		table.insert(out, k .. " " .. v)
+	end
+	table.sort(out)
+	return "arrival garden: " .. table.concat(out, ", ")
+end
+
 function F.restoreAccents()
 	local f = workspace.MoonveilNew:FindFirstChild("FillAccents")
 	if f then
