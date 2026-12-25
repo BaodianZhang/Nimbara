@@ -307,6 +307,66 @@ function Forge:build(group: string?, opts: any?)
 		end
 	end
 	local content = Content.fromObject(em)
+	if opts.fixed and not opts.static then
+		-- a moving mesh (koi) still needs vertex access, but a full-size EditableMesh holds a big slice of the
+		-- client's budget for the whole session (near the lake 14 koi left no room for any other mesh). A FixedSize
+		-- copy keeps SetPosition and costs far less; vertex ids change, so map them back by rest position.
+		local ok, res, baked = pcall(AssetService.CreateDataModelContentAsync, AssetService, content)
+		local fixed = nil
+		if ok and res == Enum.CreateContentResult.Success then
+			-- give the full-size mesh's slot back first: when the budget is full the copy only fits once it is gone
+			em:Destroy()
+			content = baked
+			live.mesh = nil
+			for attempt = 1, 14 do -- the budget is busiest while an area's props load; it frees within seconds
+				local okF, f = pcall(AssetService.CreateEditableMeshAsync, AssetService, baked, { FixedSize = true })
+				if okF and f ~= nil then -- an EditableMesh is an Object, not an Instance, to typeof
+					fixed = f
+					break
+				end
+				task.wait(0.3 + 0.08 * attempt)
+			end
+			if not fixed then
+				-- no room even for a small copy: the mesh stays baked and still (it no longer bends, but it draws)
+				Forge.note("MeshFixedStill")
+			end
+		end
+		if fixed then
+			local function key(v: Vector3)
+				return string.format("%d,%d,%d", math.round(v.X * 500), math.round(v.Y * 500), math.round(v.Z * 500))
+			end
+			local slots = {}
+			for k, rp in live.rest do
+				local kk = key(rp)
+				slots[kk] = slots[kk] or {}
+				table.insert(slots[kk], k)
+			end
+			local newVid, hit = table.create(#live.rest), 0
+			for _, v in fixed:GetVertices() do
+				local list = slots[key(fixed:GetPosition(v))]
+				if list then
+					for _, k in list do
+						if not newVid[k] then
+							newVid[k] = v
+							hit += 1
+							break
+						end
+					end
+				end
+			end
+			if hit == #live.rest then
+				em = fixed
+				live.mesh = fixed
+				live.vid = newVid
+				live.nid = {}
+				content = Content.fromObject(fixed)
+				Forge.note("MeshFixedCopies")
+			else
+				fixed:Destroy()
+				Forge.note("MeshFixedMisses")
+			end
+		end
+	end
 	if opts.static then
 		-- the bake can fail for a moment when many meshes bake at once; an unbaked "static" mesh would keep its
 		-- EditableMesh and eat the client's budget for the whole session, so retry before giving up

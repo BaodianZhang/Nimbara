@@ -323,7 +323,9 @@ function CA.sweep()
 			local from = Vector3.new(t.at.X, g + 0.6 + body.Y / 2, t.at.Z) + dir * r -- feet to head
 			local hit = workspace:Blockcast(CFrame.new(from), body, -dir * r, params)
 			-- terrain in the way (a slope, a cliff lip) stops the player as surely as the collider does
-			if not hit or not (hit.Instance:IsDescendantOf(t.owner) or hit.Instance == workspace.Terrain) then
+			-- (the cast ends at the object's centre, so anything solid it meets on the way, the object itself, terrain
+			-- or a neighbour standing in front of it, stops the player short: only a clean miss is a walk-in)
+			if not hit then
 				-- stopped by something else first (a neighbour) also keeps the player out; only a clean miss leaks
 				if not hit then
 					leaks += 1

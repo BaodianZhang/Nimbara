@@ -501,7 +501,7 @@ local function nooks()
 		end
 		mossFrom(m, new)
 		for _, d in keep do
-			d.Parent = new -- the ferns stay
+			d:Clone().Parent = new -- the ferns stay (a copy: the original goes with the old model, for restore)
 		end
 		new.Parent = m.Parent
 		retire(m)
@@ -717,6 +717,287 @@ function S.run()
 	return "swapped: " .. table.concat(out, ", ") .. "; retired items " .. #retired:GetChildren()
 end
 
+-- ---------------------------------------------------------------------------------------------------- pass 2
+-- Walkable or leaned-on structures keep their old parts as invisible colliders (so the ground under a player's
+-- feet is exactly what it was) and get the Blender art on top: stepping stones, the arrival dais and monoliths,
+-- the signpost, the skiff, the bamboo fences and the bamboo canes.
+local function hide(p: BasePart)
+	if p:GetAttribute("PropSwapHidden") == nil then
+		p:SetAttribute("PropSwapHidden", p.Transparency)
+	end
+	p.Transparency = 1
+end
+
+local function bamboo()
+	for _, m in each("Bamboo") do
+		if m:GetAttribute("PropSwap2") then
+			continue
+		end
+		for _, st in m:GetChildren() do
+			if st:IsA("BasePart") and st.Name == "Stalk" then
+				local e1 = st.Position + st.CFrame.RightVector * st.Size.X / 2
+				local e2 = st.Position - st.CFrame.RightVector * st.Size.X / 2
+				local foot = if e1.Y < e2.Y then e1 else e2
+				local g = ground(foot, 2, 3)
+				foot = Vector3.new(foot.X, if g then g.Y - 0.2 else foot.Y, foot.Z)
+				place(nil, "Cane", "PropBamboo" .. (hash(foot) % 3 + 1), CFrame.new(foot) * CFrame.Angles(0, hash(foot) % 628 / 100, 0), math.clamp(st.Size.X * 1.05 / 18, 0.5, 1.3),
+					{ into = m, solid = false, near = 520, sway = 1.6 })
+				hide(st) -- stays as the cane's collider
+				count("BambooCane")
+			end
+		end
+		for _, d in m:GetChildren() do
+			if d:IsA("BasePart") and (d.Name == "Node" or d.Name == "Leaf") then
+				retire(d)
+			end
+		end
+		m:SetAttribute("PropSwap2", true)
+	end
+end
+
+local function steppingStones()
+	for _, d in island:GetDescendants() do
+		if d:IsA("BasePart") and d.Name == "Stone" and d.Parent and (d.Parent.Name == "SteppingStone" or d.Parent.Name == "SteppingStones")
+			and d:GetAttribute("PropSwapHidden") == nil then
+			local holder = d.Parent
+			local dome = nil
+			for _, x in holder:GetChildren() do
+				if x:IsA("BasePart") and (x.Name == "Dome" or x.Name == "Moss") and (x.Position - d.Position).Magnitude < math.max(d.Size.Y, d.Size.Z) * 0.6 then
+					dome = x
+				end
+			end
+			-- top of the old stone (its dome or moss cap if it had one): the new stone's top goes exactly there
+			local top = d.Position.Y + d.Size.X / 2
+			if dome then
+				top = math.max(top, dome.Position.Y + dome.Size.X / 2)
+			end
+			local w = math.max(d.Size.Y, d.Size.Z)
+			local mesh = "PropStepStone" .. (hash(d.Position) % 3 + 1)
+			local data = meshInfo(mesh)
+			local s = math.clamp(w * 1.02 / data.size.X, 0.5, 2)
+			local hiY = data.lo.Y + data.size.Y
+			local cf = CFrame.new(d.Position.X, top - hiY * s, d.Position.Z) * CFrame.Angles(0, hash(d.Position) % 628 / 100, 0)
+			place(nil, "Stone", mesh, cf, s, { into = holder, solid = false, near = 300 })
+			hide(d)
+			if dome then
+				retire(dome)
+			end
+			count("SteppingStone")
+		end
+	end
+end
+
+local function arrival()
+	local A = island:FindFirstChild("ArrivalCircle")
+	if not A or A:GetAttribute("PropSwap2") then
+		return
+	end
+	local pad = A:FindFirstChild("Pad")
+	if pad then
+		local top = pad.Position.Y + pad.Size.X / 2
+		place(nil, "Dais", "PropDais1", CFrame.new(pad.Position.X, top - 1.6, pad.Position.Z), pad.Size.Y / 20, { into = A, solid = false, near = 900 })
+		hide(pad)
+		local rim = A:FindFirstChild("PadRim")
+		if rim then
+			hide(rim)
+		end
+	end
+	local glyphs = {}
+	for _, g in A:GetChildren() do
+		if g:IsA("BasePart") and g.Name == "Glyph" then
+			table.insert(glyphs, g)
+		end
+	end
+	for i, mono in A:GetChildren() do
+		if mono:IsA("BasePart") and mono.Name == "Monolith" then
+			local base = mono.Position - mono.CFrame.UpVector * mono.Size.Y / 2
+			local face = -mono.CFrame.LookVector
+			for _, g in glyphs do
+				local off = (g.Position - mono.Position)
+				if off.Magnitude < mono.Size.Y / 2 then
+					face = (off * Vector3.new(1, 0, 1)).Unit
+				end
+			end
+			-- the model's carved face is its local +Z: look the other way
+			local cf = CFrame.lookAt(base, base - face)
+			place(nil, "Monolith", "PropMonolith" .. (i % 3 + 1), cf, mono.Size.Y / 9.6, { into = A, solid = false, near = 900 })
+			hide(mono)
+			for _, x in A:GetChildren() do
+				if x:IsA("BasePart") and (x.Name == "MonolithTop" or x.Name == "Moss") and (x.Position - mono.Position).Magnitude < mono.Size.Y * 0.7 then
+					hide(x)
+				end
+			end
+			count("Monolith")
+		end
+	end
+	local post = A:FindFirstChild("WayPost")
+	if post then
+		local base = post.Position - Vector3.new(0, post.Size.Y / 2, 0)
+		local sign = A:FindFirstChild("WaySign")
+		local along = sign and sign.CFrame.LookVector or Vector3.zAxis
+		along = (along * Vector3.new(1, 0, 1)).Unit
+		place(nil, "Signpost", "PropSignpost1", CFrame.fromMatrix(base, along, Vector3.yAxis), post.Size.Y / 6.4, { into = A, solid = false, near = 500 })
+		hide(post)
+		for _, x in A:GetChildren() do
+			if x:IsA("BasePart") and x.Name == "WaySign" then
+				hide(x)
+			end
+		end
+	end
+	A:SetAttribute("PropSwap2", true)
+end
+
+local function skiff()
+	local sk = island:FindFirstChild("Skiff", true)
+	if not sk or sk:GetAttribute("PropSwap2") then
+		return
+	end
+	local hull = sk:FindFirstChild("Hull")
+	if not hull then
+		return
+	end
+	local cf, size = sk:GetBoundingBox()
+	-- long axis of the hull block
+	local axes = { { hull.Size.X, hull.CFrame.RightVector }, { hull.Size.Z, hull.CFrame.LookVector } }
+	table.sort(axes, function(a, b)
+		return a[1] > b[1]
+	end)
+	local long = (axes[1][2] * Vector3.new(1, 0, 1)).Unit
+	local bottom = hull.Position.Y - hull.Size.Y / 2
+	place(nil, "Boat", "PropSkiff1", CFrame.fromMatrix(Vector3.new(hull.Position.X, bottom - 0.05, hull.Position.Z), long, Vector3.yAxis), math.max(size.X, size.Z) / 8.6, { into = sk, solid = false, near = 500 })
+	for _, p in sk:GetChildren() do
+		if p:IsA("BasePart") and p.Transparency < 0.9 and (p.Name == "Hull" or p.Name == "Gunwale" or p.Name == "Bow" or p.Name == "Thwart" or p.Name == "Oar" or p.Name == "OarBlade") then
+			hide(p)
+		end
+	end
+	sk:SetAttribute("PropSwap2", true)
+	count("Skiff")
+end
+
+local function fences()
+	for _, f in each("BambooFence") do
+		if f:GetAttribute("PropSwap2") then
+			continue
+		end
+		local posts = {}
+		for _, p in f:GetChildren() do
+			if p:IsA("BasePart") and p.Name == "Post" then
+				table.insert(posts, p)
+			end
+		end
+		if #posts < 2 then
+			continue
+		end
+		-- order the posts along the fence line
+		local a0 = posts[1].Position
+		local far, fd = posts[1], 0
+		for _, p in posts do
+			local d = (p.Position - a0).Magnitude
+			if d > fd then
+				far, fd = p, d
+			end
+		end
+		local dir = ((far.Position - a0) * Vector3.new(1, 0, 1)).Unit
+		table.sort(posts, function(a, b)
+			return a.Position:Dot(dir) < b.Position:Dot(dir)
+		end)
+		for i = 1, #posts - 1 do
+			local p1, p2 = posts[i], posts[i + 1]
+			local mid = (p1.Position + p2.Position) / 2
+			local axis = ((p2.Position - p1.Position) * Vector3.new(1, 0, 1))
+			local footY = math.min(p1.Position.Y, p2.Position.Y) - p1.Size.X / 2
+			place(nil, "Bay", "PropFence1", CFrame.fromMatrix(Vector3.new(mid.X, footY, mid.Z), axis.Unit, Vector3.yAxis), axis.Magnitude / 3.5, { into = f, solid = false, near = 400 })
+			count("FenceBay")
+		end
+		for _, p in f:GetChildren() do
+			if p:IsA("BasePart") and p.Transparency < 0.9 and not p:GetAttribute("Forge") then
+				hide(p)
+			end
+		end
+		f:SetAttribute("PropSwap2", true)
+	end
+end
+
+-- ferns: back into the rock nooks, and a few in the shade under every big tree and round the bamboo
+local function ferns()
+	local spots = {}
+	for _, m in island:GetDescendants() do
+		if m:IsA("Model") and m.Name == "RockNook" and m:GetAttribute("PropSwap") and not m:GetAttribute("Ferns") then
+			local cf = m:GetBoundingBox()
+			for k = 1, 3 do
+				local a = hash(cf.Position) * 0.7 + k * 2.1
+				table.insert(spots, { m, cf.Position + Vector3.new(math.cos(a), 0, math.sin(a)) * (2.2 + k * 0.6), 0.9 })
+			end
+			m:SetAttribute("Ferns", true)
+		end
+	end
+	local trees = island:FindFirstChild("Trees")
+	if trees then
+		for _, t in trees:GetChildren() do
+			if t:IsA("Model") and not t:GetAttribute("Ferns") then
+				local p = t:GetPivot().Position
+				for k = 1, 3 do
+					local a = hash(p) * 0.37 + k * 2.3
+					table.insert(spots, { t, p + Vector3.new(math.cos(a), 0, math.sin(a)) * (6 + (k % 2) * 2.5), 1.1 })
+				end
+				t:SetAttribute("Ferns", true)
+			end
+		end
+	end
+	for _, m in each("Bamboo") do
+		if not m:GetAttribute("Ferns") then
+			local cf = m:GetBoundingBox()
+			for k = 1, 4 do
+				local a = k * 1.6 + hash(cf.Position) * 0.1
+				table.insert(spots, { m, cf.Position + Vector3.new(math.cos(a), 0, math.sin(a)) * 3.5, 1.0 })
+			end
+			m:SetAttribute("Ferns", true)
+		end
+	end
+	local n = 0
+	for _, sp in spots do
+		local g = ground(sp[2], 6, 10)
+		if not g then
+			continue
+		end
+		local hit = workspace:Raycast(sp[2] + Vector3.new(0, 6, 0), Vector3.new(0, -16, 0), rayParams)
+		if hit and hit.Material == Enum.Material.Water then
+			continue
+		end
+		local mesh = "PropFern" .. (hash(g) % 3 + 1)
+		local data = meshInfo(mesh)
+		local cf, s, stuck = settle(CFrame.new(g - Vector3.new(0, 0.1, 0)) * CFrame.Angles(0, hash(g) % 628 / 100, 0), sp[3], data.size)
+		if stuck or s < 0.45 then
+			continue
+		end
+		local holder = Instance.new("Model")
+		holder.Name = "Fern"
+		holder:SetAttribute("PropSwap", true)
+		place(nil, "Fern", mesh, cf, s, { into = holder, solid = false, noShadow = true, near = 260, sway = 2 })
+		holder.Parent = sp[1]
+		n += 1
+	end
+	count("Fern", n)
+end
+
+function S.run2()
+	island = workspace.MoonveilNew
+	rayParams.FilterDescendantsInstances = { workspace.Terrain }
+	overlap.FilterDescendantsInstances = { island }
+	store()
+	counts = {}
+	for _, f in { bamboo, steppingStones, arrival, skiff, fences, ferns } do
+		f()
+		task.wait()
+	end
+	local out = {}
+	for k, v in counts do
+		table.insert(out, k .. " " .. v)
+	end
+	table.sort(out)
+	return "pass 2: " .. table.concat(out, ", ")
+end
+
 function S.restore()
 	island = workspace.MoonveilNew
 	store()
@@ -729,6 +1010,13 @@ function S.restore()
 	for _, d in island:GetDescendants() do
 		if d:GetAttribute("PropSwapMade") then
 			d:Destroy()
+		elseif d:IsA("BasePart") and d:GetAttribute("PropSwapHidden") ~= nil then
+			d.Transparency = d:GetAttribute("PropSwapHidden")
+			d:SetAttribute("PropSwapHidden", nil)
+		end
+		if d:GetAttribute("PropSwap2") or d:GetAttribute("Ferns") then
+			d:SetAttribute("PropSwap2", nil)
+			d:SetAttribute("Ferns", nil)
 		end
 	end
 	local T = island.Pockets:FindFirstChild("TeaGarden")

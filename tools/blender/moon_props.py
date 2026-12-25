@@ -520,6 +520,375 @@ elif kind == "Kasa":
         obs.append(o)
     dist = 7
 
+elif kind == "Fern":
+    # a fern clump: arching pinnate fronds (a rachis with paired leaflets shrinking to the tip), fiddleheads in the
+    # middle; every leaflet a small card shaded dark at the base and light at the tip
+    cards = []
+    g0, g1, g2 = srgb((26, 70, 46)), srgb((60, 128, 76)), srgb((140, 190, 110))
+    nf = rng.randint(13, 17)
+    for i in range(nf):
+        ang = i / nf * math.tau + rng.uniform(-0.25, 0.25)
+        out = Vector((math.cos(ang), math.sin(ang), 0))
+        side = Vector((-math.sin(ang), math.cos(ang), 0))
+        L = rng.uniform(1.7, 2.5)
+        rise = rng.uniform(0.9, 1.5)
+        pts = []
+        NK = 19
+        for k in range(NK + 1):
+            t = k / NK
+            # arch: up and out, the tip drooping
+            pts.append(out * (L * t) + Vector((0, 0, rise * math.sin(t * math.pi * 0.85) - 0.1)))
+        for k in range(1, NK):
+            t = k / NK
+            p_ = pts[k]
+            d = (pts[k + 1] - pts[k - 1]).normalized()
+            up = d.cross(side).normalized()
+            if up.z < 0:
+                up = -up
+            w = 0.55 * math.sin(math.pi * min(1.0, t * 1.1)) * (1 - t * 0.3) + 0.05
+            for sgn in (-1, 1):
+                tipp = p_ + side * sgn * w + d * w * 0.35 - Vector((0, 0, 0.06))
+                mid = (p_ + tipp) / 2 + up * 0.05
+                hw = 0.12 + 0.07 * (1 - t)
+                cdark = mix(g0, g1, 0.3 + 0.5 * t)
+                clight = mix(g1, g2, 0.2 + 0.6 * t)
+                cards.append(((p_, mid + d * hw, tipp, mid - d * hw), up, (cdark, mix(cdark, clight, 0.6), clight, mix(cdark, clight, 0.6))))
+        # the rachis itself, a thin ribbon
+        for k in range(NK):
+            a_, b_ = pts[k], pts[k + 1]
+            cards.append(((a_ - side * 0.03, a_ + side * 0.03, b_ + side * 0.02, b_ - side * 0.02), Vector((0, 0, 1)), (g0, g0, g1, g1)))
+    obs = [F.cards_object(cards, "fronds")]
+    dist = 8
+
+elif kind == "Bamboo":
+    # one bamboo culm with its leaf sprays: a tapering, slightly bowed cane in segments with swollen nodes and pale
+    # node rings, then thin twigs on the upper half carrying fans of long narrow drooping leaves
+    H = rng.uniform(17.0, 19.0)
+    R = 0.3
+    segs = 9
+    bow = Vector((rng.uniform(-1, 1), rng.uniform(-1, 1), 0)).normalized() * rng.uniform(0.6, 1.3)
+    axis = lambda t: bow * (t * t) + Vector((0, 0, H * t))
+    bm = bmesh.new()
+    rings = []
+    nseg, rs = 12, 0
+    zs = []
+    for k in range(segs):
+        t0, t1 = k / segs, (k + 1) / segs
+        for j, tt in enumerate((0.0, 0.06, 0.5, 0.94, 1.0)):
+            t = t0 + (t1 - t0) * tt
+            zs.append((t, 1.08 if tt in (0.0, 1.0) else (1.02 if tt in (0.06, 0.94) else 1.0), tt in (0.0, 1.0)))
+    ringsv = []
+    for (t, sw, node) in zs:
+        c = axis(t)
+        r = R * (1 - 0.45 * t) * sw
+        ringsv.append(([bm.verts.new(c + Vector((math.cos(j / nseg * math.tau) * r, math.sin(j / nseg * math.tau) * r, 0))) for j in range(nseg)], node, t))
+    for i in range(len(ringsv) - 1):
+        for j in range(nseg):
+            k = (j + 1) % nseg
+            bm.faces.new((ringsv[i][0][j], ringsv[i][0][k], ringsv[i + 1][0][k], ringsv[i + 1][0][j]))
+    bm.faces.new(list(reversed(ringsv[0][0])))
+    bm.faces.new(ringsv[-1][0])
+    cane = N.obj_from_bmesh(bm, "cane")
+    smooth(cane)
+    c0, c1, cn = srgb((70, 120, 64)), srgb((150, 178, 92)), srgb((196, 204, 140))
+
+    def bfn(co, n_, p):
+        t = co.z / H
+        frac = (t * segs) % 1.0
+        c = mix(c0, c1, 0.25 + 0.5 * t + 0.25 * max(0.0, n_.dot(KEY)))
+        if frac < 0.05 or frac > 0.95:
+            return mix(c, cn, 0.6)
+        if frac < 0.15:
+            return mix(c, srgb((220, 226, 200)), 0.25)   # the waxy bloom just below each node
+        return c
+    paint(cane, bfn)
+    cards = []
+    lc0, lc1, lc2 = srgb((36, 86, 56)), srgb((80, 146, 82)), srgb((160, 200, 120))
+    for k in range(3, segs):
+        t = k / segs
+        node = axis(t)
+        for j in range(rng.randint(3, 4)):
+            ang = rng.uniform(0, math.tau)
+            out = Vector((math.cos(ang), math.sin(ang), 0))
+            twig_end = node + out * rng.uniform(1.2, 2.4) * (1.2 - t * 0.5) + Vector((0, 0, rng.uniform(0.3, 1.0)))
+            cards.append(((node - Vector((0, 0, 0.03)), node + Vector((0, 0, 0.03)), twig_end + Vector((0, 0, 0.02)), twig_end - Vector((0, 0, 0.02))), out, (c1, c1, c0, c0)))
+            for q in range(rng.randint(9, 13)):
+                a2 = ang + rng.uniform(-1.3, 1.3)
+                d = Vector((math.cos(a2), math.sin(a2), rng.uniform(-0.9, -0.2))).normalized()
+                L = rng.uniform(1.1, 1.7)
+                base = twig_end + (node - twig_end) * rng.uniform(0, 0.5)
+                sd = d.cross(Vector((0, 0, 1))).normalized()
+                w = L * 0.11
+                mid = base + d * L * 0.45
+                tip = base + d * L - Vector((0, 0, L * 0.12))
+                nn = sd.cross(d).normalized()
+                if nn.z < 0:
+                    nn = -nn
+                cl = mix(lc1, lc2, rng.random() * 0.5)
+                cards.append(((base, mid + sd * w, tip, mid - sd * w), nn, (lc0, cl, mix(cl, lc2, 0.3), cl)))
+    # a crown tuft at the tip
+    tipc = axis(1.0)
+    for q in range(10):
+        a2 = q / 10 * math.tau
+        d = Vector((math.cos(a2), math.sin(a2), -0.5)).normalized()
+        L = 1.5
+        sd = d.cross(Vector((0, 0, 1))).normalized()
+        cards.append(((tipc, tipc + d * L * 0.45 + sd * 0.16, tipc + d * L - Vector((0, 0, 0.2)), tipc + d * L * 0.45 - sd * 0.16), Vector((0, 0, 1)), (lc0, lc1, lc2, lc1)))
+    obs = [cane, F.cards_object(cards, "leaves")]
+    boxes = [((-0.35, -0.35, 0), (0.35, 0.35, 9.0))]
+    dist = 34
+
+elif kind == "StepStone":
+    # a flat garden stepping stone: a soft-cornered slab, its top nearly flat and a little dished, the sides
+    # rounding under; pale granite with darker flecks and moss creeping up from the soil
+    W, D = rng.uniform(2.8, 3.3), rng.uniform(2.3, 2.9)
+    ob = prim("uv", r=1.0, u=28, v=14)
+    me = ob.data
+    for v in me.vertices:
+        d = v.co.copy()
+        rr = 1 + 0.08 * noise.noise(Vector((d.x, d.y, 0)) * 1.6 + Vector((variant, 3, 0)))
+        z = d.z
+        # squash to a slab: flat-ish top (power curve), rounded edge
+        top = 0.45 + 0.02 * noise.noise(d * 3 + Vector((0, variant, 0)))
+        if z > 0:
+            z = top * (1 - (1 - z) ** 3)
+        else:
+            z = z * 0.55
+        v.co = Vector((d.x * W / 2 * rr, d.y * D / 2 * rr, z))
+    smooth(ob)
+    me.update()
+    sfn = stone_fn(base=(176, 176, 186), dark=(110, 110, 124), light=(222, 222, 228), seed=variant, moss_amt=0.0)
+    mz = srgb((82, 130, 76))
+
+    def stfn(co, n_, p):
+        c = sfn(co, n_)
+        k = noise.noise(co * 6 + Vector((variant, 0, 0)))
+        if k > 0.55:
+            c = mix(c, srgb((120, 120, 134)), 0.5)   # flecks
+        if co.z < 0.2 and noise.noise(co * 1.5 + Vector((0, 0, variant))) > -0.1:
+            c = mix(c, mz, 0.7)
+        return c
+    paint(ob, stfn)
+    obs = [ob]
+    dist = 7
+
+elif kind == "Skiff":
+    # a small wooden rowing boat: a lofted hull, its sheer line curving up to bow and stern, strakes painted as
+    # planks, gunwale rail, a thwart, ribs inside, and an oar resting across
+    L, Wd, Hh = 8.6, 3.4, 1.5
+    bm = bmesh.new()
+    nst, nsec = 15, 13
+    grid = []
+    for i in range(nst):
+        u = i / (nst - 1)
+        x = -L / 2 + L * u
+        beam = Wd / 2 * math.sin(math.pi * u) ** 0.65
+        sheer = Hh + 0.45 * (2 * u - 1) ** 4
+        row = []
+        for j in range(nsec):
+            v_ = j / (nsec - 1)        # 0 = port gunwale, 1 = starboard gunwale
+            ang = math.pi * v_
+            y = -math.cos(ang) * beam
+            z = sheer - math.sin(ang) * (sheer - 0.05) * (0.35 + 0.65 * math.sin(math.pi * u) ** 0.4)
+            row.append(bm.verts.new((x, y, z)))
+        grid.append(row)
+    for i in range(nst - 1):
+        for j in range(nsec - 1):
+            bm.faces.new((grid[i][j], grid[i + 1][j], grid[i + 1][j + 1], grid[i][j + 1]))
+    hull = N.obj_from_bmesh(bm, "hull")
+    sol = hull.modifiers.new("solid", "SOLIDIFY")
+    sol.thickness = 0.12
+    N.apply_mods(hull)
+    smooth(hull)
+    wood, woodD, woodL = srgb((140, 92, 60)), srgb((92, 58, 40)), srgb((178, 128, 84))
+
+    def hfn(co, n_, p):
+        # strakes: bands up the side, dark seams between
+        band = (co.z * 3.2) % 1.0
+        c = mix(woodD, wood, 0.6 + 0.4 * noise.noise(Vector((co.x * 0.6, co.y, co.z * 4))))
+        if band < 0.08:
+            c = mix(c, srgb((60, 38, 28)), 0.6)
+        if co.z > Hh - 0.12:
+            c = woodL
+        return c
+    paint(hull, hfn)
+    parts = [hull]
+    parts.append(prim("box", size=(0.6, Wd * 0.85, 0.12), loc=(0, 0, Hh - 0.35), bevel=0.03, name="thwart"))
+    parts.append(prim("box", size=(0.5, Wd * 0.6, 0.1), loc=(-L * 0.3, 0, Hh - 0.25), bevel=0.03, name="seat2"))
+    for x in (-2.4, -1.2, 1.2, 2.4):
+        u = (x + L / 2) / L
+        beam = Wd / 2 * math.sin(math.pi * u) ** 0.65
+        parts.append(prim("box", size=(0.14, beam * 1.85, 0.1), loc=(x, 0, 0.3), name="floor"))
+    oar = prim("cyl", r1=0.07, h=6.2, seg=8, loc=(0.4, 0.3, Hh + 0.05), rot=(0, math.pi / 2, 0.2))
+    blade = prim("box", size=(1.3, 0.42, 0.06), loc=(3.6, 0.95, Hh + 0.05), rot=(0, 0, 0.2), bevel=0.02)
+    parts += [oar, blade]
+    for o in parts[1:]:
+        paint(o, lambda co, n_, p: mix(wood, woodL, 0.5 + 0.5 * noise.noise(co * 2)))
+    obs = parts
+    dist = 14
+
+elif kind == "Fence":
+    # one bay of a bamboo garden fence (yotsume-gaki): two posts with cut tops, three rails, upright canes between,
+    # black twine ties at every crossing. Length 3.5 between post centres, local X along the fence.
+    Lb = 3.5
+    parts = []
+    cane, caneL, tie = srgb((168, 160, 102)), srgb((204, 196, 140)), srgb((40, 34, 46))
+    posts = []
+    for x in (-Lb / 2, Lb / 2):
+        posts.append(prim("cyl", r1=0.22, h=3.6, seg=12, loc=(x, 0, 1.6)))
+        posts.append(prim("cyl", r1=0.25, h=0.12, seg=12, loc=(x, 0, 3.32)))
+    ties = []
+    rails = []
+    for z in (1.0, 1.9, 2.8):
+        rails.append(prim("cyl", r1=0.12, h=Lb + 0.3, seg=10, loc=(0, 0.26, z), rot=(0, math.pi / 2, 0)))
+    ups = []
+    for k in range(4):
+        x = -Lb / 2 + Lb * (k + 1) / 5
+        ups.append(prim("cyl", r1=0.1, h=3.0, seg=10, loc=(x, 0.0, 1.45)))
+        for z in (1.0, 1.9, 2.8):
+            ties.append(prim("cyl", r1=0.11, h=0.1, seg=8, loc=(x, 0.14, z), rot=(math.pi / 2, 0, 0)))
+    for x in (-Lb / 2, Lb / 2):
+        for z in (1.0, 1.9, 2.8):
+            ties.append(prim("cyl", r1=0.235, h=0.07, seg=12, loc=(x, 0.0, z)))
+
+    def canefn(co, n_, p):
+        frac = (co.z * 1.1) % 1.0
+        c = mix(cane, caneL, 0.3 + 0.5 * max(0.0, n_.dot(KEY)))
+        return mix(c, srgb((130, 124, 80)), 0.5) if frac < 0.06 else c
+    for o in posts + rails + ups:
+        smooth(o)
+        paint(o, canefn)
+    for o in ties:
+        paint(o, lambda co, n_, p: tie)
+    obs = posts + rails + ups + ties
+    boxes = [((-Lb / 2 - 0.25, -0.3, 0), (Lb / 2 + 0.25, 0.4, 3.0))]
+    dist = 9
+
+elif kind == "Monolith":
+    # a standing stone of the arrival circle: tapering, its edges chipped soft, a slanted top with moss, a carved
+    # recess on the front where the glowing glyph sits (the glyph itself is the game's neon part)
+    Hm = 9.6
+    ob = prim("box", size=(1, 1, 1))
+    sub = ob.modifiers.new("s", "SUBSURF")
+    sub.levels = 3
+    sub.subdivision_type = "SIMPLE"
+    N.apply_mods(ob)
+    me = ob.data
+    for v in me.vertices:
+        x, y, z = v.co.x, v.co.y, v.co.z + 0.5   # 0..1 up
+        taper = 1 - 0.28 * z
+        nz = noise.noise(Vector((x * 2, y * 2, z * 3)) + Vector((variant, 0, 0))) + 0.5 * noise.noise(Vector((x * 6, y * 6, z * 9)) + Vector((0, variant, 0)))
+        w = 2.7 * taper * (1 + 0.09 * nz)
+        d = 1.9 * taper * (1 + 0.09 * nz)
+        zz = z * Hm
+        if z > 0.95:
+            zz -= x * 0.6   # slanted top
+        v.co = Vector((x * w, y * d, zz))
+    bev = ob.modifiers.new("b", "BEVEL")
+    bev.width = 0.22
+    bev.segments = 3
+    bev.limit_method = "ANGLE"
+    N.apply_mods(ob)
+    for p in ob.data.polygons:
+        p.use_smooth = True
+    sfn = stone_fn(base=(132, 138, 152), dark=(74, 78, 94), light=(186, 190, 204), seed=variant, moss_amt=1.4)
+
+    def mfn(co, n_, p):
+        c = sfn(co, n_)
+        if n_.y < -0.7 and abs(co.x) < 0.5 and 4.4 < co.z < 6.6:
+            return mix(c, srgb((60, 66, 84)), 0.6)   # glyph recess
+        if co.z < 0.6:
+            return mix(c, srgb((70, 110, 66)), 0.5)
+        return c
+    paint(ob, mfn)
+    obs = [ob]
+    boxes = [((-1.3, -0.9, 0), (1.3, 0.9, Hm))]
+    dist = 22
+
+elif kind == "Dais":
+    # the arrival pad: a round stone dais 20 studs across, 1.6 high. Top laid as concentric rings of flagstones
+    # (dark joints), a raised carved rim with a bead moulding, the foot flaring into a worn plinth with moss.
+    R, Hd = 10.0, 1.6
+    bm = bmesh.new()
+    NR, NS = 26, 96
+    prof = []
+    # radial profile from centre to the outer foot: (r, z)
+    for i in range(NR + 1):
+        prof.append((R * 0.95 * i / NR, Hd))
+    prof += [(R * 0.97, Hd + 0.06), (R * 1.0, Hd + 0.1), (R * 1.03, Hd + 0.02), (R * 1.04, Hd - 0.25), (R * 1.03, Hd - 0.45),
+             (R * 1.05, Hd - 0.55), (R * 1.07, 0.5), (R * 1.1, 0.25), (R * 1.13, -0.2)]
+    rings = []
+    centre = bm.verts.new((0, 0, Hd))
+    for (r, z) in prof[1:]:
+        rings.append([bm.verts.new((math.cos(j / NS * math.tau) * r, math.sin(j / NS * math.tau) * r, z)) for j in range(NS)])
+    for j in range(NS):
+        bm.faces.new((centre, rings[0][j], rings[0][(j + 1) % NS]))
+    for i in range(len(rings) - 1):
+        for j in range(NS):
+            k = (j + 1) % NS
+            bm.faces.new((rings[i][j], rings[i + 1][j], rings[i + 1][k], rings[i][k]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    ob = N.obj_from_bmesh(bm, "dais")
+    smooth(ob)
+    base, joint, rimc = srgb((176, 172, 166)), srgb((96, 96, 104)), srgb((138, 138, 148))
+
+    def dfn(co, n_, p):
+        r = Vector((co.x, co.y)).length
+        if r > R * 0.955:
+            c = stone_fn(base=(140, 140, 150), dark=(84, 84, 96), light=(190, 190, 200), seed=variant, moss_amt=0.9)(co, n_)
+            if co.z < 0.6:
+                c = mix(c, srgb((76, 118, 72)), 0.6)
+            return c
+        # flagstone rings: joints on circles and on spokes (more spokes further out)
+        ring = r / (R * 0.95) * 5
+        k = 0.5 + 0.5 * noise.noise(co * 0.9 + Vector((variant, 1, 0)))
+        c = mix(srgb((150, 146, 142)), base, k)
+        frac = ring % 1.0
+        nsp = 6 + int(ring) * 6
+        ang = (math.atan2(co.y, co.x) / math.tau * nsp + int(ring) * 0.5) % 1.0
+        if (frac < 0.06 or frac > 0.94 or ang < 0.04 or ang > 0.96) and r > 0.6:
+            return joint
+        if noise.noise(co * 0.5 + Vector((0, variant, 4))) > 0.45:
+            c = mix(c, srgb((112, 140, 104)), 0.35)   # a little lichen
+        return c
+    paint(ob, dfn)
+    obs = [ob]
+    dist = 40
+
+elif kind == "Signpost":
+    # a wooden way sign: a squared post with a cap, two arrow boards with a carved border and painted characters
+    parts = []
+    parts.append(prim("box", size=(0.55, 0.55, 6.4), loc=(0, 0, 3.2), bevel=0.05, name="post"))
+    parts.append(prim("cyl", r1=0.48, r2=0.1, h=0.5, seg=4, loc=(0, 0, 6.65), rot=(0, 0, math.pi / 4), name="cap"))
+    for (z, Lb, sgn) in ((4.9, 3.4, 1), (3.7, 2.9, -1)):
+        b = prim("box", size=(Lb, 0.18, 0.95), loc=(sgn * (Lb / 2 - 0.1), -0.36, z), name="board")
+        sub = b.modifiers.new("s", "SUBSURF")
+        sub.levels = 4
+        sub.subdivision_type = "SIMPLE"
+        N.apply_mods(b)
+        for v in b.data.vertices:
+            f = max(0.0, min(1.0, (sgn * v.co.x - (Lb - 0.75)) / 0.65))
+            v.co.x += sgn * 0.45 * f
+            v.co.z = z + (v.co.z - z) * (1 - 0.96 * f)   # the outer end drawn to a point: an arrow
+        N.bevel(b, width=0.03, segments=2, angle=35)
+        N.apply_mods(b)
+        parts.append(b)
+    wood, woodD = srgb((122, 84, 58)), srgb((80, 54, 40))
+    ink = srgb((40, 30, 30))
+
+    def sfn2(co, n_, p):
+        c = mix(woodD, wood, 0.5 + 0.5 * noise.noise(Vector((co.x * 0.5, co.y * 3, co.z * 3))))
+        if n_.y < -0.8 and co.z > 3.3:
+            # painted strokes on the board faces
+            if abs((co.x * 2.2) % 1.0 - 0.5) < 0.12 and abs(co.z - round(co.z * 1.0 / 1.2) * 1.2) < 0.3:
+                return ink
+        return c
+    for o in parts:
+        paint(o, sfn2)
+    obs = parts
+    boxes = [((-0.3, -0.3, 0), (0.3, 0.3, 6.4))]
+    dist = 14
+
 # ------------------------------------------------------------------------------------------------- stone
 elif kind == "Rock":
     W = rng.uniform(4.5, 6.5)

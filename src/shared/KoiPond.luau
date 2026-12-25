@@ -93,7 +93,9 @@ local function makeKoi(pond, variety: string, length: number, seed: number)
 	local parts = {}
 	for _, spec in r.parts do
 		local ok, part, live = pcall(function()
-			return b:build(spec[1], spec[2])
+			local o = table.clone(spec[2] or {})
+			o.fixed = true
+			return b:build(spec[1], o)
 		end)
 		if ok and part then
 			part.Name = "Koi_" .. spec[1]
@@ -149,7 +151,7 @@ local function pose(k, lodSkip: boolean)
 	for _, p in k.parts do
 		local live = p.live
 		p.part.CFrame = cf * CFrame.new(live.offset)
-		if not lodSkip then
+		if not lodSkip and live.mesh then
 			local em = live.mesh
 			local rest, us, vids = live.rest, live.u, live.vid
 			local ph = k.phase
