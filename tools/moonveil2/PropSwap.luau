@@ -1192,7 +1192,72 @@ local function moonShrine()
 	count("MoonShrine")
 end
 
-local PASS3 = { bridges, docks, festival, wonderLanterns3, moonShrine }
+-- the pavilion's tea set: one Blender set in the table top's frame; the table top and legs stay, hidden, as
+-- colliders; the teapot, cup, cushions and tassels retire. The wedge grass under the garden's bamboo becomes ferns.
+local function teaSet()
+	local T = island.Pockets:FindFirstChild("TeaGarden")
+	local top = T and T:FindFirstChild("TableTop")
+	if not top or T:GetAttribute("PropSwap3") then
+		return
+	end
+	place(T, "TeaSet", "PropTeaSet1", top.CFrame, 1, { solid = false, near = 300 })
+	for _, p in T:GetChildren() do
+		if p:IsA("BasePart") and (p.Position - top.Position).Magnitude < 6 then
+			if p.Name == "TableTop" or p.Name == "TableLeg" then
+				hide(p)
+			elseif p.Name == "Teapot" or p.Name == "Cup" or p.Name == "Cushion" or p.Name == "Tassel" then
+				retire(p)
+			end
+		end
+	end
+	local n = 0
+	for _, d in T:GetDescendants() do
+		if d:IsA("WedgePart") and d.Name == "Blade" then
+			n += 1
+			if n % 4 == 1 then
+				local g = ground(d.Position, 2, 4)
+				if g then
+					place(T, "Fern", "PropFern" .. (hash(g) % 3 + 1), CFrame.new(g) * CFrame.Angles(0, hash(g) % 628 / 100, 0), 0.6, { solid = false, near = 300, sway = 2 })
+				end
+			end
+			retire(d)
+		end
+	end
+	T:SetAttribute("PropSwap3", true)
+	count("TeaSet")
+	count("BladeToFern", math.ceil(n / 4))
+end
+
+-- the offerings along the shrine approach: a Blender stone stand with a tray of rice cakes over each old stone
+-- (kept, hidden, as the collider); the old offering ball retires
+local function offerings()
+	local A = island:FindFirstChild("ShrineApproach", true)
+	if not A or A:GetAttribute("PropSwap3") then
+		return
+	end
+	local balls = {}
+	for _, d in A:GetDescendants() do
+		if d:IsA("BasePart") and d.Name == "Offering" then
+			table.insert(balls, d)
+		end
+	end
+	for _, st in A:GetDescendants() do
+		if st:IsA("BasePart") and st.Name == "OfferingStone" and st.Transparency < 1 then
+			local foot = (st.CFrame * CFrame.new(0, -st.Size.Y / 2, 0))
+			place(st.Parent, "Offering", "PropOffering1", CFrame.new(foot.Position) * st.CFrame.Rotation, st.Size.X / 1.3, { solid = false, near = 300 })
+			hide(st)
+			for _, b in balls do
+				if b.Parent and (b.Position - st.Position).Magnitude < 2 then
+					retire(b)
+				end
+			end
+			count("Offering")
+		end
+	end
+	A:SetAttribute("PropSwap3", true)
+end
+
+local PASS3 = { bridges, docks, festival, wonderLanterns3, moonShrine, teaSet, offerings }
 
 function S.run3()
 	island = workspace.MoonveilNew

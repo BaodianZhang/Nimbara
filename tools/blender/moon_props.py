@@ -1762,6 +1762,130 @@ elif kind == "Shrine":
     views = ((35, 18), (215, 10))
     floor = -11.7
 
+elif kind == "TeaSet":
+    # the pavilion's tea set, in the old table top's frame (origin at the top's centre; Roblox local (x, y, z) =
+    # Blender (x, -z, y)): a low lacquered table with rounded edges and turned legs, a celadon side-handled teapot
+    # (kyusu) with lid and spout, two cups, a small tray of sweets, and two plump cushions with corner tassels
+    def L(x, y, z):
+        return (x, -z, y)
+
+    def lathe3(profile, seg, c, name):
+        bm = bmesh.new()
+        rings = []
+        for r, yv in profile:
+            rings.append([bm.verts.new(Vector(L(c[0] + r * math.cos(2 * math.pi * k / seg), c[1] + yv, c[2] + r * math.sin(2 * math.pi * k / seg)))) for k in range(seg)])
+        for i in range(len(rings) - 1):
+            for k in range(seg):
+                k2 = (k + 1) % seg
+                bm.faces.new((rings[i][k], rings[i][k2], rings[i + 1][k2], rings[i + 1][k]))
+        bm.faces.new(list(reversed(rings[0])))
+        bm.faces.new(rings[-1])
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        ob = N.obj_from_bmesh(bm, name)
+        smooth(ob)
+        return ob
+    lac, lacL = srgb((92, 52, 44)), srgb((150, 92, 72))
+    parts = []
+    top = prim("box", size=(3.4, 2.2, 0.3), loc=L(0, 0, 0), bevel=0.12, bseg=3, name="table")
+    paint(top, lambda co, n_, p: mix(lac, lacL, 0.25 + 0.6 * max(0.0, n_.dot(KEY))) if n_.z > -0.5 else srgb((60, 36, 30)))
+    parts.append(top)
+    for sx in (-1, 1):
+        for sz_ in (-1, 1):
+            leg = lathe3([(0.0, -1.15), (0.13, -1.15), (0.1, -0.95), (0.14, -0.75), (0.1, -0.55), (0.15, -0.35), (0.15, -0.15), (0.0, -0.15)], 12, (sx * 1.35, 0, sz_ * 0.78), "table")
+            paint(leg, lambda co, n_, p: mix(lac, lacL, 0.3 + 0.5 * max(0.0, n_.dot(KEY))))
+            parts.append(leg)
+    cel, celD = srgb((120, 190, 160)), srgb((70, 130, 110))
+    pot = lathe3([(0.0, 0.15), (0.24, 0.15), (0.34, 0.25), (0.36, 0.42), (0.3, 0.6), (0.18, 0.66), (0.0, 0.66)], 18, (0.4, 0, 0), "pot")
+    lid = lathe3([(0.0, 0.65), (0.2, 0.65), (0.17, 0.72), (0.06, 0.75), (0.07, 0.82), (0.0, 0.84)], 14, (0.4, 0, 0), "pot")
+    for o in (pot, lid):
+        paint(o, lambda co, n_, p: mix(celD, cel, 0.4 + 0.6 * max(0.0, n_.dot(KEY))))
+    spout = prim("cyl", r1=0.08, r2=0.05, h=0.36, seg=8, loc=L(0.4 + 0.42, 0.45, 0), rot=(0, 0.9, 0), name="pot")
+    handle = prim("cyl", r1=0.06, r2=0.05, h=0.45, seg=8, loc=L(0.4, 0.4, -0.5), rot=(math.pi / 2, 0, 0), name="pot")
+    paint(spout, lambda co, n_, p: mix(celD, cel, 0.5))
+    paint(handle, lambda co, n_, p: srgb((70, 50, 40)))
+    parts += [pot, lid, spout, handle]
+    for cx, cz2 in ((-0.7, 0.4), (-0.95, -0.35)):
+        cup = lathe3([(0.0, 0.15), (0.1, 0.15), (0.15, 0.2), (0.17, 0.42), (0.14, 0.42), (0.12, 0.22), (0.0, 0.22)], 14, (cx, 0, cz2), "pot")
+        paint(cup, lambda co, n_, p: srgb((250, 244, 230)) if co.z > 0.4 or n_.z > 0.6 else srgb((236, 226, 206)))
+        parts.append(cup)
+    tray = prim("box", size=(0.9, 0.6, 0.06), loc=L(-0.2, 0.18, -0.55), bevel=0.03, name="pot")
+    paint(tray, lambda co, n_, p: srgb((40, 30, 32)))
+    parts.append(tray)
+    for k, col in enumerate(((255, 196, 214), (246, 246, 240), (170, 210, 150))):
+        sw = prim("uv", r=0.11, u=10, v=6, loc=L(-0.45 + k * 0.25, 0.26, -0.55), scale=(1, 1, 0.7), name="pot")
+        paint(sw, lambda co, n_, p, col=col: srgb(col))
+        parts.append(sw)
+    # cushions: a box puffed by subdivision so the faces bulge, a tufted button in the middle, corner tassels
+    for sz_ in (-1, 1):
+        cu = prim("box", size=(1.8, 1.8, 0.45), loc=L(0, -0.92, sz_ * 2.4), name="cushion")
+        sub = cu.modifiers.new("s", "SUBSURF")
+        sub.levels = 3
+        sub.subdivision_type = "SIMPLE"
+        N.apply_mods(cu)
+        for v in cu.data.vertices:
+            rel = v.co - Vector(L(0, -0.92, sz_ * 2.4))
+            m_ = max(abs(rel.x) / 0.9, abs(rel.y) / 0.9)
+            puff = (1 - min(1.0, m_) ** 2)
+            v.co.z += math.copysign(0.14 * puff, rel.z) if abs(rel.z) > 0.05 else 0
+            # pinch the sides in a little so the edge reads as a sewn seam
+            if abs(rel.z) < 0.05:
+                v.co.x -= rel.x * 0.04
+                v.co.y -= rel.y * 0.04
+        bev = cu.modifiers.new("b", "BEVEL")
+        bev.width = 0.06
+        bev.segments = 2
+        N.apply_mods(cu)
+        smooth(cu)
+        paint(cu, lambda co, n_, p: mix(srgb((84, 66, 150)), srgb((150, 132, 220)), 0.3 + 0.7 * max(0.0, n_.dot(KEY))))
+        parts.append(cu)
+        btn = prim("cyl", r1=0.08, h=0.06, seg=8, loc=L(0, -0.92 + 0.35, sz_ * 2.4), name="cushion")
+        paint(btn, lambda co, n_, p: srgb((238, 196, 112)))
+        parts.append(btn)
+        for cx in (-1, 1):
+            for cz3 in (-1, 1):
+                ts = prim("uv", r=0.07, u=8, v=6, loc=L(cx * 0.86, -0.92, sz_ * 2.4 + cz3 * 0.86), name="cushion")
+                paint(ts, lambda co, n_, p: srgb((238, 196, 112)))
+                parts.append(ts)
+    obs = parts
+    boxes = []
+    dist = 9
+    views = ((30, 30), (200, 20))
+    floor = -1.15
+
+elif kind == "Offering":
+    # a roadside offering on the shrine approach (foot at the origin, the old stone was 1.3 x 0.9 x 1.1): a carved
+    # stone stand with a moss foot, a lacquered sanbo tray stand on it, two stacked rice cakes (kagami mochi) with a
+    # small orange on top and a folded paper skirt
+    parts = []
+    st = prim("box", size=(1.3, 1.1, 0.9), loc=(0, 0, 0.45), bevel=0.12, bseg=3, name="stand")
+    sfn = stone_fn(base=(164, 170, 192), dark=(90, 94, 112), light=(210, 214, 226), seed=variant, moss_amt=1.0)
+    paint(st, lambda co, n_, p: mix(sfn(co, n_), srgb((86, 124, 74)), 0.6) if co.z < 0.18 else sfn(co, n_))
+    parts.append(st)
+    base = prim("box", size=(0.82, 0.82, 0.18), loc=(0, 0, 1.0), bevel=0.03, name="stand")
+    box = prim("box", size=(0.62, 0.62, 0.22), loc=(0, 0, 1.2), bevel=0.02, name="stand")
+    rim = prim("box", size=(0.9, 0.9, 0.08), loc=(0, 0, 1.35), bevel=0.02, name="stand")
+    for o in (base, box, rim):
+        paint(o, lambda co, n_, p: srgb((208, 168, 112)) if n_.z > 0.5 else srgb((172, 132, 86)))
+    parts += [base, box, rim]
+    paper = prim("box", size=(0.7, 0.7, 0.02), loc=(0, 0, 1.4), rot=(0, 0, math.pi / 4), name="stand")
+    paint(paper, lambda co, n_, p: srgb((250, 248, 242)))
+    parts.append(paper)
+    m1 = prim("uv", r=0.3, u=16, v=8, loc=(0, 0, 1.52), scale=(1, 1, 0.45), name="stand")
+    m2 = prim("uv", r=0.23, u=16, v=8, loc=(0, 0, 1.7), scale=(1, 1, 0.5), name="stand")
+    for o in (m1, m2):
+        smooth(o)
+        paint(o, lambda co, n_, p: mix(srgb((226, 222, 214)), srgb((255, 254, 250)), max(0.0, n_.dot(KEY))))
+    orange = prim("uv", r=0.13, u=12, v=8, loc=(0, 0, 1.9), name="stand")
+    smooth(orange)
+    paint(orange, lambda co, n_, p: mix(srgb((220, 110, 30)), srgb((255, 170, 70)), max(0.0, n_.dot(KEY))))
+    leaf = prim("box", size=(0.18, 0.08, 0.02), loc=(0.07, 0, 2.03), rot=(0, -0.4, 0.3), name="stand")
+    paint(leaf, lambda co, n_, p: srgb((60, 130, 70)))
+    parts += [m1, m2, orange, leaf]
+    obs = parts
+    boxes = [((-0.65, -0.55, 0), (0.65, 0.55, 0.9))]
+    dist = 6
+    views = ((30, 25), (200, 15))
+
 else:
     raise SystemExit("unknown kind " + kind)
 
