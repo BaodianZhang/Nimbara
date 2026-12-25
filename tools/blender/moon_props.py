@@ -1195,11 +1195,588 @@ elif kind == "Fox":
     boxes = [((-0.8, -0.9, 0), (0.8, 0.9, 3.0))]
     dist = 9
 
+elif kind == "Bridge":
+    # the stream's arched drum bridge (taiko-bashi), modelled in the frame of the old part-built one so its hidden
+    # planks and rail blocks stay the colliders: length along Blender y (Roblox local Z), deck top 3.0 at the crown
+    # and 0.4 at the ends, vermilion rails 2.85 above the deck, bronze-capped newel lanterns, masonry abutments
+    # (the Roblox +Z end, Blender -y, is the short one: 2.6 deep; the other end drops 6.0 to the stream bed)
+    def zt(y):
+        a = min(1.0, abs(y) / 12.9)
+        return 0.4 + 2.6 * max(0.0, math.cos(math.pi / 2 * a)) ** 1.2
+
+    def tangent(y):
+        return (zt(y + 0.05) - zt(y - 0.05)) / 0.1
+
+    verm, vermD, vermL = srgb((196, 72, 62)), srgb((128, 40, 40)), srgb((232, 120, 96))
+    plankC = ((128, 92, 67), (112, 78, 54), (140, 102, 74))
+    parts = []
+    # planks: 19 slats along the arc, each tangent to it, a hair of gap between, colours varied
+    nP = 19
+    for i in range(nP):
+        y = -13.0 + 26.0 * (i + 0.5) / nP
+        ang = math.atan(tangent(y))
+        pl = prim("box", size=(6.0 + rng.uniform(-0.08, 0.08), 26.0 / nP - 0.08, 0.36), loc=(rng.uniform(-0.05, 0.05), y, zt(y) - 0.18), rot=(ang, 0, 0), bevel=0.05, name="plank")
+        base = srgb(plankC[i % 3])
+        paint(pl, lambda co, n_, p, b=base: mix(mix(b, srgb((84, 58, 40)), 0.35), b, 0.55 + 0.45 * noise.noise(Vector((co.x * 0.8, co.y * 6, co.z * 2)))) if n_.z > 0.5 else mix(b, srgb((70, 48, 34)), 0.45))
+        parts.append(pl)
+
+    def arc_loft(xc, dz, prof, y0=-13.4, y1=13.4, n=40, name="arc", zf=zt):
+        pts, frs = [], []
+        for k in range(n + 1):
+            y = y0 + (y1 - y0) * k / n
+            t = Vector((0, 1, (zf(y + 0.05) - zf(y - 0.05)) / 0.1)).normalized()
+            side = Vector((1, 0, 0))
+            up = t.cross(side).normalized() * -1
+            if up.z < 0:
+                up = -up
+            pts.append(Vector((xc, y, zf(y) + dz)))
+            frs.append((side, up))
+        return loft(pts, frs, prof, name=name)
+
+    def rrect(w, h, r=0.06, seg=3):
+        pr = []
+        for cx, cy, a0 in ((w / 2 - r, h / 2 - r, 0), (-w / 2 + r, h / 2 - r, 90), (-w / 2 + r, -h / 2 + r, 180), (w / 2 - r, -h / 2 + r, 270)):
+            for k in range(seg + 1):
+                a = math.radians(a0 + 90 * k / seg)
+                pr.append((cx + r * math.cos(a), cy + r * math.sin(a)))
+        return pr
+    # stringers and a deeper arch rib under each side (the drum bridge's curved beams)
+    for sx in (-1, 1):
+        st = arc_loft(sx * 2.3, -0.75, rrect(0.6, 0.8, 0.08), y0=-13.0, y1=13.0, name="stringer")
+        parts.append(st)
+        paint(st, lambda co, n_, p: mix(srgb((70, 48, 36)), srgb((104, 72, 52)), 0.5 + 0.5 * noise.noise(co * 1.5)))
+        rib = arc_loft(sx * 2.95, -1.0, rrect(0.42, 1.1, 0.08), y0=-12.6, y1=12.6, name="rib",
+                       zf=lambda y: zt(y) - 0.25 * (1 - min(1.0, abs(y) / 12.6)) ** 2)
+        parts.append(rib)
+        paint(rib, lambda co, n_, p: mix(vermD, verm, 0.6 + 0.4 * max(0.0, n_.dot(KEY))))
+    # rails: a capped handrail (kasagi) and a lower rail, both following the arc, newel to newel
+    rails = []
+    for sx in (-1, 1):
+        x = sx * 3.2
+        rails.append(arc_loft(x, 2.85, rrect(0.5, 0.16, 0.06), y0=-13.6, y1=13.6, n=36, name="cap"))
+        rails.append(arc_loft(x, 2.66, rrect(0.32, 0.26, 0.05), y0=-13.6, y1=13.6, n=36, name="rail"))
+        rails.append(arc_loft(x, 1.45, rrect(0.24, 0.22, 0.05), y0=-13.6, y1=13.6, n=36, name="low"))
+        # a bead along the deck edge where the posts stand
+        rails.append(arc_loft(x, 0.06, rrect(0.5, 0.18, 0.05), y0=-13.4, y1=13.4, n=36, name="sill"))
+        # posts every 2.2 studs, each with a bronze band where it meets the handrail
+        for k in range(-5, 6):
+            y = k * 2.25
+            z0 = zt(y)
+            po = prim("box", size=(0.32, 0.32, 2.85), loc=(x, y, z0 + 1.42), bevel=0.03, bseg=1, name="post")
+            rails.append(po)
+            band = prim("box", size=(0.38, 0.38, 0.12), loc=(x, y, z0 + 2.45), bevel=0.02, name="band")
+            paint(band, lambda co, n_, p: srgb((214, 176, 92)))
+            parts.append(band)
+    for r_ in rails:
+        smooth(r_, not r_.name.startswith("post"))
+        paint(r_, lambda co, n_, p: mix(vermD, mix(verm, vermL, max(0.0, n_.z) * 0.6), 0.55 + 0.45 * max(0.0, n_.dot(KEY) + 0.3)))
+    parts += rails
+
+    def lathe(profile, seg=16, name="lathe"):
+        bm = bmesh.new()
+        rings = []
+        for r, z in profile:
+            rings.append([bm.verts.new((r * math.cos(2 * math.pi * k / seg), r * math.sin(2 * math.pi * k / seg), z)) for k in range(seg)])
+        for i in range(len(rings) - 1):
+            for k in range(seg):
+                k2 = (k + 1) % seg
+                bm.faces.new((rings[i][k], rings[i][k2], rings[i + 1][k2], rings[i + 1][k]))
+        bm.faces.new(list(reversed(rings[0])))
+        bm.faces.new(rings[-1])
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        ob = N.obj_from_bmesh(bm, name)
+        smooth(ob)
+        return ob
+    # newels: octagonal posts, a bronze collar, a small paper lantern, and the onion-shaped giboshi cap
+    bronze, bronzeD = srgb((214, 176, 92)), srgb((140, 104, 52))
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            x, y = sx * 3.4, sy * 13.8
+            post = prim("cyl", r1=0.48, r2=0.44, h=4.3, seg=8, loc=(x, y, 2.05), bevel=0.05, name="newel")
+            paint(post, lambda co, n_, p: mix(vermD, verm, 0.55 + 0.45 * max(0.0, n_.dot(KEY) + 0.3)))
+            collar = prim("cyl", r1=0.56, h=0.28, seg=16, loc=(x, y, 3.9), bevel=0.04, name="ncollar")
+            cap = prim("cyl", r1=0.7, r2=0.6, h=0.22, seg=16, loc=(x, y, 4.32), bevel=0.04, name="ncap")
+            for o in (collar, cap):
+                paint(o, lambda co, n_, p: mix(bronzeD, bronze, 0.5 + 0.5 * max(0.0, n_.dot(KEY))))
+            lamp = lathe([(0.0, 4.43), (0.34, 4.45), (0.42, 4.7), (0.42, 5.0), (0.34, 5.2), (0.0, 5.22)], seg=12, name="lamp")
+            lamp.location = (x, y, 0)
+            gib = lathe([(0.0, 5.18), (0.3, 5.22), (0.36, 5.4), (0.3, 5.56), (0.12, 5.72), (0.05, 5.86), (0.0, 5.95)], seg=16, name="giboshi")
+            gib.location = (x, y, 0)
+            for o in (lamp, gib):
+                bpy.context.view_layer.objects.active = o
+                for o2 in sc.objects:
+                    o2.select_set(o2 == o)
+                bpy.ops.object.transform_apply(location=True)
+            paint(lamp, lambda co, n_, p: srgb((255, 232, 178)) if abs(((math.atan2(co.y - y, co.x - x) / (2 * math.pi) * 6) % 1) - 0.5) < 0.42 else srgb((60, 38, 30)))
+            paint(gib, lambda co, n_, p: mix(bronzeD, bronze, 0.4 + 0.6 * max(0.0, n_.dot(KEY))))
+            parts += [post, collar, cap, lamp, gib]
+    # abutments: courses of dressed stone blocks (each its own bevelled stone, staggered joints, a little
+    # proud or sunk), a capstone slab, moss creeping up from the foot
+    for sy, depth in ((-1, 2.6), (1, 6.0)):
+        y = sy * 13.0
+        nC = max(2, round(depth / 1.25))
+        hC = depth / nC
+        for c_ in range(nC):
+            z0 = -0.55 - (c_ + 1) * hC
+            cuts = [-4.1]
+            x = -4.1 + (rng.uniform(1.2, 2.0) if c_ % 2 else rng.uniform(2.2, 3.0))
+            while x < 4.1 - 1.0:
+                cuts.append(x)
+                x += rng.uniform(2.2, 3.4)
+            cuts.append(4.1)
+            for a_, b_ in zip(cuts[:-1], cuts[1:]):
+                x, L_ = a_, b_ - a_
+                bl = prim("box", size=(L_ - 0.07, 3.2 + rng.uniform(-0.06, 0.12), hC - 0.07),
+                          loc=(x + L_ / 2, y + rng.uniform(-0.04, 0.04), z0 + hC / 2), bevel=0.14, bseg=3, name="block")
+                tone = rng.uniform(-0.12, 0.12)
+                sfn = stone_fn(base=(int(120 + 40 * tone), int(126 + 40 * tone), int(138 + 40 * tone)), dark=(70, 74, 88), light=(176, 180, 190), seed=c_ * 7 + x, moss_amt=0.8)
+
+                def bfn(co, n_, p, sfn=sfn, depth=depth):
+                    cc = sfn(co, n_)
+                    if co.z < -0.55 - depth + 0.9 + 0.6 * noise.noise(co * 0.9):
+                        cc = mix(cc, srgb((78, 118, 70)), 0.6)
+                    return cc
+                paint(bl, bfn)
+                parts.append(bl)
+        # dark mortar core behind the joints
+        core = prim("box", size=(8.1, 3.1, depth - 0.05), loc=(0, y, -0.55 - depth / 2), name="core")
+        paint(core, lambda co, n_, p: srgb((44, 46, 54)))
+        cap = prim("box", size=(8.6, 3.6, 0.5), loc=(0, y, -0.3), bevel=0.12, bseg=3, name="abcap")
+        paint(cap, lambda co, n_, p: stone_fn(base=(168, 166, 158), dark=(110, 108, 104), light=(206, 204, 196), seed=7, moss_amt=0.4)(co, n_))
+        parts += [core, cap]
+    obs = parts
+    GROUPS = {"Deck": ("plank", "stringer", "rib"), "Rail": ("cap", "rail", "low", "post"),
+              "Newel": ("newel", "ncollar", "ncap", "lamp", "giboshi", "sill", "band"), "Stone": ("block", "core", "abcap")}
+    boxes = []   # the old planks, rail blocks and newels stay as the colliders
+    dist = 34
+    views = ((35, 20), (100, 8))
+    floor = -6.2
+
+elif kind == "Dock":
+    # the lake's koi dock, in the old part-built dock's frame (bounding box; Blender -y = Roblox local +Z): weathered
+    # planks of uneven length with nail heads and gaps, two stringers, round piles with rope lashings and pale caps,
+    # a railing along the -X side, a lantern post with an arm (its chochin is a separate prop), a coopered bucket
+    wood, woodD, woodL = srgb((126, 90, 62)), srgb((78, 54, 38)), srgb((170, 128, 90))
+    rope, ropeD = srgb((206, 180, 128)), srgb((150, 124, 84))
+
+    def grain(b):
+        def fn(co, n_, p):
+            g = 0.5 + 0.5 * noise.noise(Vector((co.x * 0.7, co.y * 7.0, co.z * 2.0)))
+            c = mix(mix(b, woodD, 0.45), b, 0.35 + 0.65 * g)
+            if n_.z > 0.6:
+                c = mix(c, woodL, 0.18 * max(0.0, noise.noise(co * 0.5)))
+            else:
+                c = mix(c, woodD, 0.3)
+            return c
+        return fn
+    parts = []
+    nP = 24
+    for i in range(nP):
+        y = -11.5 + 23.0 * (i + 0.5) / nP
+        Lp = 6.0 + rng.uniform(-0.25, 0.15)
+        pl = prim("box", size=(Lp, 23.0 / nP - 0.1, 0.3), loc=(rng.uniform(-0.12, 0.12), y, 0.0), rot=(0, rng.uniform(-0.012, 0.012), rng.uniform(-0.01, 0.01)), bevel=0.04, name="plank")
+        paint(pl, grain(srgb(((117, 84, 59), (131, 94, 65), (124, 88, 61))[i % 3])))
+        parts.append(pl)
+        for sx in (-1, 1):
+            nail = prim("cyl", r1=0.05, h=0.04, seg=6, loc=(sx * 2.4, y, 0.16), name="nail")
+            paint(nail, lambda co, n_, p: srgb((58, 56, 60)))
+            parts.append(nail)
+    for sx in (-1, 1):
+        st = prim("box", size=(0.5, 23.0, 0.6), loc=(sx * 2.4, 0, -0.5), bevel=0.05, name="stringer")
+        paint(st, grain(srgb((86, 62, 46))))
+        parts.append(st)
+    # piles: (local Z, bottom, top), each with a pale cap and a rope lashing just under the deck
+    for lz, bot, top in ((-10.9, -5.65, 0.45), (-4.9, -4.2, 0.4), (1.1, -3.15, 0.35)):
+        for sx in (-1, 1):
+            x, y = sx * 2.7, -lz
+            h = top - bot
+            pile = prim("cyl", r1=0.42, r2=0.38, h=h, seg=14, loc=(x, y, bot + h / 2), name="pile")
+            smooth(pile)
+
+            def pfn(co, n_, p, bot=bot):
+                c = grain(srgb((88, 64, 47)))(co, n_, p)
+                if co.z < -0.9:     # wet below the waterline: darker, a little green
+                    c = mix(c, srgb((46, 60, 48)), 0.55)
+                return c
+            paint(pile, pfn)
+            cap = prim("cyl", r1=0.44, r2=0.3, h=0.18, seg=14, loc=(x, y, top + 0.09), bevel=0.04, name="pcap")
+            paint(cap, lambda co, n_, p: mix(srgb((150, 118, 86)), srgb((186, 152, 112)), max(0.0, n_.z)))
+            parts += [pile, cap]
+            for k in range(3):
+                bpy.ops.mesh.primitive_torus_add(major_radius=0.46, minor_radius=0.07, major_segments=16, minor_segments=6,
+                                                 location=(x, y, -0.25 - k * 0.15), rotation=(0.08 * (k - 1), 0.05, 0))
+                tor = bpy.context.active_object
+                tor.name = "rope"
+                bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+                smooth(tor)
+                paint(tor, lambda co, n_, p: mix(ropeD, rope, 0.5 + 0.5 * math.sin(math.atan2(co.y - y, co.x - x) * 10 + co.z * 20)))
+                parts.append(tor)
+    # railing along -X: five posts, chamfered caps, a top rail and a lower rail
+    for lz in (-9.9, -4.9, 0.1, 5.1, 10.1):
+        po = prim("box", size=(0.4, 0.4, 2.2), loc=(-2.7, -lz, 1.2), bevel=0.04, name="post")
+        cp = prim("cyl", r1=0.3, r2=0.08, h=0.3, seg=4, loc=(-2.7, -lz, 2.45), rot=(0, 0, math.pi / 4), name="post")
+        paint(po, grain(srgb((92, 66, 48))))
+        paint(cp, grain(srgb((122, 88, 62))))
+        parts += [po, cp]
+    for z, w in ((2.1, 0.3), (1.15, 0.2)):
+        r_ = prim("box", size=(w, 20.4, w), loc=(-2.7, -0.1, z), bevel=0.05, name="rail")
+        paint(r_, grain(srgb((122, 88, 62))))
+        parts.append(r_)
+    # lantern post with a bracket arm and a brace
+    lp = prim("box", size=(0.4, 0.4, 5.6), loc=(2.5, 10.7, 2.9), bevel=0.05, name="lpost")
+    arm = prim("box", size=(0.3, 2.3, 0.3), loc=(2.5, 9.75, 5.4), bevel=0.04, name="lpost")
+    brace = prim("box", size=(0.2, 1.3, 0.2), loc=(2.5, 10.2, 4.95), rot=(-0.8, 0, 0), bevel=0.03, name="lpost")
+    for o in (lp, arm, brace):
+        paint(o, grain(srgb((86, 62, 46))))
+    parts += [lp, arm, brace]
+    # coopered bucket: staves (alternating tones), two iron hoops, a rope handle
+    bx, by = 1.9, 8.2
+    for k in range(12):
+        a0 = 2 * math.pi * k / 12
+        stv = prim("box", size=(0.26, 0.08, 0.95), loc=(bx + 0.46 * math.cos(a0), by + 0.46 * math.sin(a0), 0.62), rot=(0, 0, a0 + math.pi / 2), bevel=0.02, name="bucket")
+        paint(stv, grain(srgb((150, 110, 74) if k % 2 else (132, 96, 64))))
+        parts.append(stv)
+    bot_ = prim("cyl", r1=0.44, h=0.1, seg=12, loc=(bx, by, 0.2), name="bucket")
+    paint(bot_, grain(srgb((120, 86, 58))))
+    parts.append(bot_)
+    for z in (0.35, 0.95):
+        hp = prim("cyl", r1=0.53, h=0.08, seg=16, loc=(bx, by, z), name="hoop")
+        paint(hp, lambda co, n_, p: mix(srgb((48, 46, 48)), srgb((96, 92, 90)), max(0.0, n_.dot(KEY))))
+        parts.append(hp)
+    obs = parts
+    GROUPS = {"Deck": ("plank", "nail", "stringer"), "Frame": ("pile", "pcap", "rope", "post", "rail", "lpost", "bucket", "hoop")}
+    boxes = []   # the old planks, piles and posts stay as the colliders
+    dist = 26
+    views = ((40, 25), (150, 12))
+    floor = -5.6
+
+elif kind == "FestPole":
+    # a festival lantern pole (13.2 tall, foot at the origin): a stone footing with a moss collar, a slightly
+    # tapered cedar pole with painted vermilion bands and a twisted straw-rope wrap, an iron ring where the lantern
+    # rope ties on, and a bronze cap with a small paper streamer (shide) hanging from it
+    Hp = 13.2
+    parts = []
+    foot = prim("cyl", r1=0.62, r2=0.5, h=0.7, seg=10, loc=(0, 0, 0.15), bevel=0.08, name="stone")
+    paint(foot, lambda co, n_, p: stone_fn(seed=variant, moss_amt=1.3)(co, n_))
+    parts.append(foot)
+    # many rings (not a 2-ring cylinder) so painted bands stay crisp: band edges get their own rings
+    zs = sorted(set([round(0.4 + k * 0.4, 3) for k in range(int((Hp - 0.5) / 0.4) + 1)] + [1.2, 1.24, 1.51, 1.55, 9.6, 9.64, 10.06, 10.1, 11.9, 11.94, 12.26, 12.3, Hp - 0.1]))
+    circ = [(math.cos(2 * math.pi * j / 14), math.sin(2 * math.pi * j / 14)) for j in range(14)]
+    bm = bmesh.new()
+    rings = []
+    for z in zs:
+        r = 0.27 - 0.06 * (z / Hp)
+        rings.append([bm.verts.new((r * cx, r * cy, z)) for cx, cy in circ])
+    for i in range(len(rings) - 1):
+        for j in range(14):
+            k = (j + 1) % 14
+            bm.faces.new((rings[i][j], rings[i][k], rings[i + 1][k], rings[i + 1][j]))
+    bm.faces.new(list(reversed(rings[0])))
+    bm.faces.new(rings[-1])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    pole = N.obj_from_bmesh(bm, "pole")
+    smooth(pole)
+    wood, woodD, verm = srgb((150, 106, 70)), srgb((96, 66, 46)), srgb((198, 70, 58))
+
+    def pfn(co, n_, p):
+        g = 0.5 + 0.5 * noise.noise(Vector((co.x * 3, co.y * 3, co.z * 0.6)) + Vector((variant, 0, 0)))
+        c = mix(woodD, wood, 0.4 + 0.6 * g)
+        if 9.6 < co.z < 10.1 or 11.9 < co.z < 12.3 or 1.2 < co.z < 1.55:
+            c = verm
+        return mix(c, srgb((60, 44, 34)), 0.25 * max(0.0, -n_.dot(KEY)))
+    paint(pole, pfn)
+    parts.append(pole)
+    # straw rope wrap (two twisted strands) under the ring
+    for k in range(2):
+        pts, frs = [], []
+        for i in range(61):
+            t = i / 60
+            a = t * 2 * math.pi * 5 + k * math.pi
+            z = 10.35 + t * 1.2
+            r = 0.27
+            pts.append(Vector((r * math.cos(a), r * math.sin(a), z)))
+            tg = Vector((-math.sin(a), math.cos(a), 1.2 / (2 * math.pi * 5 * r))).normalized()
+            side = Vector((math.cos(a), math.sin(a), 0))
+            frs.append((side, tg.cross(side).normalized()))
+        circ = [(0.07 * math.cos(2 * math.pi * j / 6), 0.07 * math.sin(2 * math.pi * j / 6)) for j in range(6)]
+        st = loft(pts, frs, circ, name="straw")
+        smooth(st)
+        paint(st, lambda co, n_, p: mix(srgb((176, 150, 92)), srgb((222, 200, 140)), 0.5 + 0.5 * max(0.0, n_.dot(KEY))))
+        parts.append(st)
+    bpy.ops.mesh.primitive_torus_add(major_radius=0.36, minor_radius=0.06, major_segments=16, minor_segments=6, location=(0, 0, 12.75), rotation=(0, 0, 0))
+    ring = bpy.context.active_object
+    ring.name = "ring"
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    smooth(ring)
+    paint(ring, lambda co, n_, p: mix(srgb((40, 40, 44)), srgb((110, 106, 104)), max(0.0, n_.dot(KEY))))
+    parts.append(ring)
+    cap = prim("cyl", r1=0.34, r2=0.3, h=0.18, seg=14, loc=(0, 0, Hp - 0.06), bevel=0.04, name="cap")
+    tip = prim("cyl", r1=0.24, r2=0.0, h=0.5, seg=14, loc=(0, 0, Hp + 0.28), name="cap")
+    smooth(tip)
+    for o in (cap, tip):
+        paint(o, lambda co, n_, p: mix(srgb((140, 104, 52)), srgb((222, 186, 100)), 0.4 + 0.6 * max(0.0, n_.dot(KEY))))
+    parts += [cap, tip]
+    # shide: a zigzag paper streamer under the cap
+    zz = []
+    for j in range(4):
+        sh = prim("box", size=(0.03, 0.34, 0.42), loc=(0.3, (0.12 if j % 2 else -0.12), Hp - 0.45 - j * 0.38), rot=(0.25 * (1 if j % 2 else -1), 0, 0), name="shide")
+        paint(sh, lambda co, n_, p: srgb((250, 248, 240)))
+        zz.append(sh)
+    parts += zz
+    obs = parts
+    boxes = [((-0.3, -0.3, 0), (0.3, 0.3, Hp))]
+    dist = 19
+    views = ((30, 15), (200, 25))
+
+elif kind == "Shrine":
+    # the Moon Shrine on the hill, in the old part-built shrine's frame (bounding-box centre; Roblox local
+    # (x, y, z) = Blender (x, -z, y)): three stone tiers, four vermilion columns with bronze collars on footings,
+    # a beam ring with a gold-inlaid lintel, bracket blocks, a lower hip roof with curved (sori) slopes and lifted
+    # corners, a railed drum, an upper roof, hip ridges with bronze corner tips, a moon finial, a carved altar and
+    # a hanging paper lamp. The old parts stay, hidden, as colliders and light hosts; the moon orb stays as it is.
+    def L(x, y, z):
+        return (x, -z, y)
+    cz = 2.0            # the shrine square's centre (local z)
+    verm, vermD, vermL = srgb((198, 74, 70)), srgb((126, 42, 46)), srgb((236, 120, 104))
+    teal, tealD, tealL = srgb((52, 132, 116)), srgb((26, 74, 70)), srgb((116, 186, 160))
+    bronze, bronzeD = srgb((222, 184, 98)), srgb((140, 104, 52))
+    parts = []
+
+    def vfn(co, n_, p):
+        return mix(vermD, mix(verm, vermL, max(0.0, n_.z) * 0.4), 0.5 + 0.5 * max(0.0, n_.dot(KEY) + 0.2))
+
+    def bfn(co, n_, p):
+        return mix(bronzeD, bronze, 0.4 + 0.6 * max(0.0, n_.dot(KEY) + 0.2))
+    # --- base: three stone tiers with chamfered edges and dark trim lips, footings
+    for (yc, h, w, col, nm) in ((-10.6, 2.1, 18.0, (104, 110, 124), "tier"), (-9.1, 0.9, 16.2, (110, 116, 130), "tier"), (-8.2, 0.9, 14.4, (172, 170, 162), "tier")):
+        t = prim("box", size=(w, w, h), loc=L(0, yc, cz), bevel=0.14, bseg=3, name=nm)
+        sf = stone_fn(base=col, dark=(70, 74, 88), light=(206, 204, 198), seed=int(w), moss_amt=0.7)
+        paint(t, lambda co, n_, p, sf=sf: sf(co, n_))
+        parts.append(t)
+    for (yc, w) in ((-8.7, 16.4), (-7.8, 14.6)):
+        tr = prim("box", size=(w, w, 0.2), loc=L(0, yc, cz), bevel=0.06, name="tier")
+        paint(tr, lambda co, n_, p: mix(srgb((54, 58, 70)), srgb((96, 100, 114)), max(0.0, n_.z)))
+        parts.append(tr)
+    for sx in (-1, 1):
+        for sz_ in (-1, 1):
+            f_ = prim("box", size=(1.8, 1.8, 0.7), loc=L(sx * 5.4, -7.4, cz + sz_ * 5.4), bevel=0.12, name="tier")
+            paint(f_, lambda co, n_, p: stone_fn(base=(90, 96, 110), seed=3, moss_amt=0.6)(co, n_))
+            parts.append(f_)
+    # altar: a carved stone table (plinth, waisted body, overhanging top with a gold rim)
+    ax, ay, az = 0, -6.7, 3.6
+    alt = [prim("box", size=(3.6, 2.6, 0.4), loc=L(ax, -7.55, az), bevel=0.08, name="tier"),
+           prim("box", size=(3.0, 2.0, 1.5), loc=L(ax, -6.65, az), bevel=0.12, name="tier"),
+           prim("box", size=(3.9, 2.9, 0.32), loc=L(ax, -5.4, az), bevel=0.1, name="tier")]
+    for o in alt[:2]:
+        paint(o, lambda co, n_, p: stone_fn(base=(176, 174, 166), seed=5, moss_amt=0.3)(co, n_))
+    paint(alt[2], lambda co, n_, p: mix(srgb((60, 66, 80)), srgb((104, 110, 126)), max(0.0, n_.z)) if abs(n_.z) > 0.5 else bronze)
+    parts += alt
+    # --- frame: columns (many rings so the collars and the black foot band paint crisply), beams, lintels
+    def column(x, z):
+        bm = bmesh.new()
+        seg = 16
+        zs = [-7.1 + k * 0.5 for k in range(19)] + [-6.8, -6.75, -6.45, -6.4, 0.85, 0.9, 1.15, 1.2]
+        zs = sorted(set(round(v, 3) for v in zs if v <= 1.9)) + [1.9]
+        rings = []
+        for yv in zs:
+            r = 0.55 + (0.07 if (-6.8 <= yv <= -6.4 or 0.85 <= yv <= 1.2) else 0.0)
+            rings.append([bm.verts.new(Vector(L(x + r * math.cos(2 * math.pi * k / seg), yv, z + r * math.sin(2 * math.pi * k / seg)))) for k in range(seg)])
+        for i in range(len(rings) - 1):
+            for k in range(seg):
+                k2 = (k + 1) % seg
+                bm.faces.new((rings[i][k], rings[i][k2], rings[i + 1][k2], rings[i + 1][k]))
+        bm.faces.new(list(reversed(rings[0])))
+        bm.faces.new(rings[-1])
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        ob = N.obj_from_bmesh(bm, "column")
+        smooth(ob)
+
+        def cfn(co, n_, p):
+            yv = co.z
+            if -6.8 <= yv <= -6.4 or 0.85 <= yv <= 1.2:
+                return bfn(co, n_, p)
+            if yv < -6.85:
+                return srgb((40, 34, 36))
+            return vfn(co, n_, p)
+        paint(ob, cfn)
+        return ob
+    for sx in (-1, 1):
+        for sz_ in (-1, 1):
+            parts.append(column(sx * 5.4, cz + sz_ * 5.4))
+    for k in range(4):
+        horiz = k < 2
+        off = (-1 if k % 2 == 0 else 1) * 5.4
+        size_b = (13.4, 0.9, 0.9) if horiz else (0.9, 0.9, 13.4)
+        loc_b = (0, 2.4, cz + off) if horiz else (off, 2.4, cz)
+        bx = prim("box", size=(size_b[0], size_b[2], size_b[1]), loc=L(*loc_b), bevel=0.06, name="beam")
+        paint(bx, lambda co, n_, p: mix(srgb((70, 48, 36)), srgb((112, 78, 56)), 0.5 + 0.5 * noise.noise(co)))
+        parts.append(bx)
+        size_l = (11.6, 0.6, 0.3) if horiz else (0.3, 0.6, 11.6)
+        loc_l = (0, 1.3, cz + off) if horiz else (off, 1.3, cz)
+        ln = prim("box", size=(size_l[0], size_l[2], size_l[1]), loc=L(*loc_l), bevel=0.04, name="beam")
+        paint(ln, lambda co, n_, p: bronze if abs(co.z - 1.3) < 0.07 and abs(n_.z) < 0.5 else vfn(co, n_, p))
+        parts.append(ln)
+        # bracket blocks (masu) along the beam, under the eave
+        for j in range(-3, 4):
+            q = j * 2.0
+            bl_loc = (q, 3.0, cz + off * 1.06) if horiz else (off * 1.06, 3.0, cz + q)
+            bl = prim("box", size=(0.6, 0.6, 0.4), loc=L(*bl_loc), bevel=0.05, name="beam")
+            paint(bl, vfn)
+            parts.append(bl)
+
+    def hip_roof(W, wt, y0, H, lift, thick, nr=14, nt=96, name="roof"):
+        # a square hip roof as a grid: r from the top (0) to the eave (1), t round the perimeter; concave slope
+        # (sori) and corners lifted toward the eave; solidified; tiles painted as rows down the slope
+        bm = bmesh.new()
+        grid = []
+        for i in range(nr + 1):
+            r = i / nr
+            half = wt + (W - wt) * r
+            row = []
+            for j in range(nt):
+                th = 2 * math.pi * j / nt + math.pi / 4
+                c, s_ = math.cos(th), math.sin(th)
+                m = max(abs(c), abs(s_))
+                corner = (min(abs(c), abs(s_)) / m) ** 3
+                x, z = c / m * half, s_ / m * half
+                y = y0 + H * (1 - r) ** 1.55 + lift * (r ** 2.4) * corner
+                row.append(bm.verts.new(Vector(L(x, y, cz + z))))
+            grid.append(row)
+        for i in range(nr):
+            for j in range(nt):
+                j2 = (j + 1) % nt
+                bm.faces.new((grid[i][j], grid[i][j2], grid[i + 1][j2], grid[i + 1][j]))
+        bm.faces.new(list(grid[0]))
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        ob = N.obj_from_bmesh(bm, name)
+        sol = ob.modifiers.new("solid", "SOLIDIFY")
+        sol.thickness = thick
+        sol.offset = -1
+        N.apply_mods(ob)
+        smooth(ob)
+
+        def rfn(co, n_, p):
+            if n_.z < -0.2:
+                return mix(srgb((80, 56, 42)), srgb((120, 86, 62)), 0.5)       # wooden underside
+            lx, lz = co.x, -co.y - cz
+            ang = math.atan2(lz, lx)
+            # tile rows: stripes running down the slope
+            stripe = (ang * 40 / math.pi) % 1.0
+            c = mix(tealD, teal, 0.55 + 0.45 * max(0.0, n_.dot(KEY)))
+            if stripe < 0.18:
+                c = mix(c, tealD, 0.55)
+            dist_ = max(abs(lx), abs(lz))
+            if dist_ > W - 0.45:
+                c = mix(c, tealL, 0.5)       # eave tiles catch the light
+            return c
+        paint(ob, rfn)
+        return ob
+
+    def ridges(W, wt, y0, H, lift, tipname):
+        obs_ = []
+        for k in range(4):
+            th = math.pi / 4 + k * math.pi / 2
+            sx, sz_ = (1 if math.cos(th) > 0 else -1), (1 if math.sin(th) > 0 else -1)
+            pts, frs = [], []
+            for i in range(17):
+                r = i / 16
+                half = wt + (W - wt) * r
+                y = y0 + H * (1 - r) ** 1.55 + lift * r ** 2.4 + 0.12
+                pts.append(Vector(L(sx * half, y, cz + sz_ * half)))
+            for i in range(17):
+                a = pts[max(0, i - 1)]
+                b = pts[min(16, i + 1)]
+                tg = (b - a).normalized()
+                side = tg.cross(Vector((0, 0, 1))).normalized()
+                up = side.cross(tg).normalized()
+                frs.append((side, up))
+            prof = [(0.16 * math.cos(2 * math.pi * j / 8), 0.16 * math.sin(2 * math.pi * j / 8)) for j in range(8)]
+            rg = loft(pts, frs, prof, name="ridge")
+            smooth(rg)
+            paint(rg, lambda co, n_, p: mix(tealD, srgb((38, 96, 88)), max(0.0, n_.z)))
+            obs_.append(rg)
+            tip = prim("cyl", r1=0.2, r2=0.02, h=0.9, seg=8, loc=tuple(pts[-1] + Vector((sx * 0.25, -sz_ * 0.25, 0.35))), rot=(sz_ * 0.5, sx * 0.5, 0), name=tipname)
+            paint(tip, bfn)
+            obs_.append(tip)
+        return obs_
+    parts.append(hip_roof(9.0, 3.1, 2.85, 3.15, 1.0, 0.35, name="roof"))
+    parts += ridges(9.0, 3.1, 2.85, 3.15, 1.0, "roof")
+    # drum: vermilion walls with a balcony rail and posts
+    drum = prim("box", size=(6.0, 6.0, 1.6), loc=L(0, 6.5, cz), bevel=0.06, name="drum")
+    paint(drum, lambda co, n_, p: vfn(co, n_, p) if abs(n_.z) < 0.5 else srgb((70, 48, 36)))
+    parts.append(drum)
+    for k in range(4):
+        horiz = k < 2
+        off = (-1 if k % 2 == 0 else 1) * 3.35
+        rl = prim("box", size=(6.9, 0.18, 0.16) if horiz else (0.18, 6.9, 0.16), loc=L(0, 6.75, cz + off) if horiz else L(off, 6.75, cz), bevel=0.03, name="drum")
+        paint(rl, vfn)
+        parts.append(rl)
+        for j in range(-3, 4):
+            q = j * 1.1
+            pl = prim("box", size=(0.14, 0.14, 0.75), loc=L(q, 6.38, cz + off) if horiz else L(off, 6.38, cz + q), name="drum")
+            paint(pl, vfn)
+            parts.append(pl)
+    parts.append(hip_roof(4.9, 0.45, 7.3, 2.65, 0.7, 0.28, name="roof2"))
+    parts += ridges(4.9, 0.45, 7.3, 2.65, 0.7, "roof2")
+    # finial: bronze base rings and a crescent moon disc
+    fb = [prim("cyl", r1=0.5, r2=0.4, h=0.3, seg=16, loc=L(0, 10.0, cz), name="roof2"),
+          prim("cyl", r1=0.3, h=0.6, seg=16, loc=L(0, 10.4, cz), name="roof2")]
+    for o in fb:
+        paint(o, bfn)
+    moon = prim("cyl", r1=0.62, h=0.16, seg=24, loc=L(0, 11.2, cz), rot=(math.pi / 2, 0, 0), name="roof2")
+    for v in moon.data.vertices:   # carve the crescent: push the right-hand disc points inward
+        rel = Vector((v.co.x, 0, v.co.z - 11.2))
+        d = (rel - Vector((0.32, 0, 0.12))).length
+        if d < 0.5:
+            sc_ = 0.5 / max(d, 1e-3)
+            v.co.x = 0.32 + (v.co.x - 0.32) * sc_
+            v.co.z = 11.2 + 0.12 + (v.co.z - 11.2 - 0.12) * sc_
+    paint(moon, lambda co, n_, p: srgb((246, 222, 150)))
+    parts += fb + [moon]
+    # hanging paper lamp under the roof (the old neon lamp stays as the light, hidden)
+    def lathe2(profile, seg, cx, cyv, czv, name):
+        bm = bmesh.new()
+        rings = []
+        for r, yv in profile:
+            rings.append([bm.verts.new(Vector(L(cx + r * math.cos(2 * math.pi * k / seg), yv, czv + r * math.sin(2 * math.pi * k / seg)))) for k in range(seg)])
+        for i in range(len(rings) - 1):
+            for k in range(seg):
+                k2 = (k + 1) % seg
+                bm.faces.new((rings[i][k], rings[i][k2], rings[i + 1][k2], rings[i + 1][k]))
+        bm.faces.new(list(reversed(rings[0])))
+        bm.faces.new(rings[-1])
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        ob = N.obj_from_bmesh(bm, name)
+        smooth(ob)
+        return ob
+    lz = 0.2
+    lamp = lathe2([(0.0, -1.15), (0.45, -1.1), (0.68, -0.75), (0.72, -0.3), (0.66, 0.15), (0.44, 0.48), (0.0, 0.52)], 16, 0, 0, lz, "lamp")
+    paint(lamp, lambda co, n_, p: srgb((40, 34, 36)) if co.z < -1.0 or co.z > 0.42 else (srgb((255, 236, 186)) if (co.z * 6) % 1.0 > 0.12 else srgb((214, 170, 110))))
+    cord = prim("cyl", r1=0.05, h=1.9, seg=6, loc=L(0, 1.45, lz), name="lamp")
+    paint(cord, lambda co, n_, p: srgb((86, 58, 42)))
+    parts += [lamp, cord]
+    obs = parts
+    GROUPS = {"Base": ("tier",), "Frame": ("column", "beam", "drum"), "Roof": ("roof", "ridge"), "Top": ("roof2", "lamp")}
+    boxes = []
+    dist = 40
+    views = ((35, 18), (215, 10))
+    floor = -11.7
+
 else:
     raise SystemExit("unknown kind " + kind)
 
 os.makedirs(outdir, exist_ok=True)
 print("PROP", name, "verts", sum(len(o.data.vertices) for o in obs))
 N.render(obs, outdir, "%s_%s" % (name, TAG), views=views, size=(640, 480), mood="day", dist=dist, floor=floor)
-if EXPORT:
+if EXPORT and "GROUPS" in globals():
+    # a big model goes out as several modules (<name>_<Group>, each under the ~195k-character cap); the marker
+    # lists them in its Parts attribute
+    sels = {g: [o for o in obs if o.name.split(".")[0] in prefixes] for g, prefixes in GROUPS.items()}
+    left = [o.name for o in obs if not any(o in v for v in sels.values())]
+    if left:
+        print("UNGROUPED", left[:8])
+    for g, sel in sels.items():
+        if sel:
+            export(sel, name + "_" + g, normals=normals_mode, boxes=boxes if g == "Deck" else None)
+elif EXPORT:
     export(obs, name, normals=normals_mode, boxes=boxes)

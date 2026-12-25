@@ -64,7 +64,8 @@ end
 -- one Blender prop: a Model holding the marker and the scaled collision boxes
 local function place(parent: Instance, name: string, mesh: string, cf: CFrame, scale: number, o: any?)
 	o = o or {}
-	local data = meshInfo(mesh)
+	-- a big model is split into modules <mesh>_<Part> (o.parts = "Deck,Rail,..."); the first carries its boxes
+	local data = meshInfo(if o.parts then mesh .. "_" .. string.match(o.parts, "[^,]+") else mesh)
 	if not data then
 		warn("PropSwap: no mesh " .. mesh)
 		return nil
@@ -92,6 +93,9 @@ local function place(parent: Instance, name: string, mesh: string, cf: CFrame, s
 	end
 	if o.noShadow then
 		marker:SetAttribute("NoShadow", true)
+	end
+	if o.parts then
+		marker:SetAttribute("Parts", o.parts)
 	end
 	marker.Parent = m
 	if o.solid ~= false and data.boxes then
@@ -998,6 +1002,216 @@ function S.run2()
 	return "pass 2: " .. table.concat(out, ", ")
 end
 
+-- ------------------------------------------------------------------------------------------------ pass 3
+-- the box-built structures left after pass 2: the stream's drum bridge first. Each new mesh is modelled in the
+-- old model's own frame (its bounding box), so the old parts stay put, hidden, as the colliders and light hosts.
+local function bridges()
+	for _, m in each("StreamBridge") do
+		if m:GetAttribute("PropSwap3") then
+			continue
+		end
+		local cf = m:GetBoundingBox()
+		place(nil, "Bridge", "PropBridge1", cf, 1, { into = m, solid = false, near = 700, parts = "Deck,Rail,Newel,Stone" })
+		for _, p in m:GetDescendants() do
+			if p:IsA("BasePart") and not p:GetAttribute("PropSwapMade") and p.Transparency < 1 then
+				hide(p) -- planks and rail blocks keep walking and leaning right; newel glows keep their lights
+			end
+		end
+		m:SetAttribute("PropSwap3", true)
+		count("Bridge")
+	end
+end
+
+-- the koi dock: the Blender dock replaces the planks, piles, railing, lantern post and bucket (all kept, hidden, as
+-- colliders); the koi food, its scoop, the lantern cord and the chochin stay as they are (the food is a prompt)
+local DOCK_HIDE = { Pile = 1, PileCap = 1, Rope = 1, Post = 1, PostCap = 1, Rail = 1, Stringer = 1, Plank = 1,
+	LanternPost = 1, LanternArm = 1, Bucket = 1, Hoop = 1 }
+local function docks()
+	for _, m in each("KoiDock") do
+		if m:GetAttribute("PropSwap3") then
+			continue
+		end
+		local cf = m:GetBoundingBox()
+		place(nil, "Dock", "PropDock1", cf, 1, { into = m, solid = false, near = 600, parts = "Deck,Frame" })
+		for _, p in m:GetDescendants() do
+			if p:IsA("BasePart") and DOCK_HIDE[p.Name] then
+				hide(p)
+			end
+		end
+		m:SetAttribute("PropSwap3", true)
+		count("Dock")
+	end
+end
+
+-- festival lantern strings: Blender poles (the old cylinders stay, hidden, as colliders), each rope rebuilt as a
+-- smooth 20-segment sag through the same two ends and low point, the wedge grass at the feet swapped for ferns
+local function festival()
+	local root = island.Pockets:FindFirstChild("FestivalLanterns")
+	if not root then
+		return
+	end
+	for _, s in root:GetChildren() do
+		if s:GetAttribute("PropSwap3") then
+			continue
+		end
+		local ropes, ends = {}, {}
+		for _, d in s:GetDescendants() do
+			if not d:IsA("BasePart") then
+				continue
+			end
+			if d.Name == "Pole" then
+				local up = d.CFrame.RightVector * d.Size.X / 2
+				local a, b = d.Position - up, d.Position + up
+				if a.Y > b.Y then
+					a, b = b, a
+				end
+				place(s, "FestPole", "PropFestPole1", CFrame.new(a) * CFrame.Angles(0, hash(a) % 628 / 100, 0), (b.Y - a.Y) / 13.2,
+					{ solid = false, near = 600 })
+				hide(d)
+				local g = ground(a, 2, 3)
+				if g then
+					local off = CFrame.Angles(0, hash(a) % 628 / 100, 0).LookVector
+					place(s, "Fern", "PropFern" .. (hash(a) % 3 + 1), CFrame.new(g + off * 0.9) * CFrame.Angles(0, hash(g) % 628 / 100, 0), 0.55,
+						{ solid = false, near = 300, sway = 2 })
+				end
+				count("FestPole")
+			elseif d.Name == "PoleCap" then
+				hide(d)
+			elseif d.Name == "Blade" then
+				retire(d)
+				count("GrassBladeRetired")
+			elseif d.Name == "Rope" then
+				table.insert(ropes, d)
+				local h = d.CFrame.RightVector * d.Size.X / 2
+				table.insert(ends, d.Position - h)
+				table.insert(ends, d.Position + h)
+			end
+		end
+		if #ropes >= 2 then
+			local A, B, far = ends[1], ends[2], 0
+			for i = 1, #ends do
+				for j = i + 1, #ends do
+					local dd = (ends[i] - ends[j]).Magnitude
+					if dd > far then
+						far, A, B = dd, ends[i], ends[j]
+					end
+				end
+			end
+			local sag = 0
+			local flatA, flatB = Vector3.new(A.X, 0, A.Z), Vector3.new(B.X, 0, B.Z)
+			for _, e in ends do
+				local t = math.clamp((Vector3.new(e.X, 0, e.Z) - flatA):Dot(flatB - flatA) / math.max((flatB - flatA).Magnitude ^ 2, 1e-3), 0, 1)
+				local line = A.Y + (B.Y - A.Y) * t
+				local tt = 4 * t * (1 - t)
+				if tt > 0.2 then
+					sag = math.max(sag, (line - e.Y) / tt)
+				end
+			end
+			local proto = ropes[1]
+			local folder = proto.Parent
+			local function at(t)
+				local p = A:Lerp(B, t)
+				return p - Vector3.new(0, 4 * sag * t * (1 - t), 0)
+			end
+			local N = 20
+			for k = 0, N - 1 do
+				local p0, p1 = at(k / N), at((k + 1) / N)
+				local seg = proto:Clone()
+				seg:ClearAllChildren()
+				seg.Name = "RopeSmooth"
+				seg:SetAttribute("PropSwapMade", true)
+				seg.Size = Vector3.new((p1 - p0).Magnitude + 0.04, proto.Size.Y, proto.Size.Z)
+				seg.CFrame = CFrame.lookAt((p0 + p1) / 2, p1) * CFrame.Angles(0, math.pi / 2, 0)
+				seg.Parent = folder
+			end
+			for _, r in ropes do
+				retire(r)
+			end
+			count("RopeSmoothed")
+		end
+		s:SetAttribute("PropSwap3", true)
+	end
+end
+
+-- the six wonder lanterns (the light-them-in-order puzzle): the Blender toro stands over the old stone body,
+-- which stays, hidden, as the collider; the Kasa roof made in pass 1 is retired (the toro has its own roof); the
+-- Flame part (shown when lit; its light is the glow) moves into the toro's firebox and keeps its name and light
+local function wonderLanterns3()
+	local root = island:FindFirstChild("Wonders") and island.Wonders:FindFirstChild("Lanterns")
+	if not root then
+		return
+	end
+	for _, m in root:GetChildren() do
+		if not m:IsA("Model") or m:GetAttribute("PropSwap3") then
+			continue
+		end
+		-- the model lies on its side in its own frame (local X is up): its longest extent is its height
+		local cf, bsize = m:GetBoundingBox()
+		local height = math.max(bsize.X, bsize.Y, bsize.Z)
+		local foot = cf.Position - Vector3.new(0, height / 2, 0)
+		local g = ground(cf.Position, height, height)
+		if g then
+			foot = Vector3.new(foot.X, math.min(foot.Y, g.Y) - 0.05, foot.Z)
+		end
+		local scale = height / 5.93
+		local yaw = CFrame.Angles(0, hash(foot) % 628 / 100, 0)
+		place(nil, "Toro", "PropToro" .. (hash(foot) % 2 + 1), CFrame.new(foot) * yaw, scale, { into = m, solid = false, near = 520 })
+		for _, p in m:GetDescendants() do
+			if p:IsA("BasePart") and not p:GetAttribute("PropSwapMade") and p.Name ~= "Flame" and p.Transparency < 1 then
+				hide(p)
+			elseif p:IsA("BasePart") and p.Name:sub(1, 6) == "Marker" and p:GetAttribute("Mesh") and string.find(p:GetAttribute("Mesh"), "Kasa") then
+				retire(p)
+			end
+		end
+		local flame = m:FindFirstChild("Flame", true)
+		if flame then
+			flame:SetAttribute("PropSwapOldCF", flame.CFrame)
+			flame.CFrame = CFrame.new(foot + Vector3.new(0, 3.83 * scale, 0))
+		end
+		m:SetAttribute("PropSwap3", true)
+		count("WonderLantern")
+	end
+end
+
+-- the Moon Shrine: the Blender shrine (modelled in the old shrine's bounding-box frame) over the hidden old parts,
+-- which stay as colliders and light hosts. The moon orb stays visible (the blessing prompt and bloom glow live on
+-- it), and so do the flanking toro lanterns made in pass 1.
+local function moonShrine()
+	local m = island:FindFirstChild("MoonShrine")
+	if not m or m:GetAttribute("PropSwap3") then
+		return
+	end
+	local cf = m:GetBoundingBox()
+	place(nil, "Shrine", "PropShrine1", cf, 1, { into = m, solid = false, near = 900, parts = "Base,Frame,Roof,Top" })
+	for _, p in m:GetDescendants() do
+		if p:IsA("BasePart") and p.Parent == m and p.Name ~= "MoonOrb" and not p:GetAttribute("PropSwapMade") and p.Transparency < 1 then
+			hide(p)
+		end
+	end
+	m:SetAttribute("PropSwap3", true)
+	count("MoonShrine")
+end
+
+local PASS3 = { bridges, docks, festival, wonderLanterns3, moonShrine }
+
+function S.run3()
+	island = workspace.MoonveilNew
+	rayParams.FilterDescendantsInstances = { workspace.Terrain }
+	overlap.FilterDescendantsInstances = { island }
+	store()
+	counts = {}
+	for _, f in PASS3 do
+		f()
+		task.wait()
+	end
+	local out = {}
+	for k, v in counts do
+		table.insert(out, k .. " " .. v)
+	end
+	table.sort(out)
+	return "pass 3: " .. table.concat(out, ", ")
+end
+
 function S.restore()
 	island = workspace.MoonveilNew
 	store()
@@ -1014,7 +1228,12 @@ function S.restore()
 			d.Transparency = d:GetAttribute("PropSwapHidden")
 			d:SetAttribute("PropSwapHidden", nil)
 		end
-		if d:GetAttribute("PropSwap2") or d:GetAttribute("Ferns") then
+		if d:IsA("BasePart") and d:GetAttribute("PropSwapOldCF") then
+			d.CFrame = d:GetAttribute("PropSwapOldCF")
+			d:SetAttribute("PropSwapOldCF", nil)
+		end
+		if d:GetAttribute("PropSwap2") or d:GetAttribute("Ferns") or d:GetAttribute("PropSwap3") then
+			d:SetAttribute("PropSwap3", nil)
 			d:SetAttribute("PropSwap2", nil)
 			d:SetAttribute("Ferns", nil)
 		end
