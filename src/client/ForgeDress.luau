@@ -27,6 +27,28 @@ local MeshData = ReplicatedStorage.Nimbara:WaitForChild("Meshes")
 local Dress = {}
 
 local NEAR, FAR = 180, 240
+
+-- draw distance follows the player's graphics quality, so a phone on low settings dresses far fewer trees and
+-- props than a desktop on high (Moonveil's gardens hold a few thousand markers). Re-read every few seconds.
+local UserInputService = game:GetService("UserInputService")
+local nearScale, nearScaleAt = 1, -1
+local function distanceScale(): number
+	local now = os.clock()
+	if now - nearScaleAt < 4 then
+		return nearScale
+	end
+	nearScaleAt = now
+	local ok, level = pcall(function()
+		return UserSettings().GameSettings.SavedQualityLevel.Value
+	end)
+	level = if ok then level else 0
+	if level == 0 then -- Automatic: a touch-first device is usually a phone or tablet
+		nearScale = if UserInputService.PreferredInput == Enum.PreferredInput.Touch then 0.7 else 1
+	else
+		nearScale = math.clamp(0.45 + level * 0.06, 0.5, 1)
+	end
+	return nearScale
+end
 local SWAY_NEAR = 140
 local TREE_NEAR = 200
 local camera = workspace.CurrentCamera
@@ -314,7 +336,7 @@ function Dress.start()
 					continue
 				end
 				local d = (m.Position - cam).Magnitude
-				local near = m:GetAttribute("Near") or NEAR
+				local near = (m:GetAttribute("Near") or NEAR) * distanceScale()
 				if d < near and not rec.model and not rec.queued then
 					rec.queued = true
 					table.insert(queue, m)
@@ -331,7 +353,7 @@ function Dress.start()
 			local rec = markers[m]
 			if rec then
 				rec.queued = false
-				if not rec.model and (m.Position - cam).Magnitude < (m:GetAttribute("Near") or NEAR) then
+				if not rec.model and (m.Position - cam).Magnitude < (m:GetAttribute("Near") or NEAR) * distanceScale() then
 					busy = true
 					task.spawn(function()
 						-- a recipe error must not wedge the queue: report it and move on
