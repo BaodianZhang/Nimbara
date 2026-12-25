@@ -36,6 +36,10 @@ SPECIES = {
     "Moonoak": dict(H=48, R0=3.1, limbs=(4, 5), spread=1.1, crown=1.05, flat=0.8,
                     bark=((46, 38, 34), (104, 88, 72), (150, 134, 110)),
                     leaf=((30, 78, 86), (62, 144, 132), (150, 214, 176)), fleck=(214, 246, 206), fleckAmt=0.08, card=1.6, cardW=0.55),
+    # momiji: a low, wide Japanese maple (the anime-garden accent): layered flat crowns in vermilion, orange and gold
+    "Maple": dict(H=36, R0=2.3, limbs=(4, 5), spread=1.3, crown=0.92, flat=0.6,
+                  bark=((44, 34, 36), (96, 76, 72), (140, 118, 108)),
+                  leaf=((168, 40, 40), (232, 96, 56), (255, 186, 102)), fleck=(255, 222, 140), fleckAmt=0.16, card=1.15, cardW=0.95),
 }
 S = SPECIES[species]
 H = S["H"] * rng.uniform(0.92, 1.08)

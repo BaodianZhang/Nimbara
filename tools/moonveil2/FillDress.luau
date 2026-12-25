@@ -49,7 +49,6 @@ local function meshInfo(name)
 end
 
 -- deterministic randomness: a run gives the same island every time
-local seedRng = Random.new(20261225)
 
 local island, folder
 local counts = {}
@@ -510,6 +509,40 @@ function F.run()
 	end
 	table.sort(out)
 	return string.format("filled %d cells: %s", cells, table.concat(out, ", "))
+end
+
+-- maple accents (TreeMaple1-2, added after the first fill): every third filled moon-oak becomes a maple at the
+-- same foot (the oak model is retired, never deleted)
+function F.addMaples()
+	island = workspace.MoonveilNew
+	local f = island:FindFirstChild("FillDress")
+	if not f then
+		return "no FillDress"
+	end
+	local store = ServerStorage:FindFirstChild("MoonveilRetired")
+	local old = store:FindFirstChild("FillDressSwapped") or Instance.new("Folder")
+	old.Name = "FillDressSwapped"
+	old.Parent = store
+	counts = {}
+	trees = {}
+	local n, made = 0, 0
+	for _, m in f:GetDescendants() do
+		if m:IsA("Model") and m.Name:match("^TreeMoonoak%d_Fill$") then
+			n += 1
+			if n % 3 == 1 then
+				local mk = m:FindFirstChild("Marker")
+				local scale = mk:GetAttribute("Scale") or 1
+				local foot = mk.Position + Vector3.new(0, 0.4 * scale, 0)
+				local group = m.Parent
+				m:SetAttribute("OldParent", group:GetFullName())
+				m.Parent = old
+				if plantTree(group, foot, "TreeMaple" .. (n % 2 + 1), scale * 0.95) then
+					made += 1
+				end
+			end
+		end
+	end
+	return string.format("%d moon-oaks seen, %d became maples", n, made)
 end
 
 function F.restore()
