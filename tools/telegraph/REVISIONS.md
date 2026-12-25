@@ -38,3 +38,13 @@ shoot arrows, long range, or things that surround you". New shapes and the moves
 Also: Starfall (the Moonfall design drawn small, five at once, landing one after another round the target) for the
 Shardveil; the Hollowmask's fox-fire bolt now marks its Foxfire lane (32 studs) and flies exactly down it.
 Playtest: Hollowmasks used Snare 8, bolt 5, rake 6 in 25 s; Shardveils cast Glass 6, Lance 3, Starfall 3 in 45 s.
+
+## Nocturne designs (2026-12-24)
+N1. Dust (wing-scale shingles in 3 rings with an eye-spot, slow spin), Gust (40-degree cone), Dive (lane with
+    antenna-comb edges and moon phases waxing along it), Sanctuary (warm safe pool: dashed rim, inward rays),
+    Crescent (beam lane with crescents), Nova (travelling chevron ring, jump it; Telegraphs.wave).
+N2. Gust arcs read as grass blades, then as a Wi-Fi icon -> concentric wind-slash arcs.
+N3. Gust gained Ghibli swirl curls; the Sanctuary's centre read as a loading spinner -> a four-point star. Safe
+    designs keep a steady fill with no last-beat flash.
+Playtest: in 15 s Nocturne cycled gust, dive and rain; phase 3 cycled beam, nova and cast; standing still at the
+door cost 245 HP in 30 s with healing between.

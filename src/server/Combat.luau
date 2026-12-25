@@ -470,7 +470,8 @@ local function damageEnemy(e, amount: number, player: Player, crit: boolean?, re
 	if e.hp <= 0 then
 		return
 	end
-	amount = math.floor(amount + 0.5)
+	-- e.vuln: a boss caught open takes more (Nocturne dazzled by a brazier)
+	amount = math.floor(amount * (e.vuln or 1) + 0.5)
 	if e.def and e.def.dummy then
 		-- practice dummies show the numbers but pay nothing and never fall: they stuff themselves
 		-- back to full when emptied, and mend a few seconds after the last hit
@@ -2513,6 +2514,10 @@ end
 -- wind-up seconds, options ({ width = lane width })
 Combat.telegraphShape = function(design: string, pos: Vector3, dir: Vector3?, size: number, duration: number, opts: any?)
 	Remotes.Combat:FireAllClients("tele2", design, ground(pos), dir or Vector3.zAxis, size, duration, opts)
+end
+-- a travelling ring (Telegraphs.wave): rolls from r0 to r1 studs over duration; the caller does the hits
+Combat.telegraphWave = function(design: string, pos: Vector3, r0: number, r1: number, duration: number, opts: any?)
+	Remotes.Combat:FireAllClients("wave2", design, ground(pos), r0, r1, duration, opts)
 end
 Combat.hurtPlayer = hurtPlayer -- room hazards and boss moves outside the monster engine (Moonwell Sanctum)
 Combat.damageEnemy = damageEnemy -- room hazards that hurt monsters (the Starglass Orrery's moonbeam)

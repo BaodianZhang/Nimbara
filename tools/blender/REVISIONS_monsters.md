@@ -67,3 +67,27 @@ Master of the Nets' moon gate, Yuyuan nine-turn bridge and dragon walls, cracked
    edging, grass tufts, moon lilies; grey blossom -> smaller, pinker puffs.
 3. Both gate openings poked above their wall -> 15.6-stud gatehouses with brick-bracket friezes, medallions and
    name boards; the vase door scaled to fit; blossom pinker.
+
+## Nocturne, the Hollow Moon (mob_nocturne.py), 2026-12-24
+References: the luna moth (Actias luna): eyespots on both wing pairs, long twisting hindwing tails that confuse bat
+sonar (National Geographic, UF/IFAS Featured Creatures), lime-to-lilac wings, a plum costa and a furry white body;
+Mothra-style kaiju moths; Genshin and Ghibli moonlit spirit designs.
+1. First pass: fan-grid wings (root fur, lilac gradient, plum costa with a gold line, veins, a submarginal line, a
+   fringe, eyespots), a skinned body, a lathe head, antennae, legs, and a halo ring.
+2. A spiky ruff -> clumped fur tubes in 3 rings; black-hole eyes -> anime eyes (indigo shading to a violet iris, a
+   specular highlight, a glint); spider legs -> legs tucked under the thorax as a flying moth holds them, gold feet.
+3. The eyes pushed out of the head; noise mottling on the wings; the halo moved behind the head, with a glowing
+   crescent; twisted hindwing tails ending in a comet glow.
+
+## Duskmoth (mob_nocturne.py dusk), 2026-12-24
+1. First pass, built at Nocturne's scale factor -> a giant head and invisible dark wings.
+2. Built full size, then scaled down at export (OUT 0.26); indigo-and-amber palette, brighter.
+3. Wings collapsed (the wing root lay outside the outline): ray_hit takes the far intersection; a coarser wing grid
+   (17k -> 7.4k triangles).
+4. (User note: "change the eyes... glowing a different kind") Ember compound eyes instead of Nocturne's anime eyes:
+   a hex facet lattice in plum-to-garnet with amber eyeshine, a burning amber iris ring, a cat-slit pupil and a
+   four-point star spark. The ring filled the eye and read as a target, and the facet base rendered black.
+5. A smaller, finer ring that is thicker at the bottom like a lit lower lid; a fuller almond slit; brighter garnet.
+6. Facets didn't show (the 14x5 eye lathe couldn't carry vertex colour) -> a 36x17 eye.
+7. Facets are invisible at in-game size anyway and the body reached 5980 triangles -> a 22x11 eye (4556); the
+   glossy garnet orb keeps a faint facet shimmer.

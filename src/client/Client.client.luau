@@ -2412,6 +2412,9 @@ Remotes.Combat.OnClientEvent:Connect(function(kind, a, b, c, d, e, f, g, h)
 		if not Telegraphs.play(a, b, c, d, e, f) then
 			MobFx.telegraph(b, d, e, f and f.colour)
 		end
+	elseif kind == "wave2" then
+		-- a travelling ring: design, ground point, start radius, end radius, duration, options
+		Telegraphs.wave(a, b, c, d, e, f)
 	elseif kind == "mobTell" then
 		-- a = monster, b = move, c = wind-up, d.. = the move's own data
 		MobFx.tell(a, b, c, d, e, f, g)

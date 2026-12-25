@@ -522,6 +522,166 @@ def snare():
 
 
 # ---------------------------------------------------------------------------------------------------------------
+# Nocturne, the moon moth (the Moonwell Heart's boss): six marks of its own, all built from a moth's anatomy -
+# wing scales, eye-spots, feathered antennae, moon phases - so its attacks never borrow another monster's look.
+
+
+@design("Dust", "circle", (206, 190, 255), "Nocturne moonscale rain: overlapping wing scales falling into a circle, a moth eye at the heart")
+def dust():
+    """Rev N1. Moth wing scales are tiny overlapping shingles; three rings of them (like roof tiles, each row offset
+    half a scale) read as 'scales are falling here' at a glance, and the eye-spot in the middle says whose they are."""
+    o, f = Mesh(), Mesh()
+    ribbon(o, arc_pts(1.0, 0, 2 * math.pi, steps=64), 0.045, closed=True)
+    for row, (r, n) in enumerate(((0.86, 22), (0.68, 17), (0.5, 12))):
+        for k in range(n):
+            a = 2 * math.pi * (k + 0.5 * (row % 2)) / n
+            c = polar(r, a)
+            w = 2 * math.pi * r / n * 0.62
+            # a scale: a little rounded shingle whose open end faces outward
+            pts = [(c[0] + math.sin(a + math.pi / 2) * w * math.cos(u) + math.sin(a) * w * 0.9 * math.sin(u) * 0.8,
+                    c[1] + math.cos(a + math.pi / 2) * w * math.cos(u) + math.cos(a) * w * 0.9 * math.sin(u) * 0.8)
+                   for u in [math.pi * i / 8 for i in range(9)]]
+            ribbon(o, pts, 0.016 + 0.004 * (2 - row), core=0.75 - 0.15 * row, soft=0.3)
+    # the eye-spot: a ring, an inner ring and a pupil with a crescent highlight
+    ribbon(o, arc_pts(0.27, 0, 2 * math.pi, steps=36), 0.035, closed=True)
+    ribbon(o, arc_pts(0.17, 0, 2 * math.pi, steps=28), 0.02, core=0.7, soft=0.3, closed=True)
+    dot(o, 0, 0, 0.09, n=16)
+    ribbon(o, arc_pts(0.12, -2.2, -0.9, steps=10), 0.02, core=0.9, soft=0.35)
+    fan(f, (0, 0), [polar(1.0, 2 * math.pi * i / 48) for i in range(48)], 0.32, 0.2)
+    return o, f, {"spin": 0.25}
+
+
+@design("Gust", "cone", (176, 226, 255), "Nocturne wing gust: a cone of wind swirling off the wingbeat, curling streaks and loose feathers")
+def gust():
+    """Rev N1. Wind is drawn as curling streaks (a spiral that starts at the moth and curls at the rim, like an
+    anime wind slash), not filled: the cone stays readable but looks like air moving."""
+    o, f = Mesh(), Mesh()
+    half = math.radians(40)
+    rim = [polar(1.0, -half + 2 * half * i / 40) for i in range(41)]
+    ribbon(o, rim, 0.04, taper=lambda t: 0.5 + 0.5 * math.sin(math.pi * t) ** 0.4)
+    ribbon(o, [(0, 0), rim[0]], 0.025, core=0.6, soft=0.25)
+    ribbon(o, [(0, 0), rim[-1]], 0.025, core=0.6, soft=0.25)
+    rr = random.Random(41)
+    # rev N2: wind slashes - concentric crescent arcs across the cone, thick in the middle and tapering to hooked
+    # tips, staggered so each sits a little off the last (the anime 'wind blade' read; radial streaks read as grass)
+    for k, r in enumerate((0.3, 0.5, 0.68, 0.86)):
+        span = half * (0.55 + 0.35 * (k % 2))
+        off = (0.12 if k % 2 else -0.12) * half
+        pts = arc_pts(r, off - span, off + span, steps=30)
+        # rev N3: one end of each slash curls into a little spiral (the Ghibli wind swirl), alternating sides, so the
+        # arcs stop reading as a signal icon and start reading as moving air
+        end = pts[-1] if k % 2 == 0 else pts[0]
+        a_end = off + span if k % 2 == 0 else off - span
+        sg = 1 if k % 2 == 0 else -1
+        curl = []
+        cr = 0.07 + 0.012 * k
+        cc = polar(r - cr, a_end)
+        for i in range(1, 19):
+            u = i / 18
+            ang = a_end + sg * 0.0 + sg * u * 4.2
+            rad = cr * (1 - 0.6 * u)
+            # spiral around cc, starting at the arc's end and turning inward
+            base_ang = math.atan2(end[0] - cc[0], end[1] - cc[1])
+            curl.append((cc[0] + math.sin(base_ang + sg * u * 4.2) * rad, cc[1] + math.cos(base_ang + sg * u * 4.2) * rad))
+        body = pts + curl if k % 2 == 0 else list(reversed(curl)) + pts
+        ribbon(o, body, 0.05 + 0.01 * k, core=0.95, soft=0.4, taper=lambda t: (math.sin(math.pi * t) ** 0.6) * (0.5 + 0.5 * t if k % 2 == 0 else 1 - 0.5 * t))
+    # loose feathers caught in the wind near the rim
+    for k in range(6):
+        a = rr.uniform(-half * 0.8, half * 0.8)
+        c = polar(rr.uniform(0.55, 0.92), a)
+        d = polar(0.06, a + 0.4)
+        ribbon(o, [(c[0] - d[0], c[1] - d[1]), (c[0] + d[0], c[1] + d[1])], 0.028, core=0.7, soft=0.35, taper=lambda t: math.sin(math.pi * t))
+    fan(f, (0, 0), rim, 0.08, 0.3, closed=False)
+    return o, f, {}
+
+
+@design("Dive", "line", (222, 200, 255), "Nocturne lunar dive: a wide lane fringed like a moth's feathered antenna, the moon waxing toward the far end")
+def dive():
+    """Rev N1. The edges are the moth's antennae: a spine with comb barbs swept back, so the lane looks feathered;
+    down the middle the moon waxes from new to full, which is the order the dive lands in (the far end hits last)."""
+    o, f = Mesh(), Mesh()
+    AR = 6.0
+    for s_ in (-1, 1):
+        ribbon(o, [(s_ * 0.48, i / 20) for i in range(21)], 0.045, taper=lambda t: min(1.0, t * 10, (1 - t) * 8 + 0.3))
+        for i in range(26):
+            t = 0.03 + 0.94 * i / 25
+            ribbon(o, [(s_ * 0.48, t), (s_ * 0.3, t - 0.025)], 0.016, core=0.6, soft=0.2, taper=lambda u: 1 - u * 0.7)
+    for i in range(5):
+        t = 0.14 + 0.18 * i
+        r = 0.16
+        phase = i / 4  # 0 new .. 1 full
+        ring = [(math.cos(u) * r, t + math.sin(u) * r / AR) for u in [2 * math.pi * j / 28 for j in range(28)]]
+        ribbon(o, ring, 0.02, core=0.55, soft=0.25, closed=True)
+        if phase > 0:
+            # the lit part: a lens between the rim and a terminator ellipse
+            lit = [(math.cos(u) * r * 0.92, t + math.sin(u) * r * 0.92 / AR) for u in [-math.pi / 2 + math.pi * j / 14 for j in range(15)]]
+            term = [(math.cos(u) * r * 0.92 * (1 - 2 * phase), t + math.sin(u) * r * 0.92 / AR) for u in [math.pi / 2 - math.pi * j / 14 for j in range(15)]]
+            fan(o, (r * 0.92 * (1 - phase), t), lit + term, 0.7, 0.55)
+    f.quad(V(-0.5, 0, 0.1), V(0.5, 0, 0.1), V(0.5, 1, 0.3), V(-0.5, 1, 0.3))
+    return o, f, {"lane": True, "pw": 6.0, "pl": 36.0}
+
+
+@design("Sanctuary", "circle", (255, 238, 190), "a pool of moonlight that keeps you safe during the Eclipse: warm gold, soft rays, no hard rim")
+def sanctuary():
+    """Rev N1. A safe zone must not look like a danger zone: warm instead of violet, a soft double rim with gaps,
+    rays pointing in (come here), and a gentle fill that does not grow (it is lit from the start)."""
+    o, f = Mesh(), Mesh()
+    for k in range(12):
+        a0 = 2 * math.pi * k / 12
+        ribbon(o, arc_pts(1.0, a0 + 0.08, a0 + 2 * math.pi / 12 - 0.08), 0.04, core=0.9, soft=0.4)
+    ribbon(o, arc_pts(0.9, 0, 2 * math.pi, steps=60), 0.015, core=0.45, soft=0.2, closed=True)
+    for k in range(12):
+        a = 2 * math.pi * (k + 0.5) / 12
+        ribbon(o, [polar(1.12, a), polar(0.95, a)], 0.03, core=0.9, soft=0.35, taper=lambda t: 1 - 0.6 * t)
+    for k in range(8):
+        a = 2 * math.pi * k / 8
+        ribbon(o, [polar(0.12, a), polar(0.55, a)], 0.02, core=0.4, soft=0.15, taper=lambda t: math.sin(math.pi * t))
+    # rev N2: a four-point star of light in the middle (a crescent there read as a loading spinner)
+    star = []
+    for k in range(8):
+        star.append(polar(0.2 if k % 2 == 0 else 0.06, 2 * math.pi * k / 8))
+    ribbon(o, star, 0.03, core=0.95, soft=0.4, closed=True)
+    fan(o, (0, 0), star, 0.8, 0.4)
+    fan(f, (0, 0), [polar(1.0, 2 * math.pi * i / 48) for i in range(48)], 0.35, 0.22)
+    return o, f, {"spin": 0.15, "safe": True}
+
+
+@design("Crescent", "line", (190, 170, 255), "Nocturne crescent beam: a long thin beam of moonlight with crescents along it, it sweeps round the moth")
+def crescent():
+    """Rev N1. The beam sweeps, so it is drawn as a lane with crescent moons along it all facing the way it turns
+    (their horns point back), which reads as motion even before it moves."""
+    o, f = Mesh(), Mesh()
+    AR = 14.0
+    for s_ in (-1, 1):
+        ribbon(o, [(s_ * 0.5, i / 24) for i in range(25)], 0.06, taper=lambda t: min(1.0, t * 20, (1 - t) * 10 + 0.2))
+    t = 0.08
+    while t < 0.96:
+        r = 0.28
+        pts = [(math.cos(u) * r, t + math.sin(u) * r / AR) for u in [math.pi * (0.2 + 1.6 * j / 14) for j in range(15)]]
+        ribbon(o, pts, 0.06, core=0.9, soft=0.35, taper=lambda u: math.sin(math.pi * u) ** 0.5)
+        t += 0.13
+    f.quad(V(-0.5, 0, 0.25), V(0.5, 0, 0.25), V(0.5, 1, 0.2), V(-0.5, 1, 0.2))
+    return o, f, {"lane": True, "pw": 3.0, "pl": 44.0}
+
+
+@design("Nova", "donut", (230, 214, 255), "Nocturne halo wave: a thin ring of wing chevrons that rolls outward from the moth - jump it")
+def nova():
+    """Rev N1. Played as a travelling wave (Telegraphs.wave grows it from the moth to the walls): a thin bright ring
+    with chevrons pointing outward, the way it travels, and a soft trailing band behind it."""
+    o, f = Mesh(), Mesh()
+    r0 = 0.88
+    ribbon(o, arc_pts(1.0, 0, 2 * math.pi, steps=96), 0.05, closed=True)
+    ribbon(o, arc_pts(0.93, 0, 2 * math.pi, steps=96), 0.02, core=0.6, soft=0.25, closed=True)
+    for k in range(36):
+        a = 2 * math.pi * k / 36
+        ribbon(o, [polar(0.9, a - 0.035), polar(0.965, a), polar(0.9, a + 0.035)], 0.014, core=0.8, soft=0.3)
+    inner = [polar(r0, 2 * math.pi * i / 64) for i in range(65)]
+    outer = [polar(1.0, 2 * math.pi * i / 64) for i in range(65)]
+    band(f, inner, outer, 0.0, 0.35)
+    return o, f, {"donut": r0}
+
+
+# ---------------------------------------------------------------------------------------------------------------
 # preview: a game camera over dark sanctum stone, Neon drawn as emissive, bloom like the sanctum grade
 
 

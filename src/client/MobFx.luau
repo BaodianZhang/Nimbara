@@ -696,6 +696,72 @@ local function animateMoonveil(m: Model, a, now: number, t: number, wind: number
 		-- the cape streams behind: lifts with motion and in the leap, settles in a slow ripple
 		setPose(a, "Cape", Ang(-0.12 - 0.5 * lean - 0.35 * thrust * sw - 0.25 * raise * sw + 0.05 * math.sin(t * 1.3), 0.08 * math.sin(t * 0.9), 0.06 * math.sin(t * 1.1 + 1)))
 		return true
+	elseif name == "Nocturne" or name == "Duskmoth" then
+		-- a moth's flight: the forewings beat round the body's long axis and the hindwings follow a beat behind,
+		-- smaller. Each state of the fight has its own beat - rate, amplitude, how high the wings ride (raised and
+		-- closed over the back in the Eclipse, flat and trembling when dazzled, drooping when spent, swept back in
+		-- the dive). Every value glides toward its state's (no popped frames); the beat's phase is accumulated so
+		-- a change of rate never jumps it. A "Strike" change snaps one hard downbeat.
+		local _, dt = groundSpeed(a, m, now)
+		local dusk = name == "Duskmoth"
+		local st = if dusk then (if wind > 0 or striking then "cast" else "hover") else (m:GetAttribute("Moth") or "hover")
+		local want = ({
+			intro = { 1.6, 0.7, 0.2, 0 },
+			hover = { 2.1, 0.55, 0.15, 0 },
+			perch = { 0.9, 0.22, 0.4, 0 },
+			cast = { 3.0, 0.5, 0.45, 0 },
+			gust = { 1.3, 0.25, 0.95, -0.15 },
+			dive = { 0.5, 0.08, -0.35, 0.75 },
+			lured = { 3.6, 0.6, 0.1, 0 },
+			dazzled = { 7.0, 0.06, -0.02, 0 },
+			rise = { 4.0, 0.8, 0.25, 0 },
+			eclipse = { 0.6, 0.12, 1.2, 0.1 },
+			exhausted = { 1.0, 0.15, -0.3, 0.1 },
+			land = { 2.6, 0.5, 0.2, 0 },
+			nova = { 0.9, 0.2, 0.65, 0 },
+			beam = { 0.8, 0.18, 0.55, 0 },
+		})[st] or { 2.1, 0.55, 0.15, 0 }
+		if dusk then
+			want = if st == "cast" then { 16, 0.45, 0.6, 0 } else { 13, 0.7, 0.2, 0 }
+		end
+		local g = a.mothAmp or table.clone(want)
+		a.mothAmp = g
+		local k = 1 - math.exp(-dt * (if dusk then 8 else 3.5))
+		for i = 1, 4 do
+			g[i] += (want[i] - g[i]) * k
+		end
+		local enr = if m:GetAttribute("Enraged") then 1.35 else 1
+		a.mothPh = ((a.mothPh or a.phase) + dt * g[1] * enr * 2 * math.pi) % (2 * math.pi * 64)
+		local ph, amp, bias, sweep = a.mothPh, g[2], g[3], g[4]
+		-- the strike: one hard downbeat (fast down, slower recovery)
+		local strikeV = m:GetAttribute("Strike")
+		if strikeV ~= a.mothStrikeV then
+			a.mothStrikeV = strikeV
+			a.mothStrikeT = if a.mothSeen then now else -99
+			a.mothSeen = true
+		end
+		local se = now - (a.mothStrikeT or -99)
+		local snap = if se < 0.12 then se / 0.12 elseif se < 0.6 then 1 - (se - 0.12) / 0.48 else 0
+		snap = math.clamp(snap, 0, 1)
+		local tremble = if st == "dazzled" then 0.04 * math.sin(t * 41) else 0
+		for _, sd in SIDES do
+			local side = sd[1]
+			local fore = bias + amp * math.sin(ph) - 1.3 * snap + tremble
+			local hind = bias * 0.85 + amp * 0.8 * math.sin(ph - 0.55) - 1.0 * snap + tremble * 0.7
+			setPose(a, "WingF" .. sd[2], Ang(0.06 * math.sin(ph + 0.4), -side * sweep, side * fore))
+			if not dusk then
+				setPose(a, "WingH" .. sd[2], Ang(-0.05 * math.sin(ph), -side * sweep * 1.2, side * hind))
+			end
+		end
+		-- the body rides the beat: it lifts a little on each downstroke, pitches nose-down in the dive, sways
+		local lift = (if dusk then 0.12 else 0.45) * math.sin(ph + math.pi) * amp
+		local pitch = -0.45 * math.max(0, sweep) + 0.1 * snap + 0.05 * math.sin(t * 0.9)
+		bodyPose(a, root, CFrame.new(0, lift * sc, 0) * Ang(pitch + hurt * 0.15, 0.06 * math.sin(t * 0.6), 0.05 * math.sin(t * 0.8) + hs * hurt * 0.1))
+		local dustE = root:FindFirstChild("Scales") :: ParticleEmitter?
+		if dustE then
+			dustE.Rate = if st == "eclipse" then 2 elseif st == "dazzled" then 40 else 14
+		end
+		return true
 	elseif name == "Shardveil" then
 		-- a glass dancer drifting on the air: a slow figure-of-eight sway, the shard skirt trailing a beat behind,
 		-- arms floating in a dance, the hagoromo rippling, the broken halo turning. Casting, it raises both arms
@@ -1728,7 +1794,7 @@ end
 
 -- Sanctum monsters draw their own designs (tools/telegraph/teledesign.py) instead of the island's fan
 local Telegraphs = require(script.Parent.Telegraphs)
-local TELE_FAN = { Hollowmask = "Ink", Shardveil = "Glass", KoiWraith = "Ripple" }
+local TELE_FAN = { Hollowmask = "Ink", Shardveil = "Glass", KoiWraith = "Ripple", Duskmoth = "Wing" }
 
 local function tellFx(m: Model, move: string, dur: number, a, b, c, d)
 	if typeof(m) ~= "Instance" then

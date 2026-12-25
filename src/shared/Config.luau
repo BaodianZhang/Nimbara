@@ -416,6 +416,49 @@ do
 	k.moves = table.clone(Config.Enemies.Mistling.moves)
 	Config.Enemies.LotusKnight = k
 end
+-- the Moonwell Heart's boss (Models.nocturne): a great moon moth; SanctumHeart drives it (braziers dazzle it, the
+-- Eclipse, the Full Moon waves and beams)
+do
+	local n = table.clone(Config.Enemies.Mistling)
+	n.name = "Nocturne, the Moon Moth"
+	n.hp = 4200
+	n.damage = 20
+	n.xp = 420
+	n.coins = 120
+	n.essence = { 4, 7 }
+	n.drop = { "NocturneScale", 1, 1 }
+	n.aggro = 80
+	n.radius = 5
+	n.hover = 13
+	n.poise = true
+	n.knock = 0
+	n.sizes = { 1, 1 }
+	n.ground = false
+	n.moves = table.clone(Config.Enemies.Mistling.moves)
+	Config.Enemies.Nocturne = n
+end
+-- Nocturne's brood (Models.duskmoth): small indigo moths with amber eye-spots that swarm during the Eclipse; a
+-- wing-dust swipe up close (its own Wing mark) and a spat ember of dust from range
+do
+	local d = table.clone(Config.Enemies.Mistling)
+	d.name = "Duskmoth"
+	d.hp = 70
+	d.damage = 8
+	d.xp = 14
+	d.coins = 3
+	d.essence = { 0, 1 }
+	d.drop = { "MoonShard", 0, 1 }
+	d.aggro = 60
+	d.radius = 1.4
+	d.hover = 4
+	d.speed = 17
+	d.sizes = { 0.9, 1.15 }
+	d.moves = {
+		rake = { max = 5.5, windup = 0.55, radius = 6, angle = 104, weight = 3 },
+		bolt = { min = 7, max = 22, windup = 0.7, speed = 34, dist = 26, damage = 0.7, weight = 1.4 },
+	}
+	Config.Enemies.Duskmoth = d
+end
 for _, id in { "Skyglass", "Amber", "GloamPlume", "Compost", "WoolRod", "GlimmerRod" } do
 	table.insert(Config.ItemOrder, id)
 end

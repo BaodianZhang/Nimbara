@@ -11,4 +11,10 @@ return {
 	Halo = { kind = "donut", colour = Color3.fromRGB(255, 214, 160), donut = 0.45 },
 	Lance = { kind = "line", colour = Color3.fromRGB(206, 176, 255), lane = true, pw = 3.5, pl = 34.0 },
 	Snare = { kind = "donut", colour = Color3.fromRGB(140, 220, 255), donut = 0.34, spin = -0.9 },
+	Dust = { kind = "circle", colour = Color3.fromRGB(206, 190, 255), spin = 0.25 },
+	Gust = { kind = "cone", colour = Color3.fromRGB(176, 226, 255) },
+	Dive = { kind = "line", colour = Color3.fromRGB(222, 200, 255), lane = true, pw = 6.0, pl = 36.0 },
+	Sanctuary = { kind = "circle", colour = Color3.fromRGB(255, 238, 190), spin = 0.15, safe = true },
+	Crescent = { kind = "line", colour = Color3.fromRGB(190, 170, 255), lane = true, pw = 3.0, pl = 44.0 },
+	Nova = { kind = "donut", colour = Color3.fromRGB(230, 214, 255), donut = 0.88 },
 }

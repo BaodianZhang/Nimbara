@@ -34,6 +34,7 @@ local World = require(script.Parent.World)
 local Cistern = require(script.Parent.SanctumCistern)
 local Mirrors = require(script.Parent.SanctumMirrors)
 local Bloom = require(script.Parent.SanctumBloom)
+local Heart = require(script.Parent.SanctumHeart)
 
 local Run = {}
 
@@ -721,7 +722,10 @@ local function reach(id: string)
 			(s:FindFirstChild("SconcePrompt") :: ProximityPrompt).Enabled = true
 		end
 	elseif id == "Heart" then
-		complete()
+		-- the last trial: Nocturne. The chests and the moonbeam home come when it falls (complete)
+		Heart.begin(state.party)
+		sanctum:SetAttribute("RunGoal", Heart.goal())
+		Run.say("The Moonwell Heart. Above the well, something vast unfolds its wings and the moonlight bends toward it: Nocturne, the Moon Moth.")
 	elseif id == "Cistern" then
 		Cistern.begin(state.party)
 		sanctum:SetAttribute("RunGoal", Cistern.goal())
@@ -771,6 +775,7 @@ local function resetProps()
 	Cistern.reset()
 	Mirrors.reset()
 	Bloom.reset()
+	Heart.reset()
 end
 
 function Run.leave(pl: Player, quiet: boolean?)
@@ -1148,6 +1153,43 @@ function Run.init(hosted: boolean)
 		end
 	end)
 
+	-- the Moonwell Heart: Nocturne and its four Moonfire braziers
+	Heart.init(sanctum, props, sanctum:FindFirstChild("Boss") :: ObjectValue?)
+	Heart.say = function(text: string)
+		Run.say(text)
+	end
+	for i, b in Heart.braziers do
+		on(b:FindFirstChild("LightPrompt") :: ProximityPrompt, function(pl)
+			if inParty(pl) then
+				Heart.light(i, pl)
+			end
+		end)
+	end
+	task.spawn(function()
+		while true do
+			task.wait(0.2)
+			if state and state.reached == "Heart" and not state.complete then
+				if Heart.tick() == "defeated" then
+					Run.say("Nocturne folds its wings and falls into the moonwell. The light comes back to the Heart.")
+					for _, pl in state.party do
+						if pl.Parent then
+							Progress.addItem(pl, "MoonShard", 6)
+							Progress.addItem(pl, "NocturneScale", 1)
+							Progress.addCoins(pl, 250)
+							Progress.notify(pl, "Nocturne falls: 6 Moon Shards, a Nocturne Scale, 250 coins.", "reward")
+						end
+					end
+					complete()
+				elseif Heart.active() then
+					local g = Heart.goal()
+					if sanctum:GetAttribute("RunGoal") ~= g then
+						sanctum:SetAttribute("RunGoal", g)
+					end
+				end
+			end
+		end
+	end)
+
 	for _, b in butterflies do
 		on((b.PrimaryPart :: BasePart).ButterflyPrompt, function(pl)
 			if not inParty(pl) or b.Parent ~= props then
@@ -1217,6 +1259,19 @@ Run.bloom = function()
 end
 Run.bloomKill = function(pl: Player)
 	return Bloom.devKill(pl)
+end
+-- dev (the Moonwell Heart): Nocturne's health, light brazier i as this player, read the fight, kill it
+Run.heartHp = function(frac: number)
+	return Heart.devHp(frac)
+end
+Run.heartLight = function(pl: Player, i: number)
+	return Heart.light(i, pl)
+end
+Run.heart = function()
+	return Heart.stats()
+end
+Run.heartKill = function(pl: Player)
+	return Heart.devKill(pl)
 end
 Run.mirrors = function()
 	return Mirrors.stats()

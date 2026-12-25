@@ -3310,6 +3310,85 @@ function Models.lotusknight(parent: Instance, cf: CFrame, scale: number?)
 	return m
 end
 
+-- Nocturne (the Moonwell Heart's boss, tools/blender/mob_nocturne.py): a great luna-style moon moth, 21 studs from
+-- wingtip to wingtip. The bones are the body and four wings; MobFx beats the wings round the body's long axis.
+Models.NOCTURNE_JOINTS = {
+	-- Blender (x, y, z) -> Roblox (x, z, -y)
+	Body = Vector3.new(0, 0, 0),
+	WingFL = Vector3.new(-0.75, 0.35, -0.55),
+	WingFR = Vector3.new(0.75, 0.35, -0.55),
+	WingHL = Vector3.new(-0.7, 0.2, 0.45),
+	WingHR = Vector3.new(0.7, 0.2, 0.45),
+}
+function Models.nocturne(parent: Instance, cf: CFrame, scale: number?)
+	local m = model("Nocturne", nil)
+	-- the hitbox: the body and the inner wings (blades reach it from below and beside)
+	local root = part(m, { Name = "Root", Size = Vector3.new(11, 4.5, 9), CFrame = cf, Transparency = 1, CanCollide = false })
+	m.PrimaryPart = root
+	for name, j in Models.NOCTURNE_JOINTS do
+		bone(m, name, cf * CFrame.new(j))
+	end
+	m:SetAttribute("Dress", "Nocturne")
+	m:SetAttribute("BossName", "Nocturne, the Moon Moth")
+	local light = Instance.new("PointLight")
+	light.Name = "MoonGlow"
+	light.Color = Color3.fromRGB(214, 204, 255)
+	light.Range = 26
+	light.Brightness = 1.1
+	light.Shadows = false
+	light.Parent = root
+	-- moonscale dust shed from the wings as they beat
+	local dust = Instance.new("ParticleEmitter")
+	dust.Name = "Scales"
+	dust.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	dust.Color = ColorSequence.new(Color3.fromRGB(235, 228, 255), Color3.fromRGB(180, 160, 255))
+	dust.LightEmission = 0.8
+	dust.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.3), NumberSequenceKeypoint.new(1, 1) })
+	dust.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.35), NumberSequenceKeypoint.new(1, 0.05) })
+	dust.Lifetime = NumberRange.new(2, 3.5)
+	dust.Rate = 14
+	dust.Speed = NumberRange.new(0.5, 1.5)
+	dust.Acceleration = Vector3.new(0, -1.5, 0)
+	dust.SpreadAngle = Vector2.new(180, 180)
+	dust.Shape = Enum.ParticleEmitterShape.Box
+	dust.Parent = root
+	weldAll(m, root)
+	if scale and scale ~= 1 then
+		m:ScaleTo(scale)
+	end
+	m.Parent = parent
+	return m
+end
+
+-- Duskmoth (Nocturne's brood, the same script with "dusk"): small indigo moths with amber eye-spots
+Models.DUSKMOTH_JOINTS = {
+	Body = Vector3.new(0, 0, 0),
+	WingFL = Vector3.new(-0.195, 0.091, -0.143),
+	WingFR = Vector3.new(0.195, 0.091, -0.143),
+}
+function Models.duskmoth(parent: Instance, cf: CFrame, scale: number?)
+	local m = model("Duskmoth", nil)
+	local root = part(m, { Name = "Root", Size = Vector3.new(3.2, 1.6, 2.6), CFrame = cf, Transparency = 1, CanCollide = false })
+	m.PrimaryPart = root
+	for name, j in Models.DUSKMOTH_JOINTS do
+		bone(m, name, cf * CFrame.new(j))
+	end
+	m:SetAttribute("Dress", "Duskmoth")
+	local light = Instance.new("PointLight")
+	light.Name = "EyeGlow"
+	light.Color = Color3.fromRGB(255, 180, 100)
+	light.Range = 7
+	light.Brightness = 0.7
+	light.Shadows = false
+	light.Parent = root
+	weldAll(m, root)
+	if scale and scale ~= 1 then
+		m:ScaleTo(scale)
+	end
+	m.Parent = parent
+	return m
+end
+
 Models.KOIWRAITH_JOINTS = {
 	-- Blender (x, y, z) -> Roblox (x, z, -y)
 	Body = Vector3.new(0, 0, 0),

@@ -133,9 +133,28 @@ local MOTION = {
 	Foxfire = function(age, _k)
 		return Vector3.new(1 + 0.04 * math.sin(age * 13), 1, 1), 0
 	end,
+	-- Nocturne: the scales settle down like falling dust (a slight shrink as they land)
+	Dust = function(age, k)
+		return Vector3.one * (1.08 - 0.08 * ease(age / 0.5) - 0.02 * k), 0
+	end,
+	-- the gust's wind slashes ripple outward with each wingbeat
+	Gust = function(age, _k)
+		return Vector3.one * (1 + 0.035 * math.sin(age * 9)), 0
+	end,
+	-- the dive lane is drawn from the moth outward, like a held breath
+	Dive = function(age, _k)
+		return Vector3.new(1, 1, 0.2 + 0.8 * ease(age / 0.35)), 0
+	end,
+	-- the safe moonlight pool breathes slowly
+	Sanctuary = function(age, _k)
+		return Vector3.one * (1 + 0.025 * math.sin(age * 2.2)), 0
+	end,
+	Crescent = function(age, _k)
+		return Vector3.new(1 + 0.08 * math.sin(age * 16), 1, 1), 0
+	end,
 }
 -- echoes: a copy of the edge that pulses outward (inward for a donut, toward the safe middle) every beat
-local ECHO = { Ripple = 0.5, Moonfall = 0.6, Halo = 0.55, Glass = 0.7, Lotus = 0.8 }
+local ECHO = { Ripple = 0.5, Moonfall = 0.6, Halo = 0.55, Glass = 0.7, Lotus = 0.8, Dust = 0.6, Sanctuary = 1.4 }
 
 function Telegraphs.play(name: string, at: Vector3, dir: Vector3?, size: number, dur: number, opts: any?): boolean
 	local idx = getIndex()
@@ -183,7 +202,7 @@ function Telegraphs.play(name: string, at: Vector3, dir: Vector3?, size: number,
 		fill.Transparency = 1
 		fill.Parent = folder
 	end
-	local spin = info.spin or 0
+	local spin = opts.spin or info.spin or 0
 	local motion = MOTION[name]
 	local echoEvery = ECHO[name]
 	local nextEcho = 0.15
@@ -224,7 +243,11 @@ function Telegraphs.play(name: string, at: Vector3, dir: Vector3?, size: number,
 			echo(rot)
 		end
 		edge.Transparency = 1 - 0.92 * math.clamp(age / 0.12, 0, 1)
-		if fill then
+		if fill and info.safe then
+			-- a safe pool is lit from the start and stays lit: no growing, no last-beat flash
+			place(fill, t.fillOff, rot, sc * mscale, fSize)
+			fill.Transparency = 1 - 0.85 * math.clamp(age / 0.4, 0, 1)
+		elseif fill then
 			if info.donut then
 				fill.Transparency = 1 - 0.85 * k
 				place(fill, t.fillOff, rot, sc, fSize)
@@ -237,7 +260,7 @@ function Telegraphs.play(name: string, at: Vector3, dir: Vector3?, size: number,
 			end
 		end
 		local left = dur - age
-		if left < 0.22 then
+		if left < 0.22 and not info.safe then
 			-- last beat: the edge runs white
 			edge.Color = colour:Lerp(Color3.new(1, 1, 1), 0.25 + 0.75 * (1 - math.max(0, left) / 0.22))
 		end
@@ -268,6 +291,66 @@ function Telegraphs.play(name: string, at: Vector3, dir: Vector3?, size: number,
 	Debris:AddItem(edge, dur + 2)
 	if fill then
 		Debris:AddItem(fill, dur + 2)
+	end
+	return true
+end
+
+-- a travelling ring: a design's edge (a donut, e.g. Nova) rolls outward from r0 to r1 studs over dur seconds,
+-- with a soft trail behind it; a short rise at the start so it never pops in. Used for waves you jump.
+function Telegraphs.wave(name: string, at: Vector3, r0: number, r1: number, dur: number, opts: any?): boolean
+	local idx = getIndex()
+	local info = idx and idx[name]
+	local t = info and template(name)
+	if not t then
+		return false
+	end
+	opts = opts or {}
+	if not folder or not folder.Parent then
+		folder = Instance.new("Folder")
+		folder.Name = "Telegraphs"
+		folder.Parent = workspace
+	end
+	local colour = opts.colour or info.colour
+	local g = ground(at)
+	local base = CFrame.new(g + Vector3.new(0, 0.15, 0))
+	local edge = t.edge:Clone()
+	local eSize = t.edge.Size
+	edge.Color = colour:Lerp(Color3.new(1, 1, 1), 0.35)
+	edge.Parent = folder
+	local fill = t.fill and t.fill:Clone()
+	local fSize = t.fill and t.fill.Size
+	if fill then
+		fill.Color = colour
+		fill.Parent = folder
+	end
+	local unit = t.unit
+	local t0 = os.clock()
+	local conn
+	conn = RunService.RenderStepped:Connect(function()
+		local age = os.clock() - t0
+		local k = math.clamp(age / dur, 0, 1)
+		local r = r0 + (r1 - r0) * k
+		local sc = Vector3.new(r / unit, 1, r / unit)
+		local rot = base * CFrame.Angles(0, age * 0.6, 0)
+		place(edge, t.edgeOff, rot, sc, eSize)
+		local fadeIn = math.clamp(age / 0.15, 0, 1)
+		local fadeOut = math.clamp((1 - k) / 0.12, 0, 1)
+		edge.Transparency = 1 - 0.95 * fadeIn * fadeOut
+		if fill then
+			place(fill, t.fillOff, rot, sc, fSize)
+			fill.Transparency = 1 - 0.7 * fadeIn * fadeOut
+		end
+		if k >= 1 then
+			conn:Disconnect()
+			edge:Destroy()
+			if fill then
+				fill:Destroy()
+			end
+		end
+	end)
+	Debris:AddItem(edge, dur + 1)
+	if fill then
+		Debris:AddItem(fill, dur + 1)
 	end
 	return true
 end

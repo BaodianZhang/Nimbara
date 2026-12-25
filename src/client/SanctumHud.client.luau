@@ -322,6 +322,17 @@ local function grade()
 	bloom.Intensity, bloom.Size, bloom.Threshold = 0.62, 22, 0.95
 	local cc = fx("ColorCorrectionEffect", "NimbaraGrade")
 	cc.Brightness, cc.Contrast, cc.Saturation, cc.TintColor = -0.02, 0.2, 0.14, Color3.fromRGB(222, 228, 255)
+	-- Nocturne's Eclipse (NocturneFx eases EclipseK): the room sinks toward black and violet, so the pools of
+	-- moonlight and the brazier fire are what you see
+	local ek = player:GetAttribute("EclipseK")
+	if type(ek) == "number" and ek > 0.001 then
+		Lighting.Ambient = Lighting.Ambient:Lerp(Color3.fromRGB(8, 6, 20), ek)
+		Lighting.OutdoorAmbient = Lighting.OutdoorAmbient:Lerp(Color3.fromRGB(6, 4, 16), ek)
+		Lighting.Brightness = 0.6 * (1 - 0.8 * ek)
+		cc.Brightness = -0.02 - 0.1 * ek
+		cc.Saturation = 0.14 - 0.25 * ek
+		cc.TintColor = cc.TintColor:Lerp(Color3.fromRGB(170, 150, 230), ek)
+	end
 	local atm = Lighting:FindFirstChildOfClass("Atmosphere")
 	if atm then
 		atm.Density, atm.Offset, atm.Color, atm.Decay, atm.Glare, atm.Haze = 0.3, 0, Color3.fromRGB(42, 52, 96), Color3.fromRGB(20, 22, 50), 0, 1.2
