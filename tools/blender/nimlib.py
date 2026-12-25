@@ -111,11 +111,30 @@ def _material():
     bsdf = nt.nodes["Principled BSDF"]
     attr = nt.nodes.new("ShaderNodeVertexColor")
     attr.layer_name = "Col"
-    nt.links.new(attr.outputs["Color"], bsdf.inputs["Base Color"])
+    # vertex colours hold the game's sRGB values as-is; decode to linear so previews match what Roblox shows
+    gam = nt.nodes.new("ShaderNodeGamma")
+    gam.inputs["Gamma"].default_value = 2.2
+    nt.links.new(attr.outputs["Color"], gam.inputs["Color"])
+    nt.links.new(gam.outputs["Color"], bsdf.inputs["Base Color"])
     bsdf.inputs["Roughness"].default_value = 0.8
     return mat
 
-def render(obs, outdir, name, views=((35, 25), (145, 20), (250, 35)), size=(720, 540), ground=True, dist=None):
+def _moon(sc, centre, radius):
+    # moon key light, a warm lantern fill, a cool rim; deep blue-violet sky
+    bpy.ops.object.light_add(type="SUN", rotation=(math.radians(55), 0, math.radians(35)))
+    bpy.context.object.data.energy = 3.4
+    bpy.context.object.data.color = (0.80, 0.86, 1.0)
+    bpy.ops.object.light_add(type="AREA", location=(centre.x - radius * 1.5, centre.y - radius * 1.5, centre.z + radius * 0.4))
+    bpy.context.object.data.energy = 60 * radius
+    bpy.context.object.data.color = (1.0, 0.82, 0.6)
+    bpy.context.object.data.size = radius
+    bpy.context.object.rotation_euler = (math.radians(70), 0, math.radians(-45))
+    w = bpy.data.worlds.new("moon"); sc.world = w; w.use_nodes = True
+    w.node_tree.nodes["Background"].inputs[0].default_value = (0.16, 0.17, 0.33, 1)
+    w.node_tree.nodes["Background"].inputs[1].default_value = 0.55
+
+
+def render(obs, outdir, name, views=((35, 25), (145, 20), (250, 35)), size=(720, 540), ground=True, dist=None, mood="moon", floor=None):
     """Moonlit preview from several bearings (degrees round, degrees up). Writes <name>_<i>.png in outdir."""
     sc = bpy.context.scene
     sc.render.engine = "BLENDER_EEVEE"
@@ -132,23 +151,24 @@ def render(obs, outdir, name, views=((35, 25), (145, 20), (250, 35)), size=(720,
     centre = (lo + hi) / 2
     radius = (hi - lo).length / 2
     if ground:
-        bpy.ops.mesh.primitive_plane_add(size=radius * 8, location=(centre.x, centre.y, lo.z))
+        bpy.ops.mesh.primitive_plane_add(size=radius * 8, location=(centre.x, centre.y, lo.z if floor is None else floor))
         g = bpy.context.object
         gm = bpy.data.materials.new("ground"); gm.use_nodes = True
         gm.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (0.20, 0.32, 0.22, 1)
         g.data.materials.append(gm)
-    # moon key light, a warm lantern fill, a cool rim; deep blue-violet sky
-    bpy.ops.object.light_add(type="SUN", rotation=(math.radians(55), 0, math.radians(35)))
-    bpy.context.object.data.energy = 3.4
-    bpy.context.object.data.color = (0.80, 0.86, 1.0)
-    bpy.ops.object.light_add(type="AREA", location=(centre.x - radius * 1.5, centre.y - radius * 1.5, centre.z + radius * 0.4))
-    bpy.context.object.data.energy = 60 * radius
-    bpy.context.object.data.color = (1.0, 0.82, 0.6)
-    bpy.context.object.data.size = radius
-    bpy.context.object.rotation_euler = (math.radians(70), 0, math.radians(-45))
-    w = bpy.data.worlds.new("moon"); sc.world = w; w.use_nodes = True
-    w.node_tree.nodes["Background"].inputs[0].default_value = (0.16, 0.17, 0.33, 1)
-    w.node_tree.nodes["Background"].inputs[1].default_value = 0.55
+    if mood == "day":
+        # soft painted daylight (the user's reference look): warm low sun, pale lavender-blue sky fill, grass bounce
+        bpy.ops.object.light_add(type="SUN", rotation=(math.radians(50), 0, math.radians(-30)))
+        bpy.context.object.data.energy = 4.2
+        bpy.context.object.data.color = (1.0, 0.93, 0.82)
+        bpy.context.object.data.angle = math.radians(8)
+        w = bpy.data.worlds.new("day"); sc.world = w; w.use_nodes = True
+        w.node_tree.nodes["Background"].inputs[0].default_value = (0.62, 0.68, 0.86, 1)
+        w.node_tree.nodes["Background"].inputs[1].default_value = 0.55
+        if ground:
+            g.data.materials[0].node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (0.22, 0.42, 0.16, 1)
+    else:
+        _moon(sc, centre, radius)
     cam_data = bpy.data.cameras.new("cam"); cam = bpy.data.objects.new("cam", cam_data)
     sc.collection.objects.link(cam); sc.camera = cam
     cam_data.lens = 40
@@ -180,12 +200,15 @@ def b64(n, width):
     return s
 
 
-def export_luau(ob, path, name, sharp=30, boxes=None, extra=None):
+def export_luau(ob, path, name, sharp=30, boxes=None, extra=None, normals=False, origin=None, quant=1):
     """Writes a Luau module: { name, size, v = "x,y,z,rrggbb;...", t = "a,b,c;..." } (Roblox axes, studs, centred
     on the bottom middle). Vertices are split per face corner where the surface turns sharper than `sharp` degrees
     or the colour changes, so hard stone edges stay hard after MeshForge's smooth normals.
     boxes: optional [(lo, hi)] axis-aligned collision boxes in Blender world units; written as
-    `boxes = "cx,cy,cz,sx,sy,sz;..."` in the same Roblox frame as the mesh (the game's invisible colliders)."""
+    `boxes = "cx,cy,cz,sx,sy,sz;..."` in the same Roblox frame as the mesh (the game's invisible colliders).
+    normals=True: keep the mesh's own corner normals (custom normals, e.g. foliage normals transferred from a hull)
+    and write them as `n` (6 base-64 digits per vertex: x, y, z of the unit normal, 2 digits each); the game then
+    uses them instead of computing smooth normals, which gives stylised crowns their soft, rounded shading."""
     me = ob.data
     me.calc_loop_triangles()
     col = me.color_attributes["Col"]
@@ -194,14 +217,29 @@ def export_luau(ob, path, name, sharp=30, boxes=None, extra=None):
     for v in me.vertices:
         w = mw @ v.co
         lo = Vector(map(min, lo, w)); hi = Vector(map(max, hi, w))
-    base = Vector(((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, lo.z))
+    # origin: a shared pivot for models exported in parts (a tree's bark and crown), else the bottom middle
+    base = Vector(origin) if origin is not None else Vector(((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, lo.z))
     cos_sharp = math.cos(math.radians(sharp))
     # one output vertex per (vertex, smoothing cluster, colour)
     out_v = []
+    out_n = []
     keyed = {}
     clusters = {}  # vertex index -> list of (normal, id)
-    def vid(vi, fnormal, c):
+    rot = mw.to_3x3()
+    cn = me.corner_normals if normals else None
+    def vid(vi, fnormal, c, li=None):
         lst = clusters.setdefault(vi, [])
+        if cn is not None:
+            n = (rot @ cn[li].vector).normalized()
+            for (nrm, cc, idx) in lst:
+                if nrm.dot(n) >= 0.995 and cc == c:
+                    return idx
+            p = mw @ me.vertices[vi].co - base
+            idx = len(out_v)
+            out_v.append((p.x, p.z, -p.y, c))
+            out_n.append((n.x, n.z, -n.y))
+            lst.append((n, c, idx))
+            return idx
         for (nrm, cc, idx) in lst:
             if nrm.dot(fnormal) >= cos_sharp and cc == c:
                 return idx
@@ -216,8 +254,10 @@ def export_luau(ob, path, name, sharp=30, boxes=None, extra=None):
         ids = []
         for li in lt.loops:
             c = col.data[li].color
-            hexc = "%02x%02x%02x" % (int(c[0] * 255 + 0.5), int(c[1] * 255 + 0.5), int(c[2] * 255 + 0.5))
-            ids.append(vid(me.loops[li].vertex_index, fn, hexc))
+            # quant > 1 snaps colours to steps (smooth gradients would otherwise give every vertex its own palette slot)
+            qc = [min(255, int(round(x * 255 / quant)) * quant) for x in c[:3]]
+            hexc = "%02x%02x%02x" % tuple(qc)
+            ids.append(vid(me.loops[li].vertex_index, fn, hexc, li))
         # (x, y, z) -> (x, z, -y) is a rotation (Blender Z-up to Roblox Y-up), not a mirror: winding is kept
         tris.append((ids[0] + 1, ids[1] + 1, ids[2] + 1))
     size = hi - lo
@@ -233,10 +273,16 @@ def export_luau(ob, path, name, sharp=30, boxes=None, extra=None):
         f.write("-- generated by tools/blender (%s); do not edit by hand\n" % name)
         f.write("return {\n\tname = %r,\n" % name)
         f.write("\tsize = Vector3.new(%.2f, %.2f, %.2f),\n" % (size.x, size.z, size.y))
+        if origin is not None:   # where the mesh's bounding box sits relative to the pivot (Roblox axes)
+            mn = lo - base
+            f.write("\tlo = Vector3.new(%.2f, %.2f, %.2f),\n" % (mn.x, mn.z, -(mn.y + size.y)))
         f.write('\tenc = "b64",\n')
         f.write('\tpal = "' + ";".join(pal) + '",\n')
         f.write('\tv = "' + "".join(rows) + '",\n')
         f.write('\tt = "' + "".join(b64(t[0], 3) + b64(t[1], 3) + b64(t[2], 3) for t in tris) + '",\n')
+        if out_n:
+            q = lambda c: b64(max(0, min(4095, round((c + 1) / 2 * 4095))), 2)
+            f.write('\tn = "' + "".join(q(x) + q(y) + q(z) for (x, y, z) in out_n) + '",\n')
         if boxes:
             brows = []
             for (bl, bh) in boxes:
@@ -247,6 +293,7 @@ def export_luau(ob, path, name, sharp=30, boxes=None, extra=None):
         for k, v in (extra or {}).items():
             f.write("\t%s = %s,\n" % (k, v))
         f.write("}\n")
+    assert len(pal) < 4096, "palette overflow: %d colours (raise quant)" % len(pal)
     if os.path.getsize(path) > 195000:
         print("WARNING: %s is %d bytes; Studio caps a script at 200000" % (path, os.path.getsize(path)))
     return len(out_v), len(tris)

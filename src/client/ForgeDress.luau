@@ -21,6 +21,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Recipes = require(ReplicatedStorage:WaitForChild("Nimbara"):WaitForChild("MeshRecipes"))
 local TreeRecipes = require(ReplicatedStorage:WaitForChild("Nimbara"):WaitForChild("TreeRecipes"))
+local BM = require(ReplicatedStorage.Nimbara:WaitForChild("BlenderMesh"))
+local MeshData = ReplicatedStorage.Nimbara:WaitForChild("Meshes")
 
 local Dress = {}
 
@@ -53,7 +55,77 @@ local function recipeFor(m: BasePart)
 	return nil
 end
 
+-- Forge = "blender": a model made in Blender (tools/blender/moon_tree.py and friends), drawn from data modules in
+-- Nimbara.Meshes. Mesh = base name, Parts = "Bark,Crown" (modules <Mesh>_<part>). One copy of each part is baked
+-- per mesh and cloned for every other marker of it (a baked MeshPart clones with its content). SwayAmp (radians)
+-- makes the whole model lean about its foot in the shared breeze; Scale (default 1) sizes the model about its foot.
+local baked: { [string]: MeshPart } = {}
+local function blenderPart(name: string): MeshPart?
+	local p = baked[name]
+	if p and p.Parent ~= nil then
+		return p:Clone()
+	end
+	local mod = MeshData:FindFirstChild(name)
+	if not mod then
+		warn("ForgeDress: no mesh data " .. name)
+		return nil
+	end
+	local part = BM.build(require(mod), CFrame.identity, nil)
+	part.Anchored, part.CanCollide, part.CanQuery, part.CanTouch = true, false, false, false
+	local keep = part:Clone()
+	keep.Parent = script -- a template kept out of the world, cloned for every other placement
+	baked[name] = keep
+	return part
+end
+
+local function buildBlender(m: BasePart, rec)
+	local base = m:GetAttribute("Mesh")
+	local cf = m.CFrame * CFrame.new(0, m:GetAttribute("BaseOffset") or 0, 0)
+	local model = Instance.new("Model")
+	model.Name = "Dress_" .. m.Name
+	local parts, list = {}, {}
+	local scale = m:GetAttribute("Scale") or 1
+	local single = m:GetAttribute("Parts") == nil -- a one-module model (Bush<Kind><Seed>): no part suffix
+	for name in string.gmatch(m:GetAttribute("Parts") or "Main", "[^,]+") do
+		local part = blenderPart(if single then base else base .. "_" .. name)
+		if part then
+			-- the template sits at the origin; the data's pivot is the model's foot
+			local rel = part.CFrame
+			if scale ~= 1 then
+				part.Size *= scale
+				rel = CFrame.new(rel.Position * scale) * rel.Rotation
+			end
+			part.CFrame = cf * rel
+			part.CastShadow = true
+			part.Parent = model
+			parts[name] = part
+			table.insert(list, { part, rel })
+		end
+		task.wait()
+	end
+	if rec.gone then
+		model:Destroy()
+		return
+	end
+	model.Parent = folder
+	rec.model, rec.parts = model, parts
+	local amp = m:GetAttribute("SwayAmp")
+	if amp then
+		local seed = (m.Position.X * 0.13 + m.Position.Z * 0.071) % (2 * math.pi)
+		rec.sway = { pivot = cf, parts = list, cfg = { amp = amp, speed = 0.7, phase = seed } }
+	end
+end
+
+local startedAt = os.clock()
 local function build(m: BasePart, rec)
+	if m:GetAttribute("Forge") == "blender" then
+		-- let the client's own start-up meshes (ability effects, the HUD) take their EditableMesh budget first
+		local wait = 4 - (os.clock() - startedAt)
+		if wait > 0 then
+			task.wait(wait)
+		end
+		return buildBlender(m, rec)
+	end
 	local recipe, cf = recipeFor(m)
 	if not recipe then
 		return

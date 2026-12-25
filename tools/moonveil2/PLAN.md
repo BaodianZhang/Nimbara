@@ -289,3 +289,15 @@ it yet. Terrain 1.2 s (699k cells), dressing 4.5 s.
 - **Seeing it**: Studio's viewport captures come back blank here, so `NimbaraDev.AreaDump` dumps an area (parts,
   real mesh geometry, terrain heightmap) through the Builder bridge and `tools/blender/area_view.py` renders it
   offline. Renders: `screenshots/moonveil-pockets-*-2026-12-25.png`.
+
+## Phase 6: model rework (2026-12-25)
+User: "models look like Lego", trees squarish with a poor ground join, nobody may walk through a model.
+- Trees and bushes remade in Blender (moon_tree.py, moon_bush.py) with the anime-foliage method (leaf cards on a
+  hull, hull normals); 17 tree revisions, 3 bush revisions, logged in revisions/REVISIONS.md.
+- Placed by TreePlant (35 island trees + 23 pocket saplings) and BushPlant (189 bushes); ForgeDress draws
+  Forge = "blender" markers on the client (one bake per mesh, clones after); old models in MoonveilRetired.
+- MoonveilGrass: wind-and-footstep grass tufts round the camera.
+- CollisionAudit: run (walk-through parts, tree trunks vs boxes), sweep (player box from 8 sides), art (client
+  art vs other objects).
+- Next: lower/blend the moss mounds further, soften Wisteria cards seen from below, remake stone lanterns, torii,
+  rocks and the pavilion the same way.

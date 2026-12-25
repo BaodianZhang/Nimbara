@@ -12,6 +12,7 @@
 --   M,key,x,y,z,r00..r22,kx,ky,kz,r,g,b,neon,transparency        a MeshPart (k = Size / MeshSize), mesh `key`
 --   V,key,x y z;x y z;...   T,key,a b c;a b c;...                   the mesh's vertices (mesh space) and triangles
 --   H,step,x0,z0,nx,nz then rows  G,j,y:r:g:b:w;...                terrain heightmap (w = 1 water, y = surface)
+--   B,mesh,part;part,x,y,z,r00..r22,scale                           a Blender model (Forge = "blender" marker)
 -- Up the whole area: parts whose centre is within `radius` (horizontal) of the centre, from any of `roots`.
 local AssetService = game:GetService("AssetService")
 local ServerStorage = game:GetService("ServerStorage")
@@ -41,7 +42,15 @@ function AD.dump(centre: Vector3, radius: number, roots: { Instance }?, opts: an
 	local nMesh = 0
 	for _, root in roots :: { Instance } do
 		for _, p in root:GetDescendants() do
-			if p:IsA("BasePart") and p.Transparency < 0.99 then
+			if p:IsA("BasePart") and p:GetAttribute("Forge") == "blender" then
+				-- a Blender-made model drawn on the client: area_view.py loads its mesh data from the repo
+				local d = (p.Position - centre) * Vector3.new(1, 0, 1)
+				if d.Magnitude <= radius then
+					local cf = p.CFrame * CFrame.new(0, p:GetAttribute("BaseOffset") or 0, 0)
+					local partsList = string.gsub(p:GetAttribute("Parts") or "", ",", ";")
+					table.insert(rows, table.concat({ "B", p:GetAttribute("Mesh"), partsList, cfRow(cf), f(p:GetAttribute("Scale") or 1) }, ","))
+				end
+			elseif p:IsA("BasePart") and p.Transparency < 0.99 then
 				local d = (p.Position - centre) * Vector3.new(1, 0, 1)
 				if d.Magnitude <= radius then
 					if p:IsA("MeshPart") then

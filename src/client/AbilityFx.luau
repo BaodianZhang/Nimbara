@@ -377,7 +377,11 @@ function AbilityFx.init(d)
 		f.Name = "AbilityFx"
 		f.Parent = workspace
 		folder = f
-		local ok, err = pcall(function()
+		-- the client's EditableMesh budget can be full for a moment while the island's art builds (CreateEditableMesh
+		-- then returns nil); wait for room and try again rather than going a whole session without ability meshes
+		local ok, err
+		for attempt = 1, 10 do
+			ok, err = pcall(function()
 			T.whirl = buildWhirl(0.34, "Whirl")
 			T.whirlCore = buildWhirl(0.1, "WhirlCore")
 			T.funnel = buildFunnel()
@@ -387,10 +391,16 @@ function AbilityFx.init(d)
 			T.blob = buildBlob()
 			T.wall = buildWall()
 			T.crescent = buildCrescent()
+			table.clear(spikes)
 			for s = 1, 3 do
 				table.insert(spikes, buildSpike(s * 7919))
 			end
-		end)
+			end)
+			if ok then
+				break
+			end
+			task.wait(0.6 + attempt * 0.4)
+		end
 		if not ok then
 			warn("[AbilityFx] meshes unavailable: " .. tostring(err))
 		end

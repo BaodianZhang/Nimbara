@@ -2,6 +2,7 @@
 --
 -- A Blender script exports a data module (src/shared/Meshes/<Name>.luau):
 --   { name, size, enc = "b64", pal = "rrggbb;...", v = ..., t = ..., boxes = "cx,cy,cz,sx,sy,sz;..." }
+-- n (optional): 6 digits per vertex, the model's own normals (stylised foliage shading), used as given.
 -- v: 11 base-64 digits per vertex (x, y, z: 3 digits each, hundredths of a stud + 131072; palette index: 2),
 -- t: 9 digits per triangle (three 1-based vertex indices). Boxes in studs. Roblox axes, origin at the bottom
 -- middle of the model. (Fixed-width base 64 keeps a big model under Studio's 200000-character script cap.) The client turns v/t into a MeshForge mesh
@@ -51,6 +52,22 @@ function BM.forge(data)
 	end
 	for i = 1, #t, 9 do
 		f:tri(d3(t, i), d3(t, i + 3), d3(t, i + 6))
+	end
+	-- optional custom normals (6 digits per vertex: x, y, z, 2 digits each, 0..4095 -> -1..1), see nimlib.export_luau
+	local n = data.n
+	if n then
+		local NC = table.create(k)
+		local function d2(i)
+			local a, b = byte(n, i, i + 1)
+			return (DIGIT[a] * 64 + DIGIT[b]) / 4095 * 2 - 1
+		end
+		local j = 0
+		for i = 1, #n, 6 do
+			j += 1
+			local v = Vector3.new(d2(i), d2(i + 2), d2(i + 4))
+			NC[j] = if v.Magnitude > 1e-6 then v.Unit else Vector3.yAxis
+		end
+		f.NC = NC
 	end
 	return f
 end

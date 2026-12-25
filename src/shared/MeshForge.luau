@@ -209,9 +209,11 @@ function Forge:transform(cf: CFrame, from: number, to: number)
 	end
 end
 
--- smooth per-vertex normals (area weighted), for the vertices of one group or all
+-- smooth per-vertex normals (area weighted), for the vertices of one group or all. A vertex with a set normal
+-- (self.NC[i], e.g. foliage normals from a Blender model, see BlenderMesh) keeps it.
 function Forge:normals(): { Vector3 }
 	local N = table.create(#self.P, Vector3.zero)
+	local NC = self.NC
 	local P, F = self.P, self.F
 	for i = 1, #F, 3 do
 		local a, b, c = F[i], F[i + 1], F[i + 2]
@@ -221,7 +223,7 @@ function Forge:normals(): { Vector3 }
 		N[c] += n
 	end
 	for i, n in N do
-		N[i] = if n.Magnitude > 1e-9 then n.Unit else Vector3.yAxis
+		N[i] = if NC and NC[i] then NC[i] elseif n.Magnitude > 1e-9 then n.Unit else Vector3.yAxis
 	end
 	return N
 end

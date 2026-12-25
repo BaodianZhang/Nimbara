@@ -35,7 +35,7 @@ for fn in files:
     rows += open(os.path.join(OUT, fn), encoding="utf-8").read().split("\n")
 
 verts, tris = {}, {}
-parts, meshparts = [], []
+parts, meshparts, blend = [], [], []
 hm, grid = None, {}
 for r in rows:
     if not r:
@@ -57,6 +57,10 @@ for r in rows:
     elif kind == "M":
         f = r.split(",")
         meshparts.append((f[1], [float(x) for x in f[2:]]))
+    elif kind == "B":
+        f = r.split(",")
+        sc_ = float(f[15]) if len(f) > 15 else 1.0
+        blend.append((f[1], [x for x in f[2].split(";") if x], [float(x) for x in f[3:15]], sc_))
     elif kind == "H":
         f = r.split(",")
         hm = (float(f[1]), float(f[2]), float(f[3]), int(f[4]), int(f[5]))
@@ -170,6 +174,72 @@ for key, c in meshparts:
         me.materials.append(None)
     ob.material_slots[0].link = "OBJECT"
     ob.material_slots[0].material = material(c[15], c[16], c[17], int(c[18]), c[19])
+
+# Blender-made models (trees): decode their data modules from src/shared/Meshes, as the game does
+import re
+B64D = {ch: i for i, ch in enumerate("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/")}
+
+
+def dn(s, i, w):
+    v = 0
+    for k in range(w):
+        v = v * 64 + B64D[s[i + k]]
+    return v
+
+
+bmeshes = {}
+vcmat = None
+
+
+def blender_mesh(name):
+    if name in bmeshes:
+        return bmeshes[name]
+    path = os.path.join(ROOT, "src", "shared", "Meshes", name + ".luau")
+    if not os.path.exists(path):
+        bmeshes[name] = None
+        return None
+    txt = open(path, encoding="utf-8").read()
+    get = lambda k: (re.search(r'\b%s = "([^"]*)"' % k, txt) or [None, ""])[1]
+    pal = [tuple(int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)) for h in get("pal").split(";") if h]
+    v, t, nn = get("v"), get("t"), get("n")
+    P, Cc = [], []
+    for i in range(0, len(v), 11):
+        x, y, z = [(dn(v, i + 3 * k, 3) - 131072) / 100 for k in range(3)]
+        P.append(tuple(rb((x, y, z))))
+        Cc.append(pal[dn(v, i + 9, 2) - 1])
+    F = [(dn(t, i, 3) - 1, dn(t, i + 3, 3) - 1, dn(t, i + 6, 3) - 1) for i in range(0, len(t), 9)]
+    me = bpy.data.meshes.new(name)
+    me.from_pydata(P, [], F)
+    me.update()
+    for p in me.polygons:
+        p.use_smooth = True
+    if nn:
+        NS = []
+        for i in range(0, len(nn), 6):
+            q = [dn(nn, i + 2 * k, 2) / 4095 * 2 - 1 for k in range(3)]
+            NS.append(tuple(rb(q)))
+        me.normals_split_custom_set_from_vertices(NS)
+    col = me.color_attributes.new("Col", "BYTE_COLOR", "CORNER")
+    for poly in me.polygons:
+        for li in poly.loop_indices:
+            c = Cc[me.loops[li].vertex_index]
+            col.data[li].color = (c[0], c[1], c[2], 1)
+    global vcmat
+    if vcmat is None:
+        vcmat = N._material()
+    me.materials.append(vcmat)
+    bmeshes[name] = me
+    return me
+
+
+for (mesh, plist, c, scl) in blend:
+    for full in ([mesh + "_" + pn for pn in plist] if plist else [mesh]):
+        me = blender_mesh(full)
+        if me is None:
+            continue
+        ob = bpy.data.objects.new(full, me)
+        coll.objects.link(ob)
+        place(ob, c, (scl, scl, scl))
 
 # terrain heightfield and water
 if hm:
