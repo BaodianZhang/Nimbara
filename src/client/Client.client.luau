@@ -3686,6 +3686,9 @@ if RunService:IsStudio() then
 		if what == "attack" then
 			attack()
 			return true
+		elseif what == "lock" then
+			SwordArts.toggleLock()
+			return SwordArts.target() ~= nil
 		end
 		return false
 	end
