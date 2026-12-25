@@ -53,13 +53,16 @@ Outfit.Hair = { "Short", "Long", "Tall", "Side", "Spiky", "Bald" }
 Outfit.Top = { "Tee", "Longsleeve", "Hoodie", "Tank" }
 Outfit.Pants = { "Trousers", "Shorts" }
 Outfit.Cape = { "None", "Aurora", "Mossweave", "Gloamwing" }
+-- survival kit worn over the clothes (2026-12-25, the user: "make the character more survival looking"):
+-- leather straps, wraps, a scarf, pouches and boots after the wanderer outfits of survival/action games
+Outfit.Gear = { "Wanderer", "Ranger", "Light", "None" }
 Outfit.PatronOnly = { Aurora = true }
 -- found, not bought: each needs a secret (Config.Secrets) to be discovered
 Outfit.SecretOnly = { Mossweave = "Ring", Gloamwing = "Gloam" }
 -- what the Wardrobe says about a locked one (default: look for it on the Skills page)
 Outfit.SecretHint = { Gloamwing = "Defeat a Gloam Mistling on the Mistling isle to unlock it." }
 
-Outfit.Default = { skin = 3, face = "Smile", hair = "Short", hairColor = 2, top = "Tee", topColor = 4, pants = "Trousers", pantsColor = 10, cape = "None" }
+Outfit.Default = { skin = 3, face = "Smile", hair = "Short", hairColor = 2, top = "Tee", topColor = 4, pants = "Trousers", pantsColor = 10, cape = "None", gear = "Wanderer" }
 
 -- What each field accepts: a list index (colours) or one of the style names. The Wardrobe menu
 -- lists them in this order; "patron" rows only show for Sky Patrons.
@@ -73,6 +76,7 @@ Outfit.Order = {
 	{ key = "pants", label = "Pants", names = Outfit.Pants },
 	{ key = "pantsColor", label = "Pants colour", list = Outfit.Cloth },
 	{ key = "cape", label = "Cape", names = Outfit.Cape },
+	{ key = "gear", label = "Gear", names = Outfit.Gear },
 }
 
 -- Is this choice locked? Returns "premium", "patron", "secret" or nil.
@@ -283,6 +287,114 @@ local function face(f: Folder, H: BasePart, style: string)
 	end
 end
 
+-- survival gear: every piece sized from the body part it rides on, so it fits any body scale
+local LEATHER = Color3.fromRGB(96, 64, 40)
+local LEATHER_DK = Color3.fromRGB(58, 40, 28)
+local LINEN = Color3.fromRGB(198, 184, 152)
+local METAL = Color3.fromRGB(156, 146, 124)
+local leatherMat = Enum.Material.Leather
+
+local function round(f: Folder, bp: BasePart, localCF: CFrame, size: Vector3, color: Color3, material: Enum.Material?)
+	-- a cylinder piece (its axis is the part's X): pouches, rolls, rings, rivets
+	local p = block(f, bp, localCF, size, color, material)
+	p.Shape = Enum.PartType.Cylinder
+	return p
+end
+
+local function gear(f: Folder, P, style: string, scarfC: Color3)
+	if style == "None" then
+		return
+	end
+	local T, L = P.UpperTorso, P.LowerTorso
+	local tx, ty, tz = T.Size.X, T.Size.Y, T.Size.Z
+	-- belt: a leather band round the waist, a brass buckle, two rounded pouches with flaps on the hips
+	block(f, L, CFrame.new(0, L.Size.Y * 0.1, 0), Vector3.new(L.Size.X + 0.08, math.max(0.22, L.Size.Y * 0.62), L.Size.Z + 0.08), LEATHER_DK, leatherMat)
+	block(f, L, CFrame.new(0, L.Size.Y * 0.1, -(L.Size.Z / 2 + 0.05)), Vector3.new(0.3, 0.24, 0.05), METAL, Enum.Material.Metal)
+	block(f, L, CFrame.new(0, L.Size.Y * 0.1, -(L.Size.Z / 2 + 0.075)), Vector3.new(0.16, 0.12, 0.03), LEATHER_DK, leatherMat)
+	for _, sd in { -1, 1 } do
+		local x = sd * (L.Size.X / 2 - 0.05)
+		local pouch = round(f, L, CFrame.new(x + 0.06 * sd, -0.12, -0.12) * CFrame.Angles(0, 0, math.pi / 2), Vector3.new(0.48, 0.4, 0.4), LEATHER, leatherMat)
+		pouch.Name = "Pouch"
+		block(f, L, CFrame.new(x + 0.06 * sd, 0.1, -0.12), Vector3.new(0.42, 0.06, 0.44), LEATHER_DK, leatherMat) -- the flap
+		round(f, L, CFrame.new(x + 0.06 * sd, 0.02, -0.34), Vector3.new(0.04, 0.07, 0.07), METAL, Enum.Material.Metal) -- stud
+	end
+	-- bandolier: a strap from the left shoulder to the right hip, front and back, three buckles on it
+	if style ~= "Light" then
+		local ang = math.rad(38)
+		for _, face in { -1, 1 } do
+			local z = face * (tz / 2 + 0.03)
+			block(f, T, CFrame.new(0, -0.02, z) * CFrame.Angles(0, 0, ang * -face), Vector3.new(0.3, ty * 1.32, 0.05), LEATHER, leatherMat)
+		end
+		for i = -1, 1 do
+			local d = i * 0.42
+			block(f, T, CFrame.new(-d * math.sin(ang), d * math.cos(ang), -(tz / 2 + 0.06)) * CFrame.Angles(0, 0, ang), Vector3.new(0.2, 0.14, 0.04), METAL, Enum.Material.Metal)
+		end
+		-- a corked vial and a small knife sheath ride on the strap
+		round(f, T, CFrame.new(0.35, 0.35, -(tz / 2 + 0.12)) * CFrame.Angles(0, 0, math.pi / 2 + ang), Vector3.new(0.34, 0.14, 0.14), Color3.fromRGB(120, 190, 170), Enum.Material.Glass)
+		block(f, T, CFrame.new(-0.46, -0.52, -(tz / 2 + 0.09)) * CFrame.Angles(0, 0, ang), Vector3.new(0.14, 0.42, 0.08), LEATHER_DK, leatherMat)
+	end
+	-- scarf: a wrapped cowl round the neck and a tail blowing back over the left shoulder
+	local cowl = round(f, T, CFrame.new(0, ty / 2 + 0.06, 0) * CFrame.Angles(0, 0, math.pi / 2), Vector3.new(0.34, tz * 1.25, tz * 1.25), scarfC, Enum.Material.Fabric)
+	cowl.Name = "Cowl"
+	round(f, T, CFrame.new(0, ty / 2 - 0.08, 0) * CFrame.Angles(0, 0, math.pi / 2), Vector3.new(0.16, tz * 1.32, tz * 1.32), scarfC:Lerp(Color3.new(0, 0, 0), 0.2), Enum.Material.Fabric)
+	-- the scarf's two ends hang from the knot down the side of the chest the strap leaves open, the
+	-- longer one behind, each a little wider at the hem, a darker fold line between them
+	local zf = -(tz / 2 + 0.05)
+	block(f, T, CFrame.new(tx * 0.2, ty * 0.38, zf - 0.02), Vector3.new(0.3, 0.22, 0.1), scarfC:Lerp(Color3.new(0, 0, 0), 0.25), Enum.Material.Fabric) -- the knot
+	block(f, T, CFrame.new(tx * 0.24, ty * 0.14, zf) * CFrame.Angles(0, 0, -0.1), Vector3.new(0.26, ty * 0.46, 0.04), scarfC, Enum.Material.Fabric)
+	block(f, T, CFrame.new(tx * 0.13, ty * 0.18, zf - 0.03) * CFrame.Angles(0, 0, 0.12), Vector3.new(0.24, ty * 0.36, 0.04), scarfC:Lerp(Color3.new(1, 1, 1), 0.08), Enum.Material.Fabric)
+	block(f, T, CFrame.new(tx * 0.26, -ty * 0.09, zf - 0.005) * CFrame.Angles(0, 0, -0.1), Vector3.new(0.3, 0.06, 0.05), scarfC:Lerp(Color3.new(0, 0, 0), 0.3), Enum.Material.Fabric) -- hem
+	-- wraps: two linen bands on each forearm, and shin wraps above the boots
+	for _, side in { "Left", "Right" } do
+		local A = P[side .. "LowerArm"]
+		for k = 0, 1 do
+			block(f, A, CFrame.new(0, -A.Size.Y * (0.18 + k * 0.2), 0) * CFrame.Angles(0, 0, (k == 0 and 0.08 or -0.08)), Vector3.new(A.Size.X + 0.06, 0.16, A.Size.Z + 0.06), LINEN, Enum.Material.Fabric)
+		end
+		local G = P[side .. "LowerLeg"]
+		-- boot cuff with a strap and a buckle, and the boot itself in worn leather
+		block(f, G, CFrame.new(0, -G.Size.Y * 0.28, 0), Vector3.new(G.Size.X + 0.08, G.Size.Y * 0.44, G.Size.Z + 0.08), LEATHER, leatherMat)
+		block(f, G, CFrame.new(0, -G.Size.Y * 0.06, 0), Vector3.new(G.Size.X + 0.12, 0.1, G.Size.Z + 0.12), LEATHER_DK, leatherMat)
+		block(f, G, CFrame.new((side == "Left" and -1 or 1) * (G.Size.X / 2 + 0.06), -G.Size.Y * 0.06, 0), Vector3.new(0.04, 0.12, 0.16), METAL, Enum.Material.Metal)
+		if style ~= "Light" then
+			for k = 0, 2 do
+				block(f, G, CFrame.new(0, G.Size.Y * (0.32 - k * 0.12), 0) * CFrame.Angles(0, 0, (k % 2 == 0 and 0.12 or -0.12)), Vector3.new(G.Size.X + 0.05, 0.08, G.Size.Z + 0.05), LINEN, Enum.Material.Fabric)
+			end
+		end
+		local Ft = P[side .. "Foot"]
+		Ft.Color = LEATHER_DK
+		Ft.Material = leatherMat
+		block(f, Ft, CFrame.new(0, -Ft.Size.Y / 2 + 0.04, 0), Vector3.new(Ft.Size.X + 0.06, 0.08, Ft.Size.Z + 0.08), Color3.fromRGB(36, 28, 22), leatherMat) -- sole
+	end
+	-- a riveted leather guard on the left shoulder (the sword arm stays free)
+	local S = P.LeftUpperArm
+	-- two overlapping plates hugging the top of the arm, the lower one tilted out a little, a rivet each side
+	local top = S.Size.Y / 2
+	local pad = block(f, S, CFrame.new(-0.02, top - 0.06, 0) * CFrame.Angles(0, 0, 0.08), Vector3.new(S.Size.X + 0.12, 0.16, S.Size.Z + 0.12), LEATHER, leatherMat)
+	pad.Name = "Pauldron"
+	block(f, S, CFrame.new(-0.05, top - 0.24, 0) * CFrame.Angles(0, 0, 0.14), Vector3.new(S.Size.X + 0.1, 0.14, S.Size.Z + 0.1), LEATHER_DK, leatherMat)
+	block(f, S, CFrame.new(-0.02, top + 0.01, 0) * CFrame.Angles(0, 0, 0.08), Vector3.new(S.Size.X + 0.14, 0.04, S.Size.Z + 0.14), LEATHER_DK, leatherMat) -- stitched rim
+	for _, z in { -1, 1 } do
+		round(f, S, CFrame.new(-0.05, top - 0.07, z * (S.Size.Z / 2 + 0.065)) * CFrame.Angles(0, math.pi / 2, 0), Vector3.new(0.03, 0.08, 0.08), METAL, Enum.Material.Metal)
+	end
+	if style == "Ranger" then
+		-- a short hooded mantle over the shoulders and a bedroll across the lower back
+		block(f, T, CFrame.new(0, ty * 0.36, 0.02), Vector3.new(tx + 0.22, ty * 0.34, tz + 0.2), scarfC:Lerp(LEATHER_DK, 0.45), Enum.Material.Fabric)
+		-- the hood lies down behind the neck, two folds, its rim a shade darker
+		local hoodC = scarfC:Lerp(LEATHER_DK, 0.45)
+		block(f, T, CFrame.new(0, ty / 2 + 0.05, tz / 2 + 0.16) * CFrame.Angles(-0.25, 0, 0), Vector3.new(tx * 0.62, 0.55, 0.26), hoodC, Enum.Material.Fabric)
+		block(f, T, CFrame.new(0, ty / 2 + 0.3, tz / 2 + 0.06) * CFrame.Angles(-0.55, 0, 0), Vector3.new(tx * 0.5, 0.3, 0.2), hoodC:Lerp(Color3.new(0, 0, 0), 0.2), Enum.Material.Fabric)
+		round(f, L, CFrame.new(0, 0.05, L.Size.Z / 2 + 0.24), Vector3.new(L.Size.X * 0.95, 0.42, 0.42), Color3.fromRGB(104, 92, 70), Enum.Material.Fabric)
+		for _, sd in { -1, 1 } do
+			round(f, L, CFrame.new(sd * L.Size.X * 0.28, 0.05, L.Size.Z / 2 + 0.24), Vector3.new(0.08, 0.46, 0.46), LEATHER_DK, leatherMat)
+		end
+	else
+		-- a satchel on the right hip, strap buckled
+		block(f, L, CFrame.new(L.Size.X / 2 + 0.12, -0.3, 0.15), Vector3.new(0.22, 0.55, 0.6), LEATHER, leatherMat)
+		block(f, L, CFrame.new(L.Size.X / 2 + 0.24, -0.12, 0.15), Vector3.new(0.04, 0.24, 0.62), LEATHER_DK, leatherMat)
+		round(f, L, CFrame.new(L.Size.X / 2 + 0.27, -0.16, 0.15) * CFrame.Angles(0, math.pi / 2, 0) * CFrame.Angles(0, 0, 0), Vector3.new(0.03, 0.08, 0.08), METAL, Enum.Material.Metal)
+	end
+end
+
 -- Dress a character (or a mannequin rig) in a look. Safe to call again: the old look is replaced.
 function Outfit.apply(char: Model, look, perks)
 	look = Outfit.sanitize(look, perks)
@@ -353,6 +465,9 @@ function Outfit.apply(char: Model, look, perks)
 			end
 		end
 	end
+
+	-- survival kit over the clothes; the scarf takes a muted version of the shirt colour
+	gear(f, P, look.gear or "Wanderer", top.c:Lerp(Color3.fromRGB(128, 52, 46), 0.55))
 
 	-- a hood hangs down the back of a hoodie, in the shirt colour
 	if look.top == "Hoodie" then
