@@ -248,7 +248,25 @@ end
 -- wisteria, crystals). Only meshes whose vertices move every frame (koi) should stay editable.
 function Forge:build(group: string?, opts: any?)
 	opts = opts or {}
+	-- The client's EditableMesh budget fills for a moment while many meshes build at once (sets, monster dress,
+	-- island trees); CreateEditableMesh then returns nil. Static meshes give their budget back as soon as they
+	-- bake, so wait for room instead of failing (a nil here used to abort the whole Sanctum build: no art at all).
 	local em = AssetService:CreateEditableMesh({})
+	local waited = 0
+	while not em and waited < 20 do
+		task.wait(0.2 + math.min(waited * 0.1, 0.8))
+		waited += 1
+		em = AssetService:CreateEditableMesh({})
+	end
+	if not em then
+		Forge.budgetFailures = (Forge.budgetFailures or 0) + 1
+		warn("MeshForge: no EditableMesh budget after waiting; this mesh is skipped")
+		local stub = Instance.new("Part")
+		stub.Anchored, stub.CanCollide, stub.CanQuery, stub.CanTouch = true, false, false, false
+		stub.Transparency = 1
+		stub.Size = Vector3.one * 0.2
+		return stub, { rest = {}, u = {}, vid = {}, nid = {}, normal = {}, mesh = nil, offset = Vector3.zero, stub = true }
+	end
 	local N = self:normals()
 	local lo, hi = self:bounds(group)
 	local centre = (lo + hi) / 2

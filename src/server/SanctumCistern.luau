@@ -256,7 +256,7 @@ local function koiBrain(e, dt: number, _now: number)
 				k.to = if floor then floor else Vector3.new(land.X, surface, land.Z)
 				k.state, k.t0 = "rise", now
 				k.start = pos
-				Combat.telegraphAt(k.to, 4.2, RISE + LEAP * 0.85)
+				Combat.telegraphShape("Ripple", k.to, nil, 4.2, RISE + LEAP * 0.85)
 				e.model:SetAttribute("Koi", "rise")
 			else
 				k.next = now + 1.0

@@ -319,7 +319,7 @@ local function veilBrain(e, dt: number, _now: number)
 			elseif d < 26 then
 				v.state, v.t0 = "cast", now
 				v.at = r.Position - Vector3.new(0, 2.5, 0)
-				Combat.telegraphAt(v.at, 5, CAST_WIND)
+				Combat.telegraphShape("Glass", v.at, nil, 5, CAST_WIND)
 				e.model:SetAttribute("Veil", "cast")
 			end
 			v.nextAct = now + 2.5 + math.random() * 2

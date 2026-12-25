@@ -2483,6 +2483,12 @@ Combat.aliveRoot = aliveRoot
 Combat.telegraphAt = function(pos: Vector3, radius: number, duration: number)
 	return telegraphAt(pos, radius, duration)
 end
+-- a themed telegraph (client Telegraphs.luau, tools/telegraph/teledesign.py): design name ("Glass", "Ink", "Ripple",
+-- "Lotus", "Glaive", "Moonfall", "Wing", "Halo", "Foxfire"), ground point, facing, radius (or a lane's length),
+-- wind-up seconds, options ({ width = lane width })
+Combat.telegraphShape = function(design: string, pos: Vector3, dir: Vector3?, size: number, duration: number, opts: any?)
+	Remotes.Combat:FireAllClients("tele2", design, ground(pos), dir or Vector3.zAxis, size, duration, opts)
+end
 Combat.hurtPlayer = hurtPlayer -- room hazards and boss moves outside the monster engine (Moonwell Sanctum)
 Combat.damageEnemy = damageEnemy -- room hazards that hurt monsters (the Starglass Orrery's moonbeam)
 function Combat.isAlive(e): boolean

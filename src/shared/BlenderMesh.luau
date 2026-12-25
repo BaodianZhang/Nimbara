@@ -37,11 +37,16 @@ function BM.forge(data)
 		local a, b, c = byte(s, i, i + 2)
 		return DIGIT[a] * 4096 + DIGIT[b] * 64 + DIGIT[c]
 	end
+	-- optional per-vertex alpha (one digit 0..63 each; the telegraph meshes from tools/telegraph use it)
+	local al = data.a
+	local k = 0
 	for i = 1, #v, 11 do
 		local a, b = byte(v, i + 9, i + 10)
+		k += 1
 		f:vertex(
 			Vector3.new((d3(v, i) - OFF) / 100, (d3(v, i + 3) - OFF) / 100, (d3(v, i + 6) - OFF) / 100),
-			pal[DIGIT[a] * 64 + DIGIT[b]]
+			pal[DIGIT[a] * 64 + DIGIT[b]],
+			if al then DIGIT[byte(al, k)] / 63 else nil
 		)
 	end
 	for i = 1, #t, 9 do

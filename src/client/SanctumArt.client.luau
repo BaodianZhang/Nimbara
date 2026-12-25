@@ -62,6 +62,13 @@ local function lantern(parent: Instance, cf: CFrame, t, galleryIndex: number?)
 	m.Parent = parent
 end
 
+-- the set glow budget (LightMeter: bloom share under ~35%, glare p90 near the tile rooms')
+local GLOW_LINE = 0.72 -- decor lines' brightness
+local GLOW_LINE_T = 0.32 -- and their transparency (Neon shines less through it)
+local GLOW_SOFT_T = 0.9 -- big sheets: a faint veil
+-- rooms with the most line glow (LightMeter 2026-12-24: median glare 110-140 against a budget of 110)
+local GLOW_SET_T = { SetRotunda = 0.56, SetBridge = 0.54, SetCistern = 0.58 }
+
 local GLOW = {
 	Cyan = Color3.fromRGB(120, 226, 255),
 	Gold = Color3.fromRGB(255, 200, 120),
@@ -526,7 +533,14 @@ local function build()
 			for _, name in names do
 				local data = require(meshes:WaitForChild(name) :: ModuleScript)
 				local part = BM.build(data, st.cf, set, { static = true, material = Enum.Material.Neon })
-				part.Color = GLOW[colour] or Color3.new(1, 1, 1)
+				-- glow budget (tools/moonveil2/LightMeter): decor lines sit just under the bloom threshold, big
+				-- sheets (mist, water light, pools: "<colour>Soft") are a faint veil; only focal lights bloom
+				local base = string.gsub(colour, "Soft$", "")
+				local soft = base ~= colour
+				local c = GLOW[base] or Color3.new(1, 1, 1)
+				local h, sat, val = c:ToHSV()
+				part.Color = Color3.fromHSV(h, math.min(1, sat * 1.12), val * (if soft then 0.62 else GLOW_LINE))
+				part.Transparency = if soft then GLOW_SOFT_T else (GLOW_SET_T[st.manifest] or GLOW_LINE_T)
 				part.CastShadow = false
 				task.wait()
 			end

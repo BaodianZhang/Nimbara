@@ -291,8 +291,8 @@ Remotes:WaitForChild("Combat").OnClientEvent:Connect(function(kind, pos, model, 
 end)
 
 ---------------------------------------------------------------------------------------------------
--- the sanctum grade: below, the scene is lit by its own glow. A dark blue ambient, strong bloom round every Neon
--- line (the anime halo), a saturation lift, a thin haze. Moonveil's sky loop rewrites Lighting from the server
+-- the sanctum grade: below, the scene is lit by its own glow. A dark blue ambient, bloom kept for the focal lights
+-- (the beam, seals, the moon; LightMeter budgets it so decor lines don't wash the picture out), a saturation lift, a thin haze. Moonveil's sky loop rewrites Lighting from the server
 -- every half second, so this is reapplied each frame while inside, and the sky's own look is written back on leaving.
 local Lighting = game:GetService("Lighting")
 local inSanctum = false
@@ -309,19 +309,19 @@ local function fx(class: string, name: string): any
 	return e
 end
 local function grade()
-	Lighting.Ambient = Color3.fromRGB(46, 52, 92)
-	Lighting.OutdoorAmbient = Color3.fromRGB(40, 46, 84)
+	Lighting.Ambient = Color3.fromRGB(34, 38, 72)
+	Lighting.OutdoorAmbient = Color3.fromRGB(30, 34, 66)
 	Lighting.Brightness = 0.6
 	Lighting.ClockTime = 0
 	Lighting.EnvironmentDiffuseScale = 0.25
 	Lighting.EnvironmentSpecularScale = 0.4
-	Lighting.ExposureCompensation = 0.25
+	Lighting.ExposureCompensation = -0.25
 	Lighting.ColorShift_Top = Color3.fromRGB(150, 180, 255)
 	Lighting.ColorShift_Bottom = Color3.fromRGB(20, 24, 60)
 	local bloom = fx("BloomEffect", "MoonveilSkyBloomEffect")
-	bloom.Intensity, bloom.Size, bloom.Threshold = 1.25, 34, 0.86
+	bloom.Intensity, bloom.Size, bloom.Threshold = 0.62, 22, 0.95
 	local cc = fx("ColorCorrectionEffect", "NimbaraGrade")
-	cc.Brightness, cc.Contrast, cc.Saturation, cc.TintColor = 0.02, 0.16, 0.2, Color3.fromRGB(228, 234, 255)
+	cc.Brightness, cc.Contrast, cc.Saturation, cc.TintColor = -0.02, 0.2, 0.14, Color3.fromRGB(222, 228, 255)
 	local atm = Lighting:FindFirstChildOfClass("Atmosphere")
 	if atm then
 		atm.Density, atm.Offset, atm.Color, atm.Decay, atm.Glare, atm.Haze = 0.3, 0, Color3.fromRGB(42, 52, 96), Color3.fromRGB(20, 22, 50), 0, 1.2

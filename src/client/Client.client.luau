@@ -2174,6 +2174,8 @@ end)
 
 local MobFx = require(script.Parent.MobFx)
 local AbilityFx = require(script.Parent.AbilityFx)
+local Telegraphs = require(script.Parent.Telegraphs)
+task.defer(Telegraphs.warm)
 MobFxRef = MobFx
 -- anime-style cut crescents, impact lines, rings, flashes and the ability set pieces
 require(script.Parent.CombatFx).init({ Remotes = Remotes, Poses = Poses, MobFx = MobFx, addShake = addShake, burstAt = burstAt, sparksAt = sparksAt, fxFolder = fxFolder, Moves = Moves, Sfx = Sfx, sideButton = sideButton })
@@ -2405,6 +2407,11 @@ Remotes.Combat.OnClientEvent:Connect(function(kind, a, b, c, d, e, f, g, h)
 		end
 	elseif kind == "tele" then
 		MobFx.telegraph(a, b, c, d)
+	elseif kind == "tele2" then
+		-- a themed telegraph (Telegraphs.luau): design, ground point, direction, size, wind-up, options
+		if not Telegraphs.play(a, b, c, d, e, f) then
+			MobFx.telegraph(b, d, e, f and f.colour)
+		end
 	elseif kind == "mobTell" then
 		-- a = monster, b = move, c = wind-up, d.. = the move's own data
 		MobFx.tell(a, b, c, d, e, f, g)

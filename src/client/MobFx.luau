@@ -1669,6 +1669,10 @@ local function physicalTell(m: Model, g: Vector3, dir: Vector3, radius: number, 
 	end
 end
 
+-- Sanctum monsters draw their own designs (tools/telegraph/teledesign.py) instead of the island's fan
+local Telegraphs = require(script.Parent.Telegraphs)
+local TELE_FAN = { Hollowmask = "Ink", Shardveil = "Glass", KoiWraith = "Ripple" }
+
 local function tellFx(m: Model, move: string, dur: number, a, b, c, d)
 	if typeof(m) ~= "Instance" then
 		return
@@ -1676,6 +1680,10 @@ local function tellFx(m: Model, move: string, dur: number, a, b, c, d)
 	local col = colorOf(m)
 	local an = animOf(m)
 	an.tell, an.tellAngle = move, if move == "fan" then d else nil
+	if move == "fan" and TELE_FAN[m.Name] and Telegraphs.play(TELE_FAN[m.Name], a, b, c, dur) then
+		-- a Sanctum monster with its own warning shape (Telegraphs.luau); its body still winds up (animOf tell)
+		return
+	end
 	if move == "fan" then
 		local moon = MOON_COL[m.Name] ~= nil
 		-- Moonveil's beasts warn with their bodies first (see animateMoonveil and physicalTell); the
