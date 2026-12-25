@@ -12,6 +12,7 @@
 -- workspace attribute MobSmoothOff = true turns it off (for A/B checks).
 
 local RunService = game:GetService("RunService")
+local MobPose = require(script.Parent:WaitForChild("MobPose"))
 
 local DELAY = 0.1 -- seconds behind the newest snapshot
 local SNAP = 10 -- studs between snapshots that count as a teleport
@@ -71,7 +72,8 @@ local function attach(model: Model, root: BasePart)
 		-- signals may be deferred, so our own write can arrive here after the frame: a CFrame equal to the one
 		-- we drew is ours, anything else came from the server
 		local cf = root.CFrame
-		if not m.writing and cf ~= m.drawn then
+		-- (MobFx lays its bob over our glide in the same frame: that is local too, never a snapshot)
+		if not m.writing and cf ~= m.drawn and not MobPose.isLocal(root, cf) then
 			push(m, cf)
 		end
 	end)
@@ -141,7 +143,8 @@ task.spawn(function()
 	watchFolder(raid:WaitForChild("Enemies", math.huge))
 end)
 
-RunService:BindToRenderStep("MobSmooth", Enum.RenderPriority.Camera.Value - 1, function(dt)
+-- Camera - 2: MobFx (Camera - 1) lays the body pose over this glide, then the camera follows both
+RunService:BindToRenderStep("MobSmooth", Enum.RenderPriority.Camera.Value - 2, function(dt)
 	if workspace:GetAttribute("MobSmoothOff") then
 		return
 	end
@@ -166,7 +169,7 @@ RunService:BindToRenderStep("MobSmooth", Enum.RenderPriority.Camera.Value - 1, f
 		end
 		m.shown = shown
 		m.writing = true
-		root.CFrame = shown
+		MobPose.write(root, shown)
 		m.drawn = root.CFrame
 		m.writing = false
 	end

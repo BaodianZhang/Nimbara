@@ -20,6 +20,7 @@ local CollectionService = game:GetService("CollectionService")
 
 local AbilityFx = require(script.Parent.AbilityFx)
 local SlashMesh = require(script.Parent.SlashMesh)
+local MobPose = require(script.Parent.MobPose)
 
 local MobFx = {}
 -- shared effect helpers from the client script, set by MobFx.init
@@ -72,7 +73,7 @@ local function bodyPose(a, root: BasePart, off: CFrame)
 	if a.applied == nil or cur ~= a.applied then
 		a.base = cur
 	end
-	root.CFrame = a.base * off
+	MobPose.write(root, a.base * off)
 	a.applied = root.CFrame
 end
 -- where the server has the body (ignoring our own bob)
@@ -1835,7 +1836,10 @@ end
 
 function MobFx.init(deps)
 	fxFolder, burstAt, sparksAt, streak = deps.fxFolder, deps.burstAt, deps.sparksAt, deps.streak
-	RunService.Stepped:Connect(stepAll)
+	-- after MobSmooth's glide (Camera - 2) in the same frame, before the camera: the body pose sits on the
+	-- smoothed position and the legs stride from its smoothed speed (task 013 leg glitch: on Stepped, MobSmooth
+	-- overwrote the bob before every render and read it back as a server snapshot)
+	RunService:BindToRenderStep("MobFx", Enum.RenderPriority.Camera.Value - 1, stepAll)
 end
 MobFx.anim = animOf
 MobFx.telegraph = telegraph
