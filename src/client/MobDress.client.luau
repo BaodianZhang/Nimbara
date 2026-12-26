@@ -130,6 +130,8 @@ local CAST = {
 	CamelliaMantis = { kind = "Mantis", glow = Color3.fromRGB(255, 226, 190) },
 	Petalwolf = { kind = "Wolf" },
 	Rootwarden = { kind = "Warden", glow = Color3.fromRGB(170, 240, 255) },
+	Shardbat = { kind = "Bat", glow = Color3.fromRGB(226, 190, 255) },
+	Tidepin = { kind = "Tidepin", glow = Color3.fromRGB(160, 238, 255) },
 }
 
 local function castDress(m: Model, spec)
