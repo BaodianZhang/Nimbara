@@ -8,6 +8,7 @@
 
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
 local Nimbara = ReplicatedStorage:WaitForChild("Nimbara")
 local BM = require(Nimbara:WaitForChild("BlenderMesh"))
@@ -133,8 +134,9 @@ local CAST = {
 	Shardbat = { kind = "Bat", glow = Color3.fromRGB(226, 190, 255) },
 	Tidepin = { kind = "Tidepin", glow = Color3.fromRGB(160, 238, 255) },
 	-- the friendly residents (never tagged Monster: MoonveilWildlife parents them to the island)
-	BlushFox = { kind = "Fox" },
-	Gardenback = { kind = "Garden" },
+	-- the residents breathe too, and their turns (stepped 8x a second by the server) are smoothed on each screen
+	BlushFox = { kind = "Fox", breathe = true, rate = 3.0, amount = 0.025 },
+	Gardenback = { kind = "Garden", breathe = true, rate = 5.0, amount = 0.015 },
 	-- asleep on the spring mesa: never turns (Sleeps), breathes slowly on each screen
 	MidnightDrake = { kind = "Drake", glow = Color3.fromRGB(196, 226, 255), breathe = true },
 }
@@ -217,18 +219,40 @@ local function castDress(m: Model, spec)
 		m:SetAttribute("Dressed", #made)
 		if #breath > 0 then
 			local cam = workspace.CurrentCamera
+			local rate, amount = spec.rate or 4.2, spec.amount or 0.018
+			local smooth = {} -- each bone's on-screen frame, eased toward the server's stepped one
+			local last = os.clock()
 			while m.Parent and m:GetAttribute("Dressed") and breath[1][1].Parent do
+				local now = os.clock()
+				local dt = math.min(0.1, now - last)
+				last = now
 				local root = breath[1][2]
 				if cam and (cam.CFrame.Position - root.Position).Magnitude < 120 then
-					local k = math.sin(os.clock() * (2 * math.pi / 4.2)) -- one breath every 4.2 s
-					local swell = 1 + 0.018 * k
+					local k = math.sin(now * (2 * math.pi / rate))
+					local swell = 1 + amount * k
+					local side = 1 + amount * 0.45 * k
+					local ease = 1 - math.exp(-dt * 9)
 					for _, b in breath do
 						local c, bone, off, size = b[1], b[2], b[3], b[4]
-						c.Size = Vector3.new(size.X * (1 + 0.008 * k), size.Y * swell, size.Z * (1 + 0.008 * k))
-						c.CFrame = bone.CFrame * CFrame.new(off * Vector3.new(1, swell, 1))
+						local f = smooth[bone]
+						if not f or f[2] ~= now then
+							local prev = f and f[1]
+							if not prev or (prev.Position - bone.Position).Magnitude > 8 then
+								prev = bone.CFrame -- first frame, or a teleport: snap
+							else
+								prev = prev:Lerp(bone.CFrame, ease)
+							end
+							f = { prev, now }
+							smooth[bone] = f
+						end
+						f = f[1]
+						c.Size = Vector3.new(size.X * side, size.Y * swell, size.Z * side)
+						c.CFrame = f * CFrame.new(off * Vector3.new(1, swell, 1))
 					end
+					RunService.RenderStepped:Wait()
+				else
+					task.wait(0.5)
 				end
-				task.wait(1 / 30)
 			end
 		end
 	end)
