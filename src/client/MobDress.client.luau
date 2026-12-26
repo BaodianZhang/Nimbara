@@ -135,6 +135,8 @@ local CAST = {
 	-- the friendly residents (never tagged Monster: MoonveilWildlife parents them to the island)
 	BlushFox = { kind = "Fox" },
 	Gardenback = { kind = "Garden" },
+	-- asleep on the spring mesa: never turns (Sleeps), breathes slowly on each screen
+	MidnightDrake = { kind = "Drake", glow = Color3.fromRGB(196, 226, 255), breathe = true },
 }
 
 local castStart = os.clock()
@@ -153,6 +155,7 @@ local function castDress(m: Model, spec)
 		end
 		local scale = m:GetScale()
 		local made, failed = {}, false
+		local breath = {}
 		for _, bone in m:GetChildren() do
 			if not bone:IsA("BasePart") then
 				continue
@@ -173,10 +176,16 @@ local function castDress(m: Model, spec)
 					c.Name = "Dress" .. variant[1]
 					c.Size = t.part.Size * scale
 					c.CFrame = bone.CFrame * CFrame.new(t.offset * scale)
-					local w = Instance.new("WeldConstraint")
-					w.Part0 = bone
-					w.Part1 = c
-					w.Parent = c
+					if spec.breathe then
+						-- driven every frame below instead of welded: a slow rise and swell of the chest
+						c.Anchored = true
+						table.insert(breath, { c, bone, t.offset * scale, c.Size })
+					else
+						local w = Instance.new("WeldConstraint")
+						w.Part0 = bone
+						w.Part1 = c
+						w.Parent = c
+					end
 					c.Parent = m
 					table.insert(made, c)
 				end
@@ -206,6 +215,22 @@ local function castDress(m: Model, spec)
 			end
 		end
 		m:SetAttribute("Dressed", #made)
+		if #breath > 0 then
+			local cam = workspace.CurrentCamera
+			while m.Parent and m:GetAttribute("Dressed") and breath[1][1].Parent do
+				local root = breath[1][2]
+				if cam and (cam.CFrame.Position - root.Position).Magnitude < 120 then
+					local k = math.sin(os.clock() * (2 * math.pi / 4.2)) -- one breath every 4.2 s
+					local swell = 1 + 0.018 * k
+					for _, b in breath do
+						local c, bone, off, size = b[1], b[2], b[3], b[4]
+						c.Size = Vector3.new(size.X * (1 + 0.008 * k), size.Y * swell, size.Z * (1 + 0.008 * k))
+						c.CFrame = bone.CFrame * CFrame.new(off * Vector3.new(1, swell, 1))
+					end
+				end
+				task.wait(1 / 30)
+			end
+		end
 	end)
 end
 

@@ -281,6 +281,10 @@ return function(Combat, Moonveil)
 							end
 						end
 					end
+					if friend:GetAttribute("Sleeps") then
+						task.wait(0.5) -- asleep: it never turns, the client only lets it breathe
+						continue
+					end
 					local dir = nearest and Vector3.new(nearest.X, 0, nearest.Z)
 					local facing = if dir and dir.Magnitude > 0.1 then CFrame.lookAt(home, home + dir) else pivot
 					friend:PivotTo(friend:GetPivot():Lerp(facing, 0.19))
