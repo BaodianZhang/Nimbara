@@ -149,6 +149,18 @@ def leg(knee, foot):
     out.append(K.paint(ball(knee, (0.1, 0.1, 0.1), name="knee", u=10, v=8), cel(JOINT, INK_SH), occlusion=False))
     lo = K.bez(knee, knee + (foot - knee) * 0.35 + R(0, 0.1, 0), foot - (foot - knee) * 0.2, foot, n=8)
     out.append(K.paint(K.tube(lo, lambda t: 0.11 * (1 - t) ** 0.7 + 0.015, sides=7, name="tibia"), shell, occlusion=False))
+    # jointed bands: short collars where the shell segments overlap, so the leg reads as armour, not a stick
+    for path, ts, r0 in ((up, (0.33, 0.66), 0.16), (lo, (0.3, 0.55), 0.11)):
+        for t in ts:
+            i = int(t * (len(path) - 1))
+            a_, b_ = path[i], path[min(len(path) - 1, i + 1)]
+            d = (b_ - a_).normalized()
+            rr = r0 * (1 - 0.35 * t) + 0.025
+            out.append(K.paint(K.tube([a_ - d * 0.05, a_ + d * 0.05], rr, sides=10, name="band"), cel(PEARL, SHELL_SH), occlusion=False))
+    # a pearly spur on the knee and a pearl claw tip on the foot
+    kd = (knee - o).normalized()
+    out.append(K.paint(K.tube(K.bez(knee, knee + R(0, 0.12, 0) + kd * 0.05, knee + R(0, 0.22, 0) + kd * 0.12, knee + R(0, 0.3, 0) + kd * 0.22, n=4),
+                              lambda t: 0.06 * (1 - t) + 0.006, sides=6, name="spur"), cel(PEARL, SHELL_SH), occlusion=False))
     return out
 
 
