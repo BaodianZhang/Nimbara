@@ -505,6 +505,36 @@ menus.Journal = function(page)
 		elseif bestiary then
 			found += 1
 			require(script.Parent.LivingJournal).card(row, id, JOURNAL_NAMES[id] or id, JOURNAL_HINTS[id] or "", count)
+			-- the hunt: kills so far, the next title and a bar toward it (server Hunts)
+			local HC = Config.Hunts
+			if HC.Names[id] then
+				local kills = (state.hunts or {})[id] or 0
+				local lit = (state.hunts or {})["moonlit:" .. id] or 0
+				local nextAt, rank = nil, 0
+				for i, m in HC.Milestones do
+					if kills >= m then
+						rank = i
+					elseif not nextAt then
+						nextAt = i
+					end
+				end
+				local line = string.format("Defeated %d", kills)
+				if rank > 0 then
+					line ..= "  -  " .. HC.Names[id] .. " " .. HC.Ranks[rank]
+				end
+				if lit > 0 then
+					line ..= string.format("  -  %d Moonlit", lit)
+				end
+				local hr = row(46)
+				local sub = if nextAt then string.format("Next: %s %s at %d", HC.Names[id], HC.Ranks[nextAt], HC.Milestones[nextAt]) else "Every title earned!"
+				rowText(hr, line, sub, if lit > 0 then Color3.fromRGB(200, 230, 255) else Color3.fromRGB(255, 222, 140))
+				if nextAt then
+					local prev = if nextAt > 1 then HC.Milestones[nextAt - 1] else 0
+					local frac = math.clamp((kills - prev) / (HC.Milestones[nextAt] - prev), 0, 1)
+					UI.new("Frame", { BorderSizePixel = 0, Size = UDim2.new(0.34, 0, 0, 6), Position = UDim2.new(0.62, 0, 0.5, -3), BackgroundColor3 = Color3.fromRGB(59, 65, 88), Parent = hr })
+					UI.new("Frame", { BorderSizePixel = 0, Size = UDim2.new(0.34 * frac, 0, 0, 6), Position = UDim2.new(0.62, 0, 0.5, -3), BackgroundColor3 = Color3.fromRGB(255, 200, 110), Parent = hr })
+				end
+			end
 		else
 			found += 1
 			local uses = {}

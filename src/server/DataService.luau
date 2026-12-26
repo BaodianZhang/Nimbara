@@ -60,6 +60,7 @@ function DataService.template()
 		explore = { found = {}, count = 0, cacheDay = -1 }, -- wayshrines found (by id), daily cache
 		look = {}, -- Wardrobe choices (see shared Outfit); empty = the default look
 		secrets = {}, -- Config.Secrets found (by id)
+		hunts = {}, -- kills per monster kind (and "moonlit:<kind>"), for Hunts milestones and titles
 		longGrow = false, -- set each join from the Grow Lamp pass
 		lastSeen = os.time(),
 	}

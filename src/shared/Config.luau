@@ -88,6 +88,8 @@ local crafted = {
 	-- Moonveil's beasts carry these; five at a time wake a sigil on the Moongate (server Moongate). Never
 	-- blocked by a full bag, so the gate can always be reached
 	MoonShard = { name = "Moon Shard", sell = 3, color = Color3.fromRGB(190, 214, 255), noBag = true },
+	-- dropped only by Moonlit beasts (server Hunts): a rare trophy worth a small fortune at the market
+	MoonlitPetal = { name = "Moonlit Petal", sell = 400, color = Color3.fromRGB(200, 236, 255), noBag = true },
 	Bread = { name = "Skywheat Bread", sell = 16, color = Color3.fromRGB(214, 160, 90) },
 	FishPie = { name = "Mistfin Pie", sell = 30, color = Color3.fromRGB(226, 180, 120) },
 	GlowCharm = { name = "Glow Charm", sell = 40, color = Color3.fromRGB(120, 240, 210) },
@@ -631,9 +633,39 @@ Config.ChallengePool = {
 	{ id = "collect", text = "Collect %d creature goods", goal = 4, coins = 60, shards = 1 },
 	{ id = "sell", text = "Earn %d coins at the market", goal = 150, coins = 50, shards = 1 },
 	{ id = "craft", text = "Craft %d items", goal = 5, coins = 60, shards = 1 },
-	{ id = "defeat", text = "Defeat %d Mistlings", goal = 8, coins = 70, shards = 1 },
+	{ id = "defeat", text = "Defeat %d monsters", goal = 8, coins = 70, shards = 1 },
+	-- Moonveil hunts (server Hunts counts each kind)
+	{ id = "Petalwolf", text = "Defeat %d Petalwolves on Moonveil", goal = 9, coins = 90, shards = 1 },
+	{ id = "CamelliaMantis", text = "Defeat %d Camellia Mantises on Moonveil", goal = 3, coins = 90, shards = 1 },
+	{ id = "Rootwarden", text = "Defeat %d Rootwardens on Moonveil", goal = 2, coins = 110, shards = 1 },
+	{ id = "Tidepin", text = "Defeat %d Tidepins on Moonveil", goal = 3, coins = 90, shards = 1 },
+	{ id = "Shardbat", text = "Defeat %d Shardbats on Moonveil", goal = 5, coins = 80, shards = 1 },
 }
 Config.ChallengesPerDay = 3
+
+-- Hunts (server Hunts): every kill of a kind counts toward its milestones. Each milestone pays out and
+-- gives a title ("Petalwolf Slayer") that floats over your head - your best one is shown. Moonlit beasts
+-- are rare glowing versions of Moonveil's monsters: tougher, announced to the whole server, and they drop
+-- a Moonlit Petal.
+Config.Hunts = {
+	Milestones = { 10, 50, 200, 1000 },
+	Ranks = { "Hunter", "Slayer", "Bane", "Legend" },
+	Rewards = {
+		{ coins = 100, moon = 5, shards = 1 },
+		{ coins = 400, moon = 15, shards = 2 },
+		{ coins = 1500, moon = 40, shards = 4 },
+		{ coins = 6000, moon = 120, shards = 10 },
+	},
+	Names = {
+		Petalwolf = "Petalwolf", Rootwarden = "Rootwarden", CamelliaMantis = "Mantis", Tidepin = "Tidepin", Shardbat = "Shardbat",
+		Bramblehog = "Bramblehog", Mistling = "Mistling", Stormhorn = "Stormhorn",
+	},
+	MoonlitChance = 1 / 90, -- per group that spawns
+	MoonlitKinds = { Petalwolf = true, Rootwarden = true, CamelliaMantis = true, Tidepin = true, Shardbat = true },
+	MoonlitHP = 2.6,
+	MoonlitDamage = 1.25,
+	MoonlitReward = { coins = 300, moon = 30, petal = 1 },
+}
 Config.ChallengeAllBonusShards = 2
 
 -- Sky Plaza hub: a daily market, a daily gift with a login streak, the Cloudhop Climb and Starfall.

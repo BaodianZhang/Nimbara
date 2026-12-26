@@ -18,7 +18,15 @@ local STYLE = {
 	Bramblehog = { name = "Bramblehog", sub = "Thornwild boar", light = Color3.fromRGB(196, 236, 130), deep = Color3.fromRGB(86, 140, 44), frame = Color3.fromRGB(120, 170, 70) },
 	Mistling = { name = "Mistling", sub = "Spire stalker", light = Color3.fromRGB(214, 188, 255), deep = Color3.fromRGB(122, 82, 220), frame = Color3.fromRGB(160, 120, 240) },
 	Stormhorn = { name = "Stormhorn", sub = "Storm brute", light = Color3.fromRGB(170, 214, 255), deep = Color3.fromRGB(56, 112, 222), frame = Color3.fromRGB(100, 160, 240) },
+	-- Moonveil
+	Petalwolf = { name = "Petalwolf", sub = "Meadow hunter", light = Color3.fromRGB(255, 200, 222), deep = Color3.fromRGB(214, 92, 140), frame = Color3.fromRGB(236, 140, 180) },
+	Rootwarden = { name = "Rootwarden", sub = "Old grove keeper", light = Color3.fromRGB(200, 232, 170), deep = Color3.fromRGB(92, 140, 70), frame = Color3.fromRGB(140, 180, 110) },
+	CamelliaMantis = { name = "Camellia Mantis", sub = "Blossom duellist", light = Color3.fromRGB(255, 186, 196), deep = Color3.fromRGB(200, 60, 90), frame = Color3.fromRGB(230, 110, 130) },
+	Tidepin = { name = "Tidepin", sub = "Lotus shore stinger", light = Color3.fromRGB(180, 236, 236), deep = Color3.fromRGB(50, 150, 160), frame = Color3.fromRGB(100, 190, 200) },
+	Shardbat = { name = "Shardbat", sub = "Crystal flitter", light = Color3.fromRGB(214, 200, 255), deep = Color3.fromRGB(110, 90, 220), frame = Color3.fromRGB(160, 140, 240) },
 }
+-- a Moonlit beast (server Hunts): silver-blue, named "Moonlit ...", whatever its kind
+local MOONLIT = { sub = "Rare - drops a Moonlit Petal", light = Color3.fromRGB(226, 242, 255), deep = Color3.fromRGB(120, 170, 255), frame = Color3.fromRGB(200, 230, 255) }
 local DEFAULT = { name = nil, sub = nil, light = Color3.fromRGB(255, 220, 200), deep = Color3.fromRGB(200, 70, 60), frame = Color3.fromRGB(200, 120, 100) }
 local EMBER = Color3.fromRGB(240, 70, 50)
 
@@ -127,6 +135,10 @@ local function add(m: Instance)
 	local scale = m:GetAttribute("Scale") or 1
 	local radius = m:GetAttribute("Radius") or 1.5
 	local st = STYLE[m.Name] or DEFAULT
+	if m:GetAttribute("Moonlit") then
+		st = table.clone(MOONLIT)
+		st.name = m:GetAttribute("Title") or ("Moonlit " .. m.Name)
+	end
 	local bb = Instance.new("BillboardGui")
 	bb.Name = "MobBar"
 	bb.Adornee = root

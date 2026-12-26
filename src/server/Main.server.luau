@@ -46,6 +46,7 @@ if World.hasPlaza() then
 	IslandService.buildPlaza()
 end
 Combat.init(Remotes)
+require(script.Parent.Hunts).init(Remotes)
 Harvest.init(Remotes)
 Wardrobe.init()
 if World.hasPlaza() then

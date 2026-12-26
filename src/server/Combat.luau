@@ -12,6 +12,7 @@ local Config = require(ReplicatedStorage.Nimbara.Config)
 local Models = require(ReplicatedStorage.Nimbara.Models)
 local DataService = require(script.Parent.DataService)
 local Progress = require(script.Parent.Progress)
+local Hunts = require(script.Parent.Hunts)
 local IslandService = require(script.Parent.IslandService)
 local MobNav = require(script.Parent.MobNav)
 
@@ -484,6 +485,7 @@ local function rewardKill(e, killer: Player?)
 				if data then
 					data.stats.defeated += 1
 				end
+				Hunts.onKill(player, e) -- kill counts, milestone titles, Moonlit rewards
 			end
 		end
 		if e.onKill then

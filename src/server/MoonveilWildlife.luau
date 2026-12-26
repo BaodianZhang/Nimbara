@@ -20,6 +20,12 @@ return function(Combat, Moonveil)
 	local Models = require(shared.Models)
 	local DataService = require(script.Parent.DataService)
 	local Progress = require(script.Parent.Progress)
+	local Hunts = require(script.Parent.Hunts)
+	-- where each beast lives, for the "a Moonlit ... has appeared" line
+	local WHERE = {
+		Petalwolf = "in the wolf meadow", Rootwarden = "in the old north-west grove", CamelliaMantis = "in the south grove",
+		Tidepin = "on the lotus lake shore", Shardbat = "in the woods below the spring mesa",
+	}
 	local island = Moonveil.island()
 	local cast = ServerStorage:FindFirstChild("MoonveilCast")
 	if not island or not cast then
@@ -211,9 +217,17 @@ return function(Combat, Moonveil)
 						home = sites[1]
 						zone.center = home
 					end
+					-- now and then the leader comes Moonlit: a rare, glowing, tougher beast announced to the server
+					local moonlit = Hunts.rollMoonlit(kind) or (game:GetService("RunService"):IsStudio() and workspace:GetAttribute("ForceMoonlit") == kind) -- (a Studio test switch)
 					for i = 1, (if kind == "Petalwolf" then 3 else 1) do
 						local offset = if i == 1 then Vector3.zero else Vector3.new(if i == 2 then -6 else 6, 0, 5)
-						local e = Combat.spawnEnemy(kind, if sites then sites[i] else home + offset, home, { zone = zone, hp = if i == 1 then 1 else 0.72, damage = if i == 1 then 1 else 0.6 })
+						local lit = moonlit and i == 1
+						local hpMul = (if i == 1 then 1 else 0.72) * (if lit then Config.Hunts.MoonlitHP else 1)
+						local dmgMul = (if i == 1 then 1 else 0.6) * (if lit then Config.Hunts.MoonlitDamage else 1)
+						local e = Combat.spawnEnemy(kind, if sites then sites[i] else home + offset, home, { zone = zone, hp = hpMul, damage = dmgMul })
+						if e and lit then
+							Hunts.dressMoonlit(e, WHERE[kind])
+						end
 						if e then
 							e.roam = math.min(e.roam or 8, zone.leash - 5)
 							table.insert(pack, e)
