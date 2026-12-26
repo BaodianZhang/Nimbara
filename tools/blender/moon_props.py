@@ -890,6 +890,88 @@ elif kind == "Signpost":
     dist = 14
 
 # ------------------------------------------------------------------------------------------------- stone
+elif kind == "Islet":
+    # a small floating islet for the sky round Moonveil: a soft grassy dome on top, a rocky underside tapering to
+    # a few hanging points (lobes), roots and vines dangling from the rim. Pivot at the middle of the grass.
+    import sculpt as K
+    R = rng.uniform(7.0, 9.0)
+    depth = R * rng.uniform(1.5, 1.9)
+    ob = prim("ico", r=1.0, sub=5)
+    me = ob.data
+    lobes = rng.randint(3, 5)
+    ph = rng.uniform(0, math.tau)
+    for v in me.vertices:
+        d = v.co.normalized()
+        ang = math.atan2(d.y, d.x)
+        wob = 1 + 0.1 * noise.noise(d * 2.3 + Vector((variant, 1, 0)))
+        if d.z >= 0:
+            # the grass dome: low and soft
+            r = R * wob * math.sqrt(max(0.0, 1 - d.z * d.z)) ** 0.6
+            z = d.z * R * 0.16
+            v.co = Vector((math.cos(ang) * r * (1 - d.z * 0.02), math.sin(ang) * r, z))
+        else:
+            t = -d.z  # 0 at the rim .. 1 at the bottom
+            lobe = 0.5 + 0.5 * math.cos(lobes * ang + ph)
+            reach = depth * (0.4 + 0.6 * lobe ** 3) * (1 + 0.12 * noise.noise(d * 3.1))
+            bump = 1 + 0.14 * noise.noise(d * 4.5 + Vector((0, variant, 2))) + (0.05 if t < 0.12 else 0.0)
+            r = R * wob * bump * (1 - t) ** 0.7 * (0.7 + 0.3 * lobe)
+            v.co = Vector((math.cos(ang) * r, math.sin(ang) * r, -t ** 1.1 * reach))
+    smooth(ob)
+    me.update()
+    rfn = stone_fn(base=(132, 126, 150), dark=(62, 56, 84), light=(196, 190, 214), seed=variant, moss_amt=0.0)
+    G1, G2, G3 = srgb((54, 120, 72)), srgb((96, 170, 96)), srgb((176, 214, 140))
+
+    def islet_col(co, n, p):
+        if co.z > -0.35 and n.z > 0.25:
+            k = 0.5 + 0.5 * noise.noise(co * 0.5 + Vector((variant, 0, 3)))
+            c = mix(G1, G2, k)
+            c = mix(c, G3, max(0.0, n.z - 0.85) * 2.5 * k)
+            return c
+        c = rfn(co, n)
+        # strata: soft bands of lighter and darker rock down the underside
+        band = 0.5 + 0.5 * math.sin(co.z * 1.4 + noise.noise(co * 0.4) * 2.0)
+        c = mix(c, srgb((88, 80, 110)), band * 0.3)
+        if co.z > -1.6:
+            c = mix(c, G1, max(0.0, (co.z + 1.6) / 1.3) * 0.8)  # grass spilling over the lip
+        return c
+    paint(ob, islet_col)
+    parts = [ob]
+    # hanging roots and vines from under the rim
+    ROOTC, ROOTD = srgb((110, 84, 70)), srgb((60, 44, 40))
+    VINE = srgb((70, 140, 90))
+    for k in range(rng.randint(10, 16)):
+        ang = rng.uniform(0, math.tau)
+        rr = R * rng.uniform(0.75, 0.95)
+        p0 = Vector((math.cos(ang) * rr, math.sin(ang) * rr, -rng.uniform(0.6, 1.6)))
+        L = rng.uniform(3.0, 7.5)
+        out_ = Vector((math.cos(ang), math.sin(ang), 0))
+        pts = K.bez(p0, p0 + out_ * 0.6 - Vector((0, 0, L * 0.3)), p0 + out_ * 0.4 - Vector((0, 0, L * 0.7)),
+                    p0 + out_ * rng.uniform(-0.3, 0.6) - Vector((0, 0, L)), n=12)
+        vine = rng.random() < 0.45
+        tb = K.tube(pts, lambda t, w=rng.uniform(0.12, 0.22): w * (1 - t) ** 0.8 + 0.02, sides=8, name="root")
+        if vine:
+            paint(tb, lambda co, n, p: mix(srgb((40, 96, 64)), VINE, max(0.0, n.dot(KEY)) * 0.8 + 0.2))
+        else:
+            paint(tb, lambda co, n, p: mix(ROOTD, ROOTC, max(0.0, n.dot(KEY)) * 0.8 + 0.2))
+        parts.append(tb)
+    # a couple of mossy stones on the grass
+    for k in range(rng.randint(1, 3)):
+        ang = rng.uniform(0, math.tau)
+        rr = R * rng.uniform(0.3, 0.7)
+        st = prim("ico", r=rng.uniform(0.6, 1.1), sub=3, loc=(math.cos(ang) * rr, math.sin(ang) * rr, 0.25))
+        for v in st.data.vertices:
+            v.co.z = 0.25 + (v.co.z - 0.25) * 0.6
+        smooth(st)
+        sf = stone_fn(seed=variant + k, moss_amt=1.2)
+        paint(st, lambda co, n, p: sf(co, n))
+        parts.append(st)
+    obs = [N.join(parts, "islet")]
+    normals_mode = False
+    boxes = None
+    dist = R * 4.2
+    floor = -depth - 2
+    views = ((30, 12), (200, -10))
+
 elif kind == "Rock":
     W = rng.uniform(4.5, 6.5)
     ob = prim("ico", r=1.0, sub=5)
