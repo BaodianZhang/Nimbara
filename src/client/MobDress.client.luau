@@ -120,7 +120,140 @@ local function dress(m: Instance)
 	end)
 end
 
-for _, m in CollectionService:GetTagged("Monster") do
+-- Moonveil cast (ServerStorage.MoonveilCast, welded MeshParts on Bone* parts): the remade Blender bodies
+-- (tools/blender/mob_mantis.py ...) ride the same bone parts. The piece for the Root is <Kind>Body, for BoneHead
+-- <Kind>Head, and so on; a big piece may continue in <Kind><Bone>2, 3; <Kind><Bone>Glow is drawn in Neon. Once
+-- every piece is on, the old MeshParts are made transparent on this client only (Transparency, not the modifier: the
+-- blink fade drives LocalTransparencyModifier on every part and would bring them back), so poses, hitbox and server
+-- stay as they are.
+local CAST = {
+	CamelliaMantis = { kind = "Mantis", glow = Color3.fromRGB(255, 226, 190) },
+}
+
+local function castDress(m: Model, spec)
+	dressed[m] = true
+	task.spawn(function()
+		local root = m:FindFirstChild("Root") :: BasePart?
+		if not root or not m.Parent then
+			dressed[m] = nil -- streamed out: watchCast dresses it again when it streams back in
+			return
+		end
+		local scale = m:GetScale()
+		local made, failed = {}, false
+		for _, bone in m:GetChildren() do
+			if not bone:IsA("BasePart") then
+				continue
+			end
+			local bn = if bone.Name == "Root" then "Body" elseif bone.Name:sub(1, 4) == "Bone" then bone.Name:sub(5) else nil
+			if not bn then
+				continue
+			end
+			local variants = { { bn, nil }, { bn .. "2", nil }, { bn .. "3", nil }, { bn .. "Glow", spec.glow } }
+			for _, variant in variants do
+				local name = spec.kind .. variant[1]
+				local t = template(name, variant[2])
+				if not t and templates[name] == nil then
+					failed = true
+				end
+				if t and m.Parent then
+					local c = t.part:Clone()
+					c.Name = "Dress" .. variant[1]
+					c.Size = t.part.Size * scale
+					c.CFrame = bone.CFrame * CFrame.new(t.offset * scale)
+					local w = Instance.new("WeldConstraint")
+					w.Part0 = bone
+					w.Part1 = c
+					w.Parent = c
+					c.Parent = m
+					table.insert(made, c)
+				end
+			end
+		end
+		if failed or #made == 0 then
+			for _, c in made do
+				c:Destroy()
+			end
+			dressed[m] = nil
+			if m.Parent and #made == 0 and not failed then
+				return -- no bones streamed in yet
+			end
+			if m.Parent then
+				task.delay(3, function()
+					if m.Parent and not dressed[m] then
+						castDress(m, spec)
+					end
+				end)
+			end
+			return
+		end
+		for _, d in m:GetDescendants() do
+			if d:IsA("MeshPart") and d.Name:sub(1, 5) ~= "Dress" then
+				d.Transparency = 1
+			end
+		end
+		m:SetAttribute("Dressed", #made)
+	end)
+end
+
+-- Streaming delivers a cast model's parts after its tag (and takes them away again far off), so the dress is put
+-- on half a second after the last bone arrives, and taken off and put on again whenever bones come or go.
+local function watchCast(m: Model, spec)
+	local pending = false
+	local function undress()
+		for _, d in m:GetChildren() do
+			if d.Name:sub(1, 5) == "Dress" then
+				d:Destroy()
+			end
+		end
+		dressed[m] = nil
+		m:SetAttribute("Dressed", nil)
+	end
+	local function try()
+		if pending then
+			return
+		end
+		pending = true
+		task.delay(0.5, function()
+			pending = false
+			if m.Parent and not dressed[m] and m:FindFirstChild("Root") then
+				castDress(m, spec)
+			end
+		end)
+	end
+	m.ChildAdded:Connect(function(c)
+		if c:IsA("BasePart") and (c.Name == "Root" or c.Name:sub(1, 4) == "Bone") then
+			if dressed[m] then
+				undress()
+			end
+			try()
+		elseif c:IsA("MeshPart") and c.Name:sub(1, 5) ~= "Dress" and m:GetAttribute("Dressed") then
+			c.Transparency = 1
+		end
+	end)
+	m.ChildRemoved:Connect(function(c)
+		if c:IsA("BasePart") and (c.Name == "Root" or c.Name:sub(1, 4) == "Bone") and dressed[m] then
+			undress()
+			try()
+		end
+	end)
+	try()
+end
+
+local watched = setmetatable({}, { __mode = "k" })
+
+local function onMonster(m: Instance)
+	local spec = m:IsA("Model") and CAST[m.Name]
+	if spec then
+		if not watched[m] then
+			watched[m] = true
+			watchCast(m :: Model, spec)
+		end
+		return
+	end
 	dress(m)
 end
-CollectionService:GetInstanceAddedSignal("Monster"):Connect(dress)
+
+for _, m in CollectionService:GetTagged("Monster") do
+	onMonster(m)
+end
+CollectionService:GetInstanceAddedSignal("Monster"):Connect(onMonster)
