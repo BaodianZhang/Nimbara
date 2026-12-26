@@ -1095,32 +1095,99 @@ elif kind == "Islet":
     views = ((30, 12), (200, -10))
 
 elif kind == "Rock":
+    # a painted garden boulder (rework 2026-12-26): a few big chisel planes (a flatter top) with softly rounded
+    # edges, three-band cel shading (lit planes warm and pale, sides mid, the underside cool and dark), a clean moss
+    # cap on the upward planes, and grass tufts and pebbles round the foot so it sits in the ground.
     W = rng.uniform(4.5, 6.5)
-    ob = prim("ico", r=1.0, sub=5)
+    ob = prim("ico", r=1.0, sub=4)
     me = ob.data
-    sq = Vector((W / 2, W / 2 * rng.uniform(0.7, 1.0), W / 2 * rng.uniform(0.45, 0.65)))
-    planes = [(Vector((rng.uniform(-1, 1), rng.uniform(-1, 1), rng.uniform(-0.3, 1))).normalized(), rng.uniform(0.7, 0.9)) for _ in range(9)]
+    sq = Vector((W / 2, W / 2 * rng.uniform(0.7, 1.0), W / 2 * rng.uniform(0.75, 0.95)))   # a proper boulder, not a step
+    planes = [(Vector((rng.uniform(-1, 1), rng.uniform(-1, 1), rng.uniform(-0.2, 0.8))).normalized(), rng.uniform(0.66, 0.86)) for _ in range(10)]
+    planes.append((Vector((rng.uniform(-0.15, 0.15), rng.uniform(-0.15, 0.15), 1)).normalized(), rng.uniform(0.72, 0.82)))   # the flat top
     for v in me.vertices:
         d = v.co.normalized()
-        r = 1 + 0.12 * noise.noise(d * 2.1 + Vector((variant, 0, 0)))
-        p = d * r
-        # soft facets: pull the surface onto a few cut planes (stylised stone, not a ball)
+        r = 1 + 0.08 * noise.noise(d * 1.8 + Vector((variant, 0, 0)))
+        q = d * r
         for (pn, off) in planes:
-            k = p.dot(pn) - off
+            k = q.dot(pn) - off
             if k > 0:
-                p -= pn * k * 0.85
-        v.co = Vector((p.x * sq.x, p.y * sq.y, p.z * sq.z))
+                q -= pn * k * 0.96
+        v.co = Vector((q.x * sq.x, q.y * sq.y, q.z * sq.z))
         if v.co.z < -0.4:
             v.co.z = -0.4 + (v.co.z + 0.4) * 0.3
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    for _ in range(1):   # round the plane edges a little: chiselled, not knife-sharp
+        bmesh.ops.smooth_vert(bm, verts=bm.verts, factor=0.3, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+    bm.to_mesh(me)
+    bm.free()
     zmin = min(v.co.z for v in me.vertices)
     for v in me.vertices:
         v.co.z -= zmin + 0.5
     smooth(ob)
     me.update()
-    rfn = stone_fn(seed=variant, moss_amt=1.3)
-    paint(ob, lambda co, n, p: rfn(co, n))
+    KEYR = Vector((0.35, -0.3, 0.88)).normalized()
+    hiC, midC, loC = srgb((188, 184, 178)), srgb((138, 138, 148)), srgb((78, 80, 98))
+    mossA, mossB = srgb((78, 124, 72)), srgb((134, 172, 98))
+
+    def rk(co, n_, p):
+        lf = n_.dot(KEYR)
+        g = noise.noise(co * 0.9 + Vector((variant, 3, 1))) * 0.18
+        t = lf + g
+        c = loC if t < -0.15 else (midC if t < 0.45 else hiC)   # three cel bands
+        c = mix(c, midC, 0.25)
+        c = mix(c, loC, max(0.0, 0.35 - co.z) * 0.8)            # occlusion at the foot
+        mk = n_.z + 0.25 * noise.noise(co * 1.1 + Vector((0, variant, 9)))
+        if mk > 0.72:
+            c = mix(mossA, mossB, 0.5 + 0.5 * max(0.0, lf))     # the moss cap
+        elif mk > 0.62:
+            c = mix(c, mossA, 0.5)                              # its soft edge
+        return c
+    paint(ob, rk)
     obs = [ob]
-    boxes = [((-sq.x * 0.75, -sq.y * 0.75, 0), (sq.x * 0.75, sq.y * 0.75, sq.z * 1.4))]
+    # grass tufts round the foot: little fans of tapered blades, dark at the root, pale at the tips
+    blades_v, blades_f, blades_c = [], [], []
+    gD, gL = srgb((44, 88, 52)), srgb((128, 176, 96))
+    ntuft = int(10 + W * 2)
+    for k in range(ntuft):
+        ang = rng.uniform(0, math.tau)
+        rr = 1.0 + rng.uniform(-0.05, 0.12)
+        c0 = Vector((math.cos(ang) * sq.x * rr, math.sin(ang) * sq.y * rr, 0.0))
+        for b_ in range(rng.randint(4, 6)):
+            a2 = ang + rng.uniform(-0.6, 0.6)
+            h = rng.uniform(0.5, 1.1)
+            lean = Vector((math.cos(a2), math.sin(a2), 0)) * rng.uniform(0.15, 0.4)
+            side = Vector((-math.sin(a2), math.cos(a2), 0)) * 0.07
+            base = c0 + Vector((rng.uniform(-0.2, 0.2), rng.uniform(-0.2, 0.2), -0.05))
+            o = len(blades_v)
+            blades_v += [tuple(base - side), tuple(base + side), tuple(base + lean + Vector((0, 0, h)))]
+            blades_f += [(o, o + 1, o + 2), (o, o + 2, o + 1)]
+            blades_c += [gD, gD, gL]
+    gm = bpy.data.meshes.new("tufts")
+    gm.from_pydata(blades_v, [], blades_f)
+    gm.update()
+    gob = bpy.data.objects.new("tufts", gm)
+    sc.collection.objects.link(gob)
+    gcol = gm.color_attributes.new("Col", "BYTE_COLOR", "CORNER")
+    for poly in gm.polygons:
+        for li in poly.loop_indices:
+            c = blades_c[gm.loops[li].vertex_index]
+            gcol.data[li].color = (c[0], c[1], c[2], 1)
+    obs.append(gob)
+    for k in range(rng.randint(2, 4)):
+        ang = rng.uniform(0, math.tau)
+        cpos = Vector((math.cos(ang) * sq.x * 1.15, math.sin(ang) * sq.y * 1.15, 0.0))
+        pr = rng.uniform(0.25, 0.45)
+        st = prim("ico", r=pr, sub=2, loc=tuple(cpos))
+        for v in st.data.vertices:
+            q = v.co - cpos
+            q.z *= 0.6
+            v.co = cpos + q
+        smooth(st)
+        paint(st, rk)
+        obs.append(st)
+    topz = max(v.co.z for v in ob.data.vertices)
+    boxes = [((-sq.x * 0.75, -sq.y * 0.75, 0), (sq.x * 0.75, sq.y * 0.75, topz * 0.92))]   # no invisible wall above the top
     dist = W * 2.2
 
 elif kind == "Toro":
