@@ -75,7 +75,7 @@ return function(Combat, Moonveil)
 	end
 	-- the friendly residents rest at fixed spots (seated on the ground when they appear)
 	local RESTS = {
-		{ match = "Drake", at = W(-58, -108) }, -- asleep on the spring mesa, by the pool
+		{ match = "Drake", at = W(-62.8, -101.6) }, -- asleep on the spring mesa, on its flattest patch of grass
 		{ match = "Fox", at = W(-34, 39.2) }, -- under the blossom grove (level ground, 0.3 studs across its feet)
 		{ match = "Garden", at = W(-121.6, 26) }, -- the lawn south-west of the arrival circle, clear of the Moongate
 	}
