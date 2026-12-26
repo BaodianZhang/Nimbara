@@ -122,13 +122,14 @@ end
 
 -- Moonveil cast (ServerStorage.MoonveilCast, welded MeshParts on Bone* parts): the remade Blender bodies
 -- (tools/blender/mob_mantis.py ...) ride the same bone parts. The piece for the Root is <Kind>Body, for BoneHead
--- <Kind>Head, and so on; a big piece may continue in <Kind><Bone>2, 3; <Kind><Bone>Glow is drawn in Neon. Once
+-- <Kind>Head, and so on; a big piece may continue in <Kind><Bone>2 .. 5; <Kind><Bone>Glow is drawn in Neon. Once
 -- every piece is on, the old MeshParts are made transparent on this client only (Transparency, not the modifier: the
 -- blink fade drives LocalTransparencyModifier on every part and would bring them back), so poses, hitbox and server
 -- stay as they are.
 local CAST = {
 	CamelliaMantis = { kind = "Mantis", glow = Color3.fromRGB(255, 226, 190) },
 	Petalwolf = { kind = "Wolf" },
+	Rootwarden = { kind = "Warden", glow = Color3.fromRGB(170, 240, 255) },
 }
 
 local function castDress(m: Model, spec)
@@ -149,7 +150,7 @@ local function castDress(m: Model, spec)
 			if not bn then
 				continue
 			end
-			local variants = { { bn, nil }, { bn .. "2", nil }, { bn .. "3", nil }, { bn .. "Glow", spec.glow } }
+			local variants = { { bn, nil }, { bn .. "2", nil }, { bn .. "3", nil }, { bn .. "4", nil }, { bn .. "5", nil }, { bn .. "Glow", spec.glow } }
 			for _, variant in variants do
 				local name = spec.kind .. variant[1]
 				local t = template(name, variant[2])
