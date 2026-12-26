@@ -150,23 +150,38 @@ def fox():
             dd = (p - q).length_squared
             if dd < best:
                 best, bt = dd, i / L
-        if bt > 0.75:
-            return K.cel(N.mix(PINK, SNOW, max(0.0, (bt - 0.88) / 0.12)), PINK_SH, n, ao, rim=RIM)
+        if bt > 0.82:
+            return K.cel(N.mix(PINK, SNOW, max(0.0, (bt - 0.93) / 0.07)), PINK_SH, n, ao, rim=RIM)
         return K.cel(SNOW, SNOW_SH, n, ao, rim=RIM)
-    out.append(K.paint(K.tube(spine, lambda t: 0.48 * bulge(t) + 0.05, sides=12, flat=0.85, name="tail"), tcol, dist=0.3, rays=6))
-    for s_ in range(1, L):
+    def tsoft(p, n, ao, fi):
+        # shade every lock with the tail's own round normal, so the brush reads as one soft mass of fur
+        best, bq = 1e9, spine[0]
+        for q in spine:
+            dd = (p - q).length_squared
+            if dd < best:
+                best, bq = dd, q
+        nn = (p - bq)
+        nn = nn.normalized() if nn.length > 1e-6 else n
+        return tcol(p, (nn * 0.8 + n * 0.2).normalized(), max(ao, 0.85), fi)
+    out.append(K.paint(K.tube(spine, lambda t: 0.5 * bulge(t) + 0.05, sides=16, flat=0.88, name="tail"), tsoft, occlusion=False))
+    # a brush of soft pointed locks leaning out and back (the old clumps sank into the core and read as dents)
+    rt = random.Random(9)
+    for s_ in range(2, L, 2):
         t = s_ / L
         a, b = spine[s_], spine[min(L, s_ + 1)]
         d = (b - a).normalized()
         side = d.cross(Vector((0, 0, 1))).normalized()
         upv = side.cross(d).normalized()
-        for q in range(3):
-            ang = 2 * math.pi * q / 3 + s_ * 1.2
-            off = (side * math.cos(ang) + upv * math.sin(ang)) * (0.42 * bulge(t) + 0.03)
-            p0 = a + off * 0.6
-            pts = K.bez(p0, p0 + d * 0.12 + off.normalized() * 0.03, p0 + d * 0.26, p0 + d * 0.38 + off.normalized() * 0.04, n=5)
-            out.append(K.paint(K.tube(pts, lambda tt, w=0.24 * bulge(t) + 0.04: w * math.sin(math.pi * min(1.0, 0.35 + tt * 0.7)) ** 0.5 + 0.004,
-                                      sides=5, flat=0.6, name="tailfur"), tcol, occlusion=False))
+        R0 = 0.5 * bulge(t) + 0.05
+        for q in range(5):
+            ang = 2 * math.pi * q / 5 + s_ * 0.9 + rt.uniform(-0.3, 0.3)
+            radial = (side * math.cos(ang) + upv * math.sin(ang)).normalized()
+            p0 = a + radial * R0 * 0.45
+            L_ = (0.3 + 0.5 * bulge(t)) * rt.uniform(0.9, 1.1)
+            dir_ = (d + radial * rt.uniform(0.18, 0.32)).normalized()
+            pts = K.bez(p0, p0 + dir_ * L_ * 0.35, p0 + dir_ * L_ * 0.7 + d * 0.05, p0 + dir_ * L_ + d * 0.1 - radial * 0.04, n=5)
+            out.append(K.paint(K.tube(pts, lambda tt, w=0.26 * bulge(t) + 0.07: w * math.sin(math.pi * min(1.0, 0.3 + tt * 0.72)) ** 0.55 + 0.004,
+                                      sides=6, flat=0.55, name="tailfur"), tsoft, occlusion=False))
     return out
 
 
