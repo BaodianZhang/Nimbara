@@ -128,6 +128,7 @@ end
 -- stay as they are.
 local CAST = {
 	CamelliaMantis = { kind = "Mantis", glow = Color3.fromRGB(255, 226, 190) },
+	Petalwolf = { kind = "Wolf" },
 }
 
 local function castDress(m: Model, spec)
