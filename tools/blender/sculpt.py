@@ -80,7 +80,12 @@ def solidify(ob, thick=0.02, offset=0.0):
 
 def tube(pts, radius, sides=8, name="tube", cap=True, twist=0.0, flat=1.0):
     """A round (or flattened: flat < 1 squashes the cross-section's second axis) tapered tube along a path.
-    radius: a float or a function of t (0 start .. 1 end)."""
+    radius: a float or a function of t (0 start .. 1 end).
+    Anything thicker than a hair gets at least 13 sides: the exporter only smooths across edges under 30 degrees,
+    so fewer sides show as hard facets in game (tools/blender/facet_check.py finds them)."""
+    rf = radius if callable(radius) else (lambda t, r=radius: r)
+    if max(rf(0.0), rf(0.35), rf(0.7)) > 0.045:
+        sides = max(sides, 13)
     bm = bmesh.new()
     n = len(pts)
     pts = [Vector(p) for p in pts]
