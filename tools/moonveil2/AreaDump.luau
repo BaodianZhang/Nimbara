@@ -19,6 +19,12 @@ local ServerStorage = game:GetService("ServerStorage")
 
 local AD = {}
 
+-- Moonveil cast models dressed by MobDress (src/client/MobDress.client.luau CAST): model name -> mesh kind
+local CAST = {
+	CamelliaMantis = "Mantis", Petalwolf = "Wolf", Rootwarden = "Warden", Shardbat = "Bat", Tidepin = "Tidepin",
+	BlushFox = "Fox", Gardenback = "Garden", MidnightDrake = "Drake",
+}
+
 local function f(n: number): string
 	return string.format("%.2f", n)
 end
@@ -40,9 +46,24 @@ function AD.dump(centre: Vector3, radius: number, roots: { Instance }?, opts: an
 	local rows = {}
 	local meshKeys = {}
 	local nMesh = 0
+	local Meshes = game:GetService("ReplicatedStorage").Nimbara.Meshes
 	for _, root in roots :: { Instance } do
 		for _, p in root:GetDescendants() do
-			if p:IsA("BasePart") and p:GetAttribute("Forge") == "blender" then
+			local castModel = p:IsA("BasePart") and p.Parent and CAST[p.Parent.Name] and p.Parent
+			if castModel then
+				-- a Moonveil creature: MobDress dresses its Root/Bone parts on the client with Blender meshes
+				-- (<Kind><Bone>, chunks 2..5, Glow) modelled in the bone's frame; draw those, never its old meshes
+				local bn = if p.Name == "Root" then "Body" elseif p.Name:sub(1, 4) == "Bone" then p.Name:sub(5) else nil
+				local d = (p.Position - centre) * Vector3.new(1, 0, 1)
+				if bn and d.Magnitude <= radius then
+					for _, v in { "", "2", "3", "4", "5", "Glow" } do
+						local name = CAST[castModel.Name] .. bn .. v
+						if Meshes:FindFirstChild(name) then
+							table.insert(rows, table.concat({ "B", name, "", cfRow(p.CFrame), f(castModel:GetScale()) }, ","))
+						end
+					end
+				end
+			elseif p:IsA("BasePart") and p:GetAttribute("Forge") == "blender" then
 				-- a Blender-made model drawn on the client: area_view.py loads its mesh data from the repo
 				local d = (p.Position - centre) * Vector3.new(1, 0, 1)
 				if d.Magnitude <= radius then
