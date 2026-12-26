@@ -642,11 +642,11 @@ elif kind == "StepStone":
     # a flat garden stepping stone: a soft-cornered slab, its top nearly flat and a little dished, the sides
     # rounding under; pale granite with darker flecks and moss creeping up from the soil
     W, D = rng.uniform(2.8, 3.3), rng.uniform(2.3, 2.9)
-    ob = prim("uv", r=1.0, u=28, v=14)
+    ob = prim("uv", r=1.0, u=56, v=22)
     me = ob.data
     for v in me.vertices:
         d = v.co.copy()
-        rr = 1 + 0.08 * noise.noise(Vector((d.x, d.y, 0)) * 1.6 + Vector((variant, 3, 0)))
+        rr = 1 + 0.12 * noise.noise(Vector((d.x, d.y, 0)) * 1.1 + Vector((variant, 3, 0))) + 0.03 * noise.noise(Vector((d.x, d.y, 0)) * 4 + Vector((variant, 9, 0)))
         z = d.z
         # squash to a slab: flat-ish top (power curve), rounded edge
         top = 0.45 + 0.02 * noise.noise(d * 3 + Vector((0, variant, 0)))
@@ -657,16 +657,18 @@ elif kind == "StepStone":
         v.co = Vector((d.x * W / 2 * rr, d.y * D / 2 * rr, z))
     smooth(ob)
     me.update()
-    sfn = stone_fn(base=(176, 176, 186), dark=(110, 110, 124), light=(222, 222, 228), seed=variant, moss_amt=0.0)
+    sfn = stone_fn(base=(150, 146, 142), dark=(96, 94, 98), light=(206, 200, 190), seed=variant, moss_amt=0.0)   # warm garden granite
     mz = srgb((82, 130, 76))
 
     def stfn(co, n_, p):
         c = sfn(co, n_)
-        k = noise.noise(co * 6 + Vector((variant, 0, 0)))
-        if k > 0.55:
+        k = noise.noise(co * 4 + Vector((variant, 0, 0)))
+        if k > 0.4:
             c = mix(c, srgb((120, 120, 134)), 0.5)   # flecks
-        if co.z < 0.2 and noise.noise(co * 1.5 + Vector((0, 0, variant))) > -0.1:
-            c = mix(c, mz, 0.7)
+        if co.z < 0.28 and noise.noise(co * 1.5 + Vector((0, 0, variant))) > -0.25:
+            c = mix(c, mz, 0.75)   # moss creeping up the rim from the soil
+        elif co.z > 0.3 and noise.noise(co * 0.9 + Vector((variant, 5, 0))) > 0.45:
+            c = mix(c, srgb((128, 150, 104)), 0.35)   # a few lichen patches on top
         return c
     paint(ob, stfn)
     obs = [ob]
