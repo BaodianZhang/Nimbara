@@ -215,10 +215,13 @@ def front_leg(g):
     wrist = R(0.0, g + 0.55, -0.02)
     paw = R(0.0, g + 0.2, -0.28)
     up = K.skin([o + R(0, 0.3, 0), elbow, wrist, paw + R(0, 0.18, 0.12)], [(0, 1), (1, 2), (2, 3)],
-                [(0.6, 0.64), (0.4, 0.42), (0.27, 0.28), (0.25, 0.25)], subdiv=2,
+                [(0.5, 0.56), (0.38, 0.4), (0.27, 0.28), (0.25, 0.25)], subdiv=2,
                 name="foreleg", smooth=2)
     out.append(K.paint(up, fur, dist=0.3, rays=6))
     out.append(tuft(elbow + R(0, 0, 0.18), R(0, -0.5, 1), 0.42, 0.13, col=(TUFT, TUFT_SH), name="elbowfur"))
+    for k, yy in enumerate((0.15, -0.3)):
+        for sx in (-1, 1):
+            out.append(tuft(R(sx * 0.36, yy, 0.05), R(sx * 0.3, -0.8, 0.5), 0.45 - 0.08 * k, 0.14, col=(FUR, FUR_SH), name="shoulderfur"))
     out += paw_of(paw, wrist)
     return out
 
@@ -230,9 +233,13 @@ def back_leg(g):
     hock = R(0.0, g + 1.25, 0.42)
     paw = R(0.0, g + 0.2, 0.1)
     th = K.skin([o + R(0, 0.3, 0.1), knee, hock, paw + R(0, 0.25, 0.1)], [(0, 1), (1, 2), (2, 3)],
-                [(0.86, 0.92), (0.56, 0.6), (0.3, 0.31), (0.26, 0.26)], subdiv=2, name="hindleg", smooth=2)
+                [(0.66, 0.74), (0.52, 0.56), (0.3, 0.31), (0.26, 0.26)], subdiv=2, name="hindleg", smooth=2)
     out.append(K.paint(th, fur, dist=0.35, rays=6))
     out.append(tuft(hock, R(0, 0.1, 1), 0.38, 0.11, col=(TUFT, TUFT_SH), name="hockfur"))
+    # fur on the thigh: a few locks sweeping back and down, so the leg grows out of the body under fur
+    for k, (yy, zz) in enumerate(((0.1, 0.15), (-0.25, 0.3), (-0.6, 0.35))):
+        for sx in (-1, 1):
+            out.append(tuft(R(sx * 0.42, yy, zz), R(sx * 0.35, -0.7, 0.9), 0.55 - 0.08 * k, 0.17, col=(FUR, FUR_SH), name="thighfur"))
     out += paw_of(paw, hock)
     return out
 
