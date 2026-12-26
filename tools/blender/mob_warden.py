@@ -271,6 +271,30 @@ def head():
 # ===================================================================================================================
 # ARMS (bone frame, right side): long, hanging to the ground, hands splitting into roots
 
+def braid(path, rad, n=5, twist=1.1, sr=0.2, seed=0):
+    """Twisted root strands wound round a limb: path points, rad(t) the core radius. Turns a smooth sausage
+    limb into a gnarled bundle of roots."""
+    rng = random.Random(seed)
+    out = []
+    P = [Vector(q) for q in path]
+    L = len(P)
+    for k in range(n):
+        a0 = 2 * math.pi * k / n + rng.uniform(-0.3, 0.3)
+        pts = []
+        for i, q in enumerate(P):
+            t = i / (L - 1)
+            tg = (P[min(L - 1, i + 1)] - P[max(0, i - 1)]).normalized()
+            ref = Vector((1, 0, 0)) if abs(tg.x) < 0.9 else Vector((0, 1, 0))
+            s1 = tg.cross(ref).normalized()
+            s2 = tg.cross(s1).normalized()
+            a = a0 + t * twist * 2 * math.pi
+            pts.append(q + (s1 * math.cos(a) + s2 * math.sin(a)) * rad(t) * 0.86)
+        w = sr * rng.uniform(0.8, 1.15)
+        ob = K.tube(pts, lambda t, w=w: w * (1 - 0.35 * t) * (0.85 + 0.15 * math.sin(t * 9 + k)), sides=7, name="strand")
+        out.append(K.paint(ob, bark, dist=0.3, rays=5))
+    return out
+
+
 def arm(g):
     out = []
     o = Vector((0, 0, 0))
@@ -278,10 +302,15 @@ def arm(g):
     wrist = R(0.75, g + 1.15, -0.55)
     mid1 = o + (elbow - o) * 0.5 + R(0.12, 0, 0)
     mid2 = elbow + (wrist - elbow) * 0.55 + R(0.1, 0, 0.1)
+    radii = [0.9, 0.58, 0.66, 0.7, 0.56]
     up = K.skin([o, mid1, elbow, mid2, wrist], [(0, 1), (1, 2), (2, 3), (3, 4)],
-                [(1.0, 1.0), (0.72, 0.72), (0.8, 0.8), (0.95, 0.9), (0.82, 0.78)], subdiv=2, name="arm", smooth=2)
-    gnarl(up, amp=0.1, lump=0.14, freq=1.2)
+                [(r_, r_) for r_ in radii], subdiv=2, name="arm", smooth=2)
+    gnarl(up, amp=0.08, lump=0.1, freq=1.4)
     out.append(K.paint(up, bark, dist=0.45, rays=6))
+    path = K.bez(o, mid1 + (mid1 - o) * 0.2, elbow, elbow, n=10)[:-1] + K.bez(elbow, mid2, mid2, wrist, n=10)
+    out += braid(path, lambda t: 0.85 - 0.3 * t if t < 0.45 else 0.62 + 0.04 * math.sin((t - 0.45) * 5) - 0.1 * (t - 0.45), n=6, twist=0.9, sr=0.2, seed=7)
+    # a knot at the elbow
+    out.append(K.paint(gnarl(ball(elbow + R(0.3, 0, 0.25), (0.42, 0.38, 0.4), name="knot", u=14, v=10), amp=0.04, lump=0.06), bark, occlusion=False))
     out.append(moss_mound(R(0.2, 0.75, 0.0), 0.8, 21))
     out += fern(R(0.4, 0.95, 0.2), R(1, 0.3, 0.5), 0.9, 22)
     out += blossom(R(0.05, 1.08, -0.2), (0, 0, 1), 0.2, 23)
@@ -308,10 +337,12 @@ def arm(g):
 def leg(g):
     out = []
     o = Vector((0, 0, 0))
-    st = K.skin([o + R(0, 0.2, 0), R(0, -1.6, 0.05), R(0, g + 0.6, 0.0)], [(0, 1), (1, 2)], [(1.05, 1.05), (0.95, 0.95), (1.15, 1.15)],
+    st = K.skin([o + R(0, 0.2, 0), R(0, -1.6, 0.05), R(0, g + 0.6, 0.0)], [(0, 1), (1, 2)], [(0.95, 0.95), (0.74, 0.74), (0.98, 0.98)],
                 subdiv=2, name="stump", smooth=2)
-    gnarl(st, amp=0.1, lump=0.12, freq=1.2)
+    gnarl(st, amp=0.08, lump=0.1, freq=1.4)
     out.append(K.paint(st, bark, dist=0.45, rays=6))
+    out += braid(K.bez(o + R(0, 0.2, 0), R(0, -1.0, 0.05), R(0, -2.0, 0.05), R(0, g + 0.55, 0.0), n=14),
+                 lambda t: 0.9 - 0.25 * math.sin(math.pi * t) + 0.05 * t, n=6, twist=0.55, sr=0.22, seed=11)
     for k in range(6):
         a = math.radians(-150 + 50 * k)
         d = Vector((math.cos(a), -math.sin(a), 0))

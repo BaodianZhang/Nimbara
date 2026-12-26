@@ -90,21 +90,23 @@ def body():
             out.append(tuft(b, R(sx * 0.4, -0.8, 0.5), 0.5, 0.17, col=(FUR, FUR_SH), name="flankfur"))
     # the mane: three rings of rounded petals around the shoulders, sweeping back and up, rose to ivory
     mc = R(XC, 0.55, -1.25)
-    rings = [(15, 1.15, 2.45, 0.42, 0.25, (ROSE, ROSE_SH), (BLUSH, BLUSH_SH)),
-             (13, 0.95, 2.0, 0.38, 0.6, (BLUSH, BLUSH_SH), (IVORY, IVORY_SH)),
-             (11, 0.72, 1.5, 0.32, 1.0, (ROSE, ROSE_SH), (IVORY, IVORY_SH))]
+    # a soft ruff that hugs the neck and lies back over the shoulders (it used to fan up like a peacock)
+    rings = [(19, 1.05, 1.55, 0.4, 0.05, (ROSE, ROSE_SH), (BLUSH, BLUSH_SH)),
+             (17, 0.9, 1.3, 0.36, 0.15, (BLUSH, BLUSH_SH), (IVORY, IVORY_SH)),
+             (14, 0.74, 1.0, 0.3, 0.3, (ROSE, ROSE_SH), (IVORY, IVORY_SH)),
+             (11, 0.6, 0.75, 0.26, 0.4, (IVORY, IVORY_SH), (BLUSH, BLUSH_SH))]
     for ri, (n, r0, L, W, lift, col, edge) in enumerate(rings):
         for k in range(n):
             # an arc over the top and down the sides of the neck (not under the chin)
             a = math.radians(-118 + 236 * k / (n - 1)) + (0.08 if ri == 1 else 0)
             radial = Vector((math.sin(a), 0, math.cos(a)))
-            base = mc + radial * r0 + Vector((0, -0.15 * ri, 0))
-            d = (radial * (0.6 - 0.1 * ri) + Vector((0, -1.25, 0)) + Vector((0, 0, 0.45 * lift))).normalized()
+            base = mc + radial * r0 + Vector((0, -0.22 * ri, 0))
+            d = (radial * (0.42 - 0.06 * ri) + Vector((0, -1.3, 0)) + Vector((0, 0, 0.3 * lift))).normalized()
             nrm = radial - d * radial.dot(d)
             c_, e_ = col, edge
             if ri == 0 and k % 4 == 1:
                 c_, e_ = (JADE, JADE_SH), (N.mix(JADE, IVORY, 0.5), JADE_SH)
-            out.append(petal(base, d, nrm, L * (1 - 0.12 * abs(math.sin(a)) ** 3), W, cup=0.3, curl=0.12, notch=0.0, nu=5, nv=8,
+            out.append(petal(base, d, nrm, L * (1 - 0.12 * abs(math.sin(a)) ** 3), W, cup=0.38, curl=0.2, notch=0.0, nu=5, nv=8,
                              thick=0.03, point=0.75, col=c_, edge=e_, twist=0.1 * math.sin(a), rim=RIM, name="mane"))
     # a ridge of small petals down the spine to the tail
     for k in range(6):
@@ -213,7 +215,7 @@ def front_leg(g):
     wrist = R(0.0, g + 0.55, -0.02)
     paw = R(0.0, g + 0.2, -0.28)
     up = K.skin([o + R(0, 0.3, 0), elbow, wrist, paw + R(0, 0.18, 0.12)], [(0, 1), (1, 2), (2, 3)],
-                [(0.52, 0.55), (0.3, 0.32), (0.2, 0.2), (0.2, 0.2)], subdiv=2,
+                [(0.6, 0.64), (0.4, 0.42), (0.27, 0.28), (0.25, 0.25)], subdiv=2,
                 name="foreleg", smooth=2)
     out.append(K.paint(up, fur, dist=0.3, rays=6))
     out.append(tuft(elbow + R(0, 0, 0.18), R(0, -0.5, 1), 0.42, 0.13, col=(TUFT, TUFT_SH), name="elbowfur"))
@@ -228,7 +230,7 @@ def back_leg(g):
     hock = R(0.0, g + 1.25, 0.42)
     paw = R(0.0, g + 0.2, 0.1)
     th = K.skin([o + R(0, 0.3, 0.1), knee, hock, paw + R(0, 0.25, 0.1)], [(0, 1), (1, 2), (2, 3)],
-                [(0.75, 0.8), (0.42, 0.45), (0.22, 0.22), (0.2, 0.2)], subdiv=2, name="hindleg", smooth=2)
+                [(0.86, 0.92), (0.56, 0.6), (0.3, 0.31), (0.26, 0.26)], subdiv=2, name="hindleg", smooth=2)
     out.append(K.paint(th, fur, dist=0.35, rays=6))
     out.append(tuft(hock, R(0, 0.1, 1), 0.38, 0.11, col=(TUFT, TUFT_SH), name="hockfur"))
     out += paw_of(paw, hock)
@@ -237,7 +239,7 @@ def back_leg(g):
 
 def paw_of(paw, above):
     out = []
-    pw = ball(paw, (0.3, 0.38, 0.2), name="paw", u=20, v=12)
+    pw = ball(paw, (0.36, 0.44, 0.22), name="paw", u=20, v=12)
     out.append(K.paint(pw, fur, occlusion=False))
     for k, x in enumerate((-0.15, 0.0, 0.15)):
         toe = ball(paw + Vector((x, 0.3, -0.06)), (0.09, 0.1, 0.09), name="toe", u=12, v=8)
