@@ -301,15 +301,76 @@ elif kind == "Reeds":
 elif kind == "Moss":
     W = rng.uniform(2.6, 3.4)
     blobs = [(Vector((rng.uniform(-0.5, 0.5), rng.uniform(-0.5, 0.5), 0)), W * rng.uniform(0.28, 0.36), 0.35, Vector((i, variant, 1)), 0.25) for i in range(4)]
-    hull = F.blob_hull(blobs, 0.16, cut_below=-0.1, max_verts=600)
+    # a soft velvet moss cushion (rework 2026-12-26): a smooth mound painted with a gentle gradient and fine
+    # speckles of paler moss, a fringe of small cards only round the rim, tiny white star flowers and sprouts
+    blobs = [(Vector((rng.uniform(-0.45, 0.45), rng.uniform(-0.45, 0.45), 0)), W * rng.uniform(0.26, 0.36), 0.32, Vector((i, variant, 1)), 0.14) for i in range(5)]
+    hull = F.blob_hull(blobs, 0.13, cut_below=-0.1, max_verts=900)
     lo = min(v.co.z for v in hull.data.vertices)
     hi = max(v.co.z for v in hull.data.vertices)
     nrm = F.hull_normals(hull, Vector((0, 0, -0.5)), Vector((W / 2, W / 2, 1.0)))
-    pal = ((40, 82, 54), (76, 132, 78), (150, 192, 112))
-    fn, shade, top = leaf_shade(lo, hi, pal)
-    cards = F.scatter_cards(hull, nrm, fn, 240, 0.28, rng, min_z=0.02, shade=shade, top=top, width=0.9)
-    F.paint_hull(hull, nrm, fn, darken=shade, amount=0.15, pull=0.05)
-    obs = [hull, F.cards_object(cards, "clover")]
+    pal = ((40, 82, 54), (80, 138, 80), (164, 204, 118))
+    fn0, shade, top = leaf_shade(lo, hi, pal)
+    speck = srgb((178, 212, 128))
+
+    def fn(co, n_):
+        c = fn0(co, n_)
+        k = noise.noise(co * 2.4 + Vector((variant, 2, 0)))
+        if k > 0.35:
+            c = mix(c, speck, min(1.0, (k - 0.35) * 2.5) * 0.6)   # fine paler speckles: velvet
+        c = mix(c, shade, max(0.0, 0.08 - co.z) * 4)          # the rim sinks into shadow
+        return c
+    hm_ = hull.data
+    rimcards = F.scatter_cards(hull, nrm, fn, 70, 0.16, rng, min_z=0.0, shade=shade, top=top, width=0.9)
+    rimcards = [c for c in rimcards if c[0][0][2] < (lo + hi) * 0.45] if rimcards and isinstance(rimcards[0][0][0], Vector) else rimcards
+    F.paint_hull(hull, nrm, fn, darken=shade, amount=0.0, pull=0.0)
+    obs = [hull]
+    if rimcards:
+        obs.append(F.cards_object(rimcards, "fringe"))
+    # tiny white star flowers on the cushion, and a few sprouts (two-leaf stalks)
+    fl_v, fl_f, fl_c = [], [], []
+    wht, yel = srgb((250, 248, 240)), srgb((250, 220, 120))
+    me2 = hull.data
+    tops = [v for v in me2.vertices if v.co.z > hi * 0.55]
+    for k in range(rng.randint(6, 10)):
+        v = rng.choice(tops)
+        c0 = v.co + Vector((0, 0, 0.03))
+        R = rng.uniform(0.07, 0.11)
+        o = len(fl_v)
+        fl_v.append(tuple(c0 + Vector((0, 0, 0.01))))
+        fl_c.append(yel)
+        for j in range(10):
+            a_ = j / 10 * math.tau
+            rr = R if j % 2 == 0 else R * 0.45
+            fl_v.append(tuple(c0 + Vector((math.cos(a_) * rr, math.sin(a_) * rr, 0))))
+            fl_c.append(wht)
+        for j in range(10):
+            fl_f.append((o, o + 1 + j, o + 1 + (j + 1) % 10))
+            fl_f.append((o, o + 1 + (j + 1) % 10, o + 1 + j))
+    for k in range(rng.randint(4, 7)):
+        v = rng.choice(tops)
+        b0 = v.co.copy()
+        h = rng.uniform(0.18, 0.3)
+        tip = b0 + Vector((rng.uniform(-0.04, 0.04), rng.uniform(-0.04, 0.04), h))
+        o = len(fl_v)
+        fl_v += [tuple(b0 + Vector((0.015, 0, 0))), tuple(b0 - Vector((0.015, 0, 0))), tuple(tip)]
+        fl_c += [shade, shade, speck]
+        fl_f += [(o, o + 1, o + 2), (o, o + 2, o + 1)]
+        for sx in (-1, 1):
+            o = len(fl_v)
+            fl_v += [tuple(tip), tuple(tip + Vector((sx * 0.09, 0.03, 0.03))), tuple(tip + Vector((sx * 0.06, -0.04, 0.0)))]
+            fl_c += [speck, speck, speck]
+            fl_f += [(o, o + 1, o + 2), (o, o + 2, o + 1)]
+    fm = bpy.data.meshes.new("bloom")
+    fm.from_pydata(fl_v, [], fl_f)
+    fm.update()
+    fob = bpy.data.objects.new("bloom", fm)
+    sc.collection.objects.link(fob)
+    fcol = fm.color_attributes.new("Col", "BYTE_COLOR", "CORNER")
+    for poly in fm.polygons:
+        for li in poly.loop_indices:
+            c = fl_c[fm.loops[li].vertex_index]
+            fcol.data[li].color = (c[0], c[1], c[2], 1)
+    obs.append(fob)
     normals_mode = True
     dist = 8
 
