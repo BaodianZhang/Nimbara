@@ -138,13 +138,25 @@ def branch(sk, start, d, L, r, depth, first=False):
         bend = Vector((rng.uniform(-1, 1), rng.uniform(-1, 1), rng.uniform(-0.2, 0.5))) * 0.42
         d = (d + bend + up * (0.12 if depth > 0 else -0.05)).normalized()
         p = p + d * (L / segs)
-        n = sk.add(p, max(R0 * 0.16, r * (1 - 0.3 * t)))
+        n = sk.add(p, max(R0 * (0.16 if depth > 0 else 0.07), r * (1 - (0.3 if depth > 0 else 0.55) * t)))
         sk.link(cur, n)
         cur = n
         if i == segs - 1 and depth <= 1:
             tips.append((p.copy(), H * 0.1 * S["crown"] * rng.uniform(0.8, 1.05)))
     if depth == 0:
         tips.append((p.copy(), H * 0.13 * S["crown"] * rng.uniform(0.85, 1.1)))
+        # the branch end frays into fine twigs that climb up into the blossom cloud (never a blunt stump)
+        for k in range(3):
+            ang = k / 3 * math.tau + rng.uniform(-0.5, 0.5)
+            td = (d * 0.6 + Vector((math.cos(ang), math.sin(ang), 0)) * 0.45 + Vector((0, 0, 0.55))).normalized()
+            q, last, rr = p.copy(), cur, sk.r[cur] * 0.6
+            for j in range(2):
+                q = q + td * (L * 0.22)
+                td = (td + Vector((0, 0, 0.25))).normalized()
+                rr = max(R0 * 0.025, rr * 0.55)
+                nn = sk.add(q, rr)
+                sk.link(last, nn)
+                last = nn
         return
     target = sk
     base = cur
@@ -154,7 +166,7 @@ def branch(sk, start, d, L, r, depth, first=False):
         rot = Matrix.Rotation(s * rng.uniform(0.45, 0.75), 3, Vector((0, 0, 1)))
         nd = (rot @ d)
         nd.z = nd.z * 0.45 + 0.12
-        branch(target, base, nd.normalized(), L * rng.uniform(0.55, 0.68), sk.r[cur] * 0.82, depth - 1)
+        branch(target, base, nd.normalized(), L * rng.uniform(0.55, 0.68), sk.r[cur] * 0.74, depth - 1)
 
 
 nl = rng.randint(*S["limbs"])
@@ -205,7 +217,7 @@ for v in me.vertices:
     k = noise.noise(Vector((p.x * 0.9, p.y * 0.9, p.z * 0.08)) + Vector((seed, 0, 0)))
     ridge = 1 - abs(k)
     groove = ridge ** 3
-    amp = 0.2 * R0 * max(0.25, 1 - p.z / (H * 0.6))
+    amp = 0.2 * R0 * max(0.04, 1 - p.z / (H * 0.42))   # deep grooves low on the trunk, smooth slim limbs up top
     v.co = p + n * (groove - 0.5) * amp
     gro[v.index] = groove
 
@@ -295,7 +307,41 @@ for g in groups:
     c = sum((q for q, _ in g), Vector()) / len(g)
     r = max((q - c).length + t * 0.8 for q, t in g)
     r = min(H * 0.2, max(H * 0.11, r))
-    masses.append((c + Vector((0, 0, r * 0.2)), r))
+    masses.append((c + Vector((0, 0, r * 0.06)), r))
+
+
+def cloud_k(p):
+    """how deep p is in the nearest blossom cloud (1 = on its skin, <1 inside), with the flat underside"""
+    best = 1e9
+    for (c, r) in masses:
+        d = p - c
+        d.z /= S["flat"] * (0.55 if d.z < 0 else 1.0)
+        best = min(best, d.length / r)
+    return best
+
+
+# the limbs fade into the cloud's shade as they reach it, so they melt into the blossom (no hard cut)
+_deep = tuple(x * 0.6 for x in mix(srgb(S["leaf"][0]), srgb(S["bark"][0]), 0.7))
+_bc = bark.data.color_attributes["Col"]
+for poly in bark.data.polygons:
+    for li in poly.loop_indices:
+        v = bark.data.vertices[bark.data.loops[li].vertex_index]
+        if v.co.z < trunkH * 0.8:
+            continue
+        k = cloud_k(v.co)
+        f = max(0.0, min(1.0, (1.45 - k) / 0.6))
+        if f > 0:
+            c0 = _bc.data[li].color
+            c = mix((c0[0], c0[1], c0[2]), _deep, f * 0.75)
+            _bc.data[li].color = (c[0], c[1], c[2], 1)
+# where each limb pierces a cloud's skin: a ring of entry points, later tufted with blossom cards
+entries = []
+for (i, j) in core.e:
+    a_, b_ = core.p[i], core.p[j]
+    ka, kb = cloud_k(a_), cloud_k(b_)
+    if (ka - 1.0) * (kb - 1.0) < 0:
+        t = (ka - 1.0) / (ka - kb)
+        entries.append((a_.lerp(b_, t), max(core.r[i], core.r[j])))
 bm = bmesh.new()
 
 
@@ -338,6 +384,9 @@ for mi, (c, r) in enumerate(masses):
             for j in range(5):
                 t = j / 4
                 blob(top + Vector((math.sin(j * 1.7 + k) * 0.25, 0, -L * t)), r * 0.13 * (1 - 0.6 * t), 1.1, off + Vector((k, j, 0)), 0.18)
+# soft lobes hanging round each limb where it enters, so the blossom swallows the fork instead of slicing it
+for ei, (ep, er) in enumerate(entries):
+    blob(ep + Vector((0, 0, -er * 0.6)), er * 2.2 + 1.2, 0.8, Vector((ei * 7.7, seed, 2)), 0.14)
 crown = N.obj_from_bmesh(bm, "crown")
 m = crown.modifiers.new("vox", "REMESH")
 m.mode = "VOXEL"
@@ -458,6 +507,36 @@ for i in range(NCARD):
     nn = (n * 0.85 + fn * 0.15).normalized()
     cards.append(((root, a2, a1, tip, b1, b2), nn, (mix(cc, shade, 0.12), cc, cc, tipc, cc, cc)))
 
+nMain = len(cards)
+# entry tufts: a collar of blossom cards round each limb where it enters a cloud, hiding the seam
+for (ep, er) in entries:
+    nt = int(min(60, 14 + er * 18))
+    cc0 = mix(base_c, shade, 0.35)
+    for i in range(nt):
+        th = rng.uniform(0, math.tau)
+        rad = er * rng.uniform(1.1, 2.6) + rng.uniform(0, 1.2)
+        c = ep + Vector((math.cos(th) * rad, math.sin(th) * rad, rng.uniform(-0.8, 0.6)))
+        n = Vector((math.cos(th) * 0.7, math.sin(th) * 0.7, -0.5)).normalized()
+        L = S.get("card", 2.0) * rng.uniform(0.7, 1.15)
+        W = L * S.get("cardW", 0.62)
+        t = n.cross(Vector((0, 0, 1))).normalized()
+        t = Matrix.Rotation(rng.uniform(0, math.tau), 3, n) @ t
+        b = n.cross(t).normalized()
+        tip = c + t * L * 0.5 - Vector((0, 0, L * 0.12))
+        root = c - t * L * 0.5
+        a1 = c + t * L * 0.22 + b * W * 0.45 + n * L * 0.1
+        a2 = c - t * L * 0.2 + b * W * 0.4 + n * L * 0.06
+        b1 = c + t * L * 0.22 - b * W * 0.45 + n * L * 0.1
+        b2 = c - t * L * 0.2 - b * W * 0.4 + n * L * 0.06
+        cc = tuple(max(0.0, min(1.0, x * (1 + rng.uniform(-0.06, 0.06)))) for x in cc0)
+        nn = (n * 0.5 + Vector((0, 0, 0.5))).normalized()
+        cards.append(((root, a2, a1, tip, b1, b2), nn, (mix(cc, shade, 0.2), cc, cc, cc, cc, cc)))
+
+if len(cards) > 3720:   # make room for the tufts: drop random crown cards, keep every tuft
+    over = len(cards) - 3720
+    drop = set(rng.sample(range(nMain), min(nMain, over)))
+    cards = [c for i, c in enumerate(cards) if i not in drop]
+
 # pull the hull in and darken it: it only shows through the gaps, as depth
 for v in cm.vertices:
     v.co -= Vector(normals[v.index]) * S.get("card", 2.0) * 0.45
@@ -469,7 +548,7 @@ for poly in cm.polygons:
 cm.normals_split_custom_set_from_vertices(normals)
 
 leafObs = []
-PER = 930
+PER = 930   # four leaf pieces of <=930 cards (the island markers list Leaf1-4; a Studio script holds <200k chars)
 for gi in range(0, len(cards), PER):
     chunk = cards[gi:gi + PER]
     verts, faces, cols, nrm = [], [], [], []
@@ -500,12 +579,24 @@ name = "Tree%s%d" % (species, seed)
 tb = sum(len(o.data.polygons) for o in (bark, crown))
 print("TREE", name, "cards", len(cards), "H %.1f" % H, "tips", len(tips), "masses", len(masses), "bark verts", len(bark.data.vertices), "crown verts", len(crown.data.vertices))
 os.makedirs(outdir, exist_ok=True)
-N.render([bark, crown] + leafObs, outdir, "%s_%s" % (name, TAG), views=((30, 10), (150, 22), (260, 4)), size=(800, 600), mood="day", dist=H * 2.3, floor=0.0)
+if os.environ.get("TREE_HULL"):
+    for o in leafObs:
+        o.hide_render = True
+if os.environ.get("TREE_BARE"):
+    for o in [crown] + leafObs:
+        o.hide_render = True
+N.render(([bark] if os.environ.get("TREE_BARE") else [bark, crown] + leafObs), outdir, "%s_%s" % (name, TAG), views=((30, 10), (150, 22), (260, 4)), size=(800, 600), mood="day", dist=H * 2.3, floor=0.0)
 if "--base" in a:   # close look at where the trunk meets the ground
     cam = bpy.context.scene.camera
     cam.location = Vector((R0 * 7, -R0 * 7, R0 * 2.2))
     cam.rotation_euler = (Vector((0, 0, R0 * 1.5)) - cam.location).to_track_quat("-Z", "Y").to_euler()
     bpy.context.scene.render.filepath = os.path.join(outdir, "%s_%s_base.png" % (name, TAG))
+    bpy.ops.render.render(write_still=True)
+if "--eye" in a:   # a player's view: standing under the crown's edge, looking at the limbs
+    cam = bpy.context.scene.camera
+    cam.location = Vector((H * 0.62, -H * 0.62, 5.0))
+    cam.rotation_euler = (Vector((0, 0, trunkH * 1.7)) - cam.location).to_track_quat("-Z", "Y").to_euler()
+    bpy.context.scene.render.filepath = os.path.join(outdir, "%s_%s_eye.png" % (name, TAG))
     bpy.ops.render.render(write_still=True)
 if EXPORT:
     mdir = os.path.join(ROOT, "src", "shared", "Meshes")
