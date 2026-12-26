@@ -51,14 +51,17 @@ sc = bpy.context.scene
 shade, base_c, top = (srgb(c) for c in K["leaf"])
 
 # ------------------------------------------------------------------------------------------------ clumps
+# an irregular ring of lobes of different sizes (one leaning higher, one squat at the side) round a raised crown
 clumps = []
-n = rng.randint(3, 5)
+n = rng.randint(4, 6)
+tall = rng.randrange(n)
 for i in range(n):
-    ang = i / n * math.tau + rng.uniform(-0.4, 0.4)
-    rr = W * 0.22 * rng.uniform(0.5, 1.0)
-    r = W * rng.uniform(0.24, 0.32)
-    clumps.append((Vector((math.cos(ang) * rr, math.sin(ang) * rr, H * 0.42 * rng.uniform(0.8, 1.1))), r))
-clumps.append((Vector((0, 0, H * 0.58)), W * 0.3))
+    ang = i / n * math.tau + rng.uniform(-0.45, 0.45)
+    rr = W * 0.3 * rng.uniform(0.75, 1.0)
+    r = W * rng.uniform(0.19, 0.29) * (1.15 if i == tall else 1.0)
+    z = H * rng.uniform(0.3, 0.46) * (1.3 if i == tall else 1.0)
+    clumps.append((Vector((math.cos(ang) * rr, math.sin(ang) * rr, z)), r))
+clumps.append((Vector((rng.uniform(-0.1, 0.1) * W, rng.uniform(-0.1, 0.1) * W, H * 0.6)), W * 0.27))
 bm = bmesh.new()
 
 
@@ -82,11 +85,11 @@ def blob(c, r, flatz, off, bumps):
 for ci, (c, r) in enumerate(clumps):
     off = Vector((ci * 7.3, seed, 2))
     blob(c, r, H / W * 1.5, off, 0.12)
-    for k in range(int(10 + r * 3)):
+    for k in range(int(6 + r * 1.5)):
         u = rng.uniform(-0.2, 1.0)
         th = rng.uniform(0, math.tau)
         d = Vector((math.cos(th) * math.sqrt(1 - u * u), math.sin(th) * math.sqrt(1 - u * u), u))
-        blob(c + Vector((d.x * r, d.y * r, d.z * r * H / W * 1.5)) * 0.9, r * rng.uniform(0.25, 0.4), 0.9, off + Vector((k, 0, 0)), 0.1)
+        blob(c + Vector((d.x * r, d.y * r, d.z * r * H / W * 1.5)) * 0.92, r * rng.uniform(0.2, 0.3), 0.9, off + Vector((k, 0, 0)), 0.1)
 hull = N.obj_from_bmesh(bm, "hull")
 m = hull.modifiers.new("vox", "REMESH")
 m.mode = "VOXEL"
@@ -98,9 +101,9 @@ hb.from_mesh(hull.data)
 bmesh.ops.delete(hb, geom=[v for v in hb.verts if v.co.z < -0.3], context="VERTS")
 hb.to_mesh(hull.data)
 hb.free()
-if len(hull.data.vertices) > 1300:
+if len(hull.data.vertices) > 650:
     d = hull.modifiers.new("dec", "DECIMATE")
-    d.ratio = 1300 / len(hull.data.vertices)
+    d.ratio = 650 / len(hull.data.vertices)
     N.apply_mods(hull)
 hm = hull.data
 for p in hm.polygons:
@@ -112,11 +115,24 @@ for v in hm.vertices:
     hi = Vector(map(max, hi, v.co))
 hc = Vector((0, 0, (hi.z + lo.z) * 0.38))
 hr = (hi - lo) / 2
-normals = []
+# each lobe shades as its own soft ball (the painted-bush look); the seams between lobes get a soft crease
+FZ = H / W * 1.5
+normals, crease = [], []
 for v in hm.vertices:
-    d = v.co - hc
-    e = Vector((d.x / hr.x ** 2, d.y / hr.y ** 2, d.z / max(1e-3, hr.z) ** 2)).normalized()
-    normals.append(tuple((e * 0.8 + v.normal * 0.2).normalized()))
+    ks = []
+    for (c, r) in clumps:
+        d = v.co - c
+        d.z /= FZ
+        ks.append((d.length / r, c, r))
+    ks.sort(key=lambda t: t[0])
+    k1, c, r = ks[0]
+    k2 = ks[1][0] if len(ks) > 1 else 9
+    d = v.co - (c - Vector((0, 0, r * 0.2)))
+    e = Vector((d.x, d.y, d.z / (FZ * FZ))).normalized()
+    g = v.co - hc
+    whole = Vector((g.x / hr.x ** 2, g.y / hr.y ** 2, g.z / max(1e-3, hr.z) ** 2)).normalized()
+    normals.append(tuple((e * 0.6 + whole * 0.25 + v.normal * 0.15).normalized()))
+    crease.append(max(0.0, 1 - (k2 - k1) / 0.22))
 KEY = Vector((0.35, -0.25, 0.9)).normalized()
 
 
@@ -124,12 +140,12 @@ def leaf_colour(co, nrm):
     lightf = 0.5 + 0.5 * nrm.dot(KEY)
     hz = (co.z - lo.z) / max(1e-3, hi.z - lo.z)
     c = mix(shade, base_c, 0.15 + lightf * 0.95)
-    c = mix(c, top, max(0.0, lightf - 0.62) * 2.2)
+    c = mix(c, top, max(0.0, lightf - 0.56) * 2.6)   # a bright painted cap on each lobe
     c = mix(c, shade, max(0.0, 0.4 - hz) * 0.9)
     return c
 
 
-vcol = [leaf_colour(v.co, Vector(normals[v.index])) for v in hm.vertices]
+vcol = [mix(leaf_colour(v.co, Vector(normals[v.index])), shade, crease[v.index] * 0.45) for v in hm.vertices]
 
 # ------------------------------------------------------------------------------------------------ cards
 hm.calc_loop_triangles()
@@ -138,10 +154,12 @@ for lt in hm.loop_triangles:
     area += lt.area
     cum.append(area)
     tris.append([hm.loops[li].vertex_index for li in lt.loops])
-L0 = K["card"]
-NCARD = int(min(820, area / (L0 * L0) * 5.0))
+L0 = K["card"] * 0.78
+NCARD = int(min(720, area / (L0 * L0) * 6.0))   # under Studio's 200k-char script limit   # module stays under Studio's 200k-char script limit
 cards = []
-for i in range(NCARD):
+tries = 0
+while len(cards) < NCARD and tries < NCARD * 4:
+    tries += 1
     vs = tris[min(len(tris) - 1, bisect.bisect_left(cum, rng.uniform(0, area)))]
     u, w = rng.random(), rng.random()
     if u + w > 1:
@@ -149,7 +167,7 @@ for i in range(NCARD):
     bc = (1 - u - w, u, w)
     p = sum((hm.vertices[vs[j]].co * bc[j] for j in range(3)), Vector())
     nn = sum((Vector(normals[vs[j]]) * bc[j] for j in range(3)), Vector()).normalized()
-    if p.z < 0.35 or nn.z < -0.45:
+    if p.z < 0.35 or nn.z < -0.25:
         continue   # nothing under the bush: no leaves floating at ground level
     col = tuple(sum(vcol[vs[j]][ch] * bc[j] for j in range(3)) for ch in range(3))
     L = L0 * rng.uniform(0.8, 1.25)
@@ -199,7 +217,7 @@ for v in hm.vertices:
 hcol = hm.color_attributes.new("Col", "BYTE_COLOR", "CORNER")
 for poly in hm.polygons:
     for li in poly.loop_indices:
-        c = mix(vcol[hm.loops[li].vertex_index], shade, 0.3)
+        c = tuple(x * 0.8 for x in mix(vcol[hm.loops[li].vertex_index], shade, 0.55))
         hcol.data[li].color = (c[0], c[1], c[2], 1)
 hm.normals_split_custom_set_from_vertices(normals)
 
