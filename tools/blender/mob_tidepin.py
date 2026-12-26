@@ -109,8 +109,9 @@ def tail_seg(a, b, r0, r1, n=2):
         L = (b - a).length / n
         d = (b - a).normalized()
         r = r0 + (r1 - r0) * (t0 + t1) / 2
-        seg = K.tube([c - d * L * 0.62, c - d * L * 0.3, c, c + d * L * 0.3, c + d * L * 0.62],
-                     lambda t, r=r: r * (0.55 + 0.45 * math.sin(math.pi * t)), sides=12, name="tailseg")
+        # enough rings along each bead that the exporter's 30-degree smoothing keeps it round, not faceted
+        seg = K.tube([c + d * L * (-0.62 + 1.24 * i / 12) for i in range(13)],
+                     lambda t, r=r: r * (0.5 + 0.5 * math.sin(math.pi * t) ** 0.6), sides=20, name="tailseg")
         out.append(K.paint(seg, shell, occlusion=False))
         ring = [c + d * L * 0.5 + (d.cross(Vector((0, 0, 1))).normalized() * math.cos(q) + d.cross(d.cross(Vector((0, 0, 1)))).normalized() * math.sin(q)) * r * 0.62
                 for q in [i * 2 * math.pi / 16 for i in range(17)]]
