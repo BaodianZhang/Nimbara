@@ -582,23 +582,24 @@ elif kind == "Kasa":
     dist = 7
 
 elif kind == "Fern":
-    # a fern clump: arching pinnate fronds (a rachis with paired leaflets shrinking to the tip), fiddleheads in the
-    # middle; every leaflet a small card shaded dark at the base and light at the tip
+    # a fern clump (rework 2026-12-26): fewer, longer fronds that rise from a tight crown and arch over, each a
+    # feathery blade of overlapping rounded leaflets (dark at the rachis, light at the tips) that shrink to a fine
+    # drooping tip; the crown starts upright so the middle reads as a neat tuft, not a tangle
     cards = []
-    g0, g1, g2 = srgb((26, 70, 46)), srgb((60, 128, 76)), srgb((140, 190, 110))
-    nf = rng.randint(13, 17)
+    g0, g1, g2 = srgb((26, 70, 46)), srgb((62, 132, 78)), srgb((150, 198, 116))
+    nf = rng.randint(9, 12)
     for i in range(nf):
-        ang = i / nf * math.tau + rng.uniform(-0.25, 0.25)
+        ang = i / nf * math.tau + rng.uniform(-0.2, 0.2)
         out = Vector((math.cos(ang), math.sin(ang), 0))
         side = Vector((-math.sin(ang), math.cos(ang), 0))
-        L = rng.uniform(1.7, 2.5)
-        rise = rng.uniform(0.9, 1.5)
+        L = rng.uniform(2.0, 2.8)
+        rise = rng.uniform(0.9, 1.3)
         pts = []
-        NK = 19
+        NK = 15
         for k in range(NK + 1):
             t = k / NK
-            # arch: up and out, the tip drooping
-            pts.append(out * (L * t) + Vector((0, 0, rise * math.sin(t * math.pi * 0.85) - 0.1)))
+            # up first (a tight crown), then out, the tip drooping well over
+            pts.append(out * (L * t ** 1.15) + Vector((0, 0, rise * math.sin(t * math.pi * 0.92) * (1 - 0.15 * t) - 0.08)))
         for k in range(1, NK):
             t = k / NK
             p_ = pts[k]
@@ -606,18 +607,35 @@ elif kind == "Fern":
             up = d.cross(side).normalized()
             if up.z < 0:
                 up = -up
-            w = 0.55 * math.sin(math.pi * min(1.0, t * 1.1)) * (1 - t * 0.3) + 0.05
+            w = 0.62 * math.sin(min(1.0, t * 2.2) * math.pi * 0.5) * (1 - t) ** 0.55 + 0.07   # wide fast, taper to a fine tip
             for sgn in (-1, 1):
-                tipp = p_ + side * sgn * w + d * w * 0.35 - Vector((0, 0, 0.06))
-                mid = (p_ + tipp) / 2 + up * 0.05
-                hw = 0.12 + 0.07 * (1 - t)
-                cdark = mix(g0, g1, 0.3 + 0.5 * t)
-                clight = mix(g1, g2, 0.2 + 0.6 * t)
-                cards.append(((p_, mid + d * hw, tipp, mid - d * hw), up, (cdark, mix(cdark, clight, 0.6), clight, mix(cdark, clight, 0.6))))
-        # the rachis itself, a thin ribbon
+                tipp = p_ + side * sgn * w + d * w * 0.45 - up * w * 0.25   # leaflets sweep forward and droop
+                hw = max(0.07, (0.2 + 0.08 * (1 - t)) * min(1.0, w * 2.4))
+                m1 = p_ + (tipp - p_) * 0.35 + d * hw + up * 0.04
+                m2 = p_ + (tipp - p_) * 0.72 + d * hw * 0.7 + up * 0.03
+                m3 = p_ + (tipp - p_) * 0.72 - d * hw * 0.55 + up * 0.03
+                m4 = p_ + (tipp - p_) * 0.35 - d * hw * 0.8 + up * 0.04
+                cdark = mix(g0, g1, 0.25 + 0.5 * t)
+                clight = mix(g1, g2, 0.25 + 0.6 * t)
+                cm = mix(cdark, clight, 0.6)
+                cards.append(((p_, m1, m2, tipp, m3, m4), up, (cdark, cm, clight, clight, clight, cm)))
         for k in range(NK):
             a_, b_ = pts[k], pts[k + 1]
-            cards.append(((a_ - side * 0.03, a_ + side * 0.03, b_ + side * 0.02, b_ - side * 0.02), Vector((0, 0, 1)), (g0, g0, g1, g1)))
+            cards.append(((a_ - side * 0.035, a_ + side * 0.035, b_ + side * 0.025, b_ - side * 0.025), Vector((0, 0, 1)), (g0, g0, g1, g1)))
+    # two fiddleheads: little curled spirals in the middle
+    for k in range(2):
+        a0 = rng.uniform(0, math.tau)
+        base = Vector((math.cos(a0) * 0.15, math.sin(a0) * 0.15, 0))
+        prev = None
+        for j in range(14):
+            t = j / 13
+            r_ = 0.18 * (1 - t * 0.8)
+            th = t * math.tau * 1.1
+            q = base + Vector((0, 0, 0.9 * min(1.0, t * 1.6))) + Vector((math.cos(a0), math.sin(a0), 0)) * (r_ * math.sin(th)) + Vector((0, 0, r_ * math.cos(th)))
+            if prev is not None:
+                sd = Vector((-math.sin(a0), math.cos(a0), 0)) * 0.04
+                cards.append(((prev - sd, prev + sd, q + sd, q - sd), Vector((0, 0, 1)), (g1, g1, g2, g2)))
+            prev = q
     obs = [F.cards_object(cards, "fronds")]
     dist = 8
 
