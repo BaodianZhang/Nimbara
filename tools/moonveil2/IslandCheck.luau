@@ -125,7 +125,9 @@ function IC.start(island: Instance, opts: any?)
 			local trisOf = {}
 			for _, p in parts do
 				st.done += 1
-				local rides = p:GetAttribute("Floats") or (p.Parent and p.Parent:GetAttribute("Floats"))
+				-- Floats: meant to hang in the air. OnMesh: rests on a Blender model, which is render-only and so
+				-- invisible to this check (the arrival's glow inlaid on the dais and standing stones)
+				local rides = p:GetAttribute("Floats") or p:GetAttribute("OnMesh") or (p.Parent and p.Parent:GetAttribute("Floats"))
 				if not NO_FLOAT[groupOf[p]] and not rides then
 					trisOf[p] = trisOf[p] or fc.tris(p)
 					local fl, gap = fc.floating(p, trisOf[p], fitOpts)

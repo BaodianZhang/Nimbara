@@ -607,7 +607,8 @@ local function teaGarden(root, island, foot, report)
 	post(m, "FinialSpire", 0.25, 1.4, ridge + Vector3.new(0, 1.0, 0), C.gold, { CanCollide = false })
 	-- hanging paper lantern
 	local hang = (base * CFrame.new(0, floorY + 6.9, 0)).Position
-	rod(m, "Cord", 0.08, hang, hang - Vector3.new(0, 1.2, 0), C.ink, { CanCollide = false })
+	-- hangs from the ceiling of the Blender pavilion that replaces the old roof (render-only, so FitCheck can't see it)
+	rod(m, "Cord", 0.08, hang, hang - Vector3.new(0, 1.2, 0), C.ink, { CanCollide = false }):SetAttribute("OnMesh", true)
 	local paper = ball(m, "PaperLantern", 1.6, hang - Vector3.new(0, 2.0, 0), C.cream, { Material = Enum.Material.Neon, Transparency = 0.1 })
 	post(m, "LanternRim", 1.0, 0.18, hang - Vector3.new(0, 1.3, 0), C.vermilionDeep, { CanCollide = false })
 	post(m, "LanternRim", 1.0, 0.18, hang - Vector3.new(0, 2.9, 0), C.vermilionDeep, { CanCollide = false })

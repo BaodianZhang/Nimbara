@@ -307,6 +307,7 @@ function SB.shrine(parent: Instance, x: number, z: number, faceTo: Vector3): Mod
 	part(m, { Name = "Altar", Size = Vector3.new(3.4, 2.2, 2.4), CFrame = at(0, top + 1.1, 1.6), Material = Enum.Material.Slate, Color = C.stone })
 	part(m, { Name = "AltarTop", Size = Vector3.new(3.8, 0.3, 2.8), CFrame = at(0, top + 2.35, 1.6), Material = Enum.Material.Slate, Color = C.slateDark })
 	local orb = ball(m, at(0, top + 3.3, 1.6).Position, 1.6, { Name = "MoonOrb", Material = Enum.Material.Neon, Color = C.moon, CanCollide = false, CastShadow = false })
+	orb:SetAttribute("Floats", true) -- the shrine's moon hangs in the air on purpose
 	light(orb, 22, 1.6, C.moon)
 	-- hanging lantern under the roof
 	part(m, { Name = "Cord", Size = Vector3.new(0.1, 2.4, 0.1), CFrame = at(0, beamY - 0.3, -1.8), Material = Enum.Material.Fabric, Color = C.woodDark, CanCollide = false })

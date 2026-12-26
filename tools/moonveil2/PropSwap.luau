@@ -1292,6 +1292,7 @@ local function glowPart(parent: Instance, name: string, size: Vector3, cf: CFram
 	p.Material = Enum.Material.Neon
 	p.Color = color
 	p:SetAttribute("PropSwapMade", true)
+	p:SetAttribute("OnMesh", true)
 	p.Parent = parent
 	return p
 end
