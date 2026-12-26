@@ -32,7 +32,8 @@ local EMBER = Color3.fromRGB(240, 70, 50)
 
 local function hasOwnPlate(m: Model): boolean
 	local root = m.PrimaryPart
-	return m.Name == "Boss" or (root ~= nil and root:FindFirstChild("Nameplate") ~= nil)
+	-- (a boss with a BossName has the screen bar instead)
+	return m.Name == "Boss" or m:GetAttribute("BossName") ~= nil or (root ~= nil and root:FindFirstChild("Nameplate") ~= nil)
 end
 
 -- Slanted shapes. Roblox UI has no slanted edges, and it doesn't reliably clip turned frames, so a

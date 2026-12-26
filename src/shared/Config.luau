@@ -90,6 +90,7 @@ local crafted = {
 	MoonShard = { name = "Moon Shard", sell = 3, color = Color3.fromRGB(190, 214, 255), noBag = true },
 	-- dropped only by Moonlit beasts (server Hunts): a rare trophy worth a small fortune at the market
 	MoonlitPetal = { name = "Moonlit Petal", sell = 400, color = Color3.fromRGB(200, 236, 255), noBag = true },
+	DrakeScale = { name = "Midnight Drake Scale", sell = 900, color = Color3.fromRGB(120, 150, 230), noBag = true },
 	Bread = { name = "Skywheat Bread", sell = 16, color = Color3.fromRGB(214, 160, 90) },
 	FishPie = { name = "Mistfin Pie", sell = 30, color = Color3.fromRGB(226, 180, 120) },
 	GlowCharm = { name = "Glow Charm", sell = 40, color = Color3.fromRGB(120, 240, 210) },
@@ -659,6 +660,7 @@ Config.Hunts = {
 	Names = {
 		Petalwolf = "Petalwolf", Rootwarden = "Rootwarden", CamelliaMantis = "Mantis", Tidepin = "Tidepin", Shardbat = "Shardbat",
 		Bramblehog = "Bramblehog", Mistling = "Mistling", Stormhorn = "Stormhorn",
+		MoonDrake = "Drake",
 	},
 	MoonlitChance = 1 / 90, -- per group that spawns
 	MoonlitKinds = { Petalwolf = true, Rootwarden = true, CamelliaMantis = true, Tidepin = true, Shardbat = true },
@@ -669,6 +671,14 @@ Config.Hunts = {
 	-- are far more common (MoonriseChance per group), groups come back faster and every kill gives a few
 	-- extra Moon Shards. Players see a countdown for the last WarnAt seconds before it starts.
 	Moonrise = { Every = 25 * 60, Length = 3 * 60, WarnAt = 5 * 60, Chance = 1 / 4, Respawn = 12, BonusShards = { 1, 2 } },
+	-- the Midnight Drake world boss (server/DrakeBoss.luau): it wakes on the spring mesa every Every seconds
+	-- after its last fight (the first First seconds after a server starts), fights for up to Length seconds
+	-- and pays everyone who struck it
+	Drake = {
+		Every = 20 * 60, First = 6 * 60, Length = 7 * 60, WarnAt = 5 * 60,
+		HP = 1500, HPPerPlayer = 0.6, Damage = 16,
+		XP = 160, Coins = 700, Shards = { 8, 14 }, Scales = { 1, 2 },
+	},
 }
 Config.ChallengeAllBonusShards = 2
 

@@ -2434,17 +2434,17 @@ Remotes.Combat.OnClientEvent:Connect(function(kind, a, b, c, d, e, f, g, h)
 		-- a = monster, b = where the blow lands
 		if typeof(a) == "Instance" and a.Parent then
 			local anim = MobFx.anim(a)
-			anim.strikeAt, anim.strikeDur = os.clock(), if a.Name == "Stormhorn" or a.Name == "Rootwarden" then 0.9 elseif a.Name == "Bramblehog" then 0.7 elseif a.Name == "Petalwolf" or a.Name == "CamelliaMantis" or a.Name == "Tidepin" or a.Name == "Shardbat" then 0.5 else 0.4
+			anim.strikeAt, anim.strikeDur = os.clock(), if a.Name == "Stormhorn" or a.Name == "Rootwarden" or a.Name == "MoonDrake" then 0.9 elseif a.Name == "Bramblehog" then 0.7 elseif a.Name == "Petalwolf" or a.Name == "CamelliaMantis" or a.Name == "Tidepin" or a.Name == "Shardbat" then 0.5 else 0.4
 			MobFx.strike(a, b, c, d, e, f)
 			local at = if typeof(b) == "Vector3" then b else (a.PrimaryPart and a.PrimaryPart.Position)
 			local body = a.PrimaryPart or a:FindFirstChildWhichIsA("BasePart")
 			if body then
 				-- the swing itself: a heavy whoosh through the air, deeper the bigger the beast
-				local base = if a.Name == "Stormhorn" then 0.6 elseif a.Name == "Bramblehog" then 0.8 else 1.15
+				local base = if a.Name == "Stormhorn" or a.Name == "MoonDrake" then 0.6 elseif a.Name == "Bramblehog" then 0.8 else 1.15
 				Sfx.play("mobSwing", body, 1, base / math.sqrt(a:GetAttribute("Scale") or 1))
 			end
 			if at then
-				if a.Name == "Stormhorn" then
+				if a.Name == "Stormhorn" or a.Name == "MoonDrake" then
 					Sfx.play("thunder", at, 0.8)
 					Sfx.heavy(at)
 				elseif a.Name == "Bramblehog" then
@@ -3353,6 +3353,14 @@ RunService.Heartbeat:Connect(function()
 		local ref = sb and sb:FindFirstChild("Boss") :: ObjectValue?
 		local m = ref and ref.Value :: Model?
 		if m and m.Parent and m.PrimaryPart and myRoot and (m:GetAttribute("HP") or 0) > 0 and (m.PrimaryPart.Position - myRoot.Position).Magnitude < 90 then
+			bossModel, show = m, true
+		end
+	end
+	if not show then
+		-- Moonveil's world boss, the Midnight Drake (server/DrakeBoss.luau)
+		local wb = workspace:FindFirstChild("WorldBoss") :: ObjectValue?
+		local m = wb and wb.Value :: Model?
+		if m and m.Parent and m.PrimaryPart and myRoot and (m:GetAttribute("HP") or 0) > 0 and (m.PrimaryPart.Position - myRoot.Position).Magnitude < 110 then
 			bossModel, show = m, true
 		end
 	end

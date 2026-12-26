@@ -281,8 +281,16 @@ return function(Combat, Moonveil)
 			pivot = CFrame.new(home) * pivot.Rotation
 			friend:PivotTo(pivot)
 			friend.Parent = island
+			if string.find(kind, "Drake", 1, true) then
+				-- the sleeper wakes now and then as Moonveil's world boss
+				require(script.Parent.DrakeBoss).start(Combat, island, friend, Vector3.new(home.X, home.Y - lift + 0.15, home.Z), Moonveil.inside)
+			end
 			task.spawn(function()
-				while friend.Parent do
+				while island.Parent do
+					if friend.Parent ~= island then
+						task.wait(1) -- away (the drake, awake and fighting): nothing to watch
+						continue
+					end
 					local nearest, dist = nil, 16
 					for _, pl in Players:GetPlayers() do
 						local root = pl.Character and pl.Character:FindFirstChild("HumanoidRootPart")

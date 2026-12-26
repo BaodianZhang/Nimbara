@@ -133,6 +133,8 @@ local CAST = {
 	Rootwarden = { kind = "Warden", glow = Color3.fromRGB(170, 240, 255) },
 	Shardbat = { kind = "Bat", glow = Color3.fromRGB(226, 190, 255) },
 	Tidepin = { kind = "Tidepin", glow = Color3.fromRGB(160, 238, 255) },
+	-- the Midnight Drake awake: Moonveil's world boss (server/DrakeBoss.luau)
+	MoonDrake = { kind = "DrakeB", glow = Color3.fromRGB(196, 226, 255) },
 	-- the friendly residents (never tagged Monster: MoonveilWildlife parents them to the island)
 	-- the residents breathe too, and their turns (stepped 8x a second by the server) are smoothed on each screen
 	BlushFox = { kind = "Fox", breathe = true, rate = 3.0, amount = 0.025 },
@@ -168,6 +170,9 @@ local function castDress(m: Model, spec)
 			end
 			local variants = { { bn, nil }, { bn .. "2", nil }, { bn .. "3", nil }, { bn .. "4", nil }, { bn .. "5", nil }, { bn .. "Glow", spec.glow } }
 			for _, variant in variants do
+				if variant[1] ~= bn and m:FindFirstChild("Bone" .. variant[1]) then
+					continue -- that name is another bone's own piece (the drake's Tail2), not a continuation of this one
+				end
 				local name = spec.kind .. variant[1]
 				local t = template(name, variant[2])
 				if not t and templates[name] == nil then

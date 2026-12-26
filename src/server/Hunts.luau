@@ -37,6 +37,10 @@ local function announce(text: string, kind: string?)
 	end
 end
 
+Hunts.announce = function(text: string, kind: string?)
+	announce(text, kind)
+end
+
 local function nameOf(kind: string): string
 	return H.Names[kind] or kind
 end

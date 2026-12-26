@@ -312,6 +312,78 @@ local function animateMoonveil(m: Model, a, now: number, t: number, wind: number
 		plantLegs(a, m, WOLF_LEGS, off, plantW)
 		bodyPose(a, root, off)
 		return true
+	elseif name == "MoonDrake" then
+		-- the Midnight Drake, awake (Moonveil's world boss). Which move: a.tell is "fan" for the three fans
+		-- (told apart by width: the breath is narrow, the wing buffet very wide) or "starfall"
+		local ta = a.tellAngle or 90
+		local kind = if striking then mv else (if wind > 0 then (if a.tell == "starfall" then "starfall" elseif ta < 40 then "breath" elseif ta > 150 then "wing" else "claw") else nil)
+		local g, move = multiLegs(a, m, now, WOLF_LEGS, 2.0, 0.42, if wind > 0 or striking then 1 else 0, false)
+		-- idle: a slow deep breath that lifts the chest, the wings and the neck with it; the head looks about
+		local br = math.sin(t * 1.25)
+		local neckX, neckY = 0.05 * br, 0.16 * math.sin(t * 0.4) * (1 - move)
+		local headX, headY, jaw = -0.03 * br, 0.1 * math.sin(t * 0.55 + 1) * (1 - move), 0.05 + 0.04 * math.max(0, br)
+		local wingUp, wingOut = 0.06 * br + 0.05 * move, 0
+		local crouch, pitch, shift, roll = 0, 0, 0, 0
+		local quiver = if wind > 0.7 and not striking then math.sin(t * 40) * (wind - 0.7) / 0.3 else 0
+		if kind == "claw" then
+			-- the right forepaw rises high and back, the weight sits back; then it rakes down across the ground
+			local k = if striking then (if sp < 0.22 then 1 - ease(sp / 0.22) else 0) else wind
+			local after = if striking then math.sin(math.clamp(sp / 0.9, 0, 1) * math.pi) else 0
+			setPose(a, "LegFR", Ang(1.5 * k - 0.35 * after, 0, 0.25 * k))
+			shift, pitch = 0.35 * k - 0.45 * after, 0.12 * k - 0.1 * after
+			neckX, headX = neckX + 0.15 * k - 0.25 * after, headX - 0.1 * k + 0.1 * after
+			neckY = 0.25 * k - 0.2 * after
+			jaw += 0.25 * k + 0.2 * after
+			roll = 0.06 * k - 0.05 * after
+		elseif kind == "wing" then
+			-- both wings swing high and wide; then they beat down and forward in one gust, the body dipping
+			local up = if striking then 1 - ease(sp / 0.25) else wind
+			local beat = if striking then math.sin(math.clamp(sp / 0.8, 0, 1) * math.pi) else 0
+			wingUp, wingOut = 0.95 * up - 0.45 * beat, 0.4 * up + 0.5 * beat
+			crouch, pitch = -0.25 * up + 0.35 * beat, 0.08 * up - 0.06 * beat
+			neckX = neckX + 0.2 * up - 0.15 * beat
+			jaw += 0.2 * up
+		elseif kind == "breath" then
+			-- it draws back and rears, neck coiled, jaws parting on a glow; then the neck drives forward and
+			-- down, jaws wide, and holds as the moonfire rolls out
+			local load = if striking then 0 else wind
+			local hold = if striking then (if sp < 0.15 then ease(sp / 0.15) elseif sp < 0.8 then 1 else 1 - ease((sp - 0.8) / 0.2)) else 0
+			pitch, shift = 0.2 * load - 0.08 * hold, 0.4 * load - 0.3 * hold
+			neckX = neckX + 0.45 * load - 0.35 * hold + 0.03 * quiver
+			headX = headX - 0.3 * load + 0.15 * hold
+			jaw += 0.3 * load + 0.55 * hold
+			wingUp, wingOut = wingUp + 0.35 * load + 0.2 * hold, 0.3 * load + 0.25 * hold
+		elseif kind == "starfall" then
+			-- it rears up on its hind legs, wings spread, and roars at the sky; then it drops and stomps
+			local rear = if striking then 1 - ease(sp / 0.3) else wind
+			local stomp = if striking then math.sin(math.clamp((sp - 0.15) / 0.5, 0, 1) * math.pi) else 0
+			pitch, crouch, shift = 0.42 * rear, -0.9 * rear + 0.3 * stomp, 0.6 * rear
+			setPose(a, "LegFL", Ang(0.9 * rear - 0.2 * stomp, 0, -0.1 * rear))
+			setPose(a, "LegFR", Ang(0.8 * rear - 0.2 * stomp, 0, 0.1 * rear))
+			setPose(a, "LegBL", Ang(-0.42 * rear, 0, 0))
+			setPose(a, "LegBR", Ang(-0.42 * rear, 0, 0))
+			neckX = neckX + 0.35 * rear + 0.04 * quiver - 0.2 * stomp
+			headX = headX + 0.35 * rear
+			jaw += 0.6 * rear
+			wingUp, wingOut = 0.7 * rear, 0.55 * rear
+		end
+		neckX += hurt * 0.25
+		setPose(a, "Neck", Ang(neckX, neckY + hs * hurt * 0.2, 0))
+		setPose(a, "Head", Ang(headX + 0.06 * math.sin(g * 2) * move, headY, 0))
+		setPose(a, "Jaw", Ang(-math.clamp(jaw, 0, 0.75), 0, 0))
+		for _, s2 in SIDES do
+			local flap = 0.06 * math.sin(t * 0.9 + s2[1])
+			setPose(a, "Wing" .. s2[2], Ang(0, s2[1] * wingOut, s2[1] * (wingUp + flap)))
+		end
+		-- the tail sways slowly, a beat behind at the tip; it lifts on a wind-up and lashes as it strikes
+		local tw = math.sin(t * (0.8 + 1.4 * move)) * (0.22 + 0.1 * move)
+		local lash = if striking then math.sin(sp * math.pi) * 0.35 else 0
+		setPose(a, "Tail", Ang(0.12 * wind - 0.05 * move, tw + lash, 0))
+		setPose(a, "Tail2", Ang(0.08 * wind, math.sin(t * (0.8 + 1.4 * move) - 0.9) * (0.3 + 0.1 * move) + lash * 0.6, 0))
+		local bob = -math.cos(g * 2) * 0.06 * move + 0.05 * br * (1 - move)
+		local off = CFrame.new(0, (bob - crouch) * sc, shift * sc) * Ang(pitch + hurt * 0.06, 0, roll + math.sin(g) * 0.025 * move + hs * hurt * 0.04)
+		bodyPose(a, root, off)
+		return true
 	elseif name == "Rootwarden" then
 		local g, move = walkLegs(a, m, now, 3.6, 0.34, math.max(wind, if striking then 1 else 0))
 		-- arms: X raises forward, Z swings out to the side
@@ -1408,6 +1480,7 @@ local MOON_COL = {
 	Tidepin = Color3.fromRGB(70, 220, 230),
 	Shardbat = Color3.fromRGB(186, 120, 255),
 	Hollowmask = Color3.fromRGB(120, 226, 255),
+	MoonDrake = Color3.fromRGB(170, 205, 255),
 }
 local mobRocks = setmetatable({}, { __mode = "k" })
 
@@ -1542,8 +1615,26 @@ local function strikeFx(m: Model, at: Vector3?, move: string?, dir: Vector3?, ra
 	if moon then
 		animOf(m).strikeMove = move
 		local g = groundBelow(root.Position) or at
+		if m.Name == "MoonDrake" and move == "starfall" then
+			-- a star called down out of the sky onto the marked circle
+			if not AbilityFx.shardFall(at, 8, moon) then
+				sparksAt(at, moon, 20)
+			end
+			AbilityFx.scorch(at, 8, Color3.fromRGB(236, 244, 255), moon)
+			return
+		end
 		if dir and radius then
-			if move == "roots" then
+			if move == "breath" then
+				-- moonfire rolls out along the cone from its jaws: the ground cracks with light, sparks stream
+				AbilityFx.quake(g, dir, radius, angle or 28, moon)
+				local mouth = (root.CFrame * CFrame.new(0, 2.5 * scale, -3.7 * scale)).Position
+				AbilityFx.blow(mouth, moon, 0.9 * scale)
+				for i = 1, 5 do
+					task.delay(i * 0.08, function()
+						sparksAt(g + dir * radius * i / 6 + Vector3.new(0, 1, 0), moon, 10)
+					end)
+				end
+			elseif move == "roots" then
 				-- roots split the ground along the line, front to back, throwing up earth and moss
 				AbilityFx.quake(g, dir, radius, angle or 34, moon)
 				flingDebris(g + dir * 3, 6, Color3.fromRGB(86, 70, 48), 18, 0.9)

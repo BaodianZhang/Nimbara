@@ -1,4 +1,5 @@
--- MoonriseHud: the countdown to Moonveil's Moonrise and the moonlit look while it lasts (server Hunts).
+-- MoonriseHud: the countdown to Moonveil's Moonrise and the moonlit look while it lasts (server Hunts), and
+-- under it the Midnight Drake's wake-up countdown and fight timer (server DrakeBoss).
 -- The server sets workspace MoonriseAt (next start, unix time) and MoonriseUntil (current end). In the last
 -- few minutes before a Moonrise a small silver pill on the right counts down; during it the pill glows and
 -- counts the time left, and the world takes on a soft silver-blue tint that eases in and out.
@@ -19,49 +20,57 @@ gui.IgnoreGuiInset = false
 gui.DisplayOrder = 4
 gui.Parent = player:WaitForChild("PlayerGui")
 
-local pill = Instance.new("Frame")
-pill.AnchorPoint = Vector2.new(1, 0)
-pill.Position = UDim2.new(1, -14, 0, 150)
-pill.Size = UDim2.fromOffset(250, 52)
-pill.BackgroundColor3 = Color3.fromRGB(26, 30, 58)
-pill.BackgroundTransparency = 0.2
-pill.Visible = false
-pill.Parent = gui
-Instance.new("UICorner", pill).CornerRadius = UDim.new(0, 14)
-local stroke = Instance.new("UIStroke")
-stroke.Color = Color3.fromRGB(200, 226, 255)
-stroke.Thickness = 1.5
-stroke.Transparency = 0.35
-stroke.Parent = pill
+local function makePill(icon: string, y: number)
+	local pill = Instance.new("Frame")
+	pill.AnchorPoint = Vector2.new(1, 0)
+	pill.Position = UDim2.new(1, -14, 0, y)
+	pill.Size = UDim2.fromOffset(250, 52)
+	pill.BackgroundColor3 = Color3.fromRGB(26, 30, 58)
+	pill.BackgroundTransparency = 0.2
+	pill.Visible = false
+	pill.Parent = gui
+	Instance.new("UICorner", pill).CornerRadius = UDim.new(0, 14)
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = Color3.fromRGB(200, 226, 255)
+	stroke.Thickness = 1.5
+	stroke.Transparency = 0.35
+	stroke.Parent = pill
 
-local moon = Instance.new("TextLabel")
-moon.BackgroundTransparency = 1
-moon.Size = UDim2.fromOffset(44, 52)
-moon.Text = "☾"
-moon.TextSize = 30
-moon.TextColor3 = Color3.fromRGB(226, 240, 255)
-moon.Font = Enum.Font.GothamBold
-moon.Parent = pill
+	local moon = Instance.new("TextLabel")
+	moon.BackgroundTransparency = 1
+	moon.Size = UDim2.fromOffset(44, 52)
+	moon.Text = icon
+	moon.TextSize = 30
+	moon.TextColor3 = Color3.fromRGB(226, 240, 255)
+	moon.Font = Enum.Font.GothamBold
+	moon.Parent = pill
 
-local title = Instance.new("TextLabel")
-title.BackgroundTransparency = 1
-title.Position = UDim2.fromOffset(44, 6)
-title.Size = UDim2.new(1, -52, 0, 22)
-title.FontFace = Font.new("rbxasset://fonts/families/BuilderSans.json", Enum.FontWeight.Bold)
-title.TextSize = 19
-title.TextXAlignment = Enum.TextXAlignment.Left
-title.TextColor3 = Color3.fromRGB(226, 240, 255)
-title.Parent = pill
+	local title = Instance.new("TextLabel")
+	title.BackgroundTransparency = 1
+	title.Position = UDim2.fromOffset(44, 6)
+	title.Size = UDim2.new(1, -52, 0, 22)
+	title.FontFace = Font.new("rbxasset://fonts/families/BuilderSans.json", Enum.FontWeight.Bold)
+	title.TextSize = 19
+	title.TextXAlignment = Enum.TextXAlignment.Left
+	title.TextColor3 = Color3.fromRGB(226, 240, 255)
+	title.Parent = pill
 
-local sub = Instance.new("TextLabel")
-sub.BackgroundTransparency = 1
-sub.Position = UDim2.fromOffset(44, 28)
-sub.Size = UDim2.new(1, -52, 0, 18)
-sub.FontFace = Font.new("rbxasset://fonts/families/BuilderSans.json", Enum.FontWeight.Medium)
-sub.TextSize = 14
-sub.TextXAlignment = Enum.TextXAlignment.Left
-sub.TextColor3 = Color3.fromRGB(180, 200, 235)
-sub.Parent = pill
+	local sub = Instance.new("TextLabel")
+	sub.BackgroundTransparency = 1
+	sub.Position = UDim2.fromOffset(44, 28)
+	sub.Size = UDim2.new(1, -52, 0, 18)
+	sub.FontFace = Font.new("rbxasset://fonts/families/BuilderSans.json", Enum.FontWeight.Medium)
+	sub.TextSize = 14
+	sub.TextXAlignment = Enum.TextXAlignment.Left
+	sub.TextColor3 = Color3.fromRGB(180, 200, 235)
+	sub.Parent = pill
+
+	return pill, stroke, title, sub
+end
+local pill, stroke, title, sub = makePill("☾", 150)
+-- the Midnight Drake (server DrakeBoss): workspace DrakeWakeAt (next wake) and DrakeAwakeUntil (end of its fight)
+local dPill, dStroke, dTitle, dSub = makePill("✦", 208)
+local DR = Config.Hunts.Drake
 
 -- the moonlit tint: its own ColorCorrection, so it never fights the day/night grading
 local tint = Instance.new("ColorCorrectionEffect")
@@ -110,5 +119,24 @@ while true do
 		pill.Visible = false
 		setTint(false)
 	end
-	task.wait(if pill.Visible and untilAt > now then 0.1 else 0.5)
+	local wake = workspace:GetAttribute("DrakeWakeAt")
+	local awake = workspace:GetAttribute("DrakeAwakeUntil") or 0
+	if awake > now then
+		dPill.Visible = true
+		dTitle.Text = "DRAKE AWAKE  " .. clock(awake - now)
+		dSub.Text = "Spring mesa - strike it to share its hoard"
+		dStroke.Transparency = 0.1 + 0.3 * (0.5 + 0.5 * math.sin(os.clock() * 4))
+		dPill.BackgroundColor3 = Color3.fromRGB(52, 40, 92)
+	elseif wake and wake > now and wake - now <= DR.WarnAt then
+		dPill.Visible = true
+		dTitle.Text = "Drake wakes in " .. clock(wake - now)
+		dSub.Text = "The Midnight Drake, on the spring mesa"
+		dStroke.Transparency = 0.35
+		dPill.BackgroundColor3 = Color3.fromRGB(26, 30, 58)
+	else
+		dPill.Visible = false
+	end
+	-- stacked under the Moonrise pill when both show, in its place when alone
+	dPill.Position = UDim2.new(1, -14, 0, if pill.Visible then 208 else 150)
+	task.wait(if (pill.Visible and untilAt > now) or awake > now then 0.1 else 0.5)
 end
