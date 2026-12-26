@@ -665,6 +665,10 @@ Config.Hunts = {
 	MoonlitHP = 2.6,
 	MoonlitDamage = 1.25,
 	MoonlitReward = { coins = 300, moon = 30, petal = 1 },
+	-- Moonrise (Moonveil servers): every Every seconds the moon swells for Length seconds. Moonlit beasts
+	-- are far more common (MoonriseChance per group), groups come back faster and every kill gives a few
+	-- extra Moon Shards. Players see a countdown for the last WarnAt seconds before it starts.
+	Moonrise = { Every = 25 * 60, Length = 3 * 60, WarnAt = 5 * 60, Chance = 1 / 4, Respawn = 12, BonusShards = { 1, 2 } },
 }
 Config.ChallengeAllBonusShards = 2
 

@@ -1,0 +1,114 @@
+-- MoonriseHud: the countdown to Moonveil's Moonrise and the moonlit look while it lasts (server Hunts).
+-- The server sets workspace MoonriseAt (next start, unix time) and MoonriseUntil (current end). In the last
+-- few minutes before a Moonrise a small silver pill on the right counts down; during it the pill glows and
+-- counts the time left, and the world takes on a soft silver-blue tint that eases in and out.
+
+local Players = game:GetService("Players")
+local Lighting = game:GetService("Lighting")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
+
+local Config = require(ReplicatedStorage:WaitForChild("Nimbara"):WaitForChild("Config"))
+local MR = Config.Hunts.Moonrise
+local player = Players.LocalPlayer
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "MoonriseHud"
+gui.ResetOnSpawn = false
+gui.IgnoreGuiInset = false
+gui.DisplayOrder = 4
+gui.Parent = player:WaitForChild("PlayerGui")
+
+local pill = Instance.new("Frame")
+pill.AnchorPoint = Vector2.new(1, 0)
+pill.Position = UDim2.new(1, -14, 0, 150)
+pill.Size = UDim2.fromOffset(250, 52)
+pill.BackgroundColor3 = Color3.fromRGB(26, 30, 58)
+pill.BackgroundTransparency = 0.2
+pill.Visible = false
+pill.Parent = gui
+Instance.new("UICorner", pill).CornerRadius = UDim.new(0, 14)
+local stroke = Instance.new("UIStroke")
+stroke.Color = Color3.fromRGB(200, 226, 255)
+stroke.Thickness = 1.5
+stroke.Transparency = 0.35
+stroke.Parent = pill
+
+local moon = Instance.new("TextLabel")
+moon.BackgroundTransparency = 1
+moon.Size = UDim2.fromOffset(44, 52)
+moon.Text = "☾"
+moon.TextSize = 30
+moon.TextColor3 = Color3.fromRGB(226, 240, 255)
+moon.Font = Enum.Font.GothamBold
+moon.Parent = pill
+
+local title = Instance.new("TextLabel")
+title.BackgroundTransparency = 1
+title.Position = UDim2.fromOffset(44, 6)
+title.Size = UDim2.new(1, -52, 0, 22)
+title.FontFace = Font.new("rbxasset://fonts/families/BuilderSans.json", Enum.FontWeight.Bold)
+title.TextSize = 19
+title.TextXAlignment = Enum.TextXAlignment.Left
+title.TextColor3 = Color3.fromRGB(226, 240, 255)
+title.Parent = pill
+
+local sub = Instance.new("TextLabel")
+sub.BackgroundTransparency = 1
+sub.Position = UDim2.fromOffset(44, 28)
+sub.Size = UDim2.new(1, -52, 0, 18)
+sub.FontFace = Font.new("rbxasset://fonts/families/BuilderSans.json", Enum.FontWeight.Medium)
+sub.TextSize = 14
+sub.TextXAlignment = Enum.TextXAlignment.Left
+sub.TextColor3 = Color3.fromRGB(180, 200, 235)
+sub.Parent = pill
+
+-- the moonlit tint: its own ColorCorrection, so it never fights the day/night grading
+local tint = Instance.new("ColorCorrectionEffect")
+tint.Name = "MoonriseTint"
+tint.TintColor = Color3.new(1, 1, 1)
+tint.Parent = Lighting
+local tinted = false
+local function setTint(on: boolean)
+	if on == tinted then
+		return
+	end
+	tinted = on
+	TweenService:Create(tint, TweenInfo.new(6, Enum.EasingStyle.Sine), {
+		TintColor = if on then Color3.fromRGB(222, 232, 255) else Color3.new(1, 1, 1),
+		Brightness = if on then 0.04 else 0,
+		Contrast = if on then 0.06 else 0,
+	}):Play()
+end
+
+local function clock(sec: number): string
+	sec = math.max(0, math.floor(sec))
+	return string.format("%d:%02d", sec // 60, sec % 60)
+end
+
+while true do
+	local at = workspace:GetAttribute("MoonriseAt")
+	local untilAt = workspace:GetAttribute("MoonriseUntil") or 0
+	local now = workspace:GetServerTimeNow() -- the server's clock, so the countdown matches it
+	if at and untilAt > now then
+		pill.Visible = true
+		title.Text = "MOONRISE  " .. clock(untilAt - now)
+		sub.Text = "Moonlit beasts roam - extra Moon Shards"
+		-- a slow silver pulse while it lasts
+		local t = os.clock()
+		stroke.Transparency = 0.15 + 0.25 * (0.5 + 0.5 * math.sin(t * 3))
+		pill.BackgroundColor3 = Color3.fromRGB(44, 54, 98)
+		setTint(true)
+	elseif at and at - now <= MR.WarnAt and at > now then
+		pill.Visible = true
+		title.Text = "Moonrise in " .. clock(at - now)
+		sub.Text = "Head to Moonveil's hunting grounds"
+		stroke.Transparency = 0.35
+		pill.BackgroundColor3 = Color3.fromRGB(26, 30, 58)
+		setTint(false)
+	else
+		pill.Visible = false
+		setTint(false)
+	end
+	task.wait(if pill.Visible and untilAt > now then 0.1 else 0.5)
+end

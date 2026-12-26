@@ -31,6 +31,7 @@ return function(Combat, Moonveil)
 	if not island or not cast then
 		return
 	end
+	Hunts.startMoonrise()
 	local W = Moonveil.world
 
 	-- Moonveil's land is Terrain. Ground lookups use the Terrain (never water) and the island's walkable
@@ -257,7 +258,7 @@ return function(Combat, Moonveil)
 							end
 						end
 					until #pack == 0 or not island.Parent
-					task.wait(32)
+					task.wait(Hunts.respawnDelay(32)) -- quicker during a Moonrise
 				end
 			end)
 		elseif not row then

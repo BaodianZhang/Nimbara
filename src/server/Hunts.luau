@@ -8,6 +8,8 @@
 --    a pale glow and outline, sparkles, a "Moonlit ..." name, much more health and harder hits. The server
 --    is told it has appeared; whoever helps bring it down gets coins, Moon Shards and a Moonlit Petal, and
 --    the kill is announced. A first Moonlit kill gives the "Moonlit Hunter" title.
+--  * Moonrise: every 25 minutes on Moonveil the moon swells for 3 minutes - Moonlit beasts become common,
+--    groups respawn fast and kills drop extra Moon Shards. Clients show a countdown (MoonriseHud).
 --  * Daily challenges: each kill also counts toward that kind's daily challenge (Config.ChallengePool).
 --
 -- Combat calls Hunts.onKill for every hitter; MoonveilWildlife calls rollMoonlit / dressMoonlit on spawn.
@@ -144,6 +146,9 @@ function Hunts.onKill(player: Player, e)
 	local n = (data.hunts[kind] or 0) + 1
 	data.hunts[kind] = n
 	Progress.challenge(player, kind, 1)
+	if H.MoonlitKinds[kind] and Hunts.moonriseActive() then
+		Progress.addItem(player, "MoonShard", rng:NextInteger(MR.BonusShards[1], MR.BonusShards[2]))
+	end
 	local titleChanged = false
 	for i, m in H.Milestones do
 		if n == m then
@@ -192,8 +197,51 @@ function Hunts.moonlitFallen(e)
 	end
 end
 
+-- Moonrise: a server-wide event on Moonveil every H.Moonrise.Every seconds (workspace attributes MoonriseAt =
+-- when the next one starts, MoonriseUntil = when the current one ends; clients draw the countdown from them)
+local MR = H.Moonrise
+function Hunts.moonriseActive(): boolean
+	return (workspace:GetAttribute("MoonriseUntil") or 0) > os.time()
+end
+
+function Hunts.startMoonrise()
+	if workspace:GetAttribute("MoonriseAt") then
+		return -- already running
+	end
+	task.spawn(function()
+		-- the first one comes a little sooner after the server starts, so early players see one
+		local nextAt = os.time() + math.floor(MR.Every * 0.4)
+		if game:GetService("RunService"):IsStudio() and workspace:GetAttribute("MoonriseSoon") then
+			nextAt = os.time() + 20 -- Studio test switch: the first Moonrise starts 20 seconds in
+		end
+		workspace:SetAttribute("MoonriseAt", nextAt)
+		while true do
+			local now = os.time()
+			if now >= nextAt then
+				local untilAt = now + MR.Length
+				workspace:SetAttribute("MoonriseUntil", untilAt)
+				nextAt = now + MR.Every
+				workspace:SetAttribute("MoonriseAt", nextAt)
+				announce("Moonrise! Moonlit beasts roam Moonveil for the next 3 minutes - and every kill drops extra Moon Shards.", "challenge")
+				task.wait(MR.Length)
+				announce("The moon sets. The next Moonrise comes in " .. math.floor(MR.Every / 60) .. " minutes.", "info")
+			elseif nextAt - now == 60 then
+				announce("The moon is rising... Moonrise in 1 minute!", "info")
+				task.wait(1)
+			else
+				task.wait(1)
+			end
+		end
+	end)
+end
+
 function Hunts.rollMoonlit(kind: string): boolean
-	return H.MoonlitKinds[kind] == true and rng:NextNumber() < H.MoonlitChance
+	local chance = if Hunts.moonriseActive() then MR.Chance else H.MoonlitChance
+	return H.MoonlitKinds[kind] == true and rng:NextNumber() < chance
+end
+
+function Hunts.respawnDelay(normal: number): number
+	return if Hunts.moonriseActive() then MR.Respawn else normal
 end
 
 -- dress a freshly spawned enemy as Moonlit (its health and damage were already raised by the spawner)
