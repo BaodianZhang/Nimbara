@@ -849,6 +849,116 @@ function F.addMaples()
 	return string.format("%d moon-oaks seen, %d became maples", n, made)
 end
 
+-- thicket pass (2026-12-26 "filled with enough stuff where it's kinda crowded but smooth"): a finer 20-stud
+-- grid counts everything mid-size that stands in each cell (trees, bushes, rocks, ferns, flowers, carpets,
+-- lanterns; not the ground cover) and layers a small vignette into any grass cell with fewer than THICK things:
+-- a bush or two with ferns and a flower clump at its foot, a mossy rock with lilies, or (wolf meadow, lake shore)
+-- flowers only. Solids keep off paths and clear zones and out of each other (the spot test), so it stays walkable.
+-- Built into MoonveilNew.FillThicket; restoreThicket() moves it to MoonveilRetired.
+local THICK_CELL, THICK = 20, 4
+function F.thicket()
+	island = workspace.MoonveilNew
+	terrainOnly.FilterDescendantsInstances = { workspace.Terrain }
+	overlap.FilterDescendantsInstances = { island }
+	counts = {}
+	setupZones()
+	trees = {}
+	if island:FindFirstChild("FillThicket") then
+		return "FillThicket already exists; restoreThicket() first"
+	end
+	local cf, size = island:GetBoundingBox()
+	local x0, z0 = cf.X - size.X / 2, cf.Z - size.Z / 2
+	local dens = {}
+	local gc = island:FindFirstChild("GroundCover")
+	for _, p in island:GetDescendants() do
+		if p:IsA("BasePart") and (p.Name == "Marker" or p:GetAttribute("Forge") == "blender") and not (gc and p:IsDescendantOf(gc)) then
+			local k = math.floor((p.Position.X - x0) / THICK_CELL) .. "," .. math.floor((p.Position.Z - z0) / THICK_CELL)
+			dens[k] = (dens[k] or 0) + 1
+			local mesh = p:GetAttribute("Mesh")
+			if typeof(mesh) == "string" and string.sub(mesh, 1, 4) == "Tree" then
+				table.insert(trees, p.Position)
+			end
+		end
+	end
+	folder = Instance.new("Folder")
+	folder.Name = "FillThicket"
+	folder.Parent = island
+	local nx, nz = math.ceil(size.X / THICK_CELL), math.ceil(size.Z / THICK_CELL)
+	local cells, n = 0, 0
+	local sp = THICK_CELL * 0.45
+	for j = 0, nz - 1 do
+		for i = 0, nx - 1 do
+			if (dens[i .. "," .. j] or 0) >= THICK then
+				continue
+			end
+			local cx, cz = x0 + (i + 0.5) * THICK_CELL, z0 + (j + 0.5) * THICK_CELL
+			local p, mat = probe(cx, cz)
+			n += 1
+			if n % 40 == 0 then
+				task.wait()
+			end
+			if not p or mat ~= Enum.Material.Grass or inZones(CLEAR, p) then
+				continue
+			end
+			local rng = Random.new(i * 7919 + j * 104729 + 11)
+			local group = Instance.new("Model")
+			group.Name = "Thicket_" .. i .. "_" .. j
+			if inZones(PLANTS_ONLY, p) then
+				softRing(group, cx, cz, rng, rng:NextInteger(2, 4), FLOWERS, "Flowers", 0.8, 1.2, 3, sp)
+				softRing(group, cx, cz, rng, rng:NextInteger(1, 2), CARPETS, "Carpet", 0.8, 1.2, nil, sp)
+			else
+				local theme = rng:NextNumber()
+				if theme < 0.6 then
+					for _ = 1, rng:NextInteger(1, 2) do
+						local q = spot(cx, cz, rng, 2.5, true, sp)
+						if q then
+							plantBush(group, q, pick(BUSHES, rng), rng:NextNumber(0.55, 0.9))
+							for _ = 1, 2 do
+								local a = rng:NextNumber() * math.pi * 2
+								plantSoft(group, "Fern", q + Vector3.new(math.cos(a) * 2.4, 0, math.sin(a) * 2.4), pick(FERNS, rng), rng:NextNumber(0.55, 0.8), 2)
+							end
+						end
+					end
+					softRing(group, cx, cz, rng, rng:NextInteger(2, 3), FLOWERS, "Flowers", 0.8, 1.2, 3, sp)
+				elseif theme < 0.85 then
+					local q = spot(cx, cz, rng, 2, true, sp)
+					if q then
+						plantRock(group, q, pick(ROCKS, rng), rng:NextNumber(0.55, 0.9))
+						plantSoft(group, "Moss", q + Vector3.new(1.1, 0, 0.7), pick(MOSS, rng), 0.75, nil)
+					end
+					softRing(group, cx, cz, rng, rng:NextInteger(1, 3), LILIES, "Lily", 0.8, 1.1, 2, sp)
+					softRing(group, cx, cz, rng, rng:NextInteger(1, 2), FERNS, "Fern", 0.6, 0.9, 2, sp)
+				else
+					softRing(group, cx, cz, rng, rng:NextInteger(2, 3), CARPETS, "Carpet", 0.9, 1.3, nil, sp)
+					softRing(group, cx, cz, rng, rng:NextInteger(2, 4), FLOWERS, "Flowers", 0.8, 1.2, 3, sp)
+					softRing(group, cx, cz, rng, rng:NextInteger(0, 2), SHROOMS, "Mushroom", 0.7, 1.0, nil, sp)
+				end
+			end
+			if #group:GetChildren() > 0 then
+				group.Parent = folder
+				cells += 1
+			else
+				group:Destroy()
+			end
+		end
+	end
+	local out = {}
+	for k, v in counts do
+		table.insert(out, k .. " " .. v)
+	end
+	table.sort(out)
+	return string.format("thicket: %d cells: %s", cells, table.concat(out, ", "))
+end
+
+function F.restoreThicket()
+	local f = workspace.MoonveilNew:FindFirstChild("FillThicket")
+	if f then
+		f.Parent = game.ServerStorage:FindFirstChild("MoonveilRetired") or game.ServerStorage
+		f.Name = "FillThicket_retired_" .. os.time()
+	end
+	return "ok"
+end
+
 function F.restore()
 	island = workspace.MoonveilNew
 	local f = island:FindFirstChild("FillDress")

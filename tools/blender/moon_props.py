@@ -2236,6 +2236,237 @@ elif kind == "Offering":
     dist = 6
     views = ((30, 25), (200, 15))
 
+elif kind in ("GrassPatch", "PetalScatter", "Clover", "GrassCarpet"):
+    # anime ground cover (2026-12-26): soft patches laid over the terrain grass so the ground reads painted and
+    # full, not flat. Walk-through (no collision), shadowless, lit with near-up normals so a lawn shades as one
+    # smooth field. GrassPatch: clumps of curved tapering blades (dark root, sunlit tip), seed heads and a few tiny
+    # flowers. PetalScatter: fallen sakura petals for under the blossom trees. Clover: three-heart leaves and white
+    # clover flowers.
+    V, Fc, C, NR = [], [], [], []
+    UP = Vector((0, 0, 1))
+
+    def add_tri_fan(pts, cols, nrm, both=True):
+        o = len(V)
+        V.extend(tuple(q) for q in pts)
+        C.extend(cols)
+        NR.extend([tuple(nrm)] * len(pts))
+        for k in range(1, len(pts) - 1):
+            Fc.append((o, o + k, o + k + 1))
+            if both:
+                Fc.append((o, o + k + 1, o + k))
+
+    def add_strip(left, right, cols_l, cols_r, nrm):
+        o = len(V)
+        for a_, b_, ca, cb in zip(left, right, cols_l, cols_r):
+            V.extend([tuple(a_), tuple(b_)])
+            C.extend([ca, cb])
+            NR.extend([tuple(nrm), tuple(nrm)])
+        n = len(left)
+        for k in range(n - 1):
+            a0, b0, a1, b1 = o + 2 * k, o + 2 * k + 1, o + 2 * k + 2, o + 2 * k + 3
+            for f in ((a0, b0, b1), (a0, b1, a1)):
+                Fc.append(f)
+                Fc.append((f[0], f[2], f[1]))
+
+    def star(c0, R, col, centre, nrm=UP, pts_=10):
+        t = Vector((1, 0, 0)) if abs(nrm.z) > 0.9 else nrm.cross(UP).normalized()
+        b = nrm.cross(t).normalized()
+        ring = [c0 + nrm * 0.01]
+        cols = [centre]
+        for j in range(pts_ + 1):
+            a_ = j / pts_ * math.tau
+            rr = R if j % 2 == 0 else R * 0.5
+            ring.append(c0 + (t * math.cos(a_) + b * math.sin(a_)) * rr)
+            cols.append(col)
+        add_tri_fan(ring, cols, nrm)
+
+    if kind == "GrassPatch":
+        R = 3.0
+        hue = rng.uniform(-1, 1)
+        gD = srgb((44 + 6 * hue, 98, 56))
+        gM = srgb((98 + 12 * hue, 168, 92))
+        gL = srgb((170 + 16 * hue, 212, 118 - 10 * hue))
+        wheat = srgb((232, 216, 160))
+        ntuft = rng.randint(18, 24)
+        centres = []
+        while len(centres) < ntuft:
+            q = Vector((rng.uniform(-R, R), rng.uniform(-R, R), 0))
+            if q.length < R and all((q - c).length > 0.6 for c in centres):
+                centres.append(q)
+        for c0 in centres:
+            tall = rng.uniform(0.55, 0.95) * (1 - 0.35 * c0.length / R)   # taller in the middle: soft dome
+            for b_ in range(rng.randint(12, 17)):
+                a_ = rng.uniform(0, math.tau)
+                out = Vector((math.cos(a_), math.sin(a_), 0))
+                side = Vector((-math.sin(a_), math.cos(a_), 0))
+                h = tall * rng.uniform(0.6, 1.0)
+                lean = rng.uniform(0.15, 0.5) * h
+                base = c0 + out * rng.uniform(0, 0.18) - Vector((0, 0, 0.08))
+                w0 = rng.uniform(0.035, 0.055)
+                L_, R_, cl, cr = [], [], [], []
+                for k in range(4):
+                    t = k / 3
+                    p_ = base + out * (lean * t * t) + Vector((0, 0, h * math.sin(t * math.pi * 0.5)))
+                    w = w0 * (1 - t) ** 0.8
+                    L_.append(p_ - side * w)
+                    R_.append(p_ + side * w)
+                    cc = mix(gD, gM, t * 1.6) if t < 0.6 else mix(gM, gL, (t - 0.6) / 0.4)
+                    cl.append(cc)
+                    cr.append(mix(cc, gL, 0.15))
+                nrm = (UP * 0.8 + out * 0.2).normalized()
+                add_strip(L_, R_, cl, cr, nrm)
+                if rng.random() < 0.12:
+                    tip = L_[-1]
+                    for j in range(3):
+                        add_tri_fan([tip + Vector((0, 0, 0.05 * j)), tip + Vector((0.04, 0, 0.05 * j + 0.06)), tip + Vector((-0.04, 0, 0.05 * j + 0.06))], [wheat] * 3, UP)
+        for k in range(rng.randint(3, 6)):
+            c0 = Vector((rng.uniform(-R, R) * 0.8, rng.uniform(-R, R) * 0.8, 0))
+            h = rng.uniform(0.5, 0.9)
+            col = rng.choice([srgb((252, 250, 244)), srgb((250, 222, 120)), srgb((176, 196, 250)), srgb((250, 196, 220))])
+            add_strip([c0 - Vector((0.015, 0, 0)), c0 + Vector((0, 0, h)) - Vector((0.012, 0, 0))],
+                      [c0 + Vector((0.015, 0, 0)), c0 + Vector((0, 0, h)) + Vector((0.012, 0, 0))], [gD, gM], [gD, gM], UP)
+            star(c0 + Vector((0, 0, h + 0.01)), rng.uniform(0.09, 0.13), col, srgb((250, 210, 90)))
+        dist = 9
+    elif kind == "GrassCarpet":
+        # a dense anime lawn: ~1,300 short blades whose roots share the terrain's meadow green and whose tips
+        # brighten to sunlit yellow-green, thickest and tallest in the middle and thinning to nothing at the rim so
+        # overlapping carpets melt into one painted field; a few taller curved tufts and tiny flowers break it up.
+        R = 4.6
+        hue = rng.uniform(-1, 1)
+        root = srgb((92 + 6 * hue, 150, 96))
+        midc = srgb((104 + 10 * hue, 164, 92))
+        tipc = srgb((150 + 14 * hue, 206, 96 - 8 * hue))
+        cool = srgb((118, 176, 150))
+        def dens(r):
+            return math.exp(-((r / R) ** 4) * 1.5)
+        placed = 0
+        while placed < 1200:
+            q = Vector((rng.uniform(-R, R), rng.uniform(-R, R), 0))
+            r = q.length
+            if r > R or rng.random() > dens(r):
+                continue
+            f = dens(r)
+            th = rng.uniform(0.4, 0.78) * (0.6 + 0.4 * f)
+            a0 = rng.uniform(0, math.tau)
+            nb = rng.randint(4, 6)
+            for j in range(nb):
+                placed += 1
+                a_ = a0 + j * math.tau / nb + rng.uniform(-0.4, 0.4)
+                out = Vector((math.cos(a_), math.sin(a_), 0))
+                side = Vector((-math.sin(a_), math.cos(a_), 0))
+                h = th * rng.uniform(0.7, 1.0)
+                lean = out * h * rng.uniform(0.25, 0.55)
+                w = rng.uniform(0.028, 0.042)
+                base = q + out * 0.04 - Vector((0, 0, 0.05))
+                tip = base + lean + Vector((0, 0, h))
+                tc = mix(midc, tipc, rng.uniform(0.35, 1.0))
+                if rng.random() < 0.08:
+                    tc = mix(tc, cool, 0.35)
+                o = len(V)
+                V.extend([tuple(base - side * w), tuple(base + side * w), tuple(tip)])
+                C.extend([root, root, tc])
+                nrm = (UP * 0.85 + out * 0.15).normalized()
+                NR.extend([tuple(nrm)] * 3)
+                Fc.append((o, o + 1, o + 2))
+                Fc.append((o, o + 2, o + 1))
+        for k in range(rng.randint(9, 13)):
+            ang = rng.uniform(0, math.tau)
+            c0 = Vector((math.cos(ang), math.sin(ang), 0)) * rng.uniform(0, R * 0.55)
+            for b_ in range(rng.randint(14, 20)):
+                a_ = rng.uniform(0, math.tau)
+                out = Vector((math.cos(a_), math.sin(a_), 0))
+                side = Vector((-math.sin(a_), math.cos(a_), 0))
+                h = rng.uniform(0.6, 1.05)
+                lean = rng.uniform(0.25, 0.55) * h
+                base = c0 + out * rng.uniform(0, 0.15) - Vector((0, 0, 0.06))
+                w0 = rng.uniform(0.05, 0.07)
+                L_, R_, cl, cr = [], [], [], []
+                for kk in range(3):
+                    t = kk / 2
+                    p_ = base + out * (lean * t * t) + Vector((0, 0, h * math.sin(t * math.pi * 0.5)))
+                    ww = w0 * (1 - t * 0.92)
+                    L_.append(p_ - side * ww)
+                    R_.append(p_ + side * ww)
+                    cc = mix(root, midc, t * 2) if t <= 0.5 else mix(midc, tipc, (t - 0.5) * 2)
+                    cl.append(cc)
+                    cr.append(mix(cc, tipc, 0.12))
+                add_strip(L_, R_, cl, cr, (UP * 0.8 + out * 0.2).normalized())
+        for k in range(rng.randint(4, 8)):
+            ang = rng.uniform(0, math.tau)
+            c0 = Vector((math.cos(ang), math.sin(ang), 0)) * rng.uniform(0, R * 0.7)
+            h = rng.uniform(0.45, 0.75)
+            col = rng.choice([srgb((252, 250, 244)), srgb((250, 222, 120)), srgb((176, 196, 250)), srgb((250, 196, 220))])
+            add_strip([c0 - Vector((0.015, 0, 0)), c0 + Vector((0, 0, h)) - Vector((0.012, 0, 0))],
+                      [c0 + Vector((0.015, 0, 0)), c0 + Vector((0, 0, h)) + Vector((0.012, 0, 0))], [root, midc], [root, midc], UP)
+            star(c0 + Vector((0, 0, h + 0.01)), rng.uniform(0.09, 0.13), col, srgb((250, 210, 90)))
+        dist = 11
+    elif kind == "PetalScatter":
+        R = 3.6
+        pinks = [srgb((255, 196, 214)), srgb((246, 164, 194)), srgb((255, 226, 236)), srgb((236, 150, 182))]
+        n = rng.randint(80, 110)
+        clumps = [Vector((rng.uniform(-R, R) * 0.7, rng.uniform(-R, R) * 0.7, 0)) for _ in range(4)]
+        for k in range(n):
+            if rng.random() < 0.45:
+                c0 = rng.choice(clumps) + Vector((rng.gauss(0, 0.5), rng.gauss(0, 0.5), 0))
+            else:
+                c0 = Vector((rng.uniform(-R, R), rng.uniform(-R, R), 0))
+            if c0.length > R:
+                continue
+            c0.z = rng.uniform(0.02, 0.07)
+            L = rng.uniform(0.22, 0.34)
+            a_ = rng.uniform(0, math.tau)
+            t = Vector((math.cos(a_), math.sin(a_), 0))
+            b = Vector((-math.sin(a_), math.cos(a_), 0))
+            col = rng.choice(pinks)
+            dark = mix(col, srgb((220, 130, 168)), 0.15)
+            # a rounded petal with a notch at the tip, cupped a little
+            pts = [c0 - t * L * 0.5, c0 - t * L * 0.15 + b * L * 0.32 + UP * 0.02, c0 + t * L * 0.3 + b * L * 0.28 + UP * 0.03,
+                   c0 + t * L * 0.5 + b * L * 0.08, c0 + t * L * 0.4, c0 + t * L * 0.5 - b * L * 0.08,
+                   c0 + t * L * 0.3 - b * L * 0.28 + UP * 0.03, c0 - t * L * 0.15 - b * L * 0.32 + UP * 0.02]
+            add_tri_fan([c0 + UP * 0.02] + pts + [pts[0]], [col] + [dark] + [col] * (len(pts) - 1) + [dark], UP)
+        dist = 9
+    else:   # Clover
+        R = 2.0
+        gD, gM, gL = srgb((62, 124, 70)), srgb((108, 176, 98)), srgb((176, 224, 136))
+        for k in range(rng.randint(170, 190)):
+            c0 = Vector((rng.uniform(-R, R), rng.uniform(-R, R), 0))
+            if c0.length > R:
+                continue
+            h = rng.uniform(0.1, 0.26) * (1 - 0.4 * c0.length / R)
+            top = c0 + Vector((rng.uniform(-0.05, 0.05), rng.uniform(-0.05, 0.05), h))
+            add_strip([c0 - Vector((0.012, 0, 0)), top - Vector((0.01, 0, 0))], [c0 + Vector((0.012, 0, 0)), top + Vector((0.01, 0, 0))], [gD, gM], [gD, gM], UP)
+            a0 = rng.uniform(0, math.tau)
+            for j in range(3):
+                a_ = a0 + j * math.tau / 3
+                d = Vector((math.cos(a_), math.sin(a_), 0))
+                sd = Vector((-math.sin(a_), math.cos(a_), 0))
+                s_ = rng.uniform(0.13, 0.19)
+                # a heart leaflet: two lobes and the notch at the outer end
+                pts = [top, top + d * s_ * 0.5 + sd * s_ * 0.55 + UP * 0.02, top + d * s_ * 1.05 + sd * s_ * 0.35,
+                       top + d * s_ * 0.85, top + d * s_ * 1.05 - sd * s_ * 0.35, top + d * s_ * 0.5 - sd * s_ * 0.55 + UP * 0.02]
+                add_tri_fan(pts, [gD, gM, gL, gM, gL, gM], UP)
+        for k in range(rng.randint(3, 6)):
+            c0 = Vector((rng.uniform(-R, R) * 0.7, rng.uniform(-R, R) * 0.7, rng.uniform(0.35, 0.5)))
+            for j in range(3):
+                star(c0 + Vector((0, 0, j * 0.03)), 0.09 - j * 0.02, srgb((252, 250, 246)), srgb((246, 236, 220)), pts_=12)
+        dist = 6
+    me_ = bpy.data.meshes.new("cover")
+    me_.from_pydata(V, [], Fc)
+    me_.update()
+    for poly in me_.polygons:
+        poly.use_smooth = True
+    me_.normals_split_custom_set_from_vertices(NR)
+    ccol = me_.color_attributes.new("Col", "BYTE_COLOR", "CORNER")
+    for poly in me_.polygons:
+        for li in poly.loop_indices:
+            c = C[me_.loops[li].vertex_index]
+            ccol.data[li].color = (c[0], c[1], c[2], 1)
+    cov = bpy.data.objects.new("cover", me_)
+    sc.collection.objects.link(cov)
+    obs = [cov]
+    normals_mode = True
+    views = ((30, 30), (200, 55))
+
 else:
     raise SystemExit("unknown kind " + kind)
 

@@ -55,6 +55,7 @@ local TREE_NEAR = 200
 local camera = workspace.CurrentCamera
 local folder: Folder
 local markers: { [BasePart]: any } = {}
+local swayRecs = {} -- only the records that sway: the per-frame loop walks these, not every marker (ground cover is static)
 local queue: { BasePart } = {}
 local trees: { [Model]: any } = {}
 
@@ -153,6 +154,7 @@ local function buildBlender(m: BasePart, rec)
 	if amp then
 		local seed = (m.Position.X * 0.13 + m.Position.Z * 0.071) % (2 * math.pi)
 		rec.sway = { pivot = cf, parts = list, cfg = { amp = amp, speed = 0.7, phase = seed } }
+		swayRecs[rec] = true
 		-- ground cover (ferns, flowers, lilies, reeds) also parts round anyone walking through it
 		local mesh = m:GetAttribute("Mesh")
 		if typeof(mesh) == "string" and (string.find(mesh, "Fern", 1, true) or string.find(mesh, "Wildflower", 1, true)
@@ -207,6 +209,7 @@ local function build(m: BasePart, rec)
 		end
 		local tree = m:FindFirstAncestorWhichIsA("Model")
 		rec.sway = { pivot = cf, parts = list, cfg = recipe.info.sway, tree = tree and trees[tree] }
+		swayRecs[rec] = true
 	end
 end
 
@@ -215,6 +218,7 @@ local function clear(rec)
 		rec.model:Destroy()
 	end
 	rec.model, rec.parts, rec.sway = nil, nil, nil
+	swayRecs[rec] = nil
 end
 
 local function watch(d: Instance)
@@ -292,7 +296,7 @@ function Dress.start()
 				end
 			end
 		end
-		for _, rec in markers do
+		for rec in swayRecs do
 			local sw = rec.sway
 			local tr = sw and sw.tree
 			if sw and ((sw.pivot.Position - cam).Magnitude < SWAY_NEAR or (tr and tr.moving)) then
