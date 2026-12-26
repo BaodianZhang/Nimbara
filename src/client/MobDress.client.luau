@@ -132,11 +132,20 @@ local CAST = {
 	Rootwarden = { kind = "Warden", glow = Color3.fromRGB(170, 240, 255) },
 	Shardbat = { kind = "Bat", glow = Color3.fromRGB(226, 190, 255) },
 	Tidepin = { kind = "Tidepin", glow = Color3.fromRGB(160, 238, 255) },
+	-- the friendly residents (never tagged Monster: MoonveilWildlife parents them to the island)
+	BlushFox = { kind = "Fox" },
+	Gardenback = { kind = "Garden" },
 }
 
+local castStart = os.clock()
 local function castDress(m: Model, spec)
 	dressed[m] = true
 	task.spawn(function()
+		-- let the island's trees and plants (ForgeDress) take the EditableMesh budget first at start-up
+		local wait = 6 - (os.clock() - castStart)
+		if wait > 0 then
+			task.wait(wait)
+		end
 		local root = m:FindFirstChild("Root") :: BasePart?
 		if not root or not m.Parent then
 			dressed[m] = nil -- streamed out: watchCast dresses it again when it streams back in
@@ -171,6 +180,7 @@ local function castDress(m: Model, spec)
 					c.Parent = m
 					table.insert(made, c)
 				end
+				task.wait() -- one bake per frame: spreads the budget and the hitch
 			end
 		end
 		if failed or #made == 0 then
@@ -261,3 +271,20 @@ for _, m in CollectionService:GetTagged("Monster") do
 	onMonster(m)
 end
 CollectionService:GetInstanceAddedSignal("Monster"):Connect(onMonster)
+
+-- the residents sit on the island itself
+task.spawn(function()
+	local island = workspace:WaitForChild("MoonveilNew", 60)
+	if not island then
+		return
+	end
+	local function onChild(c: Instance)
+		if c:IsA("Model") and CAST[c.Name] then
+			onMonster(c)
+		end
+	end
+	for _, c in island:GetChildren() do
+		onChild(c)
+	end
+	island.ChildAdded:Connect(onChild)
+end)
