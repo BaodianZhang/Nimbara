@@ -1277,6 +1277,138 @@ function S.run3()
 	return "pass 3: " .. table.concat(out, ", ")
 end
 
+-- the arrival's glow, redrawn as a magic circle: the moon ring was 24 straight neon bars (a polygon up close),
+-- the runes plain dashes and the standing stones' glyphs flat rectangles. Now a smooth 120-segment ring with a
+-- fine inner ring, the 8 runes as little four-point gold stars, and on each stone a glowing crescent moon with a
+-- star by its horns. Old parts are retired; restore() brings them back and removes these (PropSwapMade).
+local function glowPart(parent: Instance, name: string, size: Vector3, cf: CFrame, color: Color3)
+	local p = Instance.new("Part")
+	p.Name = name
+	p.Size = size
+	p.CFrame = cf
+	p.Anchored = true
+	p.CanCollide, p.CanQuery, p.CanTouch = false, false, false
+	p.CastShadow = false
+	p.Material = Enum.Material.Neon
+	p.Color = color
+	p:SetAttribute("PropSwapMade", true)
+	p.Parent = parent
+	return p
+end
+
+local function star4(parent: Instance, name: string, cf: CFrame, r: number, color: Color3, flat: boolean)
+	-- two crossed tapering rays and a small diamond heart. flat: lies on a floor (rays in X/Z), else on a wall (X/Y)
+	local thick = 0.06
+	for k = 0, 1 do
+		local rot = if flat then CFrame.Angles(0, k * math.pi / 2, 0) else CFrame.Angles(0, 0, k * math.pi / 2)
+		local long = if flat then Vector3.new(r * 2, thick, r * 0.22) else Vector3.new(r * 2, r * 0.22, thick)
+		local mid = if flat then Vector3.new(r * 1.1, thick, r * 0.42) else Vector3.new(r * 1.1, r * 0.42, thick)
+		glowPart(parent, name, long, cf * rot, color)
+		glowPart(parent, name, mid, cf * rot, color)
+	end
+	local d = if flat then Vector3.new(r * 0.5, thick, r * 0.5) else Vector3.new(r * 0.5, r * 0.5, thick)
+	glowPart(parent, name, d, cf * (if flat then CFrame.Angles(0, math.pi / 4, 0) else CFrame.Angles(0, 0, math.pi / 4)), color)
+end
+
+-- a crescent moon on a stone face (cf: the old glyph's frame, +Z out of the stone): drawn along an arc opening
+-- to one side, thick in the middle and fine at the horns, with a small star resting in its opening
+local function crescent(A: Instance, cf: CFrame, moon: Color3)
+	local Rc, n = 0.5, 28
+	local a0, a1 = math.rad(50), math.rad(310)
+	for i = 0, n - 1 do
+		local t = (i + 0.5) / n
+		local a = a0 + (a1 - a0) * t
+		local w = 0.035 + 0.17 * math.sin(math.pi * t) ^ 0.8
+		local rr = Rc - w / 2
+		local len = Rc * (a1 - a0) / n * 1.15
+		glowPart(A, "Crescent", Vector3.new(len, w, 0.05), cf * CFrame.new(math.cos(a) * rr, math.sin(a) * rr, 0) * CFrame.Angles(0, 0, a + math.pi / 2), moon)
+	end
+	star4(A, "CrescentStar", cf * CFrame.new(0.22, 0.12, 0), 0.15, moon, false)
+end
+
+-- redraw only the crescents (after changing their look): from the retired glyphs' frames
+function S.arrivalCrescents()
+	island = workspace.MoonveilNew
+	store()
+	local A = island.ArrivalCircle
+	for _, p in A:GetChildren() do
+		if p:IsA("BasePart") and (p.Name == "Crescent" or p.Name == "CrescentStar") and p:GetAttribute("PropSwapMade") then
+			p:Destroy()
+		end
+	end
+	local n, moon = 0, nil
+	for _, g in retired:GetChildren() do
+		if g:IsA("BasePart") and g.Name == "Glyph" and string.find(g:GetAttribute("OldParent") or "", "ArrivalCircle", 1, true) then
+			crescent(A, g.CFrame, g.Color)
+			n += 1
+		end
+	end
+	return n .. " crescents redrawn"
+end
+
+function S.arrivalGlow()
+	island = workspace.MoonveilNew
+	store()
+	local A = island:FindFirstChild("ArrivalCircle")
+	if not A then
+		return "no ArrivalCircle"
+	end
+	if A:GetAttribute("ArrivalGlow") then
+		return "already redrawn"
+	end
+	local ring, runes, glyphs = {}, {}, {}
+	for _, p in A:GetChildren() do
+		if p:IsA("BasePart") then
+			if p.Name == "MoonRing" then
+				table.insert(ring, p)
+			elseif p.Name == "Rune" then
+				table.insert(runes, p)
+			elseif p.Name == "Glyph" then
+				table.insert(glyphs, p)
+			end
+		end
+	end
+	if #ring == 0 then
+		return "no MoonRing parts"
+	end
+	local c = Vector3.zero
+	for _, p in ring do
+		c += p.Position
+	end
+	c /= #ring
+	local R = ((ring[1].Position - c) * Vector3.new(1, 0, 1)).Magnitude
+	local moon = ring[1].Color
+	local gold = if runes[1] then runes[1].Color else Color3.fromRGB(214, 176, 92)
+	local y = ring[1].Position.Y
+	local function circle(radius: number, width: number, n: number, name: string, color: Color3)
+		local len = radius * 2 * math.pi / n * 1.06
+		for i = 0, n - 1 do
+			local a = i * math.pi * 2 / n
+			glowPart(A, name, Vector3.new(width, 0.06, len), CFrame.new(c.X, y, c.Z) * CFrame.Angles(0, a, 0) * CFrame.new(radius, 0, 0), color)
+		end
+	end
+	circle(R, 0.3, 120, "MoonRingSmooth", moon)
+	circle(R - 0.55, 0.07, 96, "MoonRingInner", moon)
+	for _, r in runes do
+		star4(A, "RuneStar", CFrame.new(r.Position), 0.42, gold, true)
+	end
+	for _, g in glyphs do
+		crescent(A, g.CFrame, moon)
+	end
+	for _, p in ring do
+		retire(p)
+	end
+	for _, p in runes do
+		retire(p)
+	end
+	for _, p in glyphs do
+		retire(p)
+	end
+	A:SetAttribute("ArrivalGlow", true)
+	A:SetAttribute("PropSwap3", true)
+	return string.format("arrival glow: ring r %.1f (120 + 96 segments), %d rune stars, %d crescents", R, #runes, #glyphs)
+end
+
 function S.restore()
 	island = workspace.MoonveilNew
 	store()
@@ -1296,6 +1428,9 @@ function S.restore()
 		if d:IsA("BasePart") and d:GetAttribute("PropSwapOldCF") then
 			d.CFrame = d:GetAttribute("PropSwapOldCF")
 			d:SetAttribute("PropSwapOldCF", nil)
+		end
+		if d:GetAttribute("ArrivalGlow") then
+			d:SetAttribute("ArrivalGlow", nil)
 		end
 		if d:GetAttribute("PropSwap2") or d:GetAttribute("Ferns") or d:GetAttribute("PropSwap3") then
 			d:SetAttribute("PropSwap3", nil)
