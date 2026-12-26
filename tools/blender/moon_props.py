@@ -767,43 +767,91 @@ elif kind == "Fence":
     dist = 9
 
 elif kind == "Monolith":
-    # a standing stone of the arrival circle: tapering, its edges chipped soft, a slanted top with moss, a carved
-    # recess on the front where the glowing glyph sits (the glyph itself is the game's neon part)
+    # a standing moon-stone of the arrival circle (rework 2026-12-26): a tapering menhir with a flared, mossy
+    # foot; chipped soft edges with a few big flat facets (a hand-cut look); a carved rune band near the top with
+    # pale inlaid dots; a hairline crack; a thick moss cap dripping down the sides; rubble stones round the base.
+    # The front recess (4.4..6.6 up, -Y face) stays where the game's glowing crescent sits.
     Hm = 9.6
     ob = prim("box", size=(1, 1, 1))
     sub = ob.modifiers.new("s", "SUBSURF")
-    sub.levels = 3
+    sub.levels = 4
     sub.subdivision_type = "SIMPLE"
     N.apply_mods(ob)
     me = ob.data
     for v in me.vertices:
         x, y, z = v.co.x, v.co.y, v.co.z + 0.5   # 0..1 up
-        taper = 1 - 0.28 * z
-        nz = noise.noise(Vector((x * 2, y * 2, z * 3)) + Vector((variant, 0, 0))) + 0.5 * noise.noise(Vector((x * 6, y * 6, z * 9)) + Vector((0, variant, 0)))
-        w = 2.7 * taper * (1 + 0.09 * nz)
-        d = 1.9 * taper * (1 + 0.09 * nz)
+        taper = 1 - 0.26 * z
+        if z < 0.1:
+            taper *= 1 + (0.1 - z) * 1.6   # the foot flares into the ground
+        nz = noise.noise(Vector((x * 1.6, y * 1.6, z * 2.4)) + Vector((variant, 0, 0)))
+        nz += 0.45 * noise.noise(Vector((x * 5, y * 5, z * 7)) + Vector((0, variant, 0)))
+        # a few big flat facets: quantise the low-frequency wobble (chisel planes)
+        w = 2.7 * taper * (1 + 0.08 * nz)
+        d = 1.9 * taper * (1 + 0.08 * nz)
         zz = z * Hm
         if z > 0.95:
             zz -= x * 0.6   # slanted top
         v.co = Vector((x * w, y * d, zz))
     bev = ob.modifiers.new("b", "BEVEL")
-    bev.width = 0.22
-    bev.segments = 3
+    bev.width = 0.42
+    bev.segments = 4
     bev.limit_method = "ANGLE"
     N.apply_mods(ob)
-    for p in ob.data.polygons:
-        p.use_smooth = True
-    sfn = stone_fn(base=(132, 138, 152), dark=(74, 78, 94), light=(186, 190, 204), seed=variant, moss_amt=1.4)
+    ob.data.update()
+    # carve: the rune band (a shallow groove all round) and a hairline crack, pushed in along the normals
+    me = ob.data
+    for v in me.vertices:
+        n_ = v.normal
+        z = v.co.z
+        cut = 0.0
+        if 7.45 < z < 8.05 and abs(n_.z) < 0.6:
+            cut = 0.035
+        if n_.y > 0.6 and abs(v.co.x - (0.35 + 0.3 * math.sin(z * 0.8 + variant))) < 0.05 and 1.2 < z < 7.0:
+            cut = max(cut, 0.05)   # one hairline crack down the back
+        v.co -= n_ * cut
+    for p_ in ob.data.polygons:
+        p_.use_smooth = True
+    sfn = stone_fn(base=(128, 134, 150), dark=(70, 74, 92), light=(190, 194, 210), seed=variant, moss_amt=1.6)
+    rune = srgb((206, 196, 246))
+    mossA, mossB = srgb((66, 112, 70)), srgb((122, 164, 96))
 
     def mfn(co, n_, p):
         c = sfn(co, n_)
-        if n_.y < -0.7 and abs(co.x) < 0.5 and 4.4 < co.z < 6.6:
-            return mix(c, srgb((60, 66, 84)), 0.6)   # glyph recess
-        if co.z < 0.6:
-            return mix(c, srgb((70, 110, 66)), 0.5)
+        z = co.z
+        k = 0.5 + 0.5 * noise.noise(co * 1.4 + Vector((variant, 4, 0)))
+        if n_.y < -0.7 and abs(co.x) < 0.5 and 4.4 < z < 6.6:
+            return mix(c, srgb((56, 62, 82)), 0.6)   # glyph recess (the game's crescent glows here)
+        ang = math.atan2(co.y, co.x)
+        if 7.45 < z < 8.05 and abs(n_.z) < 0.6:
+            c = mix(c, srgb((58, 62, 84)), 0.6)   # the rune band's groove
+            if abs(math.sin(ang * 7)) > 0.9 and 7.6 < z < 7.9:
+                c = mix(c, rune, 0.9)   # pale inlaid rune marks
+        if n_.y > 0.6 and abs(co.x - (0.35 + 0.3 * math.sin(z * 0.8 + variant))) < 0.06 and 1.2 < z < 7.0:
+            c = mix(c, srgb((48, 50, 64)), 0.75)   # the crack
+        # moss: a thick cap, dripping down the sides in tongues; a collar at the foot
+        top = Hm - 0.6 - co.x * 0.6
+        drip = top - (0.6 + 1.6 * max(0.0, noise.noise(Vector((ang * 3.0, 0, variant * 2)))))
+        if z > drip:
+            c = mix(c, mix(mossA, mossB, k), 0.85)
+        if z < 0.9 + 0.5 * noise.noise(Vector((ang * 2.5, variant, 1))):
+            c = mix(c, mix(mossA, mossB, k * 0.7), 0.8)
         return c
     paint(ob, mfn)
     obs = [ob]
+    # rubble: a few small mossy stones round the foot (not in front of the glyph face)
+    for k in range(4):
+        ang = rng.uniform(0.3, math.pi - 0.3) + (0 if k % 2 == 0 else math.pi * 0.0)
+        ang = math.pi / 2 + rng.uniform(-1.4, 1.4) if k < 3 else rng.uniform(-0.6, 0.6)
+        r = rng.uniform(1.9, 2.6)
+        st = prim("ico", r=rng.uniform(0.35, 0.6), sub=3, loc=(math.cos(ang) * r * 1.2, math.sin(ang) * r, 0.1))
+        for v in st.data.vertices:
+            q = v.co - Vector((math.cos(ang) * r * 1.2, math.sin(ang) * r, 0.1))
+            q.z *= 0.6
+            q *= 1 + 0.18 * noise.noise(q * 2.5 + Vector((k, variant, 0)))
+            v.co = Vector((math.cos(ang) * r * 1.2, math.sin(ang) * r, 0.05)) + q
+        smooth(st)
+        paint(st, lambda co, n_, p: sfn(co, n_))
+        obs.append(st)
     boxes = [((-1.3, -0.9, 0), (1.3, 0.9, Hm))]
     dist = 22
 
@@ -858,35 +906,107 @@ elif kind == "Dais":
     dist = 40
 
 elif kind == "Signpost":
-    # a wooden way sign: a squared post with a cap, two arrow boards with a carved border and painted characters
+    # a Japanese way sign (rework 2026-12-26): a hand-hewn post under a little gabled roof (kasa), two arrow boards
+    # with a dark carved border and brushed characters, a straw rope tied round the post with zigzag paper streamers
+    # (shide), and mossy stones heaped at its foot.
+    import sculpt as K
     parts = []
-    parts.append(prim("box", size=(0.55, 0.55, 6.4), loc=(0, 0, 3.2), bevel=0.05, name="post"))
-    parts.append(prim("cyl", r1=0.48, r2=0.1, h=0.5, seg=4, loc=(0, 0, 6.65), rot=(0, 0, math.pi / 4), name="cap"))
+    post = prim("box", size=(0.55, 0.55, 6.2), loc=(0, 0, 3.1), name="post")
+    sub = post.modifiers.new("s", "SUBSURF"); sub.levels = 2; sub.subdivision_type = "SIMPLE"
+    N.apply_mods(post)
+    for v in post.data.vertices:
+        t = v.co.z / 6.2
+        k = 1 - 0.12 * t + 0.04 * noise.noise(Vector((v.co.x * 3, v.co.y * 3, v.co.z * 0.6)) + Vector((variant, 0, 0)))
+        v.co.x *= k
+        v.co.y *= k
+    N.bevel(post, width=0.06, segments=2, angle=35); N.apply_mods(post)
+    parts.append(post)
+    # the kasa: two sloping roof boards with an overhang, a ridge beam, and little end blocks
+    for sx in (-1, 1):
+        rb = prim("box", size=(0.95, 1.5, 0.1), loc=(sx * 0.4, 0, 6.55), rot=(0, sx * 0.5, 0), bevel=0.03, name="roof")
+        parts.append(rb)
+    parts.append(prim("box", size=(0.16, 1.62, 0.16), loc=(0, 0, 6.8), bevel=0.04, name="ridge"))
+    parts.append(prim("box", size=(0.8, 0.12, 0.3), loc=(0, 0.62, 6.32), bevel=0.03, name="gable"))
+    parts.append(prim("box", size=(0.8, 0.12, 0.3), loc=(0, -0.62, 6.32), bevel=0.03, name="gable"))
+    boards = []
     for (z, Lb, sgn) in ((4.9, 3.4, 1), (3.7, 2.9, -1)):
         b = prim("box", size=(Lb, 0.18, 0.95), loc=(sgn * (Lb / 2 - 0.1), -0.36, z), name="board")
-        sub = b.modifiers.new("s", "SUBSURF")
-        sub.levels = 4
-        sub.subdivision_type = "SIMPLE"
+        sub = b.modifiers.new("s", "SUBSURF"); sub.levels = 3; sub.subdivision_type = "SIMPLE"
         N.apply_mods(b)
         for v in b.data.vertices:
             f = max(0.0, min(1.0, (sgn * v.co.x - (Lb - 0.75)) / 0.65))
             v.co.x += sgn * 0.45 * f
-            v.co.z = z + (v.co.z - z) * (1 - 0.96 * f)   # the outer end drawn to a point: an arrow
-        N.bevel(b, width=0.03, segments=2, angle=35)
-        N.apply_mods(b)
+            v.co.z = z + (v.co.z - z) * (1 - 0.96 * f)
+            v.co.z += 0.03 * noise.noise(Vector((v.co.x * 2, 0, z)))   # hand-cut, not ruler-straight
+        N.bevel(b, width=0.035, segments=2, angle=35); N.apply_mods(b)
         parts.append(b)
-    wood, woodD = srgb((122, 84, 58)), srgb((80, 54, 40))
-    ink = srgb((40, 30, 30))
+        boards.append((z, Lb, sgn))
+    # straw rope round the post: two twisted strands, and two paper zigzags hanging from it
+    ring = [Vector((math.cos(a_) * 0.36, math.sin(a_) * 0.36, 2.7 + 0.04 * math.sin(a_ * 3))) for a_ in [i_ / 24 * math.tau for i_ in range(25)]]
+    for ph_ in (0.0, math.pi):
+        pts = [q + Vector((0, 0, 0.05 * math.sin(i_ * 1.6 + ph_))) for i_, q in enumerate(ring)]
+        parts.append(K.tube(pts, 0.07, sides=13, name="rope", cap=False))
+    for sx in (-1, 1):
+        base = Vector((sx * 0.38, -0.12, 2.62))
+        zig = []
+        for i_ in range(5):
+            dx = (0.16 if i_ % 2 == 0 else -0.04) * sx
+            zig.append(base + Vector((dx, -0.02 * i_, -0.22 * i_)))
+        rows = [[q + Vector((0, -0.002, 0)), q + Vector((0.14 * sx, 0, 0))] for q in zig]
+        parts.append(K.sheet(rows, name="shide", thick=0.015))
+    wood, woodD, woodL = srgb((126, 88, 60)), srgb((78, 52, 38)), srgb((168, 128, 92))
+    ink = srgb((34, 26, 26))
+    straw, paper = srgb((196, 170, 110)), srgb((246, 244, 236))
+    roofc = srgb((70, 60, 58))
 
     def sfn2(co, n_, p):
-        c = mix(woodD, wood, 0.5 + 0.5 * noise.noise(Vector((co.x * 0.5, co.y * 3, co.z * 3))))
-        if n_.y < -0.8 and co.z > 3.3:
-            # painted strokes on the board faces
-            if abs((co.x * 2.2) % 1.0 - 0.5) < 0.12 and abs(co.z - round(co.z * 1.0 / 1.2) * 1.2) < 0.3:
-                return ink
+        g = 0.5 + 0.5 * noise.noise(Vector((co.x * 0.6, co.y * 4, co.z * 4)) + Vector((variant, 0, 0)))
+        c = mix(woodD, wood, 0.35 + 0.65 * g)
+        c = mix(c, woodL, max(0.0, n_.z) * 0.3)
+        if co.z > 6.2:
+            return mix(roofc, c, 0.25)
+        if co.z < 0.7:
+            c = mix(c, srgb((70, 110, 66)), 0.55 * (0.7 - co.z) / 0.7 + 0.2)   # moss creeping up from the soil
+        for (z, Lb, sgn) in boards:
+            if abs(co.z - z) < 0.5 and co.y < -0.2 and 0.0 < sgn * co.x < Lb + 0.4:
+                edge = min(0.48 - abs(co.z - z), (Lb + 0.3 - sgn * co.x))
+                if n_.y < -0.7:
+                    if edge < 0.09:
+                        return mix(c, woodD, 0.75)   # carved border
+                    u = sgn * co.x
+                    # brushed characters: three glyph cells of strokes
+                    cell = int(u / 0.8)
+                    if 0 < cell < 4 and u < Lb - 0.5:
+                        lx = u - cell * 0.8
+                        lz = co.z - z
+                        r_ = random.Random(cell * 31 + int(z * 10) + variant)
+                        if abs(lz - r_.uniform(-0.15, 0.15)) < 0.045 and 0.15 < lx < 0.62:
+                            return ink
+                        if abs(lx - r_.uniform(0.25, 0.5)) < 0.05 and abs(lz) < 0.3:
+                            return ink
+                        if abs((lx - 0.4) + (lz) * r_.choice((-1, 1))) < 0.04 and abs(lz) < 0.22:
+                            return ink
         return c
     for o in parts:
-        paint(o, sfn2)
+        if o.name.startswith("rope"):
+            paint(o, lambda co, n_, p: mix(straw, srgb((150, 124, 76)), 0.5 + 0.5 * noise.noise(co * 9)))
+        elif o.name.startswith("shide"):
+            paint(o, lambda co, n_, p: paper)
+        else:
+            paint(o, sfn2)
+    for k in range(4):
+        ang = rng.uniform(0, math.tau)
+        r = rng.uniform(0.55, 0.9)
+        cpos = Vector((math.cos(ang) * r, math.sin(ang) * r, 0.05))
+        st = prim("ico", r=rng.uniform(0.25, 0.42), sub=3, loc=tuple(cpos))
+        for v in st.data.vertices:
+            q = v.co - cpos
+            q.z *= 0.6
+            q *= 1 + 0.2 * noise.noise(q * 3 + Vector((k, variant, 0)))
+            v.co = cpos + q
+        smooth(st)
+        paint(st, lambda co, n_, p: mix(srgb((120, 122, 134)), srgb((80, 124, 72)), max(0.0, n_.z)))
+        parts.append(st)
     obs = parts
     boxes = [((-0.3, -0.3, 0), (0.3, 0.3, 6.4))]
     dist = 14
