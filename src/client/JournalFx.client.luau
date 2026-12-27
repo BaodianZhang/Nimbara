@@ -79,13 +79,22 @@ end
 -- the layer
 local gui = new("ScreenGui", { Name = "JournalFx", ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = 6, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, Parent = player:WaitForChild("PlayerGui") })
 local scale = new("UIScale", { Parent = nil })
--- cards stack downward from beside the Menu button
+-- cards stack upward from beside the Menu button (below it sits the Today tracker)
 local holder = new("Frame", {
-	BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -100, 0.45, -30), Size = UDim2.fromOffset(310, 300), Parent = gui,
+	BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -100, 0.45, 32), Size = UDim2.fromOffset(310, 300), Parent = gui,
 }, {
-	new("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder, HorizontalAlignment = Enum.HorizontalAlignment.Right }),
+	new("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder, HorizontalAlignment = Enum.HorizontalAlignment.Right, VerticalAlignment = Enum.VerticalAlignment.Bottom }),
 })
 scale.Parent = holder
+-- a twin of the holder (same place and scale, no layout) for things that sit beside the cards
+local side = new("Frame", { BackgroundTransparency = 1, AnchorPoint = holder.AnchorPoint, Position = holder.Position, Size = holder.Size, Parent = gui })
+local sideScale = new("UIScale", { Parent = side })
+holder:GetPropertyChangedSignal("Position"):Connect(function()
+	side.Position = holder.Position
+end)
+scale:GetPropertyChangedSignal("Scale"):Connect(function()
+	sideScale.Scale = scale.Scale
+end)
 local function rescale()
 	local v = workspace.CurrentCamera.ViewportSize
 	scale.Scale = math.clamp(math.min(v.X / 1280, v.Y / 760), 0.6, 1.15) * (player:GetAttribute("SettingUi") or 1)
@@ -101,7 +110,7 @@ local function placeHolder()
 		local inset = game:GetService("GuiService"):GetGuiInset()
 		local cy = b.AbsolutePosition.Y + inset.Y + b.AbsoluteSize.Y / 2
 		local right = workspace.CurrentCamera.ViewportSize.X - (b.AbsolutePosition.X + inset.X) + 12
-		holder.Position = UDim2.new(1, -right, 0, cy - 31 * scale.Scale)
+		holder.Position = UDim2.new(1, -right, 0, cy + 31 * scale.Scale) -- bottom card level with the button
 	end
 end
 
@@ -325,6 +334,52 @@ end
 -- kills (server Hunts) and first meetings (the Field Journal in each state push)
 local shown = {} -- kind -> the tally a card last showed
 
+-- Hunting chain: kills less than 3.4 s apart build a chain; from two on a gold "x3 chain" pill sits beside
+-- the newest card, pops on each kill and fades when the chain breaks.
+local CHAIN_GAP = 3.4 -- the same time the newest card stays up
+local chain = { n = 0, last = 0, pill = nil :: Frame?, num = nil :: TextLabel?, pop = nil :: UIScale? }
+local function bumpChain(c)
+	local now = os.clock()
+	chain.n = if now - chain.last < CHAIN_GAP then chain.n + 1 else 1
+	chain.last = now
+	if chain.n < 2 then
+		return
+	end
+	if not chain.pill then
+		chain.pill = new("Frame", { BackgroundColor3 = LEATHER, BackgroundTransparency = 0.05, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -310, 1, -31), Size = UDim2.fromOffset(84, 34), Parent = side }, {
+			new("UICorner", { CornerRadius = UDim.new(1, 0) }),
+			new("UIStroke", { Color = GOLD, Thickness = 1.5, Transparency = 0.2 }),
+		})
+		chain.pop = new("UIScale", { Parent = chain.pill })
+		chain.num = new("TextLabel", { BackgroundTransparency = 1, Text = "", FontFace = SERIF, TextSize = 18, TextColor3 = GOLD, Position = UDim2.fromOffset(10, 0), Size = UDim2.new(0, 40, 1, 0), TextXAlignment = Enum.TextXAlignment.Left, Parent = chain.pill })
+		new("TextLabel", { BackgroundTransparency = 1, Text = "chain", FontFace = SANS_REG, TextSize = 12, TextColor3 = MUTED, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -10, 0, 0), Size = UDim2.new(0, 34, 1, 0), TextXAlignment = Enum.TextXAlignment.Right, Parent = chain.pill })
+		task.spawn(function()
+			while chain.pill do
+				task.wait(0.2)
+				if os.clock() - chain.last > CHAIN_GAP then
+					local p = chain.pill
+					chain.pill, chain.n = nil, 0
+					tween(p, 0.3, { BackgroundTransparency = 1 })
+					for _, d in p:GetDescendants() do
+						if d:IsA("TextLabel") then
+							tween(d, 0.3, { TextTransparency = 1 })
+						elseif d:IsA("UIStroke") then
+							tween(d, 0.3, { Transparency = 1 })
+						end
+					end
+					task.delay(0.35, function()
+						p:Destroy()
+					end)
+				end
+			end
+		end)
+	end
+	chain.num.Text = "x" .. chain.n
+	local _ = c -- (it sits beside the bottom card, level with the Menu button)
+	chain.pop.Scale = 1.3
+	tween(chain.pop, 0.3, { Scale = 1 }, Enum.EasingStyle.Back)
+end
+
 local function onKill(kind: string, kills: number, moonlit: boolean, pos: Vector3?)
 	local c = cards[kind]
 	if not c then
@@ -332,6 +387,7 @@ local function onKill(kind: string, kills: number, moonlit: boolean, pos: Vector
 		setTally(c, shown[kind] or (kills - 1), false, false)
 	end
 	c.hideAt = os.clock() + 3.4
+	task.defer(bumpChain, c) -- (deferred: the card is laid out by then)
 	if GameMenu.calm and GameMenu.calm() then
 		-- calm: no spark, the tally simply updates
 		setTally(c, kills, moonlit, true)
