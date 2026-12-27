@@ -2665,6 +2665,29 @@ function Combat.init(remotes)
 		local max = Combat.maxHealth(player)
 		hum.MaxHealth = max
 		hum.Health = max
+		-- falling is gentle: the body stays whole (the client fades it into light) and the knockout card
+		-- names the nearest monster as what did it
+		hum.BreakJointsOnDeath = false
+		hum.Died:Connect(function()
+			local root = char:FindFirstChild("HumanoidRootPart") :: BasePart?
+			if not root then
+				return
+			end
+			local best, bestD = nil, 45
+			for _, e in enemies do
+				if e.root and e.root.Parent then
+					local d = (e.root.Position - root.Position).Magnitude
+					if d < bestD then
+						best, bestD = e, d
+					end
+				end
+			end
+			if best then
+				local names = Config.Hunts and Config.Hunts.Names
+				local name = (names and names[best.kind]) or tostring(best.kind)
+				Remotes.Combat:FireClient(player, "knockedOut", name)
+			end
+		end)
 	end
 	local function onPlayer(player: Player)
 		player.CharacterAdded:Connect(function(char)
