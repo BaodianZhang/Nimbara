@@ -302,6 +302,29 @@ local handlers = {
 	HubBuy = function(p, slot)
 		return Hub.buy(p, slot)
 	end,
+	-- the menu's Settings page: only known keys, only sane values
+	SetSettings = function(p, t)
+		local data = DataService.get(p)
+		if not data or type(t) ~= "table" then
+			return false
+		end
+		local function num(v, lo, hi)
+			return if type(v) == "number" and v == v then math.clamp(v, lo, hi) else nil
+		end
+		local s = data.settings or {}
+		s.music = num(t.music, 0, 1) or s.music
+		s.sfx = num(t.sfx, 0, 1) or s.sfx
+		s.shake = num(t.shake, 0, 1) or s.shake
+		s.ui = num(t.ui, 0.8, 1.3) or s.ui
+		if type(t.flashes) == "boolean" then
+			s.flashes = t.flashes
+		end
+		if t.warnings == "clear" or t.warnings == "subtle" then
+			s.warnings = t.warnings
+		end
+		data.settings = s
+		return true
+	end,
 	SetLook = function(p, look)
 		return Wardrobe.setLook(p, look)
 	end,

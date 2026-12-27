@@ -210,6 +210,25 @@ function Sfx.setEffects(on: boolean)
 	sfxBus.Volume = if on then 1 else 0
 end
 
+-- volumes from the Settings page (0..1); 0 is the same as switching it off. They may arrive before init
+-- has made the buses: init applies them then.
+local volumes = { music = 1, sfx = 1 }
+function Sfx.setMusicVolume(v: number)
+	volumes.music = math.clamp(v, 0, 1)
+	settings.music = v > 0
+	if musicBus then
+		musicBus.Volume = volumes.music
+	end
+end
+
+function Sfx.setEffectsVolume(v: number)
+	volumes.sfx = math.clamp(v, 0, 1)
+	settings.sfx = v > 0
+	if sfxBus then
+		sfxBus.Volume = volumes.sfx
+	end
+end
+
 function Sfx.settings()
 	return settings
 end
@@ -235,6 +254,8 @@ function Sfx.init(opts)
 	musicBus.Name = "Music"
 	musicBus.Parent = folder
 	wire(musicBus, out, musicBus)
+	musicBus.Volume = volumes.music -- (the Settings page may have set these already)
+	sfxBus.Volume = volumes.sfx
 	task.defer(function() require(script.Parent.StarterBladeFX).start(Sfx) end)
 
 	for name, def in BEDS do

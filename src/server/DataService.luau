@@ -61,6 +61,8 @@ function DataService.template()
 		look = {}, -- Wardrobe choices (see shared Outfit); empty = the default look
 		secrets = {}, -- Config.Secrets found (by id)
 		hunts = {}, -- kills per monster kind (and "moonlit:<kind>"), for Hunts milestones and titles
+		settings = {}, -- the menu's Settings page (music, sfx, flashes, warnings, shake, ui)
+		prologue = false, -- true once the first-join prologue and tutorial are done
 		longGrow = false, -- set each join from the Grow Lamp pass
 		lastSeen = os.time(),
 	}
@@ -168,6 +170,9 @@ function DataService.load(player: Player)
 	if type(data) ~= "table" then
 		data = DataService.template()
 	else
+		if data.prologue == nil then
+			data.prologue = true -- saves from before the prologue existed: they already know the game
+		end
 		reconcile(data, DataService.template())
 	end
 	DataService.migrate(data)

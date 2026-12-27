@@ -133,6 +133,10 @@ pcall(function()
 		flashesOn = false
 	end
 end)
+function CombatFx.setFlashes(on: boolean)
+	flashesOn = on
+end
+
 function CombatFx.flashesOn(): boolean
 	return flashesOn
 end
@@ -1259,26 +1263,7 @@ function CombatFx.init(d)
 	Slash3D.init()
 	CombatFlipbook.init(d.Remotes)
 	AbilityFx.init(d)
-	if d.sideButton then
-		local btn
-		btn = d.sideButton("Flashes", if flashesOn then "on" else "off", 8, function()
-			flashesOn = not flashesOn
-			local hint = btn and btn:FindFirstChild("Hint")
-			if hint then
-				hint.Text = if flashesOn then "on" else "off"
-			end
-		end)
-		-- monster attack warnings: "subtle" marks only the exact reach on the ground (the beasts' own
-		-- wind-ups carry the warning); "clear" shows bold filled zones for anyone who wants them
-		local wbtn
-		wbtn = d.sideButton("Warnings", AbilityFx.warnings(), 9, function()
-			AbilityFx.setWarnings(if AbilityFx.warnings() == "clear" then "subtle" else "clear")
-			local hint = wbtn and wbtn:FindFirstChild("Hint")
-			if hint then
-				hint.Text = AbilityFx.warnings()
-			end
-		end)
-	end
+	-- (the Flashes and Warnings toggles live on the menu's Settings page now: GameMenu)
 	d.Remotes.Combat.OnClientEvent:Connect(function(kind, a, b, c, dd, e)
 		if kind == "hit" and typeof(a) == "Vector3" then
 			CombatFx.hit(a, c, dd, e)

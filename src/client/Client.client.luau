@@ -52,7 +52,7 @@ local function scaled(frame)
 end
 local function rescale()
 	local v = workspace.CurrentCamera.ViewportSize
-	local s = math.clamp(math.min(v.X / 1280, v.Y / 760), 0.6, 1.15)
+	local s = math.clamp(math.min(v.X / 1280, v.Y / 760), 0.6, 1.15) * (player:GetAttribute("SettingUi") or 1) -- (the Settings page's Interface size)
 	for _, sc in scales do
 		sc.Scale = s
 	end
@@ -103,11 +103,9 @@ local statsCard = scaled(UI.panel({ Position = UDim2.fromOffset(14, 14), Size = 
 UI.pad(12).Parent = statsCard
 UI.list(nil, 8).Parent = statsCard
 local currencyRow = new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 26), Parent = statsCard }, { UI.list(Enum.FillDirection.Horizontal, 8) })
-local coinIcon = UI.icon("coin", 20)
-coinIcon.Parent = currencyRow
+UI.icon("coin", 20).Parent = currencyRow
 local coinLabel = UI.label({ Text = "0", FontFace = UI.Bold, TextSize = 22, Size = UDim2.fromOffset(100, 26), Parent = currencyRow })
-local shardIcon = UI.icon("shard", 24)
-shardIcon.Parent = currencyRow
+UI.icon("shard", 24).Parent = currencyRow
 local shardLabel = UI.label({ Text = "0", FontFace = UI.Bold, TextSize = 22, TextColor3 = C.shard, Size = UDim2.fromOffset(60, 26), Parent = currencyRow })
 
 local skillRows = {}
@@ -134,16 +132,8 @@ Remotes.XP.OnClientEvent:Connect(function(skill, amount)
 end)
 
 ---------------------------------------------------------------------------------------------------
--- Side buttons (right)
-local side = scaled(new("Frame", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -14, 0.45, 0), Size = UDim2.fromOffset(84, 600), Parent = gui }, { UI.list(nil, 10, Enum.HorizontalAlignment.Right) }))
-local function sideButton(textValue: string, hint: string, order: number, onClick)
-	local b = new("TextButton", { Text = "", AutoButtonColor = true, BackgroundColor3 = C.panel, BackgroundTransparency = 0.12, Size = UDim2.fromOffset(78, 64), LayoutOrder = order, Parent = side }, { UI.corner(14), UI.stroke() })
-	UI.label({ Text = textValue, FontFace = UI.Bold, TextSize = 17, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.new(1, 0, 0, 22), Position = UDim2.fromOffset(0, 14), Parent = b })
-	local h = UI.label({ Name = "Hint", Text = hint, TextSize = 13, TextColor3 = C.sub, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.new(1, 0, 0, 16), Position = UDim2.fromOffset(0, 38), Parent = b })
-	local dot = new("Frame", { Name = "Badge", Visible = false, BackgroundColor3 = C.bad, Size = UDim2.fromOffset(12, 12), Position = UDim2.new(1, -16, 0, 4), Parent = b }, { new("UICorner", { CornerRadius = UDim.new(1, 0) }) })
-	b.Activated:Connect(onClick)
-	return b, h, dot
-end
+-- Side buttons (right): now tabs in the Menu book (GameMenu.addTab, near the end of this script)
+local GameMenu = require(script.Parent:WaitForChild("GameMenu"))
 
 ---------------------------------------------------------------------------------------------------
 -- Window (one at a time)
@@ -226,6 +216,16 @@ local function act(action: string, ...)
 		end)
 	end
 end
+
+GameMenu.init({
+	gui = gui, scaled = scaled, window = window, openWindow = openWindow, closeWindow = closeWindow, renderWindow = renderWindow,
+	menus = menus, windowTitle = windowTitle, windowSub = windowSub, row = row, rowText = rowText, rowButtons = rowButtons,
+	UI = UI, C = C, call = call, Sfx = Sfx, CombatFx = require(script.Parent.CombatFx), AbilityFx = require(script.Parent.AbilityFx),
+	setUiScale = function(k)
+		player:SetAttribute("SettingUi", k)
+		rescale()
+	end,
+})
 
 menus.Market = function()
 	windowTitle.Text = "Market"
@@ -1221,6 +1221,7 @@ end
 local lookHinted = false
 Remotes.State.OnClientEvent:Connect(function(s)
 	state = s
+	GameMenu.loadSettings(s.settings) -- (only the first arrival counts)
 	refreshHUD()
 	if not lookHinted then
 		lookHinted = true
@@ -1554,7 +1555,7 @@ local fishText = UI.label({ Text = "", FontFace = UI.Bold, TextSize = 22, TextXA
 local fishSub = UI.label({ Text = "", TextSize = 14, TextColor3 = C.sub, TextXAlignment = Enum.TextXAlignment.Center, Position = UDim2.fromOffset(0, 38), Size = UDim2.new(1, 0, 0, 18), Parent = fishPanel })
 local reelBar = new("Frame", { Visible = false, BackgroundColor3 = Color3.fromRGB(30, 40, 56), BorderSizePixel = 0, Position = UDim2.new(0, 20, 0, 62), Size = UDim2.new(1, -40, 0, 18), Parent = fishPanel }, { UI.corner(9) })
 local reelZone = new("Frame", { BackgroundColor3 = C.good, BackgroundTransparency = 0.25, BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0), Size = UDim2.fromScale(0.25, 1), Parent = reelBar }, { UI.corner(9) })
-local reelSweet = new("Frame", { BackgroundColor3 = C.gold, BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0), Size = UDim2.fromScale(0.4, 1), Parent = reelZone }, { UI.corner(9) })
+new("Frame", { BackgroundColor3 = C.gold, BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0), Size = UDim2.fromScale(0.4, 1), Parent = reelZone }, { UI.corner(9) })
 local reelMarker = new("Frame", { BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0, 0.5), Size = UDim2.new(0, 6, 1, 10), ZIndex = 3, Parent = reelBar }, { UI.corner(3) })
 local fishBtn = UI.button("Reel in!", C.gold, nil, { Size = UDim2.fromOffset(150, 46), AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, -40, 0, 92), TextSize = 20, Parent = fishPanel })
 UI.button("Stop", C.panel2, function()
@@ -2053,7 +2054,7 @@ end
 -- Camera shake through Humanoid.CameraOffset, decaying quickly.
 local shake = 0
 local function addShake(amount: number)
-	shake = math.min(1.2, shake + amount)
+	shake = math.min(1.2, shake + amount * (player:GetAttribute("SettingShake") or 1))
 end
 RunService.RenderStepped:Connect(function(dt)
 	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
@@ -2208,7 +2209,7 @@ local Telegraphs = require(script.Parent.Telegraphs)
 task.defer(Telegraphs.warm)
 MobFxRef = MobFx
 -- anime-style cut crescents, impact lines, rings, flashes and the ability set pieces
-require(script.Parent.CombatFx).init({ Remotes = Remotes, Poses = Poses, MobFx = MobFx, addShake = addShake, burstAt = burstAt, sparksAt = sparksAt, fxFolder = fxFolder, Moves = Moves, Sfx = Sfx, sideButton = sideButton })
+require(script.Parent.CombatFx).init({ Remotes = Remotes, Poses = Poses, MobFx = MobFx, addShake = addShake, burstAt = burstAt, sparksAt = sparksAt, fxFolder = fxFolder, Moves = Moves, Sfx = Sfx })
 MobFx.init({ fxFolder = fxFolder, burstAt = burstAt, sparksAt = sparksAt, streak = streak })
 do
 	local CombatFxK = require(script.Parent.CombatFx)
@@ -3620,34 +3621,25 @@ end
 
 ---------------------------------------------------------------------------------------------------
 -- Side buttons and startup
-sideButton("Build", "B", 1, function()
-	setBuilding(not building)
-end)
-local _, _, badge = sideButton("Daily", "tasks", 2, function()
-	openWindow("Daily")
-end)
-dailyBadge = badge
-sideButton("Bag", "items", 4, function()
+GameMenu.addTab("Bag", "your items", 1, function()
 	openWindow("Bag")
 end)
-sideButton("Skills", "stats", 5, function()
+GameMenu.addTab("Skills", "levels and secrets", 2, function()
 	openWindow("Skills")
 end)
--- sound: all on -> music off -> everything off
-local soundMode = 1
-local soundModes = { "all on", "no music", "muted" }
-local soundBtn
-soundBtn = sideButton("Sound", soundModes[1], 6, function()
-	soundMode = soundMode % 3 + 1
-	Sfx.setMusic(soundMode == 1)
-	Sfx.setEffects(soundMode ~= 3)
-	local hint = soundBtn and soundBtn:FindFirstChild("Hint")
-	if hint then
-		hint.Text = soundModes[soundMode]
-	end
+dailyBadge = select(3, GameMenu.addTab("Daily", "today's tasks", 3, function()
+	openWindow("Daily")
+end))
+GameMenu.addTab("Journal", "creatures and finds", 4, function()
+	openWindow("Journal")
 end)
-
-sideButton("Store", "passes", 7, function()
+GameMenu.addTab("Wardrobe", "change your look", 5, function()
+	openWindow("Wardrobe") -- (an action: the book closes, the camera swings round to face you)
+end, "action")
+GameMenu.addTab("Build", "on your island (B)", 6, function()
+	setBuilding(not building)
+end, "action")
+GameMenu.addTab("Store", "patron passes", 7, function()
 	openWindow("Store")
 end)
 

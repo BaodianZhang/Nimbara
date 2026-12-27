@@ -43,6 +43,8 @@ local function snapshot(data)
 		cacheDay = data.explore and data.explore.cacheDay or -1,
 		secrets = data.secrets or {},
 		hunts = data.hunts or {},
+		settings = data.settings or {},
+		prologue = data.prologue == true,
 	}
 end
 
