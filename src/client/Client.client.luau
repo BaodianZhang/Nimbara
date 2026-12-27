@@ -3010,7 +3010,7 @@ local function refreshCombat()
 	eatBtn.Visible = on
 	lockBtn.Visible = on
 	-- on touch the Attack/Eat buttons sit above the ability row
-	combatTouch.Position = UDim2.new(1, -24, 1, -110)
+	combatTouch.Position = if touch then UDim2.new(1, -170, 1, -110) else UDim2.new(1, -24, 1, -110) -- phones: left of the jump button, clear of the Menu
 	local keys = if pad then { "B", "X", "Y", "R1", "L1" } elseif touch then { "", "", "", "", "" } else { "Q", "1", "2", "3", "4" }
 	slots.Dodge.key.Text = keys[1]
 	for i, a in Abilities do

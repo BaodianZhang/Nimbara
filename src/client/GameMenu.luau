@@ -1061,6 +1061,24 @@ function GameMenu.init(deps)
 		new("UICorner", { CornerRadius = UDim.new(1, 0) }),
 		goldStroke(1, 0.55),
 	})
+	-- keep clear of the minimap above it: on short screens (phones) the button steps down below it
+	local function placeMenu()
+		local H = gui.AbsoluteSize.Y
+		local sc = menuButton:FindFirstChildOfClass("UIScale")
+		local half = 35 * (if sc then sc.Scale else 1)
+		local y = 0.45 * H
+		local bottom = Players.LocalPlayer:GetAttribute("MinimapBottom")
+		if type(bottom) == "number" then
+			y = math.max(y, bottom + half + 10)
+		end
+		menuButton.Position = UDim2.new(1, -16, 0, math.floor(y))
+	end
+	placeMenu()
+	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(placeMenu)
+	Players.LocalPlayer:GetAttributeChangedSignal("MinimapBottom"):Connect(placeMenu)
+	Players.LocalPlayer:GetAttributeChangedSignal("SettingUi"):Connect(function()
+		task.defer(placeMenu)
+	end)
 	local moon = crescent(26, menuButton, LEATHER)
 	moon.Position = UDim2.new(0.5, -15, 0, 12)
 	new("TextLabel", { BackgroundTransparency = 1, Text = "MENU", FontFace = SERIF, TextSize = 11, TextColor3 = GOLD, Position = UDim2.new(0, 0, 1, -26), Size = UDim2.new(1, 0, 0, 14), Parent = menuButton })
@@ -1091,6 +1109,22 @@ function GameMenu.init(deps)
 		Name = "MenuBook", Visible = false, BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.52), Size = UDim2.fromOffset(BOOK_W, BOOK_H), ZIndex = 21, Parent = gui,
 	}))
+	-- on short screens (phones) the book shrinks past the HUD's own size until it fits with a margin
+	do
+		local sc = rig:FindFirstChildOfClass("UIScale")
+		if sc then
+			local function fit()
+				local v = gui.AbsoluteSize
+				local most = math.min((v.Y * 0.9) / BOOK_H, (v.X * 0.94) / BOOK_W)
+				if most > 0 and sc.Scale > most + 0.001 then
+					sc.Scale = most
+				end
+			end
+			sc:GetPropertyChangedSignal("Scale"):Connect(fit)
+			gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
+			task.defer(fit)
+		end
+	end
 	-- a soft shadow on the table under the book
 	shadow = new("Frame", { BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 0.55, BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 1, 8), Size = UDim2.fromOffset(BOOK_W + 40, 46), ZIndex = 20, Parent = rig }, {
 		new("UICorner", { CornerRadius = UDim.new(1, 0) }),

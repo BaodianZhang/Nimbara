@@ -243,11 +243,24 @@ local keyChip = new("Frame", { BackgroundColor3 = LEATHER_DK, AnchorPoint = Vect
 new("TextLabel", { BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Text = "N", FontFace = SERIF, TextSize = 11, TextColor3 = GOLD, ZIndex = 10, Parent = keyChip })
 keyChip.Visible = UserInputService.PreferredInput == Enum.PreferredInput.KeyboardAndMouse
 
+-- the minimap sizes with the screen like the rest of the HUD (phones get a smaller one), and tells the
+-- Menu button where it ends ("MinimapBottom", in screen pixels) so the button can sit clear of it
+local baseScale = 1
+local function rescaleMini()
+	local v = workspace.CurrentCamera.ViewportSize
+	baseScale = math.clamp(math.min(v.X / 1280, v.Y / 760), 0.6, 1.15) * (player:GetAttribute("SettingUi") or 1)
+	miniScale.Scale = baseScale
+	player:SetAttribute("MinimapBottom", if mini.Visible then 10 + (SIZE + 30) * baseScale else nil)
+end
+rescaleMini()
+workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(rescaleMini)
+player:GetAttributeChangedSignal("SettingUi"):Connect(rescaleMini)
+mini:GetPropertyChangedSignal("Visible"):Connect(rescaleMini)
 mini.MouseEnter:Connect(function()
-	TweenService:Create(miniScale, TweenInfo.new(0.2, Enum.EasingStyle.Back), { Scale = 1.05 }):Play()
+	TweenService:Create(miniScale, TweenInfo.new(0.2, Enum.EasingStyle.Back), { Scale = baseScale * 1.05 }):Play()
 end)
 mini.MouseLeave:Connect(function()
-	TweenService:Create(miniScale, TweenInfo.new(0.2), { Scale = 1 }):Play()
+	TweenService:Create(miniScale, TweenInfo.new(0.2), { Scale = baseScale }):Play()
 end)
 
 local function setArea()
