@@ -331,6 +331,9 @@ local handlers = {
 		if t.motion == "full" or t.motion == "calm" then
 			s.motion = t.motion
 		end
+		if type(t.today) == "boolean" then
+			s.today = t.today
+		end
 		data.settings = s
 		return true
 	end,

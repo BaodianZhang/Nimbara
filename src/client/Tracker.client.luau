@@ -280,10 +280,18 @@ task.spawn(function()
 			local gap = 14 * scale.Scale
 			panel.Position = UDim2.new(1, -16, 0, b.AbsolutePosition.Y + b.AbsoluteSize.Y + gap)
 		end
-		local open = GameMenu.isOpen()
+		local open = GameMenu.isOpen() or GameMenu.settings().today == false -- (Settings: Today list off)
 		if open ~= hiddenForMenu then
 			hiddenForMenu = open
+			if not open then
+				body.Visible = true
+			end
 			tween(panel, 0.2, { GroupTransparency = if open then 1 else 0 })
+			if open then
+				task.delay(0.22, function()
+					body.Visible = not hiddenForMenu -- hidden, so it can't catch clicks either
+				end)
+			end
 		end
 		task.wait(0.2)
 	end

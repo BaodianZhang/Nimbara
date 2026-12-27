@@ -38,7 +38,7 @@ local stopMotes, stopShimmer
 local kickRibbon -- the bookmark ribbon's swing (BookFx.ribbon)
 local isOpen, current = false, nil
 local windowHome -- where the window lives when the book is closed
-local settings = { music = 1, sfx = 1, flashes = true, warnings = "subtle", shake = 1, ui = 1, motion = "full" }
+local settings = { music = 1, sfx = 1, flashes = true, warnings = "subtle", shake = 1, ui = 1, motion = "full", today = true }
 local function calm(): boolean
 	return settings.motion == "calm" -- the Settings page's "Book animations: Calm"
 end
@@ -843,6 +843,8 @@ local function settingsPage()
 	g, s = key("flashes")
 	switch(settingRow("Screen flashes", "A white flash on the heaviest hits"), g, s)
 
+	g, s = key("today")
+	switch(settingRow("Today list", "Your daily tasks under the Menu button"), g, s)
 	g, s = key("motion")
 	segmented(settingRow("Book animations", "How the Menu book opens and turns"), { { "full", "Full" }, { "calm", "Calm" } }, g, s)
 
@@ -860,7 +862,7 @@ local function settingsPage()
 		reset.TextColor3 = MUTED
 	end)
 	reset.Activated:Connect(function()
-		settings = { music = 1, sfx = 1, flashes = true, warnings = "subtle", shake = 1, ui = 1, motion = "full" }
+		settings = { music = 1, sfx = 1, flashes = true, warnings = "subtle", shake = 1, ui = 1, motion = "full", today = true }
 		saveSettings()
 		d.renderWindow()
 	end)
