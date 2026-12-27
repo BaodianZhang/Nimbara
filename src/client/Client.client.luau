@@ -187,6 +187,7 @@ local function closeWindow()
 	currentMenu = nil
 end
 UI.button("X", C.panel2, closeWindow, { Size = UDim2.fromOffset(34, 34), Position = UDim2.new(1, -46, 0, 12), TextColor3 = C.text, Parent = window })
+require(script.Parent.WindowDress).apply(window, windowTitle, windowSub, content, C) -- book-style page, gold rim, drop-in
 
 local function renderWindow()
 	if not currentMenu or not state then
