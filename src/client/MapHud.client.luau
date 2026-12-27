@@ -7,6 +7,7 @@
 --             you and everyone else on it. Scroll or pinch to zoom, drag to look around.
 -- It only appears where the server offers a map (MapService), so islands without one show nothing.
 
+local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -264,6 +265,7 @@ player:GetAttributeChangedSignal("AreaNow"):Connect(setArea)
 -- other players' dots, kept per player
 -- who's who on the map: your party (jade, named), your friends (rose, named), everyone else (small, quiet)
 local PARTY_C, FRIEND_C, OTHER_C = Color3.fromRGB(96, 214, 166), Color3.fromRGB(250, 140, 186), Color3.fromRGB(255, 252, 240)
+local VISITOR_C = Color3.fromRGB(255, 196, 128) -- a creature visiting your island
 local friendOf: { [number]: boolean } = {}
 local function isFriend(p: Player): boolean
 	local known = friendOf[p.UserId]
@@ -334,6 +336,31 @@ local function placeDots(holder: Instance, size: number, toPos: (Vector3) -> UDi
 					f.Position = pos
 					seen[p.Name] = true
 				end
+			end
+		end
+	end
+	-- creatures visiting a home island (IslandVisitors): a soft blossom badge, named on the big map
+	for i, m in CollectionService:GetTagged("IslandVisitor") do
+		if m:IsA("Model") and m.Parent then
+			local pos = toPos(m:GetPivot().Position)
+			if pos then
+				local key = "Visitor_" .. m.Name .. "_" .. i
+				local f = holder:FindFirstChild(key) :: Frame?
+				if not f then
+					f = new("Frame", {
+						Name = key, BackgroundColor3 = VISITOR_C, AnchorPoint = Vector2.new(0.5, 0.5),
+						Size = UDim2.fromOffset(size + 1, size + 1), ZIndex = 4, Parent = holder,
+					}, { round(4), stroke(Color3.new(1, 1, 1), 1.6, 0) })
+					if holder:GetAttribute("Named") then
+						new("TextLabel", {
+							BackgroundColor3 = VISITOR_C, BackgroundTransparency = 0.05, AnchorPoint = Vector2.new(0.5, 0),
+							Position = UDim2.new(0.5, 0, 1, 4), Size = UDim2.fromOffset(0, 16), AutomaticSize = Enum.AutomaticSize.X,
+							Text = tostring(m:GetAttribute("Display") or m.Name), FontFace = SANS, TextSize = 11, TextColor3 = MAP_INK, ZIndex = 6, Parent = f,
+						}, { round(8), new("UIPadding", { PaddingLeft = UDim.new(0, 6), PaddingRight = UDim.new(0, 6) }) })
+					end
+				end
+				f.Position = pos
+				seen[key] = true
 			end
 		end
 	end

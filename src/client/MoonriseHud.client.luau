@@ -176,6 +176,6 @@ while true do
 		dPill.Visible = false
 	end
 	-- stacked under the Moonrise pill when both show, in its place when alone
-	dPill.Position = UDim2.new(1, -14, 0, if pill.Visible then 208 else 150)
+	dPill.Position = UDim2.new(1, -14, 0, if pill.Visible then 264 else 206) -- under the minimap and its place ribbon
 	task.wait(if (pill.Visible and untilAt > now) or awake > now then 0.1 else 0.5)
 end

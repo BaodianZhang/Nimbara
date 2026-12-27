@@ -93,6 +93,37 @@ local function clearAt(island, p: Vector3, r: number): boolean
 	return true
 end
 
+-- tall grass patches hide a small creature's face: visitors would rather sit on short lawn. Scenery markers
+-- can't be found by spatial queries (CanQuery off), so their spots are listed once per scenery build.
+local grassCache: { [Instance]: { Vector3 } } = setmetatable({}, { __mode = "k" }) :: any
+
+local function grassy(island, p: Vector3): boolean
+	local scenery = island.folder:FindFirstChild("Scenery")
+	if not scenery then
+		return false
+	end
+	local list = grassCache[scenery]
+	if not list then
+		list = {}
+		for _, d in scenery:GetDescendants() do
+			if d:IsA("BasePart") then
+				local mesh = d:GetAttribute("Mesh")
+				if type(mesh) == "string" and string.find(mesh, "Grass", 1, true) then
+					table.insert(list, d.Position)
+				end
+			end
+		end
+		grassCache[scenery] = list
+	end
+	for _, g in list do
+		local dx, dz = g.X - p.X, g.Z - p.Z
+		if dx * dx + dz * dz < 4.5 * 4.5 then
+			return true
+		end
+	end
+	return false
+end
+
 -- a free spot in one of the kind's places: world position of its feet and the place's name, or nil
 local function pickSpot(island, kind: string, avoid: Vector3?): (Vector3?, string?)
 	local def = KINDS[kind]
@@ -105,7 +136,7 @@ local function pickSpot(island, kind: string, avoid: Vector3?): (Vector3?, strin
 	if #zones == 0 then
 		return nil
 	end
-	for _ = 1, 40 do
+	for try = 1, 40 do
 		local id = zones[rng:NextInteger(1, #zones)]
 		local z = HomeIsland.ZONES[id]
 		local at = HomeIsland.zone(island, id) :: Vector3
@@ -126,6 +157,9 @@ local function pickSpot(island, kind: string, avoid: Vector3?): (Vector3?, strin
 			continue
 		end
 		if avoid and (ground - avoid).Magnitude < 6 then
+			continue
+		end
+		if try <= 30 and grassy(island, ground) then
 			continue
 		end
 		if clearAt(island, ground, 3.2) then
@@ -232,6 +266,7 @@ local function visit(island, kind: string)
 	m:PivotTo(rest)
 	m:SetAttribute("Visitor", true)
 	m:SetAttribute("Place", place)
+	m:SetAttribute("Display", KINDS[kind].name)
 	for _, d in m:GetDescendants() do
 		if d:IsA("BasePart") then
 			d.Anchored = true
@@ -273,8 +308,9 @@ local function visit(island, kind: string)
 	end)
 
 	-- rest, watch the nearest player, now and then move to another spot in its places
-	local leaveAt = os.clock() + VISIT_TIME
-	local nextHop = os.clock() + rng:NextNumber(HOP_EVERY[1], HOP_EVERY[2])
+	local stay = if RunService:IsStudio() and workspace:GetAttribute("VisitShort") then 25 else VISIT_TIME -- Studio tests
+	local leaveAt = os.clock() + stay
+	local nextHop = os.clock() + (if stay < 60 then 10 else rng:NextNumber(HOP_EVERY[1], HOP_EVERY[2]))
 	while m.Parent and island.folder.Parent and os.clock() < leaveAt do
 		if os.clock() > nextHop and not busy then
 			nextHop = os.clock() + rng:NextNumber(HOP_EVERY[1], HOP_EVERY[2])
