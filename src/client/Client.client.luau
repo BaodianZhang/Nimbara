@@ -62,38 +62,13 @@ end
 -- Toasts
 local toastHolder = scaled(new("Frame", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 12), Size = UDim2.fromOffset(460, 300), Parent = gui }, { UI.list(nil, 6, Enum.HorizontalAlignment.Center) }))
 toastHolder:FindFirstChildOfClass("UIListLayout").VerticalAlignment = Enum.VerticalAlignment.Top
-local toastColors = { info = C.accent, gain = C.good, level = C.gold, challenge = C.gold, reward = C.shard, error = C.bad }
-local toastOrder = 0
 local toastSounds = { level = "level", challenge = "chime", reward = "sparkle" }
+local Toasts = require(script.Parent:WaitForChild("Toasts")) -- book-style pills (drop in, pop, glint)
 local function toast(text: string, kind: string?)
-	toastOrder += 1
 	if kind and toastSounds[kind] then
 		Sfx.play(toastSounds[kind])
 	end
-	local t = UI.panel({ Size = UDim2.fromOffset(440, 40), AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = toastOrder, BackgroundTransparency = 0.08, Parent = toastHolder })
-	new("Frame", { BackgroundColor3 = toastColors[kind or "info"] or C.accent, BorderSizePixel = 0, Size = UDim2.new(0, 5, 1, -12), Position = UDim2.fromOffset(8, 6), Parent = t }, { UI.corner(3) })
-	local l = UI.label({ Text = text, TextWrapped = true, Size = UDim2.new(1, -36, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Position = UDim2.fromOffset(22, 0), TextSize = 17, Parent = t })
-	new("UIPadding", { PaddingTop = UDim.new(0, 10), PaddingBottom = UDim.new(0, 10), Parent = l })
-	local kids = {}
-	for _, c in toastHolder:GetChildren() do
-		if c:IsA("Frame") then
-			table.insert(kids, c)
-		end
-	end
-	if #kids > 4 then
-		table.sort(kids, function(a, b)
-			return a.LayoutOrder < b.LayoutOrder
-		end)
-		kids[1]:Destroy()
-	end
-	task.delay(if kind == "level" or kind == "challenge" then 5 else 3.2, function()
-		if t.Parent then
-			TweenService:Create(t, TweenInfo.new(0.3), { BackgroundTransparency = 1 }):Play()
-			TweenService:Create(l, TweenInfo.new(0.3), { TextTransparency = 1 }):Play()
-			task.wait(0.3)
-			t:Destroy()
-		end
-	end)
+	Toasts.show(toastHolder, text, kind)
 end
 Remotes.Notify.OnClientEvent:Connect(toast)
 
