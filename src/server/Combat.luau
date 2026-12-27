@@ -519,6 +519,7 @@ end
 
 local finishBoss -- forward
 
+Combat._recentVictim = setmetatable({}, {__mode="k"})
 local function damageEnemy(e, amount: number, player: Player, crit: boolean?, realCrit: boolean?)
 	if e.hp <= 0 then
 		return
@@ -549,6 +550,7 @@ local function damageEnemy(e, amount: number, player: Player, crit: boolean?, re
 	e.hp -= amount
 	e.hitters[player] = (e.hitters[player] or 0) + amount
 	if amount > 0 then
+		if not ulting[player] then Combat._recentVictim[player]={enemy=e,time=os.clock()} end
 		gainResolve(player, if crit then Config.Resolve.Heavy else Config.Resolve.Hit)
 	end
 	-- Field Journal: the first blow on a kind of monster records it (practice dummies returned above)
@@ -1695,130 +1697,192 @@ function Combat.ultimate(player: Player, dir, target)
 	if (player:GetAttribute("Resolve") or 0) < Config.Resolve.Max - 0.01 then
 		return false, "Resolve isn't full yet"
 	end
-	if ulting[player] or not reserve(player, def.busy) then
-		return false, "busy"
-	end
-	local now = os.clock()
-	player:SetAttribute("Resolve", 0)
-	ulting[player] = true
-	fightAt[player] = now
-	invulnUntil[player] = math.max(invulnUntil[player] or 0, now + def.busy + 0.15)
-	autoDraw(player)
+	-- Target selection and every impact are server-owned. Prefer an explicit
+	-- lock, then the last enemy actually hurt, then a visible foe ahead.
+	local reach = def.range or (def.rings and def.rings[#def.rings]) or def.radius or 16
 	local look = facing(root, dir)
-	local dmg = weaponDamage(player) * def.mult
-	local start = root.Position
+	local filter = RaycastParams.new()
+	filter.FilterDescendantsInstances = {root.Parent, enemyFolder}
+	filter.RespectCanCollide = true
+	local function visible(e)
+		if not e or enemies[e.model] ~= e or e.hp <= 0 or not e.root.Parent then return false end
+		local delta = e.root.Position-root.Position
+		if math.abs(delta.Y) > (if e.kind=="Boss" then 16 else 9) then return false end
+		local offset = Vector3.yAxis*.6
+		local wall = workspace:Raycast(root.Position+offset,delta,filter)
+		return not wall or wall.Instance:IsDescendantOf(e.model)
+	end
+	local function legal(e)
+		return visible(e) and flat(e.root.Position-root.Position).Magnitude <= reach+(e.radius or 1.5)
+	end
 	local te = if typeof(target) == "Instance" then enemies[target] else nil
-	local reach = def.range or def.radius or 16
-	if te and (flat(te.root.Position - start).Magnitude > reach + (te.radius or 1.5) + 4 or math.abs(te.root.Position.Y - start.Y) > 20) then
-		te = nil
+	if not legal(te) then
+		local last=Combat._recentVictim[player]
+		te=if last and os.clock()-last.time < 6 and legal(last.enemy) then last.enemy else nil
 	end
 	if not te then
-		local list = enemiesNear(start, reach, look, 0.2)
-		te = list[1] and list[1].e
-	end
-	local function strike(e, amount: number)
-		if enemies[e.model] then
-			local crit = rollCrit(player)
-			damageEnemy(e, if crit then amount * 1.5 else amount, player, true, crit)
+		for _,candidate in enemiesNear(root.Position,reach,look,.05) do
+			if legal(candidate.e) then te=candidate.e break end
 		end
 	end
-	local kind = def.kind
-	local payload: any
-	if kind == "quake" then
-		payload = ground(start)
-		task.spawn(function()
-			local hit = {}
-			for i, r in def.rings do
-				task.wait(if i == 1 then 0.32 else def.gap)
-				local rr = aliveRoot(player)
-				for _, cand in enemiesNear(payload, r) do
-					local e = cand.e
-					-- each ring cuts what it reaches for the first time, plus a smaller share again
-					strike(e, if hit[e] then dmg * 0.35 else dmg)
-					hit[e] = true
-				end
-				local _ = rr
-			end
-		end)
-	elseif kind == "wave" then
-		local from = ground(start)
-		payload = { from, look }
-		for _, e in enemies do
-			local rel = flat(e.root.Position - start)
-			local along = rel:Dot(look)
-			local side = (rel - look * along).Magnitude
-			if along > -2 and along < def.range + (e.radius or 1.5) and side < def.width / 2 + (e.radius or 1.5) and math.abs(e.root.Position.Y - start.Y) < 14 then
-				task.delay(0.3 + math.max(0, along) / def.speed, function()
-					strike(e, dmg)
-				end)
+	if not te then return false,"Face a nearby monster with a clear path" end
+	local lead = 4.55
+	local duration = lead+math.max(1.6,def.busy, if def.ticks then .42+(def.ticks-1)*def.tick else 0)
+	if ulting[player] or not reserve(player,duration) then return false,"busy" end
+	local now=os.clock()
+	player:SetAttribute("Resolve",0)
+	ulting[player]=true
+	fightAt[player]=now
+	invulnUntil[player]=math.max(invulnUntil[player] or 0,now+duration)
+	autoDraw(player)
+	local epoch=workspace:GetServerTimeNow()
+	local initial=root.Position
+	local lastPoint=te.root.Position
+	local dmg=weaponDamage(player)*def.mult
+	local function valid()
+		return player.Parent and player:GetAttribute("InRaid") and aliveRoot(player)==root
+			and (root.Position-initial).Magnitude<12 and weaponOf(player)==w
+	end
+	local function strike(e,amount:number,beat:number?)
+		if valid() and visible(e) then
+			local hp=e.hp
+			local crit=rollCrit(player)
+			damageEnemy(e,if crit then amount*1.5 else amount,player,true,crit)
+			if beat and e.hp<hp then
+				Remotes.Combat:FireAllClients("ult",player,w,def.id,{contact=beat,point=lastPoint,radius=e.radius or 1.5})
 			end
 		end
-	elseif kind == "flurry" then
-		local at = if te then ground(te.root.Position) else ground(start + look * 7)
-		payload = at
-		task.spawn(function()
-			task.wait(0.3)
-			for _ = 1, def.hits do
-				for _, cand in enemiesNear(at, def.radius) do
-					strike(cand.e, dmg)
+	end
+	task.delay(duration,function()
+		ulting[player]=nil
+	end)
+	Remotes.Combat:FireAllClients("ult",player,w,def.id,{
+		scene=true,enemy=te.model,point=lastPoint,epoch=epoch,lead=lead,duration=duration,radius=te.radius or 1.5,
+	})
+	local spent=0
+	for index,beat in {1.92,3.36} do
+		task.delay(beat,function()
+			if valid() and legal(te) then
+				lastPoint=te.root.Position
+				local portion=math.floor(dmg*.1)
+				if portion>0 then
+					spent+=portion
+					strike(te,portion,index)
 				end
-				task.wait(def.step)
-			end
-			task.wait(0.12)
-			for _, cand in enemiesNear(at, def.radius + 2) do
-				strike(cand.e, dmg * def.finale)
 			end
 		end)
-	elseif kind == "field" then
-		local at = if te then ground(te.root.Position) else ground(start + look * 8)
-		payload = at
-		task.spawn(function()
-			task.wait(0.3)
-			for _ = 1, def.ticks do
-				for _, cand in enemiesNear(at, def.radius) do
-					local e = cand.e
-					if def.pull and e.kind ~= "Boss" and not e.def.poise then
-						local pull = flat(at - e.pos)
-						if pull.Magnitude > 2 then
-							e.pos += pull.Unit * math.min(2.4, pull.Magnitude - 2)
-						end
+	end
+	task.delay(lead,function()
+		if not valid() then return end
+		local start=root.Position
+		local primary=if legal(te) then te else nil
+		-- Finish at the last confirmed point if the mark evades. A target that
+		-- has since reached cover or escaped cannot receive a phantom hit.
+		if not primary and enemies[te.model]==te then
+			Remotes.Combat:FireAllClients("ult",player,w,def.id,{miss=true,point=lastPoint})
+			return
+		end
+		if primary then lastPoint=primary.root.Position end
+		local aim=flat(lastPoint-start)
+		if aim.Magnitude>.1 then look=aim.Unit end
+		local te=primary
+		local dmg=dmg-spent
+		local kind = def.kind
+		local payload: any
+		if kind == "quake" then
+			payload = ground(lastPoint)
+			task.spawn(function()
+				local hit = {}
+				for i, r in def.rings do
+					task.wait(if i == 1 then 0.32 else def.gap)
+					if not valid() then return end
+					for _, cand in enemiesNear(payload, r) do
+						local e = cand.e
+						-- each ring cuts what it reaches for the first time, plus a smaller share again
+						strike(e, if hit[e] then dmg * 0.35 else dmg)
+						hit[e] = true
 					end
-					strike(e, dmg)
 				end
-				task.wait(def.tick)
+			end)
+		elseif kind == "wave" then
+			local from = ground(start)
+			payload = { from, look }
+			for _, e in enemies do
+				local rel = flat(e.root.Position - start)
+				local along = rel:Dot(look)
+				local side = (rel - look * along).Magnitude
+				if along > -2 and along < def.range + (e.radius or 1.5) and side < def.width / 2 + (e.radius or 1.5) and math.abs(e.root.Position.Y - start.Y) < 14 then
+					task.delay(0.3 + math.max(0, along) / def.speed, function()
+						local off=flat(e.root.Position-start)
+						local alongNow=off:Dot(look)
+						if alongNow>=-2 and alongNow<=def.range+(e.radius or 1.5) and math.abs(alongNow-along)<=4+(e.radius or 1.5) and (off-look*alongNow).Magnitude<=def.width/2+(e.radius or 1.5) then strike(e,dmg) end
+					end)
+				end
 			end
-		end)
-	elseif kind == "blink" or kind == "strikes" then
-		local count = def.targets or def.bolts
-		local list = enemiesNear(start, def.range)
-		local chosen = {}
-		if te then
-			table.insert(chosen, te)
-		end
-		for _, cand in list do
-			if #chosen >= count then
-				break
+		elseif kind == "flurry" then
+			local at = if te then ground(te.root.Position) else ground(lastPoint)
+			payload = at
+			task.spawn(function()
+				task.wait(0.3)
+				for _ = 1, def.hits do
+					for _, cand in enemiesNear(at, def.radius) do
+						strike(cand.e, dmg)
+					end
+					task.wait(def.step)
+				end
+				task.wait(0.12)
+				for _, cand in enemiesNear(at, def.radius + 2) do
+					strike(cand.e, dmg * def.finale)
+				end
+			end)
+		elseif kind == "field" then
+			local at = if te then ground(te.root.Position) else ground(lastPoint)
+			payload = at
+			task.spawn(function()
+				task.wait(0.3)
+				for _ = 1, def.ticks do
+					for _, cand in enemiesNear(at, def.radius) do
+						local e = cand.e
+						if visible(e) and def.pull and e.kind ~= "Boss" and not e.def.poise then
+							local pull = flat(at - e.pos)
+							if pull.Magnitude > 2 then
+								e.pos += pull.Unit * math.min(2.4, pull.Magnitude - 2)
+							end
+						end
+						strike(e, dmg)
+					end
+					task.wait(def.tick)
+				end
+			end)
+		elseif kind == "blink" or kind == "strikes" then
+			local count = def.targets or def.bolts
+			local list = enemiesNear(start, def.range)
+			local chosen = {}
+			if te then
+				table.insert(chosen, te)
 			end
-			if cand.e ~= te then
-				table.insert(chosen, cand.e)
+			for _, cand in list do
+				if #chosen >= count then
+					break
+				end
+				if cand.e ~= te and visible(cand.e) then
+					table.insert(chosen, cand.e)
+				end
 			end
-		end
-		local models = {}
-		for _, e in chosen do
-			table.insert(models, e.model)
-		end
-		payload = models
-		task.spawn(function()
-			task.wait(0.3)
+			local models = {}
 			for _, e in chosen do
-				strike(e, dmg)
-				task.wait(def.step)
+				table.insert(models, e.model)
 			end
-		end)
-	end
-	Remotes.Combat:FireAllClients("ult", player, w, def.id, payload)
-	task.delay(def.busy + 0.1, function()
-		ulting[player] = nil
+			payload = models
+			task.spawn(function()
+				task.wait(0.3)
+				for _, e in chosen do
+					strike(e, dmg)
+					task.wait(def.step)
+				end
+			end)
+		end
+		Remotes.Combat:FireAllClients("ult", player, w, def.id, {release=true, data=payload})
 	end)
 	return true
 end

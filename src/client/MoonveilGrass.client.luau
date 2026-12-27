@@ -257,7 +257,8 @@ RunService.RenderStepped:Connect(function(dt)
 		end
 	end
 	-- creatures brush the grass too
-	local mobs = workspace:FindFirstChild("Mobs") or workspace:FindFirstChild("Enemies")
+	local raid = workspace:FindFirstChild("Raid")
+	local mobs = (raid and raid:FindFirstChild("Enemies")) or workspace:FindFirstChild("Mobs") or workspace:FindFirstChild("Enemies")
 	if mobs then
 		for _, m in mobs:GetChildren() do
 			local root = m:IsA("Model") and (m.PrimaryPart or m:FindFirstChild("HumanoidRootPart"))
@@ -268,13 +269,18 @@ RunService.RenderStepped:Connect(function(dt)
 	end
 	table.clear(parts)
 	table.clear(cfs)
+	local player=Players.LocalPlayer
+	local aim=player and player:GetAttribute("BladeWindTarget")
+	local hero=player and player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	local lane=if hero and typeof(aim)=="Vector3" then aim-hero.Position else nil
 	local wx, wz = WIND.X, WIND.Z
 	local n = 0
 	for _, r in tufts do
 		local pos = r[9]
 		local dc = pos - cam
 		if dc.X * dc.X + dc.Z * dc.Z > ANIM_R * ANIM_R then
-			if r[3] ~= 0 or r[4] ~= 0 then
+			if r[3] ~= 0 or r[4] ~= 0 or r[10] then
+				r[10]=nil
 				r[3],r[4] = 0,0
 				n += 1
 				parts[n],cfs[n] = r[1],r[2]*CFrame.new(0,r[8],0)
@@ -291,6 +297,7 @@ RunService.RenderStepped:Connect(function(dt)
 		local tx, tz = wx * windA, wz * windA
 		-- push: bend away from anyone close
 		local pushed = false
+		local flatten=0
 		for _, step in chars do
 			-- Sweep the path between samples so fast dashes still part the field.
 			local cp, travel, speed = step[1], step[2], step[3]
@@ -313,6 +320,20 @@ RunService.RenderStepped:Connect(function(dt)
 				pushed = true
 			end
 		end
+		-- The pressure front sweeps a corridor between the blade and the actual target.
+		if lane and hero then
+			local w=pos-hero.Position
+			local closest=lane*math.clamp(w:Dot(lane)/math.max(.01,lane:Dot(lane)),0,1)
+			local delta=w-closest
+			local dist=math.sqrt(delta.X^2+delta.Z^2)
+			if dist<7 and math.abs(delta.Y)<10 then
+				flatten=math.clamp((7-dist)/3.5,0,1)
+				local push=math.min(1.45,(7-dist)*.51)/math.max(dist,.01)
+				tx+=delta.X*push
+				tz+=delta.Z*push
+				pushed=true
+			end
+		end
 		-- spring toward the target lean: quick to be pushed, slow to recover
 		local rate = if pushed then 24 else 3.8
 		local a = 1 - math.exp(-rate * dt)
@@ -324,9 +345,15 @@ RunService.RenderStepped:Connect(function(dt)
 		local cf
 		if amt > 1e-4 then
 			local axis = Vector3.new(lz, 0, -lx) / amt
-			cf = CFrame.new(r[2].Position) * CFrame.fromAxisAngle(axis, math.min(amt, 1.1)) * (r[2] - r[2].Position) * CFrame.new(0, r[8], 0)
+			cf = CFrame.new(r[2].Position) * CFrame.fromAxisAngle(axis, math.min(amt, 1.1+.36*flatten)) * (r[2] - r[2].Position) * CFrame.new(0, r[8], 0)
 		else
 			cf = r[2] * CFrame.new(0, r[8], 0)
+		end
+		if flatten>0 or r[10] then
+			local old=r[10] or 0
+			local pressure=old+(flatten-old)*(1-math.exp(-dt*(if flatten>old then 7 else 3)))
+			r[10]=if pressure>.002 then pressure else nil
+			cf-=Vector3.yAxis*pressure*math.min(r[8]*.76,.95)
 		end
 		n += 1
 		parts[n] = r[1]

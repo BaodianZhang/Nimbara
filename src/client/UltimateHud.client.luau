@@ -154,6 +154,7 @@ keyHint.Parent = holder
 
 local shown = 0
 local pending = false
+local warningUntil, warningText = 0, ""
 
 local function hints(): (string, string)
 	local input = UserInputService.PreferredInput
@@ -197,7 +198,7 @@ local function unleash()
 		local r, msg = call("Ultimate", dir, target)
 		pending = false
 		if not r and type(msg) == "string" and msg ~= "busy" then
-			title.Text = msg
+			warningUntil, warningText = os.clock()+1.7,msg
 		end
 		local _ = w
 	end)
@@ -301,7 +302,7 @@ RunService.RenderStepped:Connect(function(dt)
 		edge.Transparency = 0.35
 	end
 	local useKey, swapKey = hints()
-	title.Text = string.upper(def.name)
+	title.Text = if os.clock()<warningUntil then warningText else string.upper(def.name)
 	title.TextColor3 = if full then Color3.new(1, 1, 1) else c2:Lerp(Color3.new(1, 1, 1), 0.4)
 	keyHint.Text = if full then ("[" .. useKey .. "] UNLEASH") else (tostring(math.floor(v*100)) .. "%  [" .. swapKey .. "] switch")
 	keyHint.TextTransparency = if full then 0.15 * (1 + math.sin(t * 8)) else 0.35

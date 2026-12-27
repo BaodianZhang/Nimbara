@@ -140,7 +140,7 @@ local function burstShot(root: BasePart, kind: string, busy: number, def: any)
 	end)
 end
 
-local function cutIn(name: string, color: Color3)
+local function cutIn(name: string, color: Color3, length: number?)
 	local pg = player:FindFirstChildOfClass("PlayerGui")
 	if not pg then
 		return
@@ -231,11 +231,16 @@ local function cutIn(name: string, color: Color3)
 	local cc = Instance.new("ColorCorrectionEffect")
 	cc.Name = "UltimateCutIn"
 	cc.Parent = Lighting
-	local life = 1.1
+	local life = math.max(.1,length or 1.1)
+	local actor = player.Character
 	run(life, function(age, _)
+		if player.Character~=actor then
+			if g.Parent then g:Destroy() cc:Destroy() end
+			return
+		end
 		local k = age / life
 		local inK = math.clamp(age / 0.12, 0, 1)
-		local outK = math.clamp((age - .81) / .29, 0, 1)
+		local outK = math.clamp((age - life + .4) / .4, 0, 1)
 		local e = 1 - (1 - inK) ^ 3
 		local vis = e * (1 - outK)
 		topBar.Size = UDim2.fromScale(1, 0.12 * vis)
@@ -243,12 +248,12 @@ local function cutIn(name: string, color: Color3)
 		band.Size = UDim2.new(1.4 * math.clamp(age / 0.16, 0, 1), 0, 0, 74 * (1 - outK) + 2)
 		band.BackgroundTransparency = 1
 		local tk = math.clamp((age - 0.08) / 0.1, 0, 1)
-		title.TextTransparency = 1 - tk * (1 - outK)
+		title.TextTransparency = 1 - tk * (1 - outK) * math.clamp((1.34-age)*3,0,1)
 		st.Transparency = title.TextTransparency
 		title.Position = UDim2.new(0.5, (1 - tk) * 60 - k * 30, 0.5, 0)
 		tag.TextTransparency = title.TextTransparency
 		local daylight=math.clamp((Lighting:GetSunDirection().Y+.06)*3,0,1)
-		cc.Brightness = (.032-.16*daylight)*vis
+		cc.Brightness = (.025-.09*daylight)*vis
 		cc.Saturation = -.12 * vis
 		cc.Contrast = (.10*daylight-.018)*vis
 	end, function()
@@ -583,6 +588,349 @@ local function rift(at: Vector3, color: Color3)
 end
 
 ---------------------------------------------------------------------------------------------------
+-- One server timestamp drives pose anticipation, two crossing wakes, and the final release.
+local function duel(caster:Player, weaponId:string, def:any, info:any)
+	local root=rootOf(caster)
+	if not root then return end
+	local char=caster.Character
+	if not char then return end
+	local hum=char:FindFirstChildOfClass("Humanoid")
+	local mine=caster==player
+	local cam=workspace.CurrentCamera
+	if not mine and cam and (cam.CFrame.Position-root.Position).Magnitude>165 then return end
+	local poses=require(script.Parent.Poses)
+	local pal=palette(weaponId,def.color)
+	local tint=pal[2]
+	local hot=pal[4] or def.color
+	local last=info.point
+	local enemy=info.enemy
+	local duration=info.duration
+	local lead=info.lead
+	local function clock():number return workspace:GetServerTimeNow()-info.epoch end
+	local function alive():boolean
+		return root.Parent~=nil and caster.Character==char and hum~=nil and hum.Health>0
+	end
+	local function mark():Vector3
+		if enemy and enemy.Parent and enemy.PrimaryPart and (enemy.PrimaryPart.Position-info.point).Magnitude<45 then
+			last=enemy.PrimaryPart.Position
+		end
+		return last
+	end
+	local function axes()
+		local delta=(mark()-root.Position)*Vector3.new(1,0,1)
+		local f=if delta.Magnitude>.2 then delta.Unit else root.CFrame.LookVector
+		return f,f:Cross(Vector3.yAxis).Unit
+	end
+	local function at(t:number, callback:()->())
+		if clock()>t+.18 then return end
+		task.delay(math.max(0,t-clock()),function()
+			if alive() and clock()<duration then callback() end
+		end)
+	end
+	local up=Vector3.yAxis
+	local function gesture(name:string, life:number)
+		local pose=table.clone(poses.LIB[name])
+		pose.dur=life
+		poses.play(char,pose)
+	end
+	local tip:Attachment?=nil
+	local weapon=char:FindFirstChild("Weapon")
+	if weapon then
+		for _,v in weapon:GetDescendants() do
+			if v:IsA("Attachment") and (not tip or v.Position.Y>tip.Position.Y) then tip=v end
+		end
+	end
+	local function blade():Vector3
+		return if tip and tip.Parent then tip.WorldPosition else root.Position+up
+	end
+	local lamp=fxPart(nil,{Name="SwordLight",Transparency=1,Size=Vector3.one*.1,Position=blade()})
+	local glow=Instance.new("PointLight")
+	glow.Range=8
+	glow.Color=hot
+	glow.Parent=lamp
+	local embers=Instance.new("ParticleEmitter")
+	embers.Texture=require(script.Parent.FxTextures).uri("glint_star")
+	embers.Color=ColorSequence.new(hot,tint)
+	embers.LightEmission=.88
+	embers.Size=NumberSequence.new(.24,0)
+	embers.Lifetime=NumberRange.new(.24,.63)
+	embers.Speed=NumberRange.new(.5,3)
+	embers.Acceleration=up*4
+	embers.SpreadAngle=Vector2.new(110,110)
+	embers.Rate=24
+	embers.Parent=lamp
+	run(lead+.55,function()
+		local t=clock()
+		if not alive() then if lamp.Parent then lamp:Destroy() end return end
+		lamp.Position=blade()
+		glow.Brightness=if t<lead then 1.2+.7*math.sin(t*6)+math.max(0,t-3.6)*2 else 0
+		embers.Enabled=t<lead
+	end,function() lamp:Destroy() end)
+	-- Asymmetric whorls pull into the blade. Each follows a different inclined plane.
+	for j=1,7 do
+		local node=fxPart(nil,{Transparency=1,Size=up*.1+Vector3.one*.05,Position=root.Position})
+		local a,b=Instance.new("Attachment"),Instance.new("Attachment")
+		a.Position=up*.25
+		b.Position=-up*.25
+		a.Parent=node
+		b.Parent=node
+		local ribbon=Instance.new("Trail")
+		ribbon.Attachment0=a
+		ribbon.Attachment1=b
+		ribbon.Texture=require(script.Parent.FxTextures).uri("wind_streak")
+		ribbon.Color=ColorSequence.new(if j%3==0 then hot else tint,pal[1])
+		ribbon.WidthScale=NumberSequence.new(1,0)
+		ribbon.Transparency=NumberSequence.new(.12,1)
+		ribbon.Lifetime=.29
+		ribbon.MinLength=.025
+		ribbon.FaceCamera=true
+		ribbon.LightEmission=.78
+		ribbon.Enabled=false
+		ribbon.Parent=node
+		run(lead+.3,function()
+			local t=clock()
+			local u=if t<2 then (t-j*.047)/1.04 else (t-3.41-j*.022)/.88
+			ribbon.Enabled=u>=0 and u<1 and alive()
+			if not ribbon.Enabled then return end
+			local f,s=axes()
+			local ang=j*2.4+u*4.4
+			local r=(1-u)^1.1*(3+j*.49)
+			node.Position=root.Position:Lerp(blade(),u)+r*(s*math.cos(ang)+f*math.sin(ang)+up*(j*.135-.59+.18*math.sin(ang*2)))
+		end,function() node:Destroy() end)
+	end
+	at(.05,function()
+		local lift=poses.LIB.plunge.keys[2][2]
+		poses.play(char,{dur=1.14,keys={{0,{}},{.57,lift,"out"},{.88,lift},{1,{}}}})
+	end)
+	for i,beat in {1.92,3.36} do
+		local sign=if i==1 then 1 else -1
+		at(beat-.82,function() gesture(if i==1 then "slash1" else "slash2",1.13) end)
+		at(beat-.44,function()
+			local origin=blade()
+			local shell=sculpt("Surf")
+			-- A pair of tapering brush wakes twist around the traveling blade.
+			-- Twist is spatial, so the dark and lit faces trade places on a side view.
+			local tails={}
+			for k=1,2 do
+				local a,b=Instance.new("Attachment"),Instance.new("Attachment")
+				a.Parent=shell
+				b.Parent=shell
+				local trail=Instance.new("Trail")
+				trail.Texture=require(script.Parent.FxTextures).uri("slash_streak")
+				trail.Attachment0=a
+				trail.Attachment1=b
+				trail.Lifetime=if k==1 then .26 else .19
+				trail.MinLength=.012
+				trail.Enabled=false
+				trail.WidthScale=NumberSequence.new({
+					NumberSequenceKeypoint.new(0,1),
+					NumberSequenceKeypoint.new(.34,.7),
+					NumberSequenceKeypoint.new(1,0)})
+				trail.Color=if k==1 then ColorSequence.new(tint,pal[1]) else ColorSequence.new(pal[3],hot)
+				trail.Transparency=NumberSequence.new(if k==1 then .12 else .24,1)
+				trail.LightEmission=if k==1 then .1 else .86
+				trail.Parent=shell
+				tails[k]={a=a,b=b,trail=trail}
+			end
+			shell.Color=if i==1 then tint:Lerp(Color3.new(1,1,1),.5) else hot:Lerp(Color3.new(1,1,1),.5)
+			run(.63,function(age)
+				local u=math.clamp((clock()-beat+.44)/.44,0,1)
+				local f,s=axes()
+				local p=origin:Lerp(mark(),u)+s*(sign*math.sin(u*math.pi)*1.8)+up*math.sin(u*math.pi)*1.3
+				local size=math.sin(math.pi*.8*u)*4+1.2
+				shell.Size=Vector3.new(size,size*.38,size*.48)
+				shell.CFrame=CFrame.lookAt(p,p+f)*CFrame.Angles(0,0,sign*(.3+1.2*u))
+				shell.Transparency=math.clamp((age-.41)*5+.09,0,1)
+				for k,edge in tails do
+					local turn=u*4.4+math.pi*k
+					local radial=Vector3.new(math.sin(turn),math.cos(turn),0)
+					edge.a.Position=radial*(size*.36)
+					edge.b.Position=-radial*(size*.055)
+					edge.trail.Enabled=u<1
+				end
+			end,function() shell:Destroy() end)
+		end)
+
+	end
+	at(3.72,function() gesture("slash1",1.64) end)
+	-- Radial splinters lift from the ground, fold in toward the mark and
+	-- then fly apart. The front quadrant remains open to the camera.
+	at(3.53,function()
+		local center=mark()
+		local f,s=axes()
+		local base=math.clamp(info.radius+1.3,2.6,6)
+		local impact=Instance.new("PointLight")
+		local locus=fxPart(nil,{Name="Resonance",Position=center,Size=Vector3.one*.1,Transparency=1})
+		impact.Color=tint
+		impact.Range=base*3.5
+		impact.Parent=locus
+		run(2.05,function(a)
+			locus.Position=mark()
+			impact.Brightness=math.clamp(1.9*a,0,2.4)*math.clamp((1.98-a)*2,0,1)
+		end,function() locus:Destroy() end)
+		for j=1,13 do
+			local theta=j*2.4
+			local dir=f*math.cos(theta)+s*math.sin(theta)
+			local crystal=sculpt(if weaponId=="GaleBlade" or weaponId=="Voidrend" then "Surf" else "Strata")
+			if weaponId~="StoneBlade" then crystal.Color=def.color:Lerp(Color3.new(1,1,1),.24) end
+			local size=.4+.6*(.5+.5*math.cos(j*4.7))
+			local orbit=if def.kind=="wave" then 1 else -1
+			run(2.16,function(a)
+				local u=math.clamp((a-j*.019)/.94,0,1)
+				local explode=math.clamp((a-1.32)/.77,0,1)
+				local bearing=CFrame.Angles(0,orbit*(u*1.7+explode),0)*dir
+				local distance=base*(1.65-.84*u*u+explode*1.95)
+				local h= -2.8+u*(2.1+size*3.1)+explode*4-7*explode^2
+				local pos=mark()+bearing*distance+up*h
+				crystal.CFrame=CFrame.lookAt(pos,pos+bearing)*CFrame.Angles(-.68+u*1.64+explode*2.4,0,.36*math.sin(theta+u*4))
+				crystal.Size=Vector3.new(.31,1.34,.47)*size*(.3+u)
+				crystal.Transparency=math.max(.06,1-u*3,explode^1.5)
+			end,function() crystal:Destroy() end)
+		end
+	end)
+	if not mine or not cam or not hum then return end
+	local before,after="DuelRestore","DuelCamera"
+	local base:CFrame?=nil
+	local rendered:CFrame?=nil
+	local function restore()
+		if base and cam.CFrame==rendered then cam.CFrame=base end
+		base,rendered=nil,nil
+	end
+	local params=RaycastParams.new()
+	params.FilterDescendantsInstances=if enemy then {char,enemy} else {char}
+	params.RespectCanCollide=true
+	local function ramp(t:number,a:number,b:number)
+		local u=math.clamp((t-a)/(b-a),0,1)
+		return u*u*(3-2*u)
+	end
+	local motion=player:GetAttribute("SettingShake")~=0 and not game:GetService("VRService").VREnabled
+	-- Select the unobstructed shoulder once to avoid flipping across the
+	-- line of action when the opponent crosses the player's forward axis.
+	local _, lateral=axes()
+	local function room(sign:number)
+		local score=0
+		for _,u in {0,.45,1} do
+			local center=root.Position:Lerp(mark(),u)+up
+			local v=lateral*sign*11+up*5
+			local hit=workspace:Spherecast(center,.42,v,params)
+			score+=if hit then hit.Distance else v.Magnitude
+		end
+		return score
+	end
+	local shoulderSide=if room(-1)>room(1)+.45 then -1 else 1
+	local sightSide=lateral*shoulderSide
+	local lastAim=mark()
+	-- Client-only cover fade. Static grass carpets span entire tiles so
+	-- don't edit the original meshes or their collision stand-ins.
+	local scenery=workspace:FindFirstChild("ForgeDress")
+	local candidates:{BasePart}={}
+	local fades:{[BasePart]:number}={}
+	if scenery and motion then
+		for _,obj in scenery:GetDescendants() do
+			if obj:IsA("BasePart") and (obj.Position-root.Position).Magnitude<64+obj.Size.Magnitude*.5
+				and (obj.Name:match("^PropGrass") or obj.Name:match("^Bush") or obj.Name:match("^Tree") or obj.Name:match("^PropFern")) then
+				table.insert(candidates,obj)
+			end
+		end
+	end
+	local function clearCover()
+		for obj,previous in fades do if obj.Parent then obj.LocalTransparencyModifier=previous end end
+		table.clear(fades)
+	end
+	task.delay(duration+.12,clearCover)
+	local function fadeCover(view:Vector3,hero:Vector3,foe:Vector3,t:number,dt:number)
+		local fade=ramp(t,0,.32)*(1-ramp(t,duration-.5,duration))
+		local function distance(p:Vector3,a:Vector3,b:Vector3)
+			local ab=b-a
+			return (p-a-ab*math.clamp((p-a):Dot(ab)/math.max(.001,ab:Dot(ab)),0,1)).Magnitude
+		end
+		for _,obj in candidates do
+			if not obj.Parent then continue end
+			local p=obj.Position
+			local carpet=obj.Name:match("^PropGrass")
+			local radius=math.min(10,math.max(obj.Size.X,obj.Size.Z)*.46)
+			local gap=if carpet then distance(p,hero,foe)-obj.Size.Magnitude*.5
+				else math.min(distance(p,view,hero),distance(p,view,foe))-radius
+			local amount=math.clamp((4-gap)/3,0,1)*fade*(if carpet then .96 else .88)
+			if amount>0 or fades[obj] then
+				local initial=fades[obj] or obj.LocalTransparencyModifier
+				fades[obj]=initial
+				local alpha=obj.LocalTransparencyModifier
+				obj.LocalTransparencyModifier=alpha+(initial+(1-initial)*amount-alpha)*(1-math.exp(-14*dt))
+			end
+		end
+	end
+	local lastPos=root.Position
+	local windUpdate=0
+	player:SetAttribute("BladeWindTarget",lastAim)
+	task.delay(duration+.15,function()
+		if player.Parent then player:SetAttribute("BladeWindTarget",nil) end
+	end)
+	local smoothed:Vector3?=nil
+	RunService:BindToRenderStep(before,Enum.RenderPriority.Camera.Value-1,restore)
+	RunService:BindToRenderStep(after,Enum.RenderPriority.Camera.Value+11,function(dt)
+		local t=clock()
+		if not alive() or cam~=workspace.CurrentCamera or t>=duration or (root.Position-lastPos).Magnitude>14 then
+			restore()
+			clearCover()
+			player:SetAttribute("BladeWindTarget",nil)
+			RunService:UnbindFromRenderStep(before)
+			RunService:UnbindFromRenderStep(after)
+			return
+		end
+		local forward=axes()
+		if t>windUpdate then windUpdate=t+.08 player:SetAttribute("BladeWindTarget",last) end
+		if t<lead+.32 and (hum.Sit==false) then
+			player:Move(Vector3.zero,false)
+			root.CFrame=CFrame.lookAt(root.Position,root.Position+forward)
+		end
+		local original=cam.CFrame
+		if not motion or cam.CameraSubject~=hum  then return end
+		lastAim=lastAim:Lerp(mark(),1-math.exp(-12*dt))
+		local hero=root.Position+up*.75
+		local foe=lastAim+up*math.clamp(info.radius*.38,.4,2.6)
+		local span=(foe-hero).Magnitude
+		local dir=(foe-hero)*Vector3.new(1,0,1)
+		local f=if dir.Magnitude>1 then dir.Unit else forward
+		local side=f:Cross(up).Unit
+		if side:Dot(sightSide)<0 then side=-side end
+		sightSide=side
+		local wide=ramp(t,.67,1.59)
+		local close=ramp(t,1.95,2.67)*(1-ramp(t,2.86,3.56))
+		local draw=ramp(t,3.49,4.22)*(1-ramp(t,4.39,4.95))
+		local finish=ramp(t,4.44,5.18)
+		local midpoint=hero:Lerp(foe,.48)
+		local frame=hero:Lerp(midpoint,wide):Lerp(foe,close):Lerp(hero,draw):Lerp(foe,finish*.72)
+		local dist=math.max(8,span*.72+6+info.radius*.55)
+		local shoulder=hero+side*6.1+f*(2.7-t*1.9)+up*2.5
+		local dual=midpoint+side*dist+up*(3.5+span*.24)+f*math.sin(t*2)*3
+		local reaction=foe+side*(5.5+info.radius*1.7)-f*3+up*3.8
+		local release=hero+side*5-f*4.6+up*2.9
+		local high=def.kind=="quake" or def.kind=="field"
+		local ending=midpoint+side*(if high then 12 else dist*.75)-f*(span*.4+5)+up*(if high then 16 else 6.2)
+		local pos=shoulder:Lerp(dual,wide):Lerp(reaction,close):Lerp(release,draw):Lerp(ending,finish)
+		smoothed=if smoothed then smoothed:Lerp(pos,1-math.exp(-16*dt)) else pos
+		local view=original:Lerp(CFrame.lookAt(smoothed,frame),ramp(t,0,.34)*(1-ramp(t,duration-.56,duration)))
+		local ray=view.Position-frame
+		if ray.Magnitude<1 then return end
+		local hit=workspace:Spherecast(frame,.4,ray,params)
+		if hit and hit.Distance<4 then
+			local highRay=ray.Unit*3+up*math.max(6,ray.Magnitude*.7)
+			hit=workspace:Spherecast(frame,.4,highRay,params)
+			ray=highRay
+			view=CFrame.lookAt(frame+ray,frame)
+		end
+		if hit then
+			if hit.Distance<2 then return end
+			view=CFrame.new(frame+ray.Unit*(hit.Distance-.15))*view.Rotation
+		end
+		fadeCover(view.Position,hero,foe,t,dt)
+		base=original
+		cam.CFrame=view
+		rendered=cam.CFrame
+	end)
+end
+
 local function play(caster: Player, weaponId: string, def: any, payload: any)
 	local pal = palette(weaponId, def.color)
 	local colors = AnimeSlash.colors(pal)
@@ -590,11 +938,50 @@ local function play(caster: Player, weaponId: string, def: any, payload: any)
 	local main = pal[2]
 	local root = rootOf(caster)
 	local mine = caster == player
-	if mine then
+	if typeof(payload)=="table" and payload.miss then
+		if not root then return end
+		local point=payload.point
+		local poses=require(script.Parent.Poses)
+		poses.play(caster.Character,if def.kind=="quake" then poses.LIB.plunge else poses.LIB.rift)
+		local origin=root.Position
+		local travel=point-origin
+		if travel.Magnitude>.35 then
+			local wake=sculpt("Surf")
+			run(.88,function(age)
+				local u=math.clamp((age-.24)/.49,0,1)
+				local pos=origin:Lerp(point,u)
+				wake.CFrame=CFrame.lookAt(pos,pos+travel)*CFrame.Angles(0,0,.4+u)
+				wake.Size=Vector3.new(4.6,1.4,1.8)*(.35+.65*math.sin(u*math.pi))
+				wake.Transparency=math.clamp(1-math.sin(u*math.pi)*.78,0,1)
+			end,function() wake:Destroy() end)
+		end
+		return
+	elseif typeof(payload)=="table" and payload.contact then
+		local point=payload.point
+		local delta=if root then point-root.Position else -Vector3.zAxis
+		local f=if delta.Magnitude>.1 then delta.Unit else -Vector3.zAxis
+		local wing=f:Cross(Vector3.yAxis)
+		local axis=if wing.Magnitude>.1 then wing.Unit else Vector3.xAxis
+		local sign=if payload.contact==1 then 1 else -1
+		AnimeSlash.spawn(point,axis,(Vector3.yAxis*sign+f*.35).Unit,math.clamp(payload.radius+2,3,7),colors,{life=.37,quiet=true})
+		CombatFx.superImpact(point,if sign==1 then accent else main,.58)
+		return
+	elseif typeof(payload)=="table" and payload.scene then
+		if mine then cutIn(def.name,def.color,payload.duration-math.max(0,workspace:GetServerTimeNow()-payload.epoch)) end
+		duel(caster,weaponId,def,payload)
+		return
+	elseif typeof(payload)=="table" and payload.release then
+		payload=payload.data
+	elseif mine then
 		cutIn(def.name, def.color)
 		if root then burstShot(root, def.kind, def.busy, def) end
 	end
 	local kind = def.kind
+	if root and weaponId~="StoneBlade" then
+		local poses=require(script.Parent.Poses)
+		local style=({wave="rift",quake="plunge",blink="dashslash",strikes="bonk",field="invoke",flurry="prism"})[kind]
+		if style then poses.play(caster.Character,poses.LIB[style]) end
+	end
 	if root and weaponId=="StoneBlade" and (kind=="wave" or kind=="quake") then
 		local quake=kind=="quake"
 		local poses=require(script.Parent.Poses)
