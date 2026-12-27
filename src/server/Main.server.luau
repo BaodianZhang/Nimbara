@@ -17,6 +17,7 @@ local Arena = require(script.Parent.Arena)
 local Wilds = require(script.Parent.Wilds)
 local Wardrobe = require(script.Parent.Wardrobe)
 local Secrets = require(script.Parent.Secrets)
+local Onboarding = require(script.Parent.Onboarding)
 
 -- Remotes ------------------------------------------------------------------------------------------
 local remotesFolder = ReplicatedStorage.Nimbara:FindFirstChild("Remotes")
@@ -100,6 +101,8 @@ Secrets.init(Remotes, {
 local function plazaSpawn(): CFrame
 	return CFrame.new(IslandService.groundAt(Vector3.new(0, Config.IslandTopY, 18)) + Vector3.new(0, 4, 0))
 end
+-- the first-join prologue, tutorial islet and title book
+Onboarding.init({ Combat = Combat, Gameplay = Gameplay, World = World, DataService = DataService, IslandService = IslandService, plazaSpawn = plazaSpawn })
 
 -- A new character first appears on the place's SpawnLocation and is moved once its profile has
 -- loaded, which can take a few seconds after a teleport. Keep the pad out of sight, waiting at this
@@ -200,6 +203,9 @@ local handlers = {
 			return Gameplay.visit(p, userId)
 		end
 		return World.visit(p, userId)
+	end,
+	Onboard = function(p, action, arg)
+		return Onboarding.request(p, action, arg)
 	end,
 	Home = function(p)
 		if Combat.inCombat(p) then
@@ -439,6 +445,7 @@ local function onPlayerAdded(player: Player)
 		end
 	end
 	player:SetAttribute("Loaded", true)
+	Onboarding.onLoaded(player, data)
 	World.onPlayerAdded(player)
 	player.CharacterAdded:Connect(function(char)
 		onCharacter(player, char)

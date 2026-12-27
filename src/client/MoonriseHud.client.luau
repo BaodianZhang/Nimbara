@@ -26,7 +26,7 @@ local function makePill(icon: string, y: number)
 	pill.Position = UDim2.new(1, -14, 0, y)
 	pill.Size = UDim2.fromOffset(250, 52)
 	pill.BackgroundColor3 = Color3.fromRGB(26, 30, 58)
-	pill.BackgroundTransparency = 0.2
+	pill.BackgroundTransparency = 0.08
 	pill.Visible = false
 	pill.Parent = gui
 	Instance.new("UICorner", pill).CornerRadius = UDim.new(0, 14)
@@ -36,14 +36,43 @@ local function makePill(icon: string, y: number)
 	stroke.Transparency = 0.35
 	stroke.Parent = pill
 
-	local moon = Instance.new("TextLabel")
-	moon.BackgroundTransparency = 1
-	moon.Size = UDim2.fromOffset(44, 52)
-	moon.Text = icon
-	moon.TextSize = 30
-	moon.TextColor3 = Color3.fromRGB(226, 240, 255)
-	moon.Font = Enum.Font.GothamBold
-	moon.Parent = pill
+	-- the icon, drawn from frames (text glyphs like a crescent or a star don't exist in every font)
+	local ICON = Color3.fromRGB(226, 240, 255)
+	local function disc(size: number, pos: UDim2, color: Color3, transparency: number?)
+		local f = Instance.new("Frame")
+		f.AnchorPoint = Vector2.new(0.5, 0.5)
+		f.Position = pos
+		f.Size = UDim2.fromOffset(size, size)
+		f.BackgroundColor3 = color
+		f.BackgroundTransparency = transparency or 0
+		f.BorderSizePixel = 0
+		Instance.new("UICorner", f).CornerRadius = UDim.new(1, 0)
+		f.Parent = pill
+		return f
+	end
+	if icon == "moon" then
+		disc(24, UDim2.fromOffset(22, 26), ICON)
+		disc(21, UDim2.fromOffset(29, 22), pill.BackgroundColor3, pill.BackgroundTransparency)
+	else -- "star": a four-point sparkle
+		for _, sz in { Vector2.new(4, 24), Vector2.new(24, 4) } do
+			local bar = Instance.new("Frame")
+			bar.AnchorPoint = Vector2.new(0.5, 0.5)
+			bar.Position = UDim2.fromOffset(22, 26)
+			bar.Size = UDim2.fromOffset(sz.X, sz.Y)
+			bar.BackgroundColor3 = ICON
+			bar.BorderSizePixel = 0
+			Instance.new("UICorner", bar).CornerRadius = UDim.new(1, 0)
+			bar.Parent = pill
+		end
+		local mid = Instance.new("Frame")
+		mid.AnchorPoint = Vector2.new(0.5, 0.5)
+		mid.Position = UDim2.fromOffset(22, 26)
+		mid.Size = UDim2.fromOffset(8, 8)
+		mid.Rotation = 45
+		mid.BackgroundColor3 = ICON
+		mid.BorderSizePixel = 0
+		mid.Parent = pill
+	end
 
 	local title = Instance.new("TextLabel")
 	title.BackgroundTransparency = 1
@@ -67,9 +96,9 @@ local function makePill(icon: string, y: number)
 
 	return pill, stroke, title, sub
 end
-local pill, stroke, title, sub = makePill("☾", 150)
+local pill, stroke, title, sub = makePill("moon", 150)
 -- the Midnight Drake (server DrakeBoss): workspace DrakeWakeAt (next wake) and DrakeAwakeUntil (end of its fight)
-local dPill, dStroke, dTitle, dSub = makePill("✦", 208)
+local dPill, dStroke, dTitle, dSub = makePill("star", 208)
 local DR = Config.Hunts.Drake
 
 -- the moonlit tint: its own ColorCorrection, so it never fights the day/night grading

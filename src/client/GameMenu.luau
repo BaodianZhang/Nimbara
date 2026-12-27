@@ -387,7 +387,7 @@ local HELP = {
 	{ "Fighting", "Click to swing your sword, keep clicking for a combo. Watch a monster's body: it winds up before it strikes, and the ground shows where. Step out, then hit back." },
 	{ "Arts and ultimate", "1-4 use your sword arts. Fill the meter by fighting, then G for your ultimate." },
 	{ "Your island", "Your home island is yours: plant crops, raise creatures and build (Build tab, or B). Visit friends' islands from the Sky Plaza." },
-	{ "Adventures", "Walk through a portal in the Sky Plaza to reach Moonveil and the Thornwild: monsters, wayshrines, caches and the Midnight Drake." },
+	{ "Adventures", "Adventures leave from the Sky Gate on your own island: Moonveil, the Thornwild and more, with monsters, wayshrines, caches and the Midnight Drake." },
 	{ "Daily", "New tasks every day pay coins and Moon Shards. Hunts give titles that show over your head." },
 	{ "This book", "M (or Select on a gamepad) opens it from anywhere." },
 }

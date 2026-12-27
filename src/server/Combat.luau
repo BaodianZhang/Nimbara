@@ -2554,6 +2554,14 @@ local function spawnElite()
 end
 Combat.spawnElite = spawnElite
 
+-- Monsters live in the raid island's folder, which only servers with the raid island put into the world.
+-- The plaza calls this when something there spawns one (the tutorial islet's practice dummy).
+function Combat.showEnemies()
+	if not raidFolder.Parent then
+		raidFolder.Parent = workspace
+	end
+end
+
 function Combat.init(remotes)
 	Remotes = remotes
 	-- no automatic regeneration script: health comes back out of combat (below) or by eating
