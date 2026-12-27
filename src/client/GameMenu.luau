@@ -935,6 +935,11 @@ local function heroPage()
 	if lit > 0 then
 		table.insert(earned, { title = "Moonlit Hunter", rank = 0, moon = true })
 	end
+	for kind, title in HC.Friends do
+		if (hero.hunts["friend:" .. kind] or 0) >= HC.FriendAt then
+			table.insert(earned, { title = title, rank = 0, note = "Befriended on your island" })
+		end
+	end
 	table.sort(earned, function(a, b)
 		if a.rank ~= b.rank then
 			return a.rank > b.rank
@@ -989,7 +994,7 @@ local function heroPage()
 	else
 		wear(settingRow("Your best title", "Changes by itself as you earn better ones"), "auto", "Wear")
 		for _, e in earned do
-			local r = settingRow(e.title, if e.moon then "Felled a Moonlit beast" else nil)
+			local r = settingRow(e.title, if e.moon then "Felled a Moonlit beast" else e.note)
 			if e.moon then
 				(r:FindFirstChildWhichIsA("TextLabel") :: TextLabel).TextColor3 = Color3.fromRGB(200, 222, 255)
 			end

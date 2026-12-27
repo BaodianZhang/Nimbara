@@ -396,6 +396,7 @@ MapData.Changed:Connect(function()
 	fogVer += 1
 	setImage(miniImg)
 	setFog(miniFog)
+	setArea() -- travelled to another map: its name, not the last one's
 end)
 
 RunService.RenderStepped:Connect(function()
@@ -530,9 +531,13 @@ local function buildMap()
 		round(13), stroke(GOLD, 1.2, 0.3), new("UIPadding", { PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10) }),
 		new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, VerticalAlignment = Enum.VerticalAlignment.Center, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }),
 	})
-	for i, k in { { "Party", PARTY_C }, { "Friends", FRIEND_C }, { "Others", OTHER_C } } do
-		new("Frame", { BackgroundColor3 = k[2], Size = UDim2.fromOffset(9, 9), LayoutOrder = i * 2, ZIndex = 9, Parent = key }, { round() })
-		new("TextLabel", { BackgroundTransparency = 1, Size = UDim2.fromOffset(0, 20), AutomaticSize = Enum.AutomaticSize.X, Text = k[1] .. (if i < 3 then "   " else ""), FontFace = SANS, TextSize = 12, TextColor3 = INK, LayoutOrder = i * 2 + 1, ZIndex = 9, Parent = key })
+	local keys = { { "Party", PARTY_C }, { "Friends", FRIEND_C }, { "Others", OTHER_C } }
+	if #CollectionService:GetTagged("IslandVisitor") > 0 then
+		table.insert(keys, { "Visitor", VISITOR_C, 4 }) -- a creature is visiting this island right now
+	end
+	for i, k in keys do
+		new("Frame", { BackgroundColor3 = k[2], Size = UDim2.fromOffset(9, 9), LayoutOrder = i * 2, ZIndex = 9, Parent = key }, { round(k[3]) })
+		new("TextLabel", { BackgroundTransparency = 1, Size = UDim2.fromOffset(0, 20), AutomaticSize = Enum.AutomaticSize.X, Text = k[1] .. (if i < #keys then "   " else ""), FontFace = SANS, TextSize = 12, TextColor3 = INK, LayoutOrder = i * 2 + 1, ZIndex = 9, Parent = key })
 	end
 	-- you: a pulse, the view cone and the arrow
 	local you = new("Frame", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(2, 2), ZIndex = 5, Parent = inner })

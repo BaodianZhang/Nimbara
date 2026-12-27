@@ -651,6 +651,9 @@ Config.ChallengesPerDay = 3
 -- are rare glowing versions of Moonveil's monsters: tougher, announced to the whole server, and they drop
 -- a Moonlit Petal.
 Config.Hunts = {
+	-- island visitors: greet the same creature on this many visits to become friends (a title)
+	FriendAt = 5,
+	Friends = { BlushFox = "Fox Friend", Gardenback = "Gardenback Friend" },
 	Milestones = { 10, 50, 200, 1000 },
 	Ranks = { "Hunter", "Slayer", "Bane", "Legend" },
 	Rewards = {
