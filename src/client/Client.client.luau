@@ -74,8 +74,11 @@ Remotes.Notify.OnClientEvent:Connect(toast)
 
 ---------------------------------------------------------------------------------------------------
 -- Stats card (top left)
-local statsCard = scaled(UI.panel({ Position = UDim2.fromOffset(14, 14), Size = UDim2.fromOffset(260, 0), AutomaticSize = Enum.AutomaticSize.Y, Parent = gui }, nil))
+local statsCard = scaled(UI.panel({ Position = UDim2.fromOffset(14, 14), Size = UDim2.fromOffset(224, 0), AutomaticSize = Enum.AutomaticSize.Y, Parent = gui }, nil))
 UI.pad(12).Parent = statsCard
+statsCard.BackgroundColor3 = Color3.fromRGB(28, 33, 66) -- book leather and a thin gold rim, like the Menu
+statsCard:FindFirstChildOfClass("UIStroke").Color = Color3.fromRGB(232, 198, 124)
+statsCard:FindFirstChildOfClass("UIStroke").Transparency = 0.65
 UI.list(nil, 8).Parent = statsCard
 local currencyRow = new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 26), Parent = statsCard }, { UI.list(Enum.FillDirection.Horizontal, 8) })
 UI.icon("coin", 20).Parent = currencyRow
@@ -3545,6 +3548,9 @@ do
 	if UserInputService.TouchEnabled then
 		clockPanel.Position = UDim2.new(0, 12, 1, -200) -- clear of the thumbstick
 	end
+	clockPanel.BackgroundColor3 = Color3.fromRGB(28, 33, 66)
+	clockPanel:FindFirstChildOfClass("UIStroke").Color = Color3.fromRGB(232, 198, 124)
+	clockPanel:FindFirstChildOfClass("UIStroke").Transparency = 0.65
 	local sky = new("Frame", { BackgroundColor3 = Color3.fromRGB(120, 170, 230), BorderSizePixel = 0, ClipsDescendants = true, Position = UDim2.fromOffset(8, 7), Size = UDim2.fromOffset(32, 32), Parent = clockPanel }, { UI.corner(16) })
 	local sunDisc = new("Frame", { BackgroundColor3 = Color3.fromRGB(255, 214, 110), BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(14, 14), Parent = sky }, { UI.corner(7) })
 	local bite = new("Frame", { BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(12, 12), Parent = sunDisc }, { UI.corner(6) })
