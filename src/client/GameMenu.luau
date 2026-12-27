@@ -1041,8 +1041,8 @@ local HELP = {
 	{ "Fighting", "Click to swing, keep clicking for a combo. Monsters wind up before they strike and the ground shows where: step out, then hit back." },
 	{ "Sword arts", "1 to 4 use your sword's arts. Fighting fills your ultimate; press G to unleash it." },
 	{ "Your island", "Plant crops, raise creatures and build (B). It's yours, and friends can visit." },
-	{ "Adventures", "Step through the Sky Gate on your island to reach Moonveil, the Thornwild and more." },
-	{ "Every day", "Your three daily tasks wait under the Menu button: claim them right there. Finish all three for bonus shards." },
+	{ "Adventures", "Step through the Sky Gate on your island to reach Moonveil, the Thornwild and more. Moonveil's hidden places fill your Journal." },
+	{ "Every day", "A daily gift greets you each day - come back seven days running for the big one. Your three daily tasks wait under the Menu button." },
 	{ "Hunting", "Every kill is written in your Field Journal. Ten of a kind earns a Hunter title to wear (Hero page); quick kills build a chain." },
 	{ "Moonveil nights", "Watch the right of the screen: at Moonrise, rare silver Moonlit beasts roam, and the Midnight Drake wakes on the spring mesa." },
 }
