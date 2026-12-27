@@ -499,8 +499,19 @@ local function openTab(t)
 		t.badge.Visible = false
 	end
 	if t.kind == "action" then
+		-- run it once the book has flown home: the close puts the book's page window away at its very
+		-- end, which would otherwise shut a window the action opens (the Wardrobe)
 		GameMenu.close()
-		t.onClick()
+		task.spawn(function()
+			local t0 = os.clock()
+			while rig and rig.Visible and os.clock() - t0 < 2 do
+				task.wait()
+			end
+			task.wait()
+			if not isOpen then
+				t.onClick()
+			end
+		end)
 		return
 	end
 	local function show()
