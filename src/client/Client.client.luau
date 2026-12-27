@@ -1644,8 +1644,22 @@ local hpText = UI.label({ Text = "", FontFace = UI.Bold, TextSize = 16, TextXAli
 -- count against the script's limit.
 do
 	local trail = require(script.Parent:WaitForChild("HealthTrail")).new(1)
-	local hpTrail = new("Frame", { Name = "Trail", BackgroundColor3 = Color3.fromRGB(255, 250, 240), BorderSizePixel = 0, Position = UDim2.fromOffset(4, 4), Size = UDim2.new(1, -8, 1, -8), ZIndex = 1, Parent = hpBack }, { UI.corner(8) })
+	local hpTrail = new("Frame", { Name = "Trail", BackgroundColor3 = Color3.fromRGB(255, 244, 226), BorderSizePixel = 0, Position = UDim2.fromOffset(4, 4), Size = UDim2.new(1, -8, 1, -8), ZIndex = 1, Parent = hpBack }, { UI.corner(11) })
 	hpFill.ZIndex = 2
+	-- the book's look: a leather pill with a gold rim, a soft jade fill with a gentle sheen on top
+	hpBack.BackgroundColor3 = Color3.fromRGB(22, 27, 52)
+	hpBack.BackgroundTransparency = 0.05
+	hpBack:FindFirstChildOfClass("UICorner").CornerRadius = UDim.new(0, 15)
+	do
+		local rim = hpBack:FindFirstChildOfClass("UIStroke")
+		rim.Color, rim.Transparency, rim.Thickness = Color3.fromRGB(196, 160, 96), 0.15, 1.4
+	end
+	hpFill:FindFirstChildOfClass("UICorner").CornerRadius = UDim.new(0, 11)
+	new("UIGradient", { Rotation = 90, Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(176, 176, 176)), Parent = hpFill })
+	new("Frame", { Name = "Sheen", BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0.78, BorderSizePixel = 0, Position = UDim2.new(0, 6, 0, 2), Size = UDim2.new(1, -12, 0.36, 0), ZIndex = 2, Parent = hpFill }, { UI.corner(6) })
+	hpText.TextColor3 = Color3.fromRGB(250, 248, 240)
+	hpText.TextStrokeColor3 = Color3.fromRGB(14, 20, 30)
+	hpText.TextStrokeTransparency = 0.45
 	local lastHum: Humanoid? = nil
 	RunService.Heartbeat:Connect(function(dt)
 		local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
@@ -1665,7 +1679,7 @@ do
 			hpFill.Visible = shown > 0.004
 			hpTrail.Size = UDim2.new(behind, -8 * behind, 1, -8)
 			hpTrail.Visible = behind > shown + 0.002
-			hpFill.BackgroundColor3 = if f > 0.5 then Color3.fromRGB(110, 220, 120) elseif f > 0.25 then Color3.fromRGB(240, 200, 80) else Color3.fromRGB(240, 90, 80)
+			hpFill.BackgroundColor3 = if f > 0.5 then Color3.fromRGB(116, 214, 156) elseif f > 0.25 then Color3.fromRGB(240, 192, 104) else Color3.fromRGB(236, 102, 112)
 			hpText.Text = string.format("%d / %d", math.max(0, math.ceil(hum.Health)), hum.MaxHealth)
 		end
 	end)
