@@ -997,6 +997,12 @@ function GameMenu.init(deps)
 		new("UICorner", { CornerRadius = UDim.new(1, 0) }),
 		new("UIStroke", { Color = LEATHER_DK, Thickness = 2 }),
 	})
+	x.MouseEnter:Connect(function()
+		BookFx.tween(x, 0.25, { Rotation = 90, Size = UDim2.fromOffset(36, 36) }, Enum.EasingStyle.Back)
+	end)
+	x.MouseLeave:Connect(function()
+		BookFx.tween(x, 0.25, { Rotation = 0, Size = UDim2.fromOffset(32, 32) }, Enum.EasingStyle.Quint)
+	end)
 	x.Activated:Connect(GameMenu.close)
 
 	-- the pages the book carries itself
