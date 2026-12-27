@@ -107,6 +107,7 @@ end
 -- A smear mesh. Editable meshes are expensive while their size can change and cheap once fixed, so
 -- the grid is built once, frozen into DataModel content and reopened as a fixed-size editable mesh:
 -- the vertices still move freely, the mesh just can't gain or lose any.
+local warned = false -- the budget is often full for a few seconds at start: say so once, then retry quietly
 local function buildOne(): Smear?
 	local ok, result = pcall(function()
 		local em = buildGrid()
@@ -167,7 +168,10 @@ local function buildOne(): Smear?
 	if ok then
 		return result
 	end
-	warn("[SlashMesh] editable meshes unavailable: " .. tostring(result))
+	if not warned then
+		warned = true
+		warn("[SlashMesh] editable meshes unavailable (will retry): " .. tostring(result))
+	end
 	return nil
 end
 
@@ -210,7 +214,10 @@ local function buildCrescent(thick: number, innerA: number): MeshPart?
 	if ok then
 		return result
 	end
-	warn("[SlashMesh] crescent mesh failed: " .. tostring(result))
+	if not warned then
+		warned = true
+		warn("[SlashMesh] crescent mesh failed (will retry): " .. tostring(result))
+	end
 	return nil
 end
 
@@ -220,17 +227,24 @@ function SlashMesh.init()
 		f.Name = "SlashMeshes"
 		f.Parent = Workspace
 		folder = f
-		crescentTemplates.glow = buildCrescent(0.45, 0.45)
-		crescentTemplates.core = buildCrescent(0.18, 0.8)
-		for _ = 1, POOL do
-			local s = buildOne()
-			if not s then
+		-- the client's editable-mesh budget can be full while the world loads: keep trying for two minutes
+		for _ = 1, 40 do
+			crescentTemplates.glow = crescentTemplates.glow or buildCrescent(0.45, 0.45)
+			crescentTemplates.core = crescentTemplates.core or buildCrescent(0.18, 0.8)
+			while #pool < POOL do
+				local s = buildOne()
+				if not s then
+					break
+				end
+				s.mp.Parent = nil
+				table.insert(pool, s)
+			end
+			ready = #pool > 0
+			if #pool >= POOL and crescentTemplates.glow and crescentTemplates.core then
 				break
 			end
-			s.mp.Parent = nil
-			table.insert(pool, s)
+			task.wait(3)
 		end
-		ready = #pool > 0
 	end)
 end
 
