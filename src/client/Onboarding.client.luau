@@ -29,6 +29,7 @@ local SERIF = Font.new("rbxasset://fonts/families/Merriweather.json", Enum.FontW
 local SERIF_REG = Font.new("rbxasset://fonts/families/Merriweather.json", Enum.FontWeight.Regular)
 local SERIF_IT = Font.new("rbxasset://fonts/families/Merriweather.json", Enum.FontWeight.Regular, Enum.FontStyle.Italic)
 local SANS = Font.new("rbxasset://fonts/families/BuilderSans.json", Enum.FontWeight.Bold)
+local BookFx = require(script.Parent:WaitForChild("BookFx")) -- effects shared with the Menu journal
 
 local function call(action: string, ...)
 	local ok, a, b = pcall(Request.InvokeServer, Request, action, ...)
@@ -76,32 +77,8 @@ local gui = new("ScreenGui", {
 
 -- ------------------------------------------------------------------------------------------- helpers
 local hidden = {} -- ScreenGuis we turned off, to turn back on
-local chatWas
-local function hideChat(on: boolean)
-	pcall(function()
-		local cfg = game:GetService("TextChatService"):FindFirstChildOfClass("ChatWindowConfiguration")
-		local bar = game:GetService("TextChatService"):FindFirstChildOfClass("ChatInputBarConfiguration")
-		if on then
-			chatWas = chatWas or { cfg and cfg.Enabled, bar and bar.Enabled }
-			if cfg then
-				cfg.Enabled = false
-			end
-			if bar then
-				bar.Enabled = false
-			end
-		elseif chatWas then
-			if cfg then
-				cfg.Enabled = chatWas[1] ~= false
-			end
-			if bar then
-				bar.Enabled = chatWas[2] ~= false
-			end
-			chatWas = nil
-		end
-	end)
-end
 local function hideHud(on: boolean)
-	hideChat(on)
+	BookFx.holdChat("title", on)
 	if on then
 		for _, g in player.PlayerGui:GetChildren() do
 			if g:IsA("ScreenGui") and g ~= gui and g.Enabled then
@@ -611,21 +588,6 @@ local function avatarView(parent, z)
 	return vf
 end
 
-local function dust(parent, x: number, y: number, z: number)
-	for k = 1, 14 do
-		local a = (k / 14) * math.pi + math.random() * 0.2
-		local s = math.random(26, 54)
-		local puff = new("Frame", {
-			AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(x + math.cos(a) * 160 * (k % 2 == 0 and 1 or 0.8), y), Size = UDim2.fromOffset(s, s),
-			BackgroundColor3 = Color3.fromRGB(226, 216, 200), BackgroundTransparency = 0.25, BorderSizePixel = 0, ZIndex = z, Parent = parent,
-		}, { new("UICorner", { CornerRadius = UDim.new(1, 0) }) })
-		local dx = math.cos(a) * math.random(170, 320)
-		local dy = -math.sin(a) * math.random(30, 90)
-		tween(puff, 1.1, { Position = UDim2.fromOffset(x + dx, y + dy), Size = UDim2.fromOffset(s * 2.2, s * 2.2), BackgroundTransparency = 1 }, Enum.EasingStyle.Quart)
-		game:GetService("Debris"):AddItem(puff, 1.2)
-	end
-end
-
 local function openTitle(first: boolean)
 	if titleOpen then
 		return
@@ -819,13 +781,43 @@ local function openTitle(first: boolean)
 	new("Frame", { BackgroundColor3 = LEATHER_DK, BorderSizePixel = 0, Size = UDim2.new(0, 14, 1, 0), ZIndex = 11, Parent = cover })
 	local coverBtn = new("TextButton", { BackgroundTransparency = 1, Text = "", Size = UDim2.fromScale(1, 1), ZIndex = 13, Parent = cover })
 
-	-- it drops onto the screen with a puff of dust
+	-- a gold glow that flares behind the book when it lands
+	local halo = new("Frame", { BackgroundColor3 = GOLD, BackgroundTransparency = 1, BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(0.5, 30, 1, 30), ZIndex = 1, Parent = stage }, {
+		new("UICorner", { CornerRadius = UDim.new(0, 70) }),
+		new("UIGradient", { Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.22, 0.3), NumberSequenceKeypoint.new(0.5, 0), NumberSequenceKeypoint.new(0.78, 0.3), NumberSequenceKeypoint.new(1, 1) }) }),
+	})
+	-- it falls onto the table, tumbling a little, lands with a thump, a puff of dust and a ring of
+	-- sparkles, hops once and settles; a glint runs across the leather
 	cover.Position = UDim2.new(0.25, 0, -0.9, 0)
-	cover.Rotation = -8
-	tween(cover, 0.75, { Position = UDim2.new(0.25, 0, 0.5, 0), Rotation = 0 }, Enum.EasingStyle.Bounce)
-	tween(shadow, 0.75, { BackgroundTransparency = 0.6, Size = UDim2.fromOffset(BOOK_W * 0.55, 46) })
-	task.delay(0.42, function()
-		dust(stage, BOOK_W * 0.5, BOOK_H + 4, 9)
+	cover.Rotation = -10
+	tween(cover, 0.5, { Position = UDim2.new(0.25, 0, 0.5, 0) }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+	tween(cover, 0.55, { Rotation = 0 }, Enum.EasingStyle.Sine)
+	tween(shadow, 0.5, { BackgroundTransparency = 0.55, Size = UDim2.fromOffset(BOOK_W * 0.55, 46) }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+	task.delay(0.5, function()
+		if not cover.Parent then
+			return
+		end
+		cover.Rotation = 0
+		BookFx.thumpSound()
+		BookFx.dust(stage, BOOK_W * 0.5, BOOK_H + 2, BOOK_W * 0.55, 9, Color3.fromRGB(226, 216, 200))
+		BookFx.sparkles(stage, BOOK_W * 0.5, BOOK_H * 0.5, 14, 14, 300)
+		halo.BackgroundTransparency = 0.5
+		tween(halo, 1, { BackgroundTransparency = 1, Size = UDim2.new(0.5, 190, 1, 130) }, Enum.EasingStyle.Quint)
+		BookFx.glint(cover, 12, 0.55, 0.3)
+		-- the hop
+		tween(cover, 0.13, { Position = UDim2.new(0.25, 0, 0.5, -16) }, Enum.EasingStyle.Quad).Completed:Wait()
+		tween(cover, 0.16, { Position = UDim2.new(0.25, 0, 0.5, 0) }, Enum.EasingStyle.Quad, Enum.EasingDirection.In).Completed:Wait()
+		BookFx.sound("land", 0.16, 1.3)
+	end)
+	-- the gold trim shimmers while it waits to be opened, and brightens under the cursor
+	local trim = cover:FindFirstChildOfClass("UIStroke")
+	local stopTrim = BookFx.shimmer(trim, 2.2)
+	coverBtn.MouseEnter:Connect(function()
+		tween(trim, 0.2, { Color = GOLD })
+		BookFx.glint(cover, 12, 0.45, 0.18)
+	end)
+	coverBtn.MouseLeave:Connect(function()
+		tween(trim, 0.3, { Color = GOLD_DK })
 	end)
 	task.delay(0.9, function()
 		while tap.Parent and not pages.Visible do
@@ -841,20 +833,49 @@ local function openTitle(first: boolean)
 		end
 		opened = true
 		coverBtn:Destroy()
+		stopTrim()
 		sound("open", 0.5)
-		-- the cover swings open from the spine: it slides right to the book's right half, then folds over to the left
-		tween(cover, 0.35, { Position = UDim2.new(0.5, 0, 0.5, 0) }, Enum.EasingStyle.Quad).Completed:Wait()
+		-- the cover swings open from the spine: it slides right to the book's right half, then folds over to
+		-- the left, darkening as it turns edge-on; the inside of the cover (a starry lining) comes down on the left
+		tween(cover, 0.3, { Position = UDim2.new(0.5, 0, 0.5, 0) }, Enum.EasingStyle.Quint).Completed:Wait()
 		pages.Visible = true
 		leftPage.Visible = false
-		local tw = tween(cover, 0.32, { Size = UDim2.new(0, 0, 1, 0) }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
-		tw.Completed:Wait()
+		local shadeF = new("Frame", { BackgroundColor3 = Color3.fromRGB(4, 5, 14), BackgroundTransparency = 1, BorderSizePixel = 0, Size = UDim2.fromScale(1, 1), ZIndex = 14, Parent = cover }, { corner(18) })
+		BookFx.pageSound()
+		tween(shadeF, 0.26, { BackgroundTransparency = 0.3 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+		tween(cover, 0.26, { Size = UDim2.new(0, 0, 1, 0) }, Enum.EasingStyle.Quad, Enum.EasingDirection.In).Completed:Wait()
 		coverIn.Visible = false
+		BookFx.sparkles(stage, BOOK_W * 0.5, BOOK_H * 0.5, 14, 10, 200)
 		cover.AnchorPoint = Vector2.new(1, 0.5)
 		cover.Position = UDim2.new(0.5, 0, 0.5, 0)
-		cover.BackgroundColor3 = PAGE
-		tween(cover, 0.32, { Size = UDim2.new(0.5, 0, 1, 0) }, Enum.EasingStyle.Quad).Completed:Wait()
+		cover.BackgroundColor3 = LEATHER_DK
+		cover.UIGradient.Enabled = false
+		local rng = Random.new(3)
+		for _ = 1, 34 do
+			local st = rng:NextInteger(2, 5)
+			new("Frame", { BackgroundColor3 = GOLD, BackgroundTransparency = 0.3, BorderSizePixel = 0, Rotation = 45, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -rng:NextInteger(30, BOOK_W // 2 - 30), 0, rng:NextInteger(40, BOOK_H - 40)), Size = UDim2.fromOffset(st, st), ZIndex = 12, Parent = cover })
+		end
+		tween(shadeF, 0.3, { BackgroundTransparency = 1 }, Enum.EasingStyle.Quad)
+		tween(cover, 0.3, { Size = UDim2.new(0.5, 0, 1, 0) }, Enum.EasingStyle.Quint).Completed:Wait()
+		BookFx.sound("land", 0.2, 1.35)
 		leftPage.Visible = true
+		-- the lining lifts away, showing the hero page
+		for _, c in cover:GetChildren() do
+			if c:IsA("Frame") then
+				c.Visible = false
+			elseif c:IsA("UIStroke") then
+				tween(c, 0.2, { Transparency = 1 })
+			end
+		end
+		tween(cover, 0.35, { BackgroundTransparency = 1 }, Enum.EasingStyle.Sine).Completed:Wait()
 		cover:Destroy()
+		-- the open book: gold motes drift up around it, and its trim shimmers now and then
+		local stopMotes = BookFx.motes(stage, 15, 0.12)
+		local stopShimmer = BookFx.shimmer(pages:FindFirstChildOfClass("UIStroke"), 4)
+		stage.Destroying:Connect(function()
+			stopMotes()
+			stopShimmer()
+		end)
 	end
 	coverBtn.Activated:Connect(open)
 	if first then
@@ -862,6 +883,8 @@ local function openTitle(first: boolean)
 	end
 
 	closeTitle = function()
+		BookFx.sound("foliage", 0.3, 1.1)
+		BookFx.sparkles(stage, BOOK_W * 0.5, BOOK_H * 0.5, 14, 12, 320)
 		tween(stage, 0.45, { Position = UDim2.fromScale(0.5, 1.6), Rotation = 6 }, Enum.EasingStyle.Back, Enum.EasingDirection.In)
 		tween(shade, 0.6, { BackgroundTransparency = 1 })
 		tween(blur, 0.6, { Size = 0 })

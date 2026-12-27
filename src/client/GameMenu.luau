@@ -25,6 +25,16 @@ local d -- dependencies from Client
 local tabs = {} -- { name, hint, order, onClick, button, hintLabel, badge, kind }
 local pending = {} -- tabs added before the book is built
 local book, overlay, rail, rightPage, menuButton, menuBadge
+local BookFx = require(script.Parent:WaitForChild("BookFx"))
+-- the book's moving parts: `rig` is the scaled holder, `book` the leather (its width opens and closes, the
+-- spread inside stays put against its right edge), `cover` the front board over the right page, `leaf` the
+-- inside of the cover sweeping over the left page, `pop` the book's own UIScale
+local rig, spread, cover, coverShade, leaf, pop, leftPageRef, bookStroke, shadow, halo
+local BOOK_W, BOOK_H, CLOSED_W = 900, 560, 630
+local animToken = 0
+local turning = false -- a page is turning (the window may blink shut while its page changes)
+local settled = false -- the book is open and still (page turns animate only then)
+local stopMotes, stopShimmer
 local isOpen, current = false, nil
 local windowHome -- where the window lives when the book is closed
 local settings = { music = 1, sfx = 1, flashes = true, warnings = "subtle", shake = 1, ui = 1 }
@@ -133,9 +143,20 @@ local function select(name: string?)
 			if t.footer then
 				t.label.TextColor3 = if on then GOLD else Color3.fromRGB(170, 176, 204)
 			else
+				local was = t.ribbon.Visible
 				t.button.BackgroundTransparency = if on then 0 else 1
 				t.ribbon.Visible = on
 				t.label.TextColor3 = if on then GOLD else INK
+				if on and not was then
+					t.ribbon.Size = UDim2.fromOffset(0, 0)
+					t.ribbon.Rotation = -45
+					BookFx.tween(t.ribbon, 0.35, { Size = UDim2.fromOffset(8, 8), Rotation = 45 }, Enum.EasingStyle.Back)
+					t.label.Position = UDim2.fromOffset(34, 0)
+					BookFx.tween(t.label, 0.3, { Position = UDim2.fromOffset(40, 0) }, Enum.EasingStyle.Quint)
+					if settled then
+						BookFx.sparkles(t.button, 22, 21, 30, 4, 22)
+					end
+				end
 			end
 		end
 	end
@@ -182,25 +203,250 @@ local function dockWindow(inBook: boolean)
 	end
 end
 
+-- where the Menu button sits, in the rig's design pixels from the rig's centre (the book flies out of it)
+local function buttonOffset(): Vector2
+	if not menuButton or menuButton.AbsoluteSize.X <= 0 or rig.AbsoluteSize.X <= 0 then
+		return Vector2.new(360, -40)
+	end
+	local k = rig.AbsoluteSize.X / BOOK_W
+	local c = menuButton.AbsolutePosition + menuButton.AbsoluteSize / 2
+	local r = rig.AbsolutePosition + rig.AbsoluteSize / 2
+	return (c - r) / k
+end
+
+local function bounceButton()
+	local s = menuButton and menuButton:FindFirstChild("Bounce", true)
+	if s then
+		s.Scale = 0.86
+		BookFx.tween(s, 0.35, { Scale = 1 }, Enum.EasingStyle.Back)
+	end
+end
+
+-- the book closed (only the cover showing) / open
+local resetLeaf
+local function setClosed()
+	resetLeaf()
+	book.Size = UDim2.fromOffset(CLOSED_W, BOOK_H)
+	cover.Size = UDim2.new(0, CLOSED_W, 1, 0)
+	coverShade.BackgroundTransparency = 1
+	leaf.BackgroundTransparency = 0
+	leaf.Visible = false
+	leftPageRef.Visible = false
+	spread.Visible = false -- (rotation turns clipping off, so the pages stay hidden while the book flies)
+	book.ClipsDescendants = false
+end
+
+local function stopAmbient()
+	if stopMotes then
+		stopMotes()
+		stopMotes = nil
+	end
+	if stopShimmer then
+		stopShimmer()
+		stopShimmer = nil
+	end
+end
+
+-- Open: the closed book flies out of the Menu button, tumbling a little, lands with a soft thump, dust and
+-- sparkles, then its cover swings over to the left and the pages settle; gold motes drift up around it.
+local function playOpen()
+	animToken += 1
+	local my = animToken
+	settled = false
+	stopAmbient()
+	local from = buttonOffset()
+	setClosed()
+	book.Position = UDim2.new(0.5, from.X, 0.5, from.Y)
+	book.Rotation = -14
+	pop.Scale = 0.12
+	shadow.BackgroundTransparency = 1
+	shadow.Size = UDim2.fromOffset(CLOSED_W * 0.5, 40)
+	bounceButton()
+	BookFx.sound("open", 0.4, 1.25)
+	BookFx.tween(book, 0.32, { Position = UDim2.fromScale(0.5, 0.5) }, Enum.EasingStyle.Quint)
+	BookFx.tween(book, 0.36, { Rotation = 0 }, Enum.EasingStyle.Back)
+	BookFx.tween(pop, 0.32, { Scale = 1 }, Enum.EasingStyle.Quint)
+	BookFx.tween(shadow, 0.32, { BackgroundTransparency = 0.55, Size = UDim2.fromOffset(CLOSED_W + 40, 46) }, Enum.EasingStyle.Quint)
+	-- a short trail of gold behind it
+	task.spawn(function()
+		for _ = 1, 6 do
+			task.wait(0.045)
+			if my ~= animToken then
+				return
+			end
+			local k = rig.AbsoluteSize.X / BOOK_W
+			if k > 0 then
+				local c = (book.AbsolutePosition + book.AbsoluteSize / 2 - rig.AbsolutePosition) / k
+				BookFx.sparkles(rig, c.X, c.Y, 70, 2, 70)
+			end
+		end
+	end)
+	task.wait(0.3)
+	if my ~= animToken then
+		return
+	end
+	-- the landing: a soft squash, a thump, dust along the bottom edge and a ring of sparkles
+	BookFx.thumpSound()
+	pop.Scale = 1.04
+	BookFx.tween(pop, 0.22, { Scale = 1 }, Enum.EasingStyle.Back)
+	BookFx.dust(rig, BOOK_W / 2, BOOK_H - 4, CLOSED_W, 20, Color3.fromRGB(196, 202, 236))
+	halo.Size = UDim2.fromOffset(CLOSED_W + 30, BOOK_H + 30)
+	halo.BackgroundTransparency = 0.55
+	BookFx.tween(halo, 0.9, { BackgroundTransparency = 1, Size = UDim2.fromOffset(CLOSED_W + 170, BOOK_H + 120) }, Enum.EasingStyle.Quint)
+	BookFx.sparkles(rig, BOOK_W / 2, BOOK_H / 2, 70, 12, 260)
+	BookFx.glint(cover, 62, 0.4, 0.28)
+	task.wait(0.09)
+	if my ~= animToken then
+		return
+	end
+	-- the cover lifts on its hinge (it narrows toward the spine and darkens as it turns edge-on)
+	book.Rotation = 0
+	spread.Visible = true
+	BookFx.sound("foliage", 0.3, 1.2)
+	BookFx.tween(cover, 0.15, { Size = UDim2.new(0, 0, 1, 0) }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+	BookFx.tween(coverShade, 0.15, { BackgroundTransparency = 0.25 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+	task.wait(0.15)
+	if my ~= animToken then
+		return
+	end
+	-- and comes down on the left: the book widens, the inside of the cover sweeping over the left page
+	leftPageRef.Visible = true
+	leaf.Visible = true
+	book.ClipsDescendants = true
+	BookFx.tween(book, 0.28, { Size = UDim2.fromOffset(BOOK_W, BOOK_H) }, Enum.EasingStyle.Quint)
+	BookFx.tween(shadow, 0.28, { Size = UDim2.fromOffset(BOOK_W + 40, 46) }, Enum.EasingStyle.Quint)
+	task.wait(0.16)
+	if my ~= animToken then
+		return
+	end
+	BookFx.sound("land", 0.18, 1.4)
+	-- the lining's stars and moon go first, then the lining itself lifts away from the left page
+	for _, c in leaf:GetDescendants() do
+		if c:IsA("Frame") and c:GetAttribute("Base") then
+			c.BackgroundTransparency = 1
+		elseif c:IsA("UIStroke") then
+			BookFx.tween(c, 0.12, { Transparency = 1 })
+		end
+	end
+	BookFx.tween(leaf, 0.3, { BackgroundTransparency = 1 }, Enum.EasingStyle.Sine)
+	task.wait(0.3)
+	if my ~= animToken then
+		return
+	end
+	leaf.Visible = false
+	book.ClipsDescendants = false
+	settled = true
+	stopMotes = BookFx.motes(rig, 26, 0.14)
+	stopShimmer = BookFx.shimmer(bookStroke, 5)
+end
+
+-- restore the leaf's lining (the open animation faded it)
+function resetLeaf()
+	leaf.BackgroundTransparency = 0
+	for _, c in leaf:GetDescendants() do
+		local base = c:GetAttribute("Base")
+		if base then
+			if c:IsA("Frame") then
+				c.BackgroundTransparency = base
+			elseif c:IsA("TextLabel") then
+				c.TextTransparency = base
+			elseif c:IsA("UIStroke") then
+				c.Transparency = base
+			end
+		end
+	end
+end
+
+-- Close: the cover swings back over, the book closes, and it flies home into the Menu button.
+local function playClose()
+	animToken += 1
+	local my = animToken
+	settled = false
+	stopAmbient()
+	resetLeaf()
+	for _, c in leaf:GetDescendants() do
+		if c:IsA("Frame") then
+			c.BackgroundTransparency = 1
+		elseif c:IsA("TextLabel") then
+			c.TextTransparency = 1
+		elseif c:IsA("UIStroke") then
+			c.Transparency = 1
+		end
+	end
+	leaf.BackgroundTransparency = 1
+	leaf.Visible = true
+	leftPageRef.Visible = true
+	book.ClipsDescendants = true
+	BookFx.sound("foliage", 0.26, 1.35)
+	-- the cover lining rises over the left page, then the book folds shut
+	BookFx.tween(leaf, 0.1, { BackgroundTransparency = 0 })
+	task.wait(0.08)
+	if my ~= animToken then
+		return
+	end
+	BookFx.tween(book, 0.2, { Size = UDim2.fromOffset(CLOSED_W, BOOK_H) }, Enum.EasingStyle.Quart, Enum.EasingDirection.In)
+	BookFx.tween(shadow, 0.2, { Size = UDim2.fromOffset(CLOSED_W + 40, 46) }, Enum.EasingStyle.Quart, Enum.EasingDirection.In)
+	task.wait(0.2)
+	if my ~= animToken then
+		return
+	end
+	leftPageRef.Visible = false
+	leaf.Visible = false
+	book.ClipsDescendants = false
+	coverShade.BackgroundTransparency = 0.25
+	task.delay(0.16, function()
+		if my == animToken then
+			spread.Visible = false
+		end
+	end)
+	BookFx.tween(cover, 0.16, { Size = UDim2.new(0, CLOSED_W, 1, 0) }, Enum.EasingStyle.Quad)
+	BookFx.tween(coverShade, 0.16, { BackgroundTransparency = 1 }, Enum.EasingStyle.Quad)
+	task.wait(0.16)
+	if my ~= animToken then
+		return
+	end
+	BookFx.sound("land", 0.22, 1.1)
+	pop.Scale = 1.03
+	BookFx.tween(pop, 0.1, { Scale = 1 })
+	task.wait(0.08)
+	if my ~= animToken then
+		return
+	end
+	-- home into the Menu button
+	local to = buttonOffset()
+	BookFx.tween(book, 0.28, { Position = UDim2.new(0.5, to.X, 0.5, to.Y), Rotation = 12 }, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
+	BookFx.tween(pop, 0.28, { Scale = 0.1 }, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
+	BookFx.tween(shadow, 0.2, { BackgroundTransparency = 1 })
+	BookFx.tween(overlay, 0.28, { BackgroundTransparency = 1 })
+	if blur then
+		BookFx.tween(blur, 0.28, { Size = 0 })
+	end
+	task.wait(0.28)
+	if my ~= animToken then
+		return
+	end
+	rig.Visible = false
+	overlay.Visible = false
+	bounceButton()
+	if menuButton and menuButton.AbsoluteSize.X > 0 then
+		local gui = menuButton.Parent
+		local c = menuButton.AbsolutePosition + menuButton.AbsoluteSize / 2 - gui.AbsolutePosition
+		BookFx.sparkles(gui, c.X, c.Y, 40, 8, 70)
+	end
+	-- the window goes back to its own place only now, so the page never empties while you can see it
+	if not isOpen then
+		d.closeWindow()
+		dockWindow(false)
+	end
+end
+
 function GameMenu.close()
 	if not isOpen then
 		return
 	end
 	isOpen = false
-	d.closeWindow()
-	dockWindow(false)
-	TweenService:Create(overlay, TweenInfo.new(0.18), { BackgroundTransparency = 1 }):Play()
-	if blur then
-		TweenService:Create(blur, TweenInfo.new(0.18), { Size = 0 }):Play()
-	end
-	local sc = book:FindFirstChild("Pop")
-	TweenService:Create(sc, TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Scale = 0.94 }):Play()
-	task.delay(0.16, function()
-		if not isOpen then
-			book.Visible = false
-			overlay.Visible = false
-		end
-	end)
+	BookFx.holdChat("menu", false)
+	task.spawn(playClose)
 end
 
 local function openTab(t)
@@ -209,41 +455,67 @@ local function openTab(t)
 		t.onClick()
 		return
 	end
-	select(t.name)
-	t.onClick()
-	-- the tab's window opened inside the book (openWindow toggles: make sure it is showing)
-	if not d.window.Visible then
+	local function show()
 		t.onClick()
+		-- the tab's window opened inside the book (openWindow toggles: make sure it is showing)
+		if not d.window.Visible then
+			t.onClick()
+		end
 	end
+	if settled and current ~= t.name then
+		-- turn the page: the sheet sweeps over, the new page is written underneath, and its lines ease in
+		select(t.name)
+		settled = false
+		turning = true
+		task.spawn(function()
+			BookFx.pageTurn(book, rightPage, 40, PAGE, function()
+				show()
+				d.window.Position = UDim2.fromOffset(10, 0)
+				BookFx.tween(d.window, 0.4, { Position = UDim2.fromOffset(0, 0) }, Enum.EasingStyle.Quint)
+				BookFx.inkReveal(rightPage, 35, PAGE, 0.5)
+			end)
+			turning = false
+			task.wait(0.22)
+			if isOpen then
+				settled = true
+			end
+		end)
+		return
+	end
+	select(t.name)
+	show()
 end
 
 function GameMenu.open(name: string?)
 	if not book then
 		return
 	end
+	local justOpened = not isOpen
 	if not isOpen then
 		isOpen = true
 		overlay.Visible = true
-		book.Visible = true
+		rig.Visible = true
 		dockWindow(true)
 		overlay.BackgroundTransparency = 1
-		TweenService:Create(overlay, TweenInfo.new(0.22), { BackgroundTransparency = 0.3 }):Play()
+		TweenService:Create(overlay, TweenInfo.new(0.3), { BackgroundTransparency = 0.3 }):Play()
 		if not blur or not blur.Parent then
 			blur = new("BlurEffect", { Name = "MenuBlur", Size = 0, Parent = game:GetService("Lighting") })
 		end
-		TweenService:Create(blur, TweenInfo.new(0.25), { Size = 10 }):Play()
-		local sc = book:FindFirstChild("Pop")
-		sc.Scale = 0.92
-		TweenService:Create(sc, TweenInfo.new(0.28, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
-		d.Sfx.play("open", nil, 0.5)
+		TweenService:Create(blur, TweenInfo.new(0.35), { Size = 10 }):Play()
+		BookFx.holdChat("menu", true)
+		task.spawn(playOpen)
 	end
 	local want = name or current or "Bag"
 	for _, t in tabs do
 		if t.name == want and t.kind ~= "action" then
-			if d.window.Visible then
-				d.closeWindow()
+			if justOpened then
+				if d.window.Visible then
+					d.closeWindow()
+				end
+				openTab(t)
+			elseif t.name ~= current or not d.window.Visible then
+				openTab(t) -- already open: turn to it
 			end
-			openTab(t)
 			return
 		end
 	end
@@ -316,12 +588,14 @@ local function buildTab(t)
 	end)
 	b.MouseEnter:Connect(function()
 		if current ~= t.name then
-			b.BackgroundTransparency = 0.55
+			BookFx.tween(b, 0.15, { BackgroundTransparency = 0.55 })
+			BookFx.tween(t.label, 0.18, { Position = UDim2.fromOffset(45, 0) }, Enum.EasingStyle.Quint)
 		end
 	end)
 	b.MouseLeave:Connect(function()
 		if current ~= t.name then
-			b.BackgroundTransparency = 1
+			BookFx.tween(b, 0.2, { BackgroundTransparency = 1 })
+			BookFx.tween(t.label, 0.22, { Position = UDim2.fromOffset(40, 0) }, Enum.EasingStyle.Quint)
 		end
 	end)
 	b.Activated:Connect(function()
@@ -594,12 +868,12 @@ function GameMenu.init(deps)
 		new("UICorner", { CornerRadius = UDim.new(1, 0) }),
 		new("UIStroke", { Color = Color3.new(1, 1, 1), Thickness = 1.5 }),
 	})
-	local pop = new("UIScale", { Parent = moon })
+	local moonPop = new("UIScale", { Name = "Bounce", Parent = moon })
 	menuButton.MouseEnter:Connect(function()
-		TweenService:Create(pop, TweenInfo.new(0.15), { Scale = 1.15 }):Play()
+		TweenService:Create(moonPop, TweenInfo.new(0.15), { Scale = 1.15 }):Play()
 	end)
 	menuButton.MouseLeave:Connect(function()
-		TweenService:Create(pop, TweenInfo.new(0.15), { Scale = 1 }):Play()
+		TweenService:Create(moonPop, TweenInfo.new(0.15), { Scale = 1 }):Play()
 	end)
 	menuButton.Activated:Connect(GameMenu.toggle)
 
@@ -607,26 +881,95 @@ function GameMenu.init(deps)
 	overlay = new("TextButton", { Text = "", AutoButtonColor = false, Visible = false, BackgroundColor3 = Color3.fromRGB(6, 8, 20), BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 20, Parent = gui })
 	overlay.Activated:Connect(GameMenu.close)
 
-	-- the book: leather cover, gold trim, two dark pages and a spine
-	book = d.scaled(new("Frame", {
-		Name = "MenuBook", Visible = false, BackgroundColor3 = LEATHER, AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.52), Size = UDim2.fromOffset(900, 560), ZIndex = 21, Parent = gui,
-	}, { corner(20), goldStroke(2.5), leatherGradient() }))
-	new("UIScale", { Name = "Pop", Parent = book })
+	-- the book: leather cover, gold trim, two dark pages and a spine. `rig` is the scaled holder (the UI size
+	-- setting); `book` is the leather inside it, which can be narrowed to the closed cover and fly about;
+	-- `spread` (the pages) stays pinned to the book's right edge, so narrowing the book hides the left page
+	rig = d.scaled(new("Frame", {
+		Name = "MenuBook", Visible = false, BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.52), Size = UDim2.fromOffset(BOOK_W, BOOK_H), ZIndex = 21, Parent = gui,
+	}))
+	-- a soft shadow on the table under the book
+	shadow = new("Frame", { BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 0.55, BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 1, 8), Size = UDim2.fromOffset(BOOK_W + 40, 46), ZIndex = 21, Parent = rig }, {
+		new("UICorner", { CornerRadius = UDim.new(1, 0) }),
+		new("UIGradient", { Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0.2), NumberSequenceKeypoint.new(1, 1) }) }),
+	})
+	-- a soft gold glow that flares behind the book when it lands
+	halo = new("Frame", { BackgroundColor3 = GOLD, BackgroundTransparency = 1, BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(BOOK_W, BOOK_H), ZIndex = 21, Parent = rig }, {
+		new("UICorner", { CornerRadius = UDim.new(0, 60) }),
+		new("UIGradient", { Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.2, 0.3), NumberSequenceKeypoint.new(0.5, 0), NumberSequenceKeypoint.new(0.8, 0.3), NumberSequenceKeypoint.new(1, 1) }) }),
+	})
+	bookStroke = goldStroke(2.5)
+	book = new("Frame", {
+		Name = "Leather", BackgroundColor3 = LEATHER, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(BOOK_W, BOOK_H), ZIndex = 21, Parent = rig,
+	}, { corner(20), bookStroke, leatherGradient() })
+	pop = new("UIScale", { Name = "Pop", Parent = book })
 	new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, -16, 1, -16), Position = UDim2.fromOffset(8, 8), ZIndex = 21, Parent = book }, { corner(15), goldStroke(1, 0.5) })
-	local leftPage = new("Frame", { BackgroundColor3 = PAGE, Position = UDim2.fromOffset(18, 18), Size = UDim2.new(0, 250, 1, -36), ZIndex = 22, Parent = book }, { corner(12) })
-	rightPage = new("Frame", { BackgroundColor3 = PAGE, Position = UDim2.fromOffset(282, 18), Size = UDim2.new(1, -300, 1, -36), ZIndex = 22, Parent = book }, { corner(12) })
+	spread = new("Frame", { Name = "Spread", BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.fromOffset(BOOK_W, BOOK_H), ZIndex = 21, Parent = book })
+	local leftPage = new("Frame", { BackgroundColor3 = PAGE, Position = UDim2.fromOffset(18, 18), Size = UDim2.new(0, 250, 1, -36), ZIndex = 22, Parent = spread }, { corner(12) })
+	leftPageRef = leftPage
+	rightPage = new("Frame", { BackgroundColor3 = PAGE, Position = UDim2.fromOffset(282, 18), Size = UDim2.new(1, -300, 1, -36), ZIndex = 22, Parent = spread }, { corner(12) })
 	-- the spine: a soft fold between the pages, with a fine gold thread down its middle
-	new("Frame", { BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, Position = UDim2.fromOffset(270, 22), Size = UDim2.new(0, 10, 1, -44), ZIndex = 23, Parent = book }, {
+	new("Frame", { BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, Position = UDim2.fromOffset(270, 22), Size = UDim2.new(0, 10, 1, -44), ZIndex = 23, Parent = spread }, {
 		new("UIGradient", { Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, PAGE), ColorSequenceKeypoint.new(0.5, LEATHER_DK), ColorSequenceKeypoint.new(1, PAGE) }) }),
 	})
-	new("Frame", { BackgroundColor3 = GOLD, BackgroundTransparency = 0.6, BorderSizePixel = 0, Position = UDim2.fromOffset(274.5, 40), Size = UDim2.new(0, 1, 1, -80), ZIndex = 24, Parent = book })
+	new("Frame", { BackgroundColor3 = GOLD, BackgroundTransparency = 0.6, BorderSizePixel = 0, Position = UDim2.fromOffset(274.5, 40), Size = UDim2.new(0, 1, 1, -80), ZIndex = 24, Parent = spread })
 	-- corner studs, like a bound book
 	for _, p in { Vector2.new(0, 0), Vector2.new(1, 0), Vector2.new(0, 1), Vector2.new(1, 1) } do
-		new("Frame", { BackgroundColor3 = GOLD, Rotation = 45, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(p.X, if p.X == 0 then 9 else -9, p.Y, if p.Y == 0 then 9 else -9), Size = UDim2.fromOffset(9, 9), ZIndex = 24, Parent = book }, {
+		new("Frame", { BackgroundColor3 = GOLD, Rotation = 45, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(p.X, if p.X == 0 then 9 else -9, p.Y, if p.Y == 0 then 9 else -9), Size = UDim2.fromOffset(9, 9), ZIndex = 62, Parent = book }, {
 			new("UIGradient", { Rotation = 45, Color = ColorSequence.new(Color3.fromRGB(255, 240, 200), GOLD_DK) }),
 		})
 	end
+	-- the front cover, over the right page while the book is shut: it narrows toward the spine as it opens
+	cover = new("Frame", {
+		Name = "Cover", BackgroundColor3 = LEATHER, BorderSizePixel = 0, AnchorPoint = Vector2.new(0, 0), Position = UDim2.new(1, -CLOSED_W, 0, 0),
+		Size = UDim2.new(0, CLOSED_W, 1, 0), ClipsDescendants = true, ZIndex = 60, Parent = book,
+	}, { corner(20), leatherGradient() })
+	local face = new("Frame", { BackgroundTransparency = 1, Size = UDim2.fromOffset(CLOSED_W, BOOK_H), ZIndex = 60, Parent = cover })
+	new("Frame", { BackgroundTransparency = 1, Position = UDim2.fromOffset(14, 14), Size = UDim2.new(1, -28, 1, -28), ZIndex = 61, Parent = face }, { corner(14), goldStroke(2, 0.1) })
+	new("Frame", { BackgroundTransparency = 1, Position = UDim2.fromOffset(24, 24), Size = UDim2.new(1, -48, 1, -48), ZIndex = 61, Parent = face }, { corner(10), goldStroke(1, 0.5) })
+	local emblem = crescent(84, face, LEATHER)
+	emblem.AnchorPoint = Vector2.new(0.5, 0.5)
+	emblem.Position = UDim2.new(0.5, -6, 0.38, 0)
+	for _, c in emblem:GetChildren() do
+		c.ZIndex = 61
+	end
+	emblem:GetChildren()[2].BackgroundColor3 = Color3.fromRGB(28, 33, 66)
+	emblem:GetChildren()[2].ZIndex = 62
+	new("TextLabel", { BackgroundTransparency = 1, Text = "NIMBARA", FontFace = SERIF, TextSize = 40, TextColor3 = GOLD, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0.56, 0), Size = UDim2.fromOffset(400, 48), ZIndex = 61, Parent = face })
+	new("TextLabel", { BackgroundTransparency = 1, Text = "A traveller's journal", FontFace = SERIF_REG, TextSize = 17, TextColor3 = Color3.fromRGB(196, 190, 210), AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0.56, 52), Size = UDim2.fromOffset(400, 24), ZIndex = 61, Parent = face })
+	for i = -1, 1 do
+		new("Frame", { BackgroundColor3 = GOLD, BorderSizePixel = 0, Rotation = 45, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, i * 22, 0.56, 96), Size = UDim2.fromOffset(if i == 0 then 8 else 5, if i == 0 then 8 else 5), ZIndex = 61, Parent = face })
+	end
+	coverShade = new("Frame", { BackgroundColor3 = Color3.fromRGB(4, 5, 14), BackgroundTransparency = 1, BorderSizePixel = 0, Size = UDim2.fromScale(1, 1), ZIndex = 63, Parent = cover }, { corner(20) })
+	-- the inside of the cover, lying over the left page as the book opens (it always fills exactly the
+	-- part of the book left of the spine, so it grows and shrinks with the book's width by itself)
+	leaf = new("Frame", {
+		Name = "Leaf", BackgroundColor3 = LEATHER_DK, BorderSizePixel = 0, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -CLOSED_W, 0, 0),
+		Size = UDim2.new(1, -CLOSED_W, 1, 0), ClipsDescendants = true, Visible = false, ZIndex = 58, Parent = book,
+	}, { corner(20) })
+	local lining = new("Frame", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.fromOffset(BOOK_W - CLOSED_W, BOOK_H), ZIndex = 58, Parent = leaf })
+	local ls = goldStroke(1, 0.55)
+	ls:SetAttribute("Base", 0.55)
+	new("Frame", { BackgroundTransparency = 1, Position = UDim2.fromOffset(16, 16), Size = UDim2.new(1, -24, 1, -32), ZIndex = 59, Parent = lining }, { corner(12), ls })
+	local ls2 = goldStroke(1, 0.8)
+	ls2:SetAttribute("Base", 0.8)
+	new("Frame", { BackgroundTransparency = 1, Position = UDim2.fromOffset(24, 24), Size = UDim2.new(1, -40, 1, -48), ZIndex = 59, Parent = lining }, { corner(8), ls2 })
+	-- a scatter of tiny stars on the lining
+	local rng = Random.new(7)
+	for _ = 1, 26 do
+		local st = rng:NextInteger(2, 4)
+		local f = new("Frame", { BackgroundColor3 = GOLD, BackgroundTransparency = 0.35, BorderSizePixel = 0, Rotation = 45, Position = UDim2.fromOffset(rng:NextInteger(36, BOOK_W - CLOSED_W - 30), rng:NextInteger(40, BOOK_H - 40)), Size = UDim2.fromOffset(st, st), ZIndex = 59, Parent = lining })
+		f:SetAttribute("Base", 0.35)
+	end
+	local lm = crescent(54, lining, LEATHER_DK)
+	lm.AnchorPoint = Vector2.new(0.5, 0.5)
+	lm.Position = UDim2.fromScale(0.53, 0.46)
+	for _, c in lm:GetChildren() do
+		c.ZIndex = 59
+		c:SetAttribute("Base", 0)
+	end
+	lm:GetChildren()[2].ZIndex = 60
 	-- the left page: title and the traveller's name, the tabs, and Settings / Help at the foot
 	local head = crescent(24, leftPage, PAGE)
 	head.Position = UDim2.fromOffset(20, 20)
@@ -644,7 +987,7 @@ function GameMenu.init(deps)
 	})
 	new("Frame", { BackgroundColor3 = GOLD_DK, BorderSizePixel = 0, Size = UDim2.fromOffset(5, 5), Rotation = 45, LayoutOrder = 92, Parent = footer })
 	-- close: a small gold X on the cover's corner
-	local x = new("TextButton", { Text = "X", FontFace = Font.new("rbxasset://fonts/families/BuilderSans.json", Enum.FontWeight.Heavy), TextSize = 17, TextColor3 = LEATHER_DK, BackgroundColor3 = GOLD, AutoButtonColor = true, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(1, -6, 0, 6), Size = UDim2.fromOffset(32, 32), ZIndex = 30, Parent = book }, {
+	local x = new("TextButton", { Text = "X", FontFace = Font.new("rbxasset://fonts/families/BuilderSans.json", Enum.FontWeight.Heavy), TextSize = 17, TextColor3 = LEATHER_DK, BackgroundColor3 = GOLD, AutoButtonColor = true, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(1, -6, 0, 6), Size = UDim2.fromOffset(32, 32), ZIndex = 30, Parent = spread }, {
 		new("UICorner", { CornerRadius = UDim.new(1, 0) }),
 		new("UIStroke", { Color = LEATHER_DK, Thickness = 2 }),
 	})
@@ -666,9 +1009,9 @@ function GameMenu.init(deps)
 	end
 	-- a window closed from inside (its own X) closes the book with it
 	d.window:GetPropertyChangedSignal("Visible"):Connect(function()
-		if isOpen and not d.window.Visible then
+		if isOpen and not turning and not d.window.Visible then
 			task.defer(function()
-				if isOpen and not d.window.Visible then
+				if isOpen and not turning and not d.window.Visible then
 					GameMenu.close()
 				end
 			end)
