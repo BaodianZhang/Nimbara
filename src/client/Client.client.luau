@@ -3091,7 +3091,7 @@ do -- its own scope: the main chunk is near Luau's 200-local limit
 		local touch = input == Enum.PreferredInput.Touch
 		local pad = input == Enum.PreferredInput.Gamepad
 		-- in a fight the health bar takes the bottom centre: sit just above it
-		hotbar.Position = UDim2.new(0.5, 0, 1, if fight then -92 else -24)
+		hotbar.Position = UDim2.new(0.5, 0, 1, if fight then -106 else -24) -- the name label sits under the slot
 		hotbar.Visible = not building and state ~= nil
 		for _, h in HOT do
 			local s = hotSlots[h.id]
