@@ -3,7 +3,7 @@
 Every model on Moonveil in one place: the monsters, the boss, the friendly residents, the trees, bushes, props
 and ground cover. It's meant for anyone remodelling them (Codex, Claude or a person) while other work goes on.
 
-The table at the bottom is generated. Run `python tools/models/catalog.py` after changing models to refresh it,
+**[contact_sheet.jpg](contact_sheet.jpg)** shows every model's current look on one page. The table at the bottom is generated. Run `python tools/models/catalog.py` after changing models to refresh it,
 `catalog.json` and the `previews/` folder.
 
 ## Where a model lives
