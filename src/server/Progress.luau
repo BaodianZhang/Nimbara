@@ -46,6 +46,7 @@ local function snapshot(data)
 		settings = data.settings or {},
 		prologue = data.prologue == true,
 		login = data.login,
+		places = data.places or {},
 	}
 end
 

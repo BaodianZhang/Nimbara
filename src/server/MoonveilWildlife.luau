@@ -32,6 +32,7 @@ return function(Combat, Moonveil)
 		return
 	end
 	Hunts.startMoonrise()
+	require(script.Parent.Places).start(island) -- first visits to each named place go in the Field Journal
 	local W = Moonveil.world
 
 	-- Moonveil's land is Terrain. Ground lookups use the Terrain (never water) and the island's walkable

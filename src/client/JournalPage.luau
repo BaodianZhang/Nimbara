@@ -151,19 +151,21 @@ local function chip(parent, str: string, color: Color3, order: number?)
 	}, { corner(9), new("UIPadding", { PaddingLeft = UDim.new(0, 7), PaddingRight = UDim.new(0, 7) }) })
 end
 
--- the Creatures / Materials switch: a pill with a sliding gold half
-local function switch(row, bestiary: boolean, onFlip)
+-- the Creatures / Materials / Places switch: a pill with a sliding gold third
+local TABS = { "Creatures", "Materials", "Places" }
+local function switch(row, tab: number, onFlip)
 	local f = row(44)
 	f.BackgroundTransparency = 1
-	local pill = new("Frame", { BackgroundColor3 = Color3.fromRGB(30, 34, 64), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(280, 34), Parent = f }, {
+	local w = 1 / #TABS
+	local pill = new("Frame", { BackgroundColor3 = Color3.fromRGB(30, 34, 64), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(372, 34), Parent = f }, {
 		corner(17), new("UIStroke", { Color = GOLD, Transparency = 0.7, Thickness = 1 }),
 	})
-	local knob = new("Frame", { BackgroundColor3 = GOLD, Position = UDim2.new(if bestiary then 0 else 0.5, 3, 0, 3), Size = UDim2.new(0.5, -6, 1, -6), Parent = pill }, { corner(14) })
-	for i, name in { "Creatures", "Materials" } do
-		local on = (i == 1) == bestiary
+	local knob = new("Frame", { BackgroundColor3 = GOLD, Position = UDim2.new((tab - 1) * w, 3, 0, 3), Size = UDim2.new(w, -6, 1, -6), Parent = pill }, { corner(14) })
+	for i, name in TABS do
+		local on = i == tab
 		local b = new("TextButton", {
 			Text = name, FontFace = SANS, TextSize = 14, AutoButtonColor = false, BackgroundTransparency = 1,
-			TextColor3 = if on then Color3.fromRGB(34, 30, 56) else MUTED, Position = UDim2.fromScale((i - 1) * 0.5, 0), Size = UDim2.fromScale(0.5, 1), ZIndex = 2, Parent = pill,
+			TextColor3 = if on then Color3.fromRGB(34, 30, 56) else MUTED, Position = UDim2.fromScale((i - 1) * w, 0), Size = UDim2.fromScale(w, 1), ZIndex = 2, Parent = pill,
 		})
 		if not on then
 			b.MouseEnter:Connect(function()
@@ -173,8 +175,8 @@ local function switch(row, bestiary: boolean, onFlip)
 				b.TextColor3 = MUTED
 			end)
 			b.Activated:Connect(function()
-				TweenService:Create(knob, TweenInfo.new(0.18, Enum.EasingStyle.Quad), { Position = UDim2.new((i - 1) * 0.5, 3, 0, 3) }):Play()
-				task.delay(0.12, onFlip)
+				TweenService:Create(knob, TweenInfo.new(0.18, Enum.EasingStyle.Quad), { Position = UDim2.new((i - 1) * w, 3, 0, 3) }):Play()
+				task.delay(0.12, onFlip, i)
 			end)
 		end
 	end
@@ -211,15 +213,43 @@ end
 -- deps: row, state, windowTitle, windowSub, openWindow
 function JournalPage.render(page: string?, deps)
 	local row, state = deps.row, deps.state
-	local bestiary = page ~= "Resources"
+	local tab = if page == "Resources" then 2 elseif page == "Places" then 3 else 1
+	local bestiary = tab == 1
 	local seen = state.fieldJournal or {}
 	local hunts = state.hunts or {}
 	deps.windowTitle.Text = "Field Journal"
-	switch(row, bestiary, function()
-		deps.openWindow("Journal", if bestiary then "Resources" else "Mobs")
+	switch(row, tab, function(i)
+		deps.openWindow("Journal", ({ "Mobs", "Resources", "Places" })[i])
 	end)
 	local found, count = 0, 0
-	if bestiary then
+	if tab == 3 then
+		-- Moonveil's named places: found ones lit, the rest a clue
+		local places = state.places or {}
+		for _, l in Config.Landmarks or {} do
+			count += 1
+			local got = places[l.name] == true
+			local f = card(row, 58, not got)
+			new("Frame", { BackgroundColor3 = if got then GOLD else TRACK, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(27, 29), Size = UDim2.fromOffset(14, 14), Rotation = 45, Parent = f }, {
+				corner(3), if got then new("UIStroke", { Color = Color3.fromRGB(255, 240, 200), Transparency = 0.4, Thickness = 1 }) else nil,
+			})
+			if got then
+				found += 1
+				local pl = line(f, 50, 7, 24)
+				text(pl, { Text = l.name, FontFace = SERIF, TextSize = 15, TextColor3 = INK, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, 20), LayoutOrder = 1 })
+				if newOnes["place:" .. l.name] then
+					chip(pl, "New", GOLD, 2)
+				end
+				text(f, { Text = "Found", FontFace = SANS_REG, TextSize = 12, TextColor3 = GOLD, Position = UDim2.fromOffset(50, 32), Size = UDim2.new(1, -66, 0, 16) })
+			else
+				text(f, { Text = "Undiscovered place", FontFace = SERIF, TextSize = 15, TextColor3 = MUTED, Position = UDim2.fromOffset(50, 9), Size = UDim2.new(1, -66, 0, 20) })
+				text(f, { Text = l.hint, FontFace = SANS_REG, TextSize = 12, TextColor3 = MUTED, TextTransparency = 0.2, Position = UDim2.fromOffset(50, 32), Size = UDim2.new(1, -66, 0, 16) })
+			end
+		end
+		text(row(30), {
+			Text = string.format("Each new place +%d Sky Shards; all of them +%d more", Config.LandmarkShards or 0, Config.LandmarkAllShards or 0),
+			FontFace = SANS_REG, TextSize = 12, TextColor3 = MUTED, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromScale(1, 1),
+		}).Parent.BackgroundTransparency = 1
+	elseif bestiary then
 		for _, id in MOBS do
 			count += 1
 			local key = "mob:" .. id
@@ -297,9 +327,10 @@ function JournalPage.render(page: string?, deps)
 	end
 	deps.windowSub.Text = string.format("%d of %d discovered", found, count)
 	-- seen now: the New tags clear next time the page is drawn
+	local prefix = ({ "mob:", "item:", "place:" })[tab]
 	task.delay(0.5, function()
 		for k in newOnes do
-			if (k:sub(1, 4) == "mob:") == bestiary then
+			if k:sub(1, #prefix) == prefix then
 				newOnes[k] = nil
 			end
 		end

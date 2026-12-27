@@ -441,6 +441,13 @@ Remotes:WaitForChild("State").OnClientEvent:Connect(function(s)
 			end
 		end
 	end
+	-- places found on Moonveil count as journal entries too ("place:<name>")
+	if type(s.places) == "table" and next(s.places) then
+		fj = table.clone(fj)
+		for name in s.places do
+			fj["place:" .. name] = true
+		end
+	end
 	if not known then
 		known = {}
 		for k in fj do
@@ -455,8 +462,8 @@ Remotes:WaitForChild("State").OnClientEvent:Connect(function(s)
 			if kind and kind ~= "Dummy" then
 				placeHolder()
 				onNewEntry(kind)
-			elseif string.sub(k, 1, 5) == "item:" then
-				-- a new material: a "New" tag on its Journal card and the Journal tab marked
+			elseif string.sub(k, 1, 5) == "item:" or string.sub(k, 1, 6) == "place:" then
+				-- a new material or place: a "New" tag on its Journal card and the Journal tab marked
 				pcall(function()
 					require(script.Parent:WaitForChild("JournalPage")).markNew(k)
 				end)

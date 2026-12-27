@@ -158,6 +158,12 @@ function WindowDress.apply(window: Frame, title: TextLabel, sub: TextLabel, cont
 	-- rows and buttons the menus add: match the page instead of the old grey-blue
 	local plain, accent, yellow = C.panel2, C.accent, C.gold
 	local function dress(o: Instance)
+		if window.Parent ~= homeParent then
+			return -- the Menu book's pages have their own look
+		end
+		if o:IsA("GuiObject") and o.BackgroundTransparency >= 0.99 then
+			return -- layout-only frames stay invisible
+		end
 		if o:IsA("TextButton") and (o.BackgroundColor3 == accent or o.BackgroundColor3 == yellow) then -- one soft gold for every main action
 			o.BackgroundColor3 = GOLD
 			o.TextColor3 = Color3.fromRGB(40, 30, 16)

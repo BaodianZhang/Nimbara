@@ -682,6 +682,26 @@ Config.Hunts = {
 }
 Config.ChallengeAllBonusShards = 2
 
+-- Moonveil's named places: walking into each for the first time records it in the Field Journal's Places
+-- page (server Places.luau; the names match the area zones, tools/moonveil2/AreaZones.luau)
+Config.Landmarks = {
+	{ name = "The Arrival Circle", hint = "Where travellers come down" },
+	{ name = "The Tea Garden", hint = "Steam rises on the west side" },
+	{ name = "The Tea Terraces", hint = "Green rows near the island's edge" },
+	{ name = "The Fox Shrine", hint = "A tiny shrine in the middle woods" },
+	{ name = "Petal Field", hint = "Colour on the way to the meadow" },
+	{ name = "The Lantern Walk", hint = "Follow the paper lanterns" },
+	{ name = "Petalwolf Meadow", hint = "Where the pack hunts" },
+	{ name = "Lotus Lake", hint = "Still water to the south-east" },
+	{ name = "The Torii Path", hint = "Red gates climbing a hill" },
+	{ name = "The Moon Shrine", hint = "At the top of the gates" },
+	{ name = "The Sky Pillars", hint = "Climb one of the old stone pillars" },
+	{ name = "The Spring Mesa", hint = "High ground where something sleeps" },
+	{ name = "Moonlit Hollow", hint = "Behind falling water" },
+}
+Config.LandmarkShards = 3 -- each new place
+Config.LandmarkAllShards = 25 -- extra, for finding them all
+
 -- Daily gift: one per day, walking a 7-day streak (missing a day starts again from day 1)
 Config.LoginRewards = {
 	{ coins = 150 },
