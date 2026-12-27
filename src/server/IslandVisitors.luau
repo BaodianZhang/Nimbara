@@ -1,4 +1,7 @@
 --!strict
+-- NOT IN THE GAME: switched off on request (2026-12-27). Nothing requires this module; to bring visitors
+-- back, add IslandService.onSpawned(require(script.Parent.IslandVisitors).start) to Main and let MobDress
+-- dress the "IslandVisitor" tag.
 -- Island visitors: Moonveil's friendly residents drop by a player's home island now and then.
 --   * Blush Fox: visits any island; rests in the meadow, the grove, the orchard or (tier 4+) the Fox Shrine.
 --   * Gardenback: comes once the owner has built 20 pieces; rests by the Lily Pond, the meadow or the bamboo.
@@ -18,8 +21,6 @@ local ServerStorage = game:GetService("ServerStorage")
 local DataService = require(script.Parent.DataService)
 local Progress = require(script.Parent.Progress)
 local IslandService = require(script.Parent.IslandService)
-local Hunts = require(script.Parent.Hunts)
-local Config = require(game:GetService("ReplicatedStorage").Nimbara.Config)
 local HomeIsland = require(script.Parent.HomeIsland)
 
 local IslandVisitors = {}
@@ -210,63 +211,24 @@ local function record(player: Player, kind: string)
 	end
 end
 
--- each visit greeted adds to this kind's friendship (kept with the hunt counts as "friend:<kind>"); at
--- FriendAt you're friends: a title for the Menu's Hero page, and its gifts grow
-local function befriend(player: Player, kind: string): (number, boolean)
-	local data = DataService.get(player)
-	if not data then
-		return 0, false
-	end
-	data.hunts = data.hunts or {}
-	local key = "friend:" .. kind
-	local n = (data.hunts[key] or 0) + 1
-	data.hunts[key] = n
-	return n, n == Config.Hunts.FriendAt
-end
-
-local function hearts(n: number): string
-	local max = Config.Hunts.FriendAt
-	return string.rep("♥", math.min(n, max)) .. string.rep("♡", math.max(0, max - n))
-end
-
 local function giveGift(player: Player, kind: string)
 	local g = KINDS[kind].gift
 	local parts = {}
-	local friendship, newFriend = befriend(player, kind)
-	local friends = friendship >= Config.Hunts.FriendAt
 	local coins = rng:NextInteger(g.coins[1], g.coins[2])
-	if friends then
-		coins = math.floor(coins * 1.5) -- an old friend brings more
-	end
 	Progress.addCoins(player, coins)
 	table.insert(parts, string.format("+%d coins", coins))
 	if g.shards > 0 then
 		Progress.addShards(player, g.shards)
 		table.insert(parts, string.format("+%d Sky Shard", g.shards))
 	end
-	if friends or rng:NextNumber() < g.moonChance then
+	if rng:NextNumber() < g.moonChance then
 		local n = rng:NextInteger(g.moon[1], g.moon[2])
 		Progress.addItem(player, "MoonShard", n)
 		table.insert(parts, string.format("+%d Moon Shard%s", n, if n == 1 then "" else "s"))
 	end
-	if newFriend then
-		Progress.addShards(player, 20)
-		table.insert(parts, "+20 Sky Shards")
-	end
 	record(player, kind)
 	Progress.push(player)
 	Progress.notify(player, string.format("The %s nuzzles you and leaves a gift: %s", KINDS[kind].name, table.concat(parts, "  ")), "reward")
-	if newFriend then
-		local title = Config.Hunts.Friends[kind]
-		task.delay(1.2, function()
-			Progress.notify(player, string.format("You and the %s are friends now!  New title: %s", KINDS[kind].name, title), "level")
-		end)
-		Hunts.applyTitle(player)
-	elseif not friends then
-		task.delay(1.2, function()
-			Progress.notify(player, string.format("Friendship  %s  (%d/%d)", hearts(friendship), friendship, Config.Hunts.FriendAt), "info")
-		end)
-	end
 end
 
 -- a short happy hop in place (a few pivot steps; the client smooths the rest)

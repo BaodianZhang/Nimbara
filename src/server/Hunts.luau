@@ -67,12 +67,6 @@ function Hunts.earned(data): { string }
 			break
 		end
 	end
-	-- friends made with island visitors (IslandVisitors counts greetings as "friend:<kind>")
-	for kind, title in H.Friends do
-		if (hunts["friend:" .. kind] or 0) >= H.FriendAt then
-			table.insert(list, title)
-		end
-	end
 	table.sort(list)
 	return list
 end
@@ -170,8 +164,6 @@ local function applyTitle(player: Player)
 	t.Text = "~ " .. title .. " ~"
 	t.TextColor3 = if title == "Moonlit Hunter" then MOON else GOLD
 end
-
-Hunts.applyTitle = applyTitle -- (IslandVisitors: a new friend title)
 
 function Hunts.init(remotes)
 	Remotes = remotes

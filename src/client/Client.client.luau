@@ -942,6 +942,13 @@ menus.Wardrobe = function()
 			end)
 		end
 	end
+	-- Title: which earned title floats over your head (chosen here, at the Wardrobe)
+	require(script.Parent:WaitForChild("TitlePicker")).render(content, #Outfit.Order * 2 + 2, { state = state, UI = UI, C = C, new = new, call = call, refresh = function()
+		if currentMenu == "Wardrobe" and window.Visible then
+			renderWindow()
+		end
+	end })
+
 	local resetRow = row(48)
 	resetRow.LayoutOrder = 999
 	rowText(resetRow, "Start over", "Back to the default look")

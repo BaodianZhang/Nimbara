@@ -326,12 +326,6 @@ for _, m in CollectionService:GetTagged("Monster") do
 end
 CollectionService:GetInstanceAddedSignal("Monster"):Connect(onMonster)
 
--- residents visiting a player's home island (IslandVisitors) wear the same new bodies
-for _, m in CollectionService:GetTagged("IslandVisitor") do
-	onMonster(m)
-end
-CollectionService:GetInstanceAddedSignal("IslandVisitor"):Connect(onMonster)
-
 -- the residents sit on the island itself
 task.spawn(function()
 	local island = workspace:WaitForChild("MoonveilNew", 60)

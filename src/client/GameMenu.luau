@@ -923,29 +923,7 @@ local function heroPage()
 			found += 1
 		end
 	end
-	local earned = {}
-	for kind in HC.Names do
-		local n = hero.hunts[kind] or 0
-		for i, m in HC.Milestones do
-			if n >= m then
-				table.insert(earned, { title = HC.Names[kind] .. " " .. HC.Ranks[i], rank = i })
-			end
-		end
-	end
-	if lit > 0 then
-		table.insert(earned, { title = "Moonlit Hunter", rank = 0, moon = true })
-	end
-	for kind, title in HC.Friends do
-		if (hero.hunts["friend:" .. kind] or 0) >= HC.FriendAt then
-			table.insert(earned, { title = title, rank = 0, note = "Befriended on your island" })
-		end
-	end
-	table.sort(earned, function(a, b)
-		if a.rank ~= b.rank then
-			return a.rank > b.rank
-		end
-		return a.title < b.title
-	end)
+	local earned = require(ReplicatedStorage.Nimbara:WaitForChild("Titles")).earned(hero.hunts)
 	local stats = openRow(78)
 	local list = new("Frame", { BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Parent = stats }, {
 		new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Center, VerticalAlignment = Enum.VerticalAlignment.Center, Padding = UDim.new(0, 10) }),
@@ -959,48 +937,12 @@ local function heroPage()
 		new("TextLabel", { BackgroundTransparency = 1, Position = UDim2.fromOffset(0, 40), Size = UDim2.new(1, 0, 0, 18), Text = st[2], FontFace = d.UI.Font, TextSize = 13, TextColor3 = MUTED, Parent = cell })
 	end
 
-	-- titles
+	-- titles are chosen at the Wardrobe (in the Sky Plaza); here, just what you wear and where to change it
 	heading("Titles")
-	local choice = me:GetAttribute("TitleChoice") or "auto"
-	local function wear(r, key: string, label: string)
-		local on = choice == key
-		local b = new("TextButton", {
-			Text = if on then (if key == "none" then "Hidden" else "Wearing") else label, AutoButtonColor = false, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -4, 0.5, 0), Size = UDim2.fromOffset(96, 30),
-			BackgroundColor3 = if on then GOLD else TRACK, TextColor3 = if on then LEATHER_DK else INK, FontFace = d.UI.Bold, TextSize = 14, Parent = r,
-		}, { new("UICorner", { CornerRadius = UDim.new(1, 0) }) })
-		if not on then
-			b.MouseEnter:Connect(function()
-				BookFx.tween(b, 0.12, { BackgroundColor3 = GOLD_DK })
-			end)
-			b.MouseLeave:Connect(function()
-				BookFx.tween(b, 0.15, { BackgroundColor3 = TRACK })
-			end)
-			b.Activated:Connect(function()
-				d.Sfx.play("click", nil, 0.5)
-				b.Text = "..."
-				task.spawn(function()
-					d.call("SetTitle", key)
-					task.wait(0.25)
-					if isOpen and current == "Hero" then
-						d.renderWindow()
-					end
-				end)
-			end)
-		end
-	end
 	if #earned == 0 then
-		local r = settingRow("No titles yet", "Defeat 10 of any monster to earn your first")
-		local _ = r
+		settingRow("No titles yet", "Defeat 10 of any monster to earn your first")
 	else
-		wear(settingRow("Your best title", "Changes by itself as you earn better ones"), "auto", "Wear")
-		for _, e in earned do
-			local r = settingRow(e.title, if e.moon then "Felled a Moonlit beast" else e.note)
-			if e.moon then
-				(r:FindFirstChildWhichIsA("TextLabel") :: TextLabel).TextColor3 = Color3.fromRGB(200, 222, 255)
-			end
-			wear(r, e.title, "Wear")
-		end
-		wear(settingRow("No title", "Hide the title over your head"), "none", "Hide")
+		settingRow(if worn then "~ " .. worn .. " ~" else "No title shown", "Change it at the Wardrobe in the Sky Plaza")
 	end
 
 	-- hunts: how close each one is to its next title
