@@ -71,7 +71,7 @@ function M.build()
 		if math.abs(p.X) < (solid and 4.5 or 3) and p.Z > -30 and p.Z < 31 then
 			return false
 		end
-		for _, spot in { { CIRCLE, 5 }, { ARRIVE, 5 }, { GATE, 4 } } do
+		for _, spot in { { CIRCLE, if solid then 5 else 4 }, { ARRIVE, if solid then 5 else 2.5 }, { GATE, 4 } } do
 			if (flat - spot[1]).Magnitude < spot[2] + r then
 				return false
 			end
@@ -180,12 +180,13 @@ function M.build()
 
 	-- ground cover: walk-through, so it may crowd close, just not onto the solids or the path
 	local cover = {
-		{ pool("Flowers"), 70, 0.5 },
-		{ pool("Fern"), 45, 0.6 },
-		{ pool("Carpet"), 34, 0.9 },
-		{ pool("Lily"), 14, 0.4 },
-		{ pool("Mushroom"), 10, 0.4 },
-		{ pool("Moss"), 12, 0.8 },
+		{ pool("Carpet"), 60, 0.9 },
+		{ pool("Flowers"), 130, 0.45 },
+		{ pool("Fern"), 80, 0.55 },
+		{ pool("Tuft"), 40, 0.4 },
+		{ pool("Lily"), 22, 0.4 },
+		{ pool("Mushroom"), 14, 0.4 },
+		{ pool("Moss"), 16, 0.8 },
 	}
 	for _, c in cover do
 		local list, want, r = c[1], c[2], c[3]
