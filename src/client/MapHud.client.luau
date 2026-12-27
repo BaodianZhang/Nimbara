@@ -155,6 +155,8 @@ local function me(): (Vector3?, number, number)
 end
 
 ---------------------------------------------------------------------------------------------------
+local mapOpen = false -- the big map is showing (the minimap hides meanwhile)
+
 -- discovered places (from the server's state)
 local found: { [string]: boolean } = {}
 Remotes:WaitForChild("State").OnClientEvent:Connect(function(s)
@@ -288,7 +290,7 @@ MapData.Changed:Connect(function()
 end)
 
 RunService.RenderStepped:Connect(function()
-	local show = MapData.ready and player:GetAttribute("Onboard") == nil and not GameMenu.isOpen()
+	local show = MapData.ready and player:GetAttribute("Onboard") == nil and not GameMenu.isOpen() and not mapOpen
 	if mini.Visible ~= show then
 		mini.Visible = show
 		if show then
@@ -325,50 +327,52 @@ RunService.RenderStepped:Connect(function()
 end)
 
 ---------------------------------------------------------------------------------------------------
--- the Map page in the Menu book
-local function mapPage()
-	local pg = GameMenu.page()
-	if not pg then
-		return
-	end
-	pg.title.Text = "Map"
-	local area = player:GetAttribute("AreaNow")
-	pg.sub.Text = if type(area) == "string" then "You are in " .. area .. ". Scroll to zoom, drag to look around." else "Moonveil. Scroll to zoom, drag to look around."
-	local r = pg.row(10)
-	local content = r.Parent :: GuiObject
-	r.BackgroundTransparency = 1
-	-- fill the page (its size settles once the book has opened)
-	local function fit()
-		if r.Parent then
-			r.Size = UDim2.new(1, -8, 0, math.max(280, content.AbsoluteSize.Y - 44))
-		end
-	end
-	fit()
-	task.defer(fit)
-	local fitConn = content:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
-	r.AncestryChanged:Connect(function()
-		if not r.Parent then
-			fitConn:Disconnect()
-		end
-	end)
-	if not MapData.ready then
-		new("TextLabel", { BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Text = "The map is still being drawn...", FontFace = SERIF_IT, TextSize = 16, TextColor3 = INK, TextTransparency = 0.3, Parent = r })
-		local c
-		c = MapData.Changed:Connect(function()
-			c:Disconnect()
-			if r.Parent then
-				pg.render()
-			end
-		end)
-		return
+-- the big map: its own window over the game (N, or click the minimap), not a page of the Menu book
+local BookFx = require(script.Parent:WaitForChild("BookFx"))
+local Lighting = game:GetService("Lighting")
+local closing = false
+local conns: { RBXScriptConnection } = {}
+
+local overlay = new("ScreenGui", { Name = "MapView", ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = 8, Enabled = false, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, Parent = player:WaitForChild("PlayerGui") })
+local dim = new("TextButton", { Text = "", AutoButtonColor = false, BackgroundColor3 = LEATHER_DK, BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Parent = overlay })
+local holder = new("Frame", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.52), Size = UDim2.fromScale(0.86, 0.84), Parent = overlay }, {
+	new("UISizeConstraint", { MaxSize = Vector2.new(1180, 1180) }),
+})
+local pop = new("UIScale", { Parent = holder })
+local frame = new("Frame", { Name = "Frame", BackgroundColor3 = LEATHER_DK, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(1, 1), Parent = holder }, {
+	round(18), stroke(GOLD, 3),
+})
+local aspect = new("UIAspectRatioConstraint", { AspectRatio = 1, Parent = frame })
+-- a gold hairline inside the rim and a diamond on each corner
+new("Frame", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(1, -6, 1, -6), ZIndex = 9, Parent = frame }, { round(16), stroke(GOLD, 1, 0.55) })
+for _, c in { Vector2.new(0, 0), Vector2.new(1, 0), Vector2.new(0, 1), Vector2.new(1, 1) } do
+	new("Frame", { BackgroundColor3 = GOLD, BorderSizePixel = 0, Rotation = 45, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(c.X, if c.X == 0 then 6 else -6, c.Y, if c.Y == 0 then 6 else -6), Size = UDim2.fromOffset(10, 10), ZIndex = 10, Parent = frame }, { stroke(LEATHER_DK, 1.5) })
+end
+-- a ribbon on top with the map's name, and the key under the map
+local ribbon2 = new("Frame", { BackgroundColor3 = LEATHER, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0, 0), Size = UDim2.fromOffset(250, 38), ZIndex = 11, Parent = frame }, { round(19), stroke(GOLD, 2) })
+new("TextLabel", { BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Text = "Map of Moonveil", FontFace = SERIF, TextSize = 17, TextColor3 = GOLD, ZIndex = 12, Parent = ribbon2 })
+-- the key, on a small pill at the bottom of the map
+new("TextLabel", { BackgroundColor3 = LEATHER, BackgroundTransparency = 0.1, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 1, 0), Size = UDim2.fromOffset(0, 26), AutomaticSize = Enum.AutomaticSize.X, Text = "Scroll to zoom  ·  drag to look around  ·  N to close", FontFace = SERIF_IT, TextSize = 13, TextColor3 = INK, ZIndex = 11, Parent = frame }, {
+	round(13), stroke(GOLD, 1.5), new("UIPadding", { PaddingLeft = UDim.new(0, 14), PaddingRight = UDim.new(0, 14) }),
+})
+-- close: a round gold button on the corner, like the book's
+local closeBtn = new("TextButton", { Text = "×", FontFace = SANS, TextSize = 24, TextColor3 = LEATHER_DK, BackgroundColor3 = GOLD, AutoButtonColor = false, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(1, -4, 0, 4), Size = UDim2.fromOffset(36, 36), ZIndex = 13, Parent = frame }, { round(), stroke(LEATHER_DK, 2) })
+closeBtn.MouseEnter:Connect(function()
+	TweenService:Create(closeBtn, TweenInfo.new(0.25, Enum.EasingStyle.Back), { Rotation = 90, Size = UDim2.fromOffset(40, 40) }):Play()
+end)
+closeBtn.MouseLeave:Connect(function()
+	TweenService:Create(closeBtn, TweenInfo.new(0.25, Enum.EasingStyle.Quint), { Rotation = 0, Size = UDim2.fromOffset(36, 36) }):Play()
+end)
+
+-- draws the map into the frame (fresh each time it opens)
+local function buildMap()
+	local old = frame:FindFirstChild("View")
+	if old then
+		old:Destroy()
 	end
 	local info = MapData.info
-	-- the frame keeps the island's shape, centred on the page
-	local frame = new("Frame", { BackgroundColor3 = LEATHER_DK, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(1, 1), Parent = r }, {
-		round(16), stroke(GOLD, 2.5),
-		new("UIAspectRatioConstraint", { AspectRatio = info.w / info.h }),
-	})
-	local view = new("CanvasGroup", { BackgroundColor3 = Color3.new(1, 1, 1), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(1, -8, 1, -8), Active = true, Parent = frame }, { round(13), skyGradient() })
+	aspect.AspectRatio = info.w / info.h
+	local view = new("CanvasGroup", { Name = "View", BackgroundColor3 = Color3.new(1, 1, 1), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(1, -14, 1, -14), Active = true, Parent = frame }, { round(14), skyGradient() })
 	-- slow clouds in the sky round the island
 	for i = 1, 5 do
 		local cloud = new("Frame", { BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0.55, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(math.random(), 0.1 + 0.8 * math.random()), Size = UDim2.fromOffset(math.random(60, 120), math.random(14, 24)), Parent = view }, { round() })
@@ -470,7 +474,6 @@ local function mapPage()
 			zoomBy(if input.Position.Z > 0 then 1.25 else 0.8, Vector2.new(input.Position.X, input.Position.Y))
 		end
 	end)
-	local conns = {}
 	table.insert(conns, UserInputService.InputChanged:Connect(function(input)
 		if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input == dragging) then
 			local p = Vector2.new(input.Position.X, input.Position.Y)
@@ -485,20 +488,14 @@ local function mapPage()
 		end
 	end))
 	table.insert(conns, UserInputService.TouchPinch:Connect(function(_, scale, _, state)
-		if state == Enum.UserInputState.Change and r.Parent then
+		if state == Enum.UserInputState.Change and view.Parent then
 			zoomBy(math.clamp(scale, 0.9, 1.1))
 		end
 	end))
 	apply()
 
-	-- follow everyone while the page is open
+	-- follow everyone while the map is open
 	table.insert(conns, RunService.RenderStepped:Connect(function()
-		if not r.Parent then
-			for _, c in conns do
-				c:Disconnect()
-			end
-			return
-		end
 		local pos, face, look = me()
 		if pos then
 			local uv = MapData.toUV(pos)
@@ -513,30 +510,62 @@ local function mapPage()
 	end))
 end
 
--- the Map tab and the N key, once this place has a map
-local added = false
-local function addMap()
-	if added or not MapData.ready then
+local blur: BlurEffect? = nil
+local function closeMap()
+	if not mapOpen or closing then
 		return
 	end
-	added = true
-	GameMenu.addPage("Map", "the island", 4.5, mapPage)
+	closing = true
+	for _, c in conns do
+		c:Disconnect()
+	end
+	table.clear(conns)
+	TweenService:Create(pop, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Scale = 0.94 }):Play()
+	TweenService:Create(dim, TweenInfo.new(0.22), { BackgroundTransparency = 1 }):Play()
+	if blur then
+		TweenService:Create(blur, TweenInfo.new(0.22), { Size = 0 }):Play()
+	end
+	BookFx.holdChat("map", false)
+	BookFx.pageSound()
+	task.delay(0.23, function()
+		overlay.Enabled = false
+		if blur then
+			blur:Destroy()
+			blur = nil
+		end
+		mapOpen, closing = false, false
+	end)
 end
-MapData.Changed:Connect(addMap)
-addMap()
 
 local function openMap()
-	if MapData.ready and player:GetAttribute("Onboard") == nil then
-		GameMenu.open("Map")
+	if mapOpen or not MapData.ready or player:GetAttribute("Onboard") ~= nil then
+		return
 	end
+	if GameMenu.isOpen() then
+		GameMenu.close()
+	end
+	mapOpen = true
+	buildMap()
+	overlay.Enabled = true
+	pop.Scale = 0.9
+	dim.BackgroundTransparency = 1
+	TweenService:Create(pop, TweenInfo.new(0.35, Enum.EasingStyle.Back), { Scale = 1 }):Play()
+	TweenService:Create(dim, TweenInfo.new(0.3), { BackgroundTransparency = 0.3 }):Play()
+	blur = new("BlurEffect", { Name = "MapBlur", Size = 0, Parent = Lighting })
+	TweenService:Create(blur :: BlurEffect, TweenInfo.new(0.3), { Size = 10 }):Play()
+	BookFx.holdChat("map", true)
+	BookFx.pageSound()
 end
+
+dim.Activated:Connect(closeMap)
+closeBtn.Activated:Connect(closeMap)
 mini.Activated:Connect(openMap)
 UserInputService.InputBegan:Connect(function(input, processed)
 	if processed or input.KeyCode ~= Enum.KeyCode.N then
 		return
 	end
-	if GameMenu.isOpen() then
-		GameMenu.close()
+	if mapOpen then
+		closeMap()
 	else
 		openMap()
 	end

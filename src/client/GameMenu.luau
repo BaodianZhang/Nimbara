@@ -650,16 +650,16 @@ local function buildTab(t)
 	-- a thin rule between the everyday pages and the rest
 	if t.order >= 5 and not dividerMade then
 		dividerMade = true
-		new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 17), LayoutOrder = 49, Parent = rail }, {
+		new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 17), LayoutOrder = 45, Parent = rail }, {
 			new("Frame", { BackgroundColor3 = GOLD, BackgroundTransparency = 0.72, BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(1, -36, 0, 1) }),
 		})
 	end
 	local b = new("TextButton", {
 		Text = "", AutoButtonColor = false, BackgroundColor3 = Color3.fromRGB(40, 48, 92), BackgroundTransparency = 1,
-		Size = UDim2.new(1, 0, 0, 38), LayoutOrder = t.order * 10, Parent = rail,
+		Size = UDim2.new(1, 0, 0, 42), LayoutOrder = t.order * 10, Parent = rail,
 	}, { corner(12) })
 	-- the chosen page: a small gold diamond before its name
-	t.ribbon = new("Frame", { Visible = false, BackgroundColor3 = GOLD, BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(22, 19), Size = UDim2.fromOffset(8, 8), Rotation = 45, Parent = b })
+	t.ribbon = new("Frame", { Visible = false, BackgroundColor3 = GOLD, BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(22, 21), Size = UDim2.fromOffset(8, 8), Rotation = 45, Parent = b })
 	t.label = new("TextLabel", { BackgroundTransparency = 1, Text = t.name, FontFace = SERIF, TextSize = 18, TextColor3 = INK, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(40, 0), Size = UDim2.new(1, -60, 1, 0), Parent = b })
 	t.hintLabel = t.label
 	t.badge = new("Frame", { Name = "Badge", Visible = false, BackgroundColor3 = Color3.fromRGB(240, 110, 110), Size = UDim2.fromOffset(9, 9), Position = UDim2.new(1, -22, 0.5, -4), Parent = b }, { new("UICorner", { CornerRadius = UDim.new(1, 0) }) })
@@ -695,24 +695,6 @@ end
 
 -- Adds a tab. kind "action" closes the book and runs onClick (Build); otherwise onClick opens a window page.
 -- Returns the button, its hint label and its badge (the same shape the old side buttons returned).
--- a page from another script: render(content) draws it into the book's right page (d.menus), and its tab
--- opens it. Pages added before the book is built are kept until it is.
-local pendingPages: { { any } } = {}
-function GameMenu.addPage(name: string, hint: string?, order: number, render: (any) -> ())
-	if d then
-		d.menus[name] = render
-	else
-		table.insert(pendingPages, { name, render })
-	end
-	return GameMenu.addTab(name, hint, order, function()
-		d.openWindow(name)
-	end)
-end
--- the book's page bits, for pages drawn elsewhere
-function GameMenu.page()
-	return d and { title = d.windowTitle, sub = d.windowSub, row = d.row, window = d.window, render = d.renderWindow } or nil
-end
-
 function GameMenu.addTab(name: string, hint: string?, order: number, onClick, kind: string?)
 	local t = { name = name, hint = hint, order = order, onClick = onClick, kind = kind, footer = kind == "footer" }
 	if t.footer then
@@ -1275,9 +1257,6 @@ function GameMenu.init(deps)
 	d.menus.Settings = settingsPage
 	d.menus.Help = helpPage
 	d.menus.Hero = heroPage
-	for _, p in pendingPages do
-		d.menus[p[1]] = p[2]
-	end
 	GameMenu.addTab("Hero", nil, 0, function()
 		d.openWindow("Hero")
 	end)
