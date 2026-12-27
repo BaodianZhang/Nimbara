@@ -455,6 +455,12 @@ Remotes:WaitForChild("State").OnClientEvent:Connect(function(s)
 			if kind and kind ~= "Dummy" then
 				placeHolder()
 				onNewEntry(kind)
+			elseif string.sub(k, 1, 5) == "item:" then
+				-- a new material: a "New" tag on its Journal card and the Journal tab marked
+				pcall(function()
+					require(script.Parent:WaitForChild("JournalPage")).markNew(k)
+				end)
+				GameMenu.flagTab("Journal")
 			end
 		end
 	end
