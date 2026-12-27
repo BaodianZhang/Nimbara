@@ -32,23 +32,9 @@ local NEAR, FAR = 180, 240
 -- draw distance follows the player's graphics quality, so a phone on low settings dresses far fewer trees and
 -- props than a desktop on high (Moonveil's gardens hold a few thousand markers). Re-read every few seconds.
 local UserInputService = game:GetService("UserInputService")
-local nearScale, nearScaleAt = 1, -1
-local function distanceScale(): number
-	local now = os.clock()
-	if now - nearScaleAt < 4 then
-		return nearScale
-	end
-	nearScaleAt = now
-	local ok, level = pcall(function()
-		return UserSettings().GameSettings.SavedQualityLevel.Value
-	end)
-	level = if ok then level else 0
-	if level == 0 then -- Automatic: a touch-first device is usually a phone or tablet
-		nearScale = if UserInputService.PreferredInput == Enum.PreferredInput.Touch then 0.7 else 1
-	else
-		nearScale = math.clamp(0.45 + level * 0.06, 0.5, 1)
-	end
-	return nearScale
+local Quality = require(script.Parent:WaitForChild("Quality"))
+local function distanceScale(): number -- the Graphics setting (Auto follows Roblox's own quality level)
+	return Quality.scale()
 end
 local SWAY_NEAR = 140
 local TREE_NEAR = 200

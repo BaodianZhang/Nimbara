@@ -362,6 +362,9 @@ local handlers = {
 		if type(t.today) == "boolean" then
 			s.today = t.today
 		end
+		if t.graphics == "auto" or t.graphics == "high" or t.graphics == "balanced" or t.graphics == "low" then
+			s.graphics = t.graphics
+		end
 		data.settings = s
 		return true
 	end,

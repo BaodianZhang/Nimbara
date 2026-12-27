@@ -5,6 +5,7 @@
 -- they find new patches nearer you. Render-only and local; numbers follow graphics quality.
 
 local Players = game:GetService("Players")
+local Quality = require(script.Parent:WaitForChild("Quality"))
 local RunService = game:GetService("RunService")
 
 local CENTRE = Vector3.new(1480, 186, 1000)
@@ -133,8 +134,9 @@ end
 
 local function choosePatch(m, focus: Vector3)
 	local near = {}
+	local reach = if Quality.extras() then NEAR else 0 -- Graphics: Low lets the moths rest
 	for _, p in patchList do
-		if ((p.Position - focus) * Vector3.new(1, 0, 1)).Magnitude < NEAR then
+		if ((p.Position - focus) * Vector3.new(1, 0, 1)).Magnitude < reach then
 			table.insert(near, p)
 		end
 	end

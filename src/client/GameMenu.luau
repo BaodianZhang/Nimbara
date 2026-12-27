@@ -38,7 +38,7 @@ local stopMotes, stopShimmer
 local kickRibbon -- the bookmark ribbon's swing (BookFx.ribbon)
 local isOpen, current = false, nil
 local windowHome -- where the window lives when the book is closed
-local settings = { music = 1, sfx = 1, flashes = true, warnings = "subtle", shake = 1, ui = 1, motion = "full", today = true }
+local settings = { music = 1, sfx = 1, flashes = true, warnings = "subtle", shake = 1, ui = 1, motion = "full", today = true, graphics = "auto" }
 local function calm(): boolean
 	return settings.motion == "calm" -- the Settings page's "Book animations: Calm"
 end
@@ -102,6 +102,8 @@ local function applySettings()
 		d.AbilityFx.setWarnings(settings.warnings)
 	end
 	Players.LocalPlayer:SetAttribute("SettingShake", settings.shake)
+	Players.LocalPlayer:SetAttribute("SettingGraphics", settings.graphics) -- read by Quality
+	require(script.Parent:WaitForChild("Quality")).start()
 	if d.setUiScale then
 		d.setUiScale(settings.ui)
 	end
@@ -853,6 +855,8 @@ local function settingsPage()
 	notches(settingRow("Camera shake"), quarter, g, s, pct)
 	g, s = key("flashes")
 	switch(settingRow("Screen flashes", "A white flash on the heaviest hits"), g, s)
+	g, s = key("graphics")
+	segmented(settingRow("Graphics", "Lower draws less scenery far away"), { { "auto", "Auto" }, { "high", "High" }, { "balanced", "Balanced" }, { "low", "Low" } }, g, s)
 
 	g, s = key("today")
 	switch(settingRow("Today list", "Your daily tasks under the Menu button"), g, s)
@@ -873,7 +877,7 @@ local function settingsPage()
 		reset.TextColor3 = MUTED
 	end)
 	reset.Activated:Connect(function()
-		settings = { music = 1, sfx = 1, flashes = true, warnings = "subtle", shake = 1, ui = 1, motion = "full", today = true }
+		settings = { music = 1, sfx = 1, flashes = true, warnings = "subtle", shake = 1, ui = 1, motion = "full", today = true, graphics = "auto" }
 		saveSettings()
 		d.renderWindow()
 	end)

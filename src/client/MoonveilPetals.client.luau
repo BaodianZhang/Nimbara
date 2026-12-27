@@ -5,6 +5,7 @@
 -- (MoonveilBreeze's petals belong to the retired map and stay off here.)
 
 local Players = game:GetService("Players")
+local Quality = require(script.Parent:WaitForChild("Quality"))
 local RunService = game:GetService("RunService")
 
 local CENTRE = Vector3.new(1480, 186, 1000) -- the island's centre on the map (the model streams in empty)
@@ -111,9 +112,10 @@ end
 
 local function spawnPetal(focus: Vector3)
 	local near = {}
+	local reach = if Quality.extras() then NEAR else 0 -- Graphics: Low stills the petals
 	for _, m in treeList do
 		local d = ((m.Position - focus) * Vector3.new(1, 0, 1)).Magnitude
-		if d < NEAR then
+		if d < reach then
 			table.insert(near, m)
 		end
 	end

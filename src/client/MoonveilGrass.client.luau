@@ -11,6 +11,7 @@
 --         like real grass brushing past legs.
 -- Leans are springs (no frame ever jumps) and all moves go out in one BulkMoveTo.
 local Players = game:GetService("Players")
+local Quality = require(script.Parent:WaitForChild("Quality"))
 local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -179,13 +180,14 @@ RunService.Heartbeat:Connect(function()
 	if now - lastScan > 0.5 then
 		lastScan = now
 		local ccx, ccz = math.floor(cam.X / CELL), math.floor(cam.Z / CELL)
-		local n = math.ceil(RADIUS / CELL)
+		local radius = RADIUS * math.min(1, Quality.scale()) -- the Graphics setting
+		local n = math.ceil(radius / CELL)
 		local want = {}
 		for dx = -n, n do
 			for dz = -n, n do
 				local cx, cz = ccx + dx, ccz + dz
 				local centre = Vector3.new((cx + 0.5) * CELL, cam.Y, (cz + 0.5) * CELL)
-				if inField(centre.X,centre.Z) and (centre - cam).Magnitude <= RADIUS + CELL then
+				if inField(centre.X,centre.Z) and (centre - cam).Magnitude <= radius + CELL then
 					local key = cx .. ":" .. cz
 					want[key] = true
 					if not cells[key] and not pending[key] then
