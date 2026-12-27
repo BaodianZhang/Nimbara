@@ -395,9 +395,60 @@ local handlers = {
 }
 
 local lastRequest: { [Player]: { number } } = {}
+
+-- Anti-cheat: every argument a client sends must be a plain, sane value: finite numbers (no NaN or
+-- infinity, which would poison coin maths and saves), short strings, small shallow tables, and only the
+-- Roblox types handlers expect. Anything else is dropped before a handler sees it.
+local function finiteNum(n: number): boolean
+	return n == n and n ~= math.huge and n ~= -math.huge
+end
+local function cleanArg(v: any, depth: number): boolean
+	local t = typeof(v)
+	if t == "nil" or t == "boolean" then
+		return true
+	elseif t == "number" then
+		return finiteNum(v)
+	elseif t == "string" then
+		local asNumber = tonumber(v) -- "nan" / "inf" would turn into a poisoned number wherever it's read
+		return #v <= 200 and (asNumber == nil or finiteNum(asNumber))
+	elseif t == "Vector3" then
+		return finiteNum(v.X) and finiteNum(v.Y) and finiteNum(v.Z) and v.Magnitude < 1e6
+	elseif t == "Vector2" then
+		return finiteNum(v.X) and finiteNum(v.Y)
+	elseif t == "CFrame" then
+		local p = v.Position
+		return finiteNum(p.X) and finiteNum(p.Y) and finiteNum(p.Z)
+	elseif t == "Instance" then
+		return true
+	elseif t == "table" then
+		if depth >= 3 then
+			return false
+		end
+		local n = 0
+		for k, x in v do
+			n += 1
+			if n > 64 or not cleanArg(k, depth + 1) or not cleanArg(x, depth + 1) then
+				return false
+			end
+		end
+		return true
+	end
+	return false
+end
+
 Request.OnServerInvoke = function(player: Player, action, ...)
 	if type(action) ~= "string" or not handlers[action] then
 		return false, "Unknown action"
+	end
+	local argc = select("#", ...)
+	if argc > 8 then
+		return false, "Bad request"
+	end
+	for i = 1, argc do
+		if not cleanArg((select(i, ...)), 0) then
+			warn(string.format("[Nimbara] dropped %s from %s: bad argument %d", action, player.Name, i))
+			return false, "Bad request"
+		end
 	end
 	if not DataService.get(player) or not player:GetAttribute("Loaded") then
 		return false, "Still loading"

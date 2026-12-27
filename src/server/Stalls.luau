@@ -123,7 +123,7 @@ function Stalls.list(player: Player, item, n, price)
 		return false, "That can't be sold"
 	end
 	n, price = math.floor(n), math.floor(price)
-	if n < 1 or n > S.MaxLot or price < 1 or price > S.MaxPrice then
+	if n ~= n or price ~= price or n < 1 or n > S.MaxLot or price < 1 or price > S.MaxPrice then
 		return false, "Pick an amount and price first"
 	end
 	local data = DataService.get(player)

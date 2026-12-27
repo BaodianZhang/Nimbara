@@ -29,7 +29,11 @@ function Crafting.craft(player: Player, out, count)
 			return false, "Blades are forged at the Sky Forge in the Sky Plaza"
 		end
 	end
-	count = math.clamp(math.floor(tonumber(count) or 1), 1, 10)
+	count = tonumber(count) or 1
+	if count ~= count then -- NaN
+		count = 1
+	end
+	count = math.clamp(math.floor(count), 1, 10)
 	-- craft as many as the materials allow, up to the requested count
 	local made = 0
 	for _ = 1, count do

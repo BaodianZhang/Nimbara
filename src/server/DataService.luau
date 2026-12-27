@@ -1,6 +1,13 @@
 -- Player save data. One key per player ("User_<UserId>") so Roblox's automated right-to-be-forgotten
 -- deletion can find it. If the data store is unreachable (e.g. Studio without API access) the player
 -- still plays with session-only data and nothing is written, so real saves are never overwritten.
+--
+-- Data safety:
+--   * a session lock: once loaded, the save is claimed for this server (session.job); a write from any other
+--     server that still holds an older copy is refused, so a slow or stale server can never roll a save back
+--   * saves retry (3 tries) and every number is checked first (NaN or infinity never reaches the store)
+--   * a live server that can't load a save, or loses its claim, asks the player to rejoin rather than let
+--     them play a session that won't be kept
 local DataStoreService = game:GetService("DataStoreService")
 local RunService = game:GetService("RunService")
 
@@ -24,6 +31,29 @@ end
 
 local profiles: { [Player]: any } = {}
 local canSave: { [Player]: boolean } = {}
+local claimed: { [Player]: boolean } = {} -- this server owns the save (its session lock is written)
+
+local function finite(n: number): boolean
+	return n == n and n ~= math.huge and n ~= -math.huge
+end
+
+-- walk the save: any NaN or infinite number (a bug, or an exploit) becomes 0 before it is written
+local function scrub(t: any, depth: number)
+	if depth > 8 then
+		return
+	end
+	for k, v in t do
+		if type(v) == "number" and not finite(v) then
+			t[k] = 0
+		elseif type(v) == "table" then
+			scrub(v, depth + 1)
+		end
+	end
+end
+
+local function sessionFresh(s): boolean
+	return type(s) == "table" and s.open == true and os.time() - (tonumber(s.t) or 0) < Config.AutosaveSeconds + 90
+end
 
 local function deepCopy(t)
 	if type(t) ~= "table" then
@@ -164,7 +194,15 @@ function DataService.load(player: Player)
 		end
 	end
 	canSave[player] = ok
-	if not ok and not RunService:IsStudio() then
+	if not ok and store and not RunService:IsStudio() then
+		-- never let someone play a session that can't be saved: their real save stays untouched
+		warn("[Nimbara] Couldn't load " .. player.Name .. "'s save; asking them to rejoin")
+		task.defer(function()
+			if player.Parent then
+				player:Kick("Nimbara couldn't reach your save just now. Your progress is safe - please rejoin in a minute.")
+			end
+		end)
+	elseif not ok and not RunService:IsStudio() then
 		warn("[Nimbara] Playing without saving for " .. player.Name)
 	end
 	if type(data) ~= "table" then
@@ -179,6 +217,10 @@ function DataService.load(player: Player)
 	local away = math.max(0, os.time() - (data.lastSeen or os.time()))
 	data.lastSeen = os.time()
 	profiles[player] = data
+	if ok then
+		-- claim the save for this server now, so a slower server still holding it can't write over it later
+		claimed[player] = DataService.save(player, false, true)
+	end
 	return data, away, ok
 end
 
@@ -190,28 +232,63 @@ function DataService.canSave(player: Player): boolean
 	return canSave[player] == true
 end
 
-function DataService.save(player: Player, final: boolean?): boolean
+-- takeover: the claim written right after loading (it may replace a stale or slow server's lock)
+function DataService.save(player: Player, final: boolean?, takeover: boolean?): boolean
 	local data = profiles[player]
 	if not data or not store or not canSave[player] then
 		return false
 	end
 	data.lastSeen = os.time()
-	data.session = { job = game.JobId, t = os.time(), open = not final }
-	local ok, err = pcall(function()
-		store:UpdateAsync(DataService.key(player), function()
-			return data, { player.UserId }
+	scrub(data, 0)
+	local refused = false
+	for attempt = 1, 3 do
+		refused = false
+		local ok, err = pcall(function()
+			store:UpdateAsync(DataService.key(player), function(old)
+				if not takeover and type(old) == "table" then
+					local s = old.session
+					-- another server has claimed this save since we loaded it: our copy is older, keep theirs
+					if type(s) == "table" and s.job ~= game.JobId and (sessionFresh(s) or (tonumber(old.saveSeq) or 0) > (tonumber(data.saveSeq) or 0)) then
+						refused = true
+						return nil
+					end
+				end
+				data.saveSeq = (if type(old) == "table" then tonumber(old.saveSeq) or 0 else 0) + 1
+				data.session = { job = game.JobId, t = os.time(), open = not final }
+				return data, { player.UserId }
+			end)
 		end)
-	end)
-	if not ok then
-		warn("[Nimbara] Save failed for " .. player.Name .. ": " .. tostring(err))
+		if ok then
+			if refused then
+				warn("[Nimbara] " .. player.Name .. "'s save is held by another server; not overwriting it")
+				canSave[player] = false
+				if not final and player.Parent then
+					task.defer(function()
+						if player.Parent then
+							player:Kick("Your Nimbara save was opened in another server. Please rejoin to keep playing.")
+						end
+					end)
+				end
+				return false
+			end
+			return true
+		end
+		warn(string.format("[Nimbara] Save attempt %d failed for %s: %s", attempt, player.Name, tostring(err)))
+		if string.find(tostring(err), "Studio access", 1, true) then
+			break
+		end
+		if attempt < 3 then
+			task.wait(attempt * 1.5)
+		end
 	end
-	return ok
+	return false
 end
 
 function DataService.release(player: Player)
 	DataService.save(player, true)
 	profiles[player] = nil
 	canSave[player] = nil
+	claimed[player] = nil
 end
 
 function DataService.all()

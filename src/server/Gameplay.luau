@@ -590,7 +590,7 @@ function Gameplay.sell(player: Player, item: string, amount)
 	end
 	local have = data.inv[item] or 0
 	local n = if amount == "all" then have else math.floor(tonumber(amount) or 0)
-	if n <= 0 or n > have then
+	if n ~= n or n <= 0 or n > have then -- (n ~= n: NaN, which passes every comparison)
 		return false, "You don't have that many"
 	end
 	if def.sell <= 0 then
