@@ -328,8 +328,14 @@ local handlers = {
 		if t.warnings == "clear" or t.warnings == "subtle" then
 			s.warnings = t.warnings
 		end
+		if t.motion == "full" or t.motion == "calm" then
+			s.motion = t.motion
+		end
 		data.settings = s
 		return true
+	end,
+	SetTitle = function(p, title)
+		return require(script.Parent.Hunts).setTitle(p, title)
 	end,
 	SetLook = function(p, look)
 		return Wardrobe.setLook(p, look)

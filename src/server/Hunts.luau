@@ -45,9 +45,51 @@ local function nameOf(kind: string): string
 	return H.Names[kind] or kind
 end
 
+-- every title the player has earned: each rank reached on each kind, and "Moonlit Hunter" once they've
+-- felled a Moonlit beast
+function Hunts.earned(data): { string }
+	local list = {}
+	local hunts = data and data.hunts
+	if type(hunts) ~= "table" then
+		return list
+	end
+	for kind in H.Names do
+		local n = hunts[kind] or 0
+		for i, m in H.Milestones do
+			if n >= m then
+				table.insert(list, nameOf(kind) .. " " .. H.Ranks[i])
+			end
+		end
+	end
+	for k, v in hunts do
+		if type(k) == "string" and string.sub(k, 1, 8) == "moonlit:" and v > 0 then
+			table.insert(list, "Moonlit Hunter")
+			break
+		end
+	end
+	table.sort(list)
+	return list
+end
+
+-- the title shown over the player's head: the one they chose in the Menu (if still earned), none if they
+-- chose to hide it, otherwise their best
+function Hunts.title(data): string?
+	local worn = data and data.wornTitle
+	if worn == "none" then
+		return nil
+	elseif type(worn) == "string" then
+		for _, t in Hunts.earned(data) do
+			if t == worn then
+				return worn
+			end
+		end
+	end
+	return Hunts.bestTitle(data)
+end
+
 -- the player's best title: the highest rank reached on any kind (most kills breaks a tie); with none,
 -- "Moonlit Hunter" once they've felled a Moonlit beast
-function Hunts.title(data): string?
+function Hunts.bestTitle(data): string?
 	local hunts = data and data.hunts
 	if type(hunts) ~= "table" then
 		return nil
@@ -84,6 +126,7 @@ local function applyTitle(player: Player)
 	local data = DataService.get(player)
 	local title = Hunts.title(data)
 	player:SetAttribute("HunterTitle", title)
+	player:SetAttribute("TitleChoice", data and data.wornTitle or "auto") -- (the Menu's Hero page)
 	local ch = player.Character
 	if not ch then
 		return
@@ -124,19 +167,53 @@ end
 
 function Hunts.init(remotes)
 	Remotes = remotes
+	-- (a character can spawn before the save has loaded: wait for it, so the title isn't lost)
+	local function applyWhenLoaded(player: Player)
+		local t0 = os.clock()
+		while player.Parent and not DataService.get(player) and os.clock() - t0 < 60 do
+			task.wait(0.5)
+		end
+		applyTitle(player)
+	end
 	local function hook(player: Player)
 		player.CharacterAdded:Connect(function()
 			task.wait(1)
-			applyTitle(player)
+			applyWhenLoaded(player)
 		end)
 		if player.Character then
-			task.defer(applyTitle, player)
+			task.spawn(applyWhenLoaded, player)
 		end
 	end
 	Players.PlayerAdded:Connect(hook)
 	for _, pl in Players:GetPlayers() do
 		hook(pl)
 	end
+end
+
+-- the Menu's Hero page: wear an earned title, "none" to hide it, or "auto" for the best one
+function Hunts.setTitle(player: Player, title): boolean
+	local data = DataService.get(player)
+	if not data or type(title) ~= "string" then
+		return false
+	end
+	if title == "auto" then
+		data.wornTitle = nil
+	elseif title == "none" then
+		data.wornTitle = "none"
+	else
+		local ok = false
+		for _, t in Hunts.earned(data) do
+			if t == title then
+				ok = true
+			end
+		end
+		if not ok then
+			return false
+		end
+		data.wornTitle = title
+	end
+	applyTitle(player)
+	return true
 end
 
 -- one kill, credited to one player who hit it
@@ -185,6 +262,11 @@ function Hunts.onKill(player: Player, e)
 	Progress.push(player)
 	if titleChanged then
 		applyTitle(player)
+	end
+	-- the killer's Field Journal writes it down (client JournalFx: a spark flies from the body into the book)
+	if Remotes and Remotes.Combat then
+		local root = e.root
+		Remotes.Combat:FireClient(player, "journal", kind, n, e.moonlit == true, root and root.Position)
 	end
 end
 

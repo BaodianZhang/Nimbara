@@ -38,7 +38,11 @@ local stopMotes, stopShimmer
 local kickRibbon -- the bookmark ribbon's swing (BookFx.ribbon)
 local isOpen, current = false, nil
 local windowHome -- where the window lives when the book is closed
-local settings = { music = 1, sfx = 1, flashes = true, warnings = "subtle", shake = 1, ui = 1 }
+local settings = { music = 1, sfx = 1, flashes = true, warnings = "subtle", shake = 1, ui = 1, motion = "full" }
+local function calm(): boolean
+	return settings.motion == "calm" -- the Settings page's "Book animations: Calm"
+end
+GameMenu.calm = calm
 local saveQueued = false
 local blur -- a soft blur over the world while the book is open
 
@@ -255,6 +259,25 @@ local function playOpen()
 	local my = animToken
 	settled = false
 	stopAmbient()
+	if calm() then
+		-- calm: the open book simply eases in
+		resetLeaf()
+		book.Size = UDim2.fromOffset(BOOK_W, BOOK_H)
+		book.Position = UDim2.fromScale(0.5, 0.5)
+		book.Rotation = 0
+		book.ClipsDescendants = false
+		cover.Size = UDim2.new(0, 0, 1, 0)
+		leaf.Visible = false
+		leftPageRef.Visible = true
+		spread.Visible = true
+		shadow.BackgroundTransparency = 0.55
+		shadow.Size = UDim2.fromOffset(BOOK_W + 40, 46)
+		pop.Scale = 0.94
+		BookFx.sound("open", 0.4, 1.1)
+		BookFx.tween(pop, 0.2, { Scale = 1 }, Enum.EasingStyle.Quad)
+		settled = true
+		return
+	end
 	local from = buttonOffset()
 	setClosed()
 	book.Position = UDim2.new(0.5, from.X, 0.5, from.Y)
@@ -365,6 +388,25 @@ local function playClose()
 	local my = animToken
 	settled = false
 	stopAmbient()
+	if calm() then
+		BookFx.tween(pop, 0.14, { Scale = 0.94 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+		BookFx.tween(overlay, 0.16, { BackgroundTransparency = 1 })
+		if blur then
+			BookFx.tween(blur, 0.16, { Size = 0 })
+		end
+		task.wait(0.15)
+		if my ~= animToken then
+			return
+		end
+		rig.Visible = false
+		overlay.Visible = false
+		pop.Scale = 1
+		if not isOpen then
+			d.closeWindow()
+			dockWindow(false)
+		end
+		return
+	end
 	resetLeaf()
 	for _, c in leaf:GetDescendants() do
 		if c:IsA("Frame") then
@@ -452,6 +494,10 @@ function GameMenu.close()
 end
 
 local function openTab(t)
+	if t.flagged and t.badge then
+		t.flagged = false
+		t.badge.Visible = false
+	end
 	if t.kind == "action" then
 		GameMenu.close()
 		t.onClick()
@@ -464,7 +510,7 @@ local function openTab(t)
 			t.onClick()
 		end
 	end
-	if settled and current ~= t.name then
+	if settled and current ~= t.name and not calm() then
 		-- turn the page: the sheet sweeps over, the new page is written underneath, and its lines ease in
 		select(t.name)
 		settled = false
@@ -529,6 +575,33 @@ function GameMenu.toggle()
 		GameMenu.close()
 	else
 		GameMenu.open()
+	end
+end
+
+-- Marks a tab as having something new (a dot on it and on the Menu button) until it is opened.
+function GameMenu.flagTab(name: string)
+	for _, t in tabs do
+		if t.name == name and t.badge then
+			if current == name and isOpen then
+				return
+			end
+			t.flagged = true
+			t.badge.Visible = true
+		end
+	end
+end
+
+-- The Menu button (for effects that fly into it) and a little bounce of its moon.
+function GameMenu.button(): GuiObject?
+	return menuButton
+end
+function GameMenu.bounce()
+	if menuButton then
+		local s = menuButton:FindFirstChild("Bounce", true)
+		if s then
+			s.Scale = 1.35
+			TweenService:Create(s, TweenInfo.new(0.4, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+		end
 	end
 end
 
@@ -770,6 +843,9 @@ local function settingsPage()
 	g, s = key("flashes")
 	switch(settingRow("Screen flashes", "A white flash on the heaviest hits"), g, s)
 
+	g, s = key("motion")
+	segmented(settingRow("Book animations", "How the Menu book opens and turns"), { { "full", "Full" }, { "calm", "Calm" } }, g, s)
+
 	heading("Combat")
 	g, s = key("warnings")
 	segmented(settingRow("Attack warnings", "Where a monster's strike will land"), { { "subtle", "Subtle" }, { "clear", "Clear" } }, g, s)
@@ -784,10 +860,167 @@ local function settingsPage()
 		reset.TextColor3 = MUTED
 	end)
 	reset.Activated:Connect(function()
-		settings = { music = 1, sfx = 1, flashes = true, warnings = "subtle", shake = 1, ui = 1 }
+		settings = { music = 1, sfx = 1, flashes = true, warnings = "subtle", shake = 1, ui = 1, motion = "full" }
 		saveSettings()
 		d.renderWindow()
 	end)
+end
+
+---------------------------------------------------------------------------------------------------
+-- Hero: who you are in Nimbara - your hunts at a glance, the titles you've earned (choose the one that
+-- floats over your head) and how close each hunt is to its next title.
+local Config = require(ReplicatedStorage:WaitForChild("Nimbara"):WaitForChild("Config"))
+local hero = { hunts = {}, journal = {} } -- kept from the server's state pushes
+task.spawn(function()
+	local remotes = ReplicatedStorage:WaitForChild("Nimbara"):WaitForChild("Remotes")
+	remotes:WaitForChild("State").OnClientEvent:Connect(function(st)
+		if type(st) ~= "table" then
+			return
+		end
+		hero.hunts = if type(st.hunts) == "table" then st.hunts else hero.hunts
+		hero.journal = if type(st.fieldJournal) == "table" then st.fieldJournal else hero.journal
+		if isOpen and current == "Hero" and settled then
+			d.renderWindow()
+		end
+	end)
+end)
+
+local HERO_NAMES = { CamelliaMantis = "Camellia Mantis", MoonDrake = "Midnight Drake" }
+local function heroPage()
+	local HC = Config.Hunts
+	local me = Players.LocalPlayer
+	d.windowTitle.Text = me.DisplayName
+	local worn = me:GetAttribute("HunterTitle")
+	local choiceNow = me:GetAttribute("TitleChoice")
+	d.windowSub.Text = if worn then "Wearing the title  ~ " .. worn .. " ~" elseif choiceNow == "none" then "Your title is hidden" else "No title over your head yet"
+
+	-- at a glance: four numbers in a row
+	local kills, lit, found = 0, 0, 0
+	for k, v in hero.hunts do
+		if type(v) == "number" then
+			if string.sub(k, 1, 8) == "moonlit:" then
+				lit += v
+			elseif HC.Names[k] then
+				kills += v
+			end
+		end
+	end
+	for k in hero.journal do
+		if string.sub(k, 1, 4) == "mob:" and k ~= "mob:Dummy" then
+			found += 1
+		end
+	end
+	local earned = {}
+	for kind in HC.Names do
+		local n = hero.hunts[kind] or 0
+		for i, m in HC.Milestones do
+			if n >= m then
+				table.insert(earned, { title = HC.Names[kind] .. " " .. HC.Ranks[i], rank = i })
+			end
+		end
+	end
+	if lit > 0 then
+		table.insert(earned, { title = "Moonlit Hunter", rank = 0, moon = true })
+	end
+	table.sort(earned, function(a, b)
+		if a.rank ~= b.rank then
+			return a.rank > b.rank
+		end
+		return a.title < b.title
+	end)
+	local stats = openRow(78)
+	local list = new("Frame", { BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Parent = stats }, {
+		new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Center, VerticalAlignment = Enum.VerticalAlignment.Center, Padding = UDim.new(0, 10) }),
+	})
+	for i, st in { { kills, "Defeated" }, { found, "In the journal" }, { #earned, "Titles" }, { lit, "Moonlit" } } do
+		local cell = new("Frame", { BackgroundColor3 = Color3.fromRGB(30, 36, 66), LayoutOrder = i, Size = UDim2.new(0.25, -10, 0, 66), Parent = list }, {
+			corner(12),
+			new("UIStroke", { Color = GOLD, Thickness = 1, Transparency = 0.7 }),
+		})
+		new("TextLabel", { BackgroundTransparency = 1, Position = UDim2.fromOffset(0, 8), Size = UDim2.new(1, 0, 0, 30), Text = string.format("%d", st[1]), FontFace = SERIF, TextSize = 26, TextColor3 = if i == 4 then Color3.fromRGB(200, 222, 255) else GOLD, Parent = cell })
+		new("TextLabel", { BackgroundTransparency = 1, Position = UDim2.fromOffset(0, 40), Size = UDim2.new(1, 0, 0, 18), Text = st[2], FontFace = d.UI.Font, TextSize = 13, TextColor3 = MUTED, Parent = cell })
+	end
+
+	-- titles
+	heading("Titles")
+	local choice = me:GetAttribute("TitleChoice") or "auto"
+	local function wear(r, key: string, label: string)
+		local on = choice == key
+		local b = new("TextButton", {
+			Text = if on then (if key == "none" then "Hidden" else "Wearing") else label, AutoButtonColor = false, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -4, 0.5, 0), Size = UDim2.fromOffset(96, 30),
+			BackgroundColor3 = if on then GOLD else TRACK, TextColor3 = if on then LEATHER_DK else INK, FontFace = d.UI.Bold, TextSize = 14, Parent = r,
+		}, { new("UICorner", { CornerRadius = UDim.new(1, 0) }) })
+		if not on then
+			b.MouseEnter:Connect(function()
+				BookFx.tween(b, 0.12, { BackgroundColor3 = GOLD_DK })
+			end)
+			b.MouseLeave:Connect(function()
+				BookFx.tween(b, 0.15, { BackgroundColor3 = TRACK })
+			end)
+			b.Activated:Connect(function()
+				d.Sfx.play("click", nil, 0.5)
+				b.Text = "..."
+				task.spawn(function()
+					d.call("SetTitle", key)
+					task.wait(0.25)
+					if isOpen and current == "Hero" then
+						d.renderWindow()
+					end
+				end)
+			end)
+		end
+	end
+	if #earned == 0 then
+		local r = settingRow("No titles yet", "Defeat 10 of any monster to earn your first")
+		local _ = r
+	else
+		wear(settingRow("Your best title", "Changes by itself as you earn better ones"), "auto", "Wear")
+		for _, e in earned do
+			local r = settingRow(e.title, if e.moon then "Felled a Moonlit beast" else nil)
+			if e.moon then
+				(r:FindFirstChildWhichIsA("TextLabel") :: TextLabel).TextColor3 = Color3.fromRGB(200, 222, 255)
+			end
+			wear(r, e.title, "Wear")
+		end
+		wear(settingRow("No title", "Hide the title over your head"), "none", "Hide")
+	end
+
+	-- hunts: how close each one is to its next title
+	heading("Hunts")
+	local kinds = {}
+	for kind in HC.Names do
+		table.insert(kinds, kind)
+	end
+	table.sort(kinds, function(a, b)
+		local na, nb = hero.hunts[a] or 0, hero.hunts[b] or 0
+		if na ~= nb then
+			return na > nb
+		end
+		return a < b
+	end)
+	for _, kind in kinds do
+		local n = hero.hunts[kind] or 0
+		local nextI, lo = nil, 0
+		for i, m in HC.Milestones do
+			if n >= m then
+				lo = m
+			elseif not nextI then
+				nextI = i
+			end
+		end
+		local name = HERO_NAMES[kind] or kind
+		local met = hero.journal["mob:" .. kind] or n > 0
+		local sub = if not met then "Not met yet" elseif nextI then string.format("%d / %d for %s %s", n, HC.Milestones[nextI], HC.Names[kind], HC.Ranks[nextI]) else "Every title earned"
+		local r = settingRow(if met then name else "???", sub)
+		local at = if nextI then HC.Milestones[nextI] else n
+		local frac = if nextI then (n - lo) / math.max(at - lo, 1) else 1
+		local track = new("Frame", { BackgroundColor3 = TRACK, BorderSizePixel = 0, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -4, 0.5, 0), Size = UDim2.fromOffset(170, 6), Parent = r }, { new("UICorner", { CornerRadius = UDim.new(1, 0) }) })
+		local fill = new("Frame", { BackgroundColor3 = GOLD, BorderSizePixel = 0, Size = UDim2.fromScale(0, 1), Parent = track }, {
+			new("UICorner", { CornerRadius = UDim.new(1, 0) }),
+			new("UIGradient", { Color = ColorSequence.new(GOLD_DK, GOLD) }),
+		})
+		BookFx.tween(fill, 0.6, { Size = UDim2.fromScale(math.clamp(frac, 0, 1), 1) }, Enum.EasingStyle.Quint)
+	end
 end
 
 local HELP = {
@@ -1008,6 +1241,10 @@ function GameMenu.init(deps)
 	-- the pages the book carries itself
 	d.menus.Settings = settingsPage
 	d.menus.Help = helpPage
+	d.menus.Hero = heroPage
+	GameMenu.addTab("Hero", nil, 0, function()
+		d.openWindow("Hero")
+	end)
 	GameMenu.addTab("Settings", nil, 90, function()
 		d.openWindow("Settings")
 	end, "footer")
