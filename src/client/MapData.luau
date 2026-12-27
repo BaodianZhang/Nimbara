@@ -21,6 +21,8 @@ MapData.image = nil :: EditableImage?
 MapData.size = Vector2.new(1, 1) -- image size in pixels
 MapData.info = nil :: any
 MapData.bounds = { 0, 0, 1, 1 } -- the land's extent, as 0..1 of the map
+MapData.fogImage = nil :: EditableImage? -- clouds over what the player hasn't explored (fog maps only)
+MapData.fogScale = Vector2.one -- the fog image's size, as a fraction of the map image's
 
 local SCALE = 2 -- image pixels per map cell (small islands get more, so they stay sharp when opened up)
 
@@ -258,10 +260,15 @@ local function paintGround(info)
 			else
 				-- the sky: the island's cliff hangs just below its southern edge
 				for k = 1, 5 * SCALE do
+					-- (how much land is just above, blended between cells, so the cliff's edge curves)
 					local vy = ((y - k) + 0.5) / SCALE - 0.5
-					local jj = math.floor(vy + 0.5)
-					local ii = math.floor(u + 0.5)
-					if isLand(cls(ii, jj)) then
+					local jj = math.floor(vy)
+					local fyy = vy - jj
+					local cov = (if isLand(cls(i0, jj)) then (1 - fx) * (1 - fyy) else 0)
+						+ (if isLand(cls(i0 + 1, jj)) then fx * (1 - fyy) else 0)
+						+ (if isLand(cls(i0, jj + 1)) then (1 - fx) * fyy else 0)
+						+ (if isLand(cls(i0 + 1, jj + 1)) then fx * fyy else 0)
+					if cov >= 0.5 then
 						local t = k / (5 * SCALE)
 						local col = mix(CLIFF, rgb(84, 70, 110), t)
 						buffer.writeu8(px, o, col[1])
@@ -371,12 +378,27 @@ local function paintThings(info)
 			breathe()
 			continue
 		end
-		local x0, x1 = math.floor(cx - fx / 2), math.floor(cx + fx / 2)
-		local y0, y1 = math.floor(cy - fz / 2), math.floor(cy + fz / 2)
-		for y = y0, y1 do
-			for x = x0, x1 do
-				local onEdge = (x == x0 or x == x1 or y == y0 or y == y1) and (x1 - x0 > 2 and y1 - y0 > 2)
-				put(x, y, if onEdge then edge else c, 0.95)
+		-- a block (a floor, a roof, a wall): a soft-cornered tile, lit on its north-west edge and shaded on
+		-- its south-east one, with an inked outline, like a building in a drawn map
+		local hx, hz = fx / 2, fz / 2
+		local rad = math.min(hx, hz) * 0.35
+		local lit, dark = mix(c, LIGHT, 0.22), mix(c, SHADOW, 0.22)
+		for y = math.floor(cy - hz - 1), math.ceil(cy + hz + 1) do
+			for x = math.floor(cx - hx - 1), math.ceil(cx + hx + 1) do
+				local dx, dy = math.abs(x + 0.5 - cx) - (hx - rad), math.abs(y + 0.5 - cy) - (hz - rad)
+				local out = math.sqrt(math.max(dx, 0) ^ 2 + math.max(dy, 0) ^ 2) + math.min(math.max(dx, dy), 0) - rad
+				local cover = math.clamp(0.5 - out, 0, 1)
+				if cover > 0 then
+					local col = c
+					if out > -0.9 and hx > 1.2 and hz > 1.2 then
+						col = edge
+					elseif (x + 0.5 - cx) + (y + 0.5 - cy) < -(hx + hz) * 0.55 then
+						col = lit
+					elseif (x + 0.5 - cx) + (y + 0.5 - cy) > (hx + hz) * 0.55 then
+						col = dark
+					end
+					put(x, y, col, cover * 0.95)
+				end
 			end
 		end
 		breathe()
@@ -469,7 +491,114 @@ local function paintThings(info)
 end
 
 -- each map this client has painted: its info, its pixels and ground, and its image
-type Entry = { id: string, info: any, px: buffer, base: buffer?, w: number, h: number, bounds: { number }, img: EditableImage?, scale: number }
+type Entry = { id: string, info: any, px: buffer, base: buffer?, w: number, h: number, bounds: { number }, img: EditableImage?, scale: number, fogImg: EditableImage?, fogScale: Vector2 }
+
+---------------------------------------------------------------------------------------------------
+-- fog of war: soft painted clouds over the squares the player hasn't been near. The server sends which
+-- squares are clear (base64 digits, 6 squares each); the clouds are painted a few pixels a square with
+-- smooth edges, a little billow and a faint lavender rim, so they read as drawn clouds, not tiles.
+local B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+local B64_INDEX: { [number]: number } = {}
+for i = 1, 64 do
+	B64_INDEX[string.byte(B64, i)] = i - 1
+end
+local CLOUD, CLOUD_SHADE, CLOUD_RIM = rgb(248, 247, 252), rgb(206, 204, 236), rgb(168, 160, 214)
+local function paintFog(e: Entry)
+	local fog = e.info.fog
+	if type(fog) ~= "table" then
+		return
+	end
+	local fw, fh = fog.w, fog.h
+	local clear = buffer.create(fw * fh)
+	local bits = fog.bits or ""
+	for i = 1, math.min(#bits, math.ceil(fw * fh / 6)) do
+		local v = B64_INDEX[string.byte(bits, i)] or 0
+		for k = 0, 5 do
+			local idx = (i - 1) * 6 + k
+			if idx < fw * fh and bit32.extract(v, k) == 1 then
+				buffer.writeu8(clear, idx, 1)
+			end
+		end
+	end
+	-- blur the clear squares twice (a soft field, not steps), so the cloud edge is round
+	local field = table.create(fw * fh, 0)
+	for idx = 0, fw * fh - 1 do
+		field[idx + 1] = buffer.readu8(clear, idx)
+	end
+	for _ = 1, 2 do
+		local nxt = table.create(fw * fh, 0)
+		for j = 0, fh - 1 do
+			for i = 0, fw - 1 do
+				local sum, n = 0, 0
+				for dj = -1, 1 do
+					for di = -1, 1 do
+						local ii, jj = i + di, j + dj
+						local wgt = if di == 0 and dj == 0 then 4 elseif di == 0 or dj == 0 then 2 else 1
+						if ii >= 0 and jj >= 0 and ii < fw and jj < fh then
+							sum += field[jj * fw + ii + 1] * wgt
+						end
+						n += wgt
+					end
+				end
+				nxt[j * fw + i + 1] = sum / n
+			end
+		end
+		field = nxt
+	end
+	local function cleared(i: number, j: number): number
+		if i < 0 or j < 0 or i >= fw or j >= fh then
+			return 0
+		end
+		return field[j * fw + i + 1]
+	end
+	local P = math.clamp(math.floor(e.w / fw + 0.5), 3, 8) -- pixels a square
+	local W, H = fw * P, fh * P
+	local b = buffer.create(W * H * 4)
+	for y = 0, H - 1 do
+		local v = (y + 0.5) / P - 0.5
+		local j0 = math.floor(v)
+		local ty = v - j0
+		ty = ty * ty * (3 - 2 * ty)
+		for x = 0, W - 1 do
+			local u = (x + 0.5) / P - 0.5
+			local i0 = math.floor(u)
+			local tx = u - i0
+			tx = tx * tx * (3 - 2 * tx)
+			local c = cleared(i0, j0) * (1 - tx) * (1 - ty) + cleared(i0 + 1, j0) * tx * (1 - ty) + cleared(i0, j0 + 1) * (1 - tx) * ty + cleared(i0 + 1, j0 + 1) * tx * ty
+			-- billows: slow waves bend the edge so it curls like a cloud
+			local n = math.sin(x * 0.11 + y * 0.07) * 0.5 + math.sin(x * 0.043 - y * 0.09 + 1.7) * 0.5
+			local t = (1 - c) + n * 0.12
+			local a = math.clamp((t - 0.42) / 0.3, 0, 1)
+			a = a * a * (3 - 2 * a)
+			local o = (y * W + x) * 4
+			if a <= 0 then
+				buffer.writeu32(b, o, 0)
+				continue
+			end
+			local col = mix(CLOUD, CLOUD_SHADE, math.clamp(0.5 + n * 0.5, 0, 1) * 0.45)
+			if a < 0.85 then
+				col = mix(col, CLOUD_RIM, (1 - math.abs(a - 0.45) / 0.45) * 0.55) -- the inked rim of a drawn cloud
+			end
+			buffer.writeu8(b, o, col[1])
+			buffer.writeu8(b, o + 1, col[2])
+			buffer.writeu8(b, o + 2, col[3])
+			buffer.writeu8(b, o + 3, math.floor(math.min(a, 0.97) * 255))
+		end
+		if y % 48 == 0 then
+			RunService.Heartbeat:Wait()
+		end
+	end
+	if e.fogImg and e.fogImg.Size ~= Vector2.new(W, H) then
+		e.fogImg:Destroy()
+		e.fogImg = nil
+	end
+	e.fogImg = e.fogImg or AssetService:CreateEditableImage({ Size = Vector2.new(W, H) })
+	if e.fogImg then
+		e.fogImg:WritePixelsBuffer(Vector2.zero, Vector2.new(W, H), b)
+	end
+	local span = Vector2.new(e.info.w * e.info.cell, e.info.h * e.info.cell)
+	e.fogScale = Vector2.new(fw * fog.size / span.X, fh * fog.size / span.Y)
+end
 local entries: { [string]: Entry } = {}
 local order: { string } = {} -- most recently shown last; only a couple are kept
 local current: Entry? = nil
@@ -494,6 +623,8 @@ local function show(e: Entry?)
 		MapData.size = Vector2.new(e.w, e.h)
 		MapData.info = e.info
 		MapData.bounds = e.bounds
+		MapData.fogImage = e.fogImg
+		MapData.fogScale = e.fogScale
 		MapData.ready = e.img ~= nil
 	else
 		MapData.ready = false
@@ -532,7 +663,7 @@ local function paint(info): Entry
 	SCALE = math.clamp(math.ceil(760 / math.max(info.w, info.h)), 2, 5)
 	paintGround(info)
 	paintThings(info)
-	return { id = info.id, info = info, px = px, base = base, w = IW, h = IH, bounds = paintedBounds, img = nil, scale = SCALE }
+	return { id = info.id, info = info, px = px, base = base, w = IW, h = IH, bounds = paintedBounds, img = nil, scale = SCALE, fogImg = nil, fogScale = Vector2.one }
 end
 -- repaint an entry's things after a change
 local function repaint(e: Entry)
@@ -559,7 +690,21 @@ task.spawn(function()
 	local loading = false
 	local patch = remotes:WaitForChild("MapPatch", 10) :: RemoteEvent?
 	if patch then
-		patch.OnClientEvent:Connect(function(id, update)
+		patch.OnClientEvent:Connect(function(id, update, extra)
+			if id == "fog" then
+				-- more of a map explored: repaint its clouds
+				local e = entries[update]
+				if e and type(e.info.fog) == "table" and type(extra) == "string" then
+					e.info.fog.bits = extra
+					paintFog(e)
+					if e == current then
+						MapData.fogImage = e.fogImg
+						MapData.fogScale = e.fogScale
+						changed:Fire()
+					end
+				end
+				return
+			end
 			if id == "list" then
 				task.spawn(refreshList)
 				-- a map made afresh (an island grew): paint it again from the new ground
@@ -632,6 +777,7 @@ task.spawn(function()
 			local ok, info = pcall(rf.InvokeServer, rf, "get", id)
 			if ok and type(info) == "table" and info.ground then
 				e = paint(info)
+				paintFog(e :: Entry)
 				entries[id] = e
 				upload(e :: Entry)
 			else
@@ -651,6 +797,9 @@ task.spawn(function()
 				local oe = entries[old]
 				if oe and oe.img then
 					oe.img:Destroy()
+				end
+				if oe and oe.fogImg then
+					oe.fogImg:Destroy()
 				end
 				entries[old] = nil
 			end

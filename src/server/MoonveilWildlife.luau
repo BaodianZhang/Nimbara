@@ -38,7 +38,7 @@ return function(Combat, Moonveil)
 	for _, l in Config.Landmarks do
 		landmarks[l.name] = true
 	end
-	require(script.Parent.MapService).add("moonveil", island, { name = "Moonveil", sub = "the sanctuary of the moon", significant = landmarks })
+	require(script.Parent.MapService).add("moonveil", island, { name = "Moonveil", sub = "the sanctuary of the moon", significant = landmarks, fog = true })
 	local W = Moonveil.world
 
 	-- Moonveil's land is Terrain. Ground lookups use the Terrain (never water) and the island's walkable

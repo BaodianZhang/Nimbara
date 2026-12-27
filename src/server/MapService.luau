@@ -19,6 +19,7 @@
 --   places: { { name, x, z, key, kind } } in cells. Only significant places are listed; key says how the
 --           client knows the player has found it ("place:<name>", "shrine:<id>", or "known" for always shown)
 
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
@@ -68,6 +69,8 @@ export type Options = {
 	radius: number?,
 	places: (() -> { { any } })?, -- significant places, as { name, worldPos, key, kind }
 	significant: { [string]: boolean }?, -- without places: only area zones with these names are shown
+	fog: boolean?, -- covered in cloud until each player has walked there (kept in their save)
+	organic: boolean?, -- a wild place: every part is drawn as a soft rounded shape, never a hard block
 }
 
 type Map = {
@@ -86,6 +89,75 @@ type Map = {
 }
 
 local maps: { [string]: Map } = {}
+
+---------------------------------------------------------------------------------------------------
+-- fog of war: each fog map is split into FOG-stud squares; a square clears for a player once they've been
+-- within REVEAL studs of it. Kept per player per map as a string of base64 digits (6 squares a digit).
+local FOG = 12
+local REVEAL = 52
+local B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+local B64_INDEX: { [number]: number } = {}
+for i = 1, 64 do
+	B64_INDEX[string.byte(B64, i)] = i - 1
+end
+local function fogSize(m: Map): (number, number)
+	return math.ceil(m.box.w * m.box.cell / FOG), math.ceil(m.box.h * m.box.cell / FOG)
+end
+local function fogDecode(s: string?, n: number): buffer
+	local b = buffer.create(n)
+	if type(s) == "string" then
+		for i = 1, math.min(#s, math.ceil(n / 6)) do
+			local v = B64_INDEX[string.byte(s, i)] or 0
+			for k = 0, 5 do
+				local idx = (i - 1) * 6 + k
+				if idx < n and bit32.extract(v, k) == 1 then
+					buffer.writeu8(b, idx, 1)
+				end
+			end
+		end
+	end
+	return b
+end
+local function fogEncode(b: buffer): string
+	local n = buffer.len(b)
+	local out = table.create(math.ceil(n / 6), "")
+	for i = 0, math.ceil(n / 6) - 1 do
+		local v = 0
+		for k = 0, 5 do
+			local idx = i * 6 + k
+			if idx < n and buffer.readu8(b, idx) == 1 then
+				v += bit32.lshift(1, k)
+			end
+		end
+		out[i + 1] = string.sub(B64, v + 1, v + 1)
+	end
+	return table.concat(out)
+end
+-- the player's fog for a map, read from their save the first time
+local fogOf: { [Player]: { [string]: { buf: buffer, dirty: boolean } } } = {}
+local DataService = nil
+local function playerFog(player: Player, m: Map)
+	DataService = DataService or require(script.Parent.DataService)
+	local data = DataService.get(player)
+	if not data then
+		return nil
+	end
+	local per = fogOf[player]
+	if not per then
+		per = {}
+		fogOf[player] = per
+	end
+	local f = per[m.id]
+	if not f then
+		local fw, fh = fogSize(m)
+		if type(data.fog) ~= "table" then
+			data.fog = {}
+		end
+		f = { buf = fogDecode(data.fog[m.id], fw * fh), dirty = false }
+		per[m.id] = f
+	end
+	return f, data
+end
 local fn: RemoteFunction? = nil
 local patch: RemoteEvent? = nil
 
@@ -252,7 +324,7 @@ local function readThings(m: Map): boolean
 				-- meshes and round parts are drawn as soft rounded shapes, plain blocks as blocks
 				-- (leaves too, even block ones: a canopy reads as a crown, not a tile)
 				local leafy = d.Name == "Leaves" or d.Material == Enum.Material.Grass or d.Material == Enum.Material.LeafyGrass
-				local roundish = leafy or d:IsA("MeshPart") or (d:IsA("Part") and d.Shape ~= Enum.PartType.Block)
+				local roundish = m.opts.organic or leafy or d:IsA("MeshPart") or (d:IsA("Part") and d.Shape ~= Enum.PartType.Block)
 				table.insert(plist, { cx, cz, math.min(fx, 127), math.min(fz, 127), d.Color, math.clamp(top, 0, 1), if roundish then 1 else 0 })
 			end
 		end
@@ -330,7 +402,7 @@ local function setup()
 	local p = Instance.new("RemoteEvent")
 	p.Name = "MapPatch"
 	p.Parent = remotes
-	f.OnServerInvoke = function(_, what, id)
+	f.OnServerInvoke = function(player: Player, what, id)
 		if what == "list" then
 			return listing()
 		elseif what == "get" and type(id) == "string" then
@@ -342,12 +414,85 @@ local function setup()
 			while not m.ready and t < 60 do
 				t += task.wait(0.2)
 			end
-			return if m.ready then payload(m, true) else nil
+			if not m.ready then
+				return nil
+			end
+			local p = payload(m, true)
+			if m.opts.fog then
+				local f = playerFog(player, m)
+				local fw, fh = fogSize(m)
+				p.fog = { w = fw, h = fh, size = FOG, bits = if f then fogEncode(f.buf) else "" }
+			end
+			return p
 		end
 		return nil
 	end
 	f.Parent = remotes
 	fn, patch = f, p
+
+	-- the party a player joined with (PartyId is only readable here), for the maps to show together
+	local function watchParty(pl: Player)
+		local function set()
+			pl:SetAttribute("PartyId", if pl.PartyId ~= "" then pl.PartyId else nil)
+		end
+		pcall(set)
+		pcall(function()
+			pl:GetPropertyChangedSignal("PartyId"):Connect(set)
+		end)
+	end
+	for _, pl in Players:GetPlayers() do
+		watchParty(pl)
+	end
+	Players.PlayerAdded:Connect(watchParty)
+	Players.PlayerRemoving:Connect(function(pl)
+		fogOf[pl] = nil
+	end)
+
+	-- clear the fog where each player walks, and send them what cleared every couple of seconds
+	task.spawn(function()
+		local tick = 0
+		while true do
+			task.wait(0.5)
+			tick += 1
+			for _, pl in Players:GetPlayers() do
+				local root = pl.Character and pl.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+				if not root then
+					continue
+				end
+				for id, m in maps do
+					if not (m.ready and m.opts.fog) then
+						continue
+					end
+					local b = m.box
+					local u, v = (root.Position.X - b.x0) / FOG, (root.Position.Z - b.z0) / FOG
+					local fw, fh = fogSize(m)
+					if u < -2 or v < -2 or u > fw + 2 or v > fh + 2 then
+						continue
+					end
+					local f, data = playerFog(pl, m)
+					if not f then
+						continue
+					end
+					local r = REVEAL / FOG
+					for j = math.max(0, math.floor(v - r)), math.min(fh - 1, math.ceil(v + r)) do
+						for i = math.max(0, math.floor(u - r)), math.min(fw - 1, math.ceil(u + r)) do
+							local dx, dz = i + 0.5 - u, j + 0.5 - v
+							if dx * dx + dz * dz <= r * r and buffer.readu8(f.buf, j * fw + i) == 0 then
+								buffer.writeu8(f.buf, j * fw + i, 1)
+								f.dirty = true
+							end
+						end
+					end
+					if f.dirty and tick % 4 == 0 then
+						f.dirty = false
+						local bits = fogEncode(f.buf)
+						data.fog[id] = bits
+						p:FireClient(pl, "fog", id, bits)
+					end
+				end
+			end
+		end
+	end)
 end
 
 -- id: a name for this map; root: the island's model or folder. Adding an id again replaces its map.

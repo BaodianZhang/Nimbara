@@ -262,27 +262,78 @@ end
 player:GetAttributeChangedSignal("AreaNow"):Connect(setArea)
 
 -- other players' dots, kept per player
-local function dotFor(holder: Instance, p: Player, size: number, named: boolean): Frame
+-- who's who on the map: your party (jade, named), your friends (rose, named), everyone else (small, quiet)
+local PARTY_C, FRIEND_C, OTHER_C = Color3.fromRGB(96, 214, 166), Color3.fromRGB(250, 140, 186), Color3.fromRGB(255, 252, 240)
+local friendOf: { [number]: boolean } = {}
+local function isFriend(p: Player): boolean
+	local known = friendOf[p.UserId]
+	if known == nil then
+		friendOf[p.UserId] = false -- (asking; until Roblox answers, a stranger)
+		task.spawn(function()
+			local ok, yes = pcall(player.IsFriendsWith, player, p.UserId)
+			friendOf[p.UserId] = ok and yes == true
+		end)
+		return false
+	end
+	return known
+end
+Players.PlayerRemoving:Connect(function(p)
+	friendOf[p.UserId] = nil
+end)
+local function relation(p: Player): string
+	local mine = player:GetAttribute("PartyId")
+	if mine and p:GetAttribute("PartyId") == mine then
+		return "party"
+	end
+	return if isFriend(p) then "friend" else "other"
+end
+
+local function dotFor(holder: Instance, p: Player, size: number, rel: string): Frame
 	local dot = holder:FindFirstChild(p.Name) :: Frame?
-	if dot then
+	if dot and dot:GetAttribute("Rel") == rel then
 		return dot
 	end
-	local f = new("Frame", { Name = p.Name, BackgroundColor3 = Color3.fromRGB(255, 252, 240), AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(size, size), ZIndex = 4, Parent = holder }, { round(), stroke(Color3.fromRGB(92, 176, 140), 2) })
-	if named then
-		new("TextLabel", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 1, 2), Size = UDim2.fromOffset(120, 14), Text = p.DisplayName, FontFace = SANS, TextSize = 12, TextColor3 = MAP_INK, TextStrokeColor3 = Color3.new(1, 1, 1), TextStrokeTransparency = 0.3, ZIndex = 4, Parent = f })
+	if dot then
+		dot:Destroy()
+	end
+	local colour = if rel == "party" then PARTY_C elseif rel == "friend" then FRIEND_C else OTHER_C
+	local big = rel ~= "other"
+	local f = new("Frame", {
+		Name = p.Name, BackgroundColor3 = colour, AnchorPoint = Vector2.new(0.5, 0.5),
+		Size = UDim2.fromOffset(if big then size + 3 else size - 2, if big then size + 3 else size - 2), ZIndex = if big then 5 else 4, Parent = holder,
+	}, { round(), stroke(if big then Color3.new(1, 1, 1) else MAP_INK, if big then 2 else 1.2, if big then 0 else 0.3) })
+	f:SetAttribute("Rel", rel)
+	if big then
+		-- a soft halo so friends stand out even over a busy forest
+		local halo = new("Frame", { BackgroundColor3 = colour, BackgroundTransparency = 0.65, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(2.1, 2.1), ZIndex = f.ZIndex - 1, Parent = f }, { round() })
+		TweenService:Create(halo, TweenInfo.new(1.2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Size = UDim2.fromScale(2.6, 2.6), BackgroundTransparency = 0.85 }):Play()
+		if holder:GetAttribute("Named") then
+			new("TextLabel", {
+				BackgroundColor3 = colour, BackgroundTransparency = 0.05, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 1, 4),
+				Size = UDim2.fromOffset(0, 16), AutomaticSize = Enum.AutomaticSize.X, Text = (if rel == "party" then "◆ " else "♥ ") .. p.DisplayName,
+				FontFace = SANS, TextSize = 11, TextColor3 = MAP_INK, ZIndex = 6, Parent = f,
+			}, { round(8), new("UIPadding", { PaddingLeft = UDim.new(0, 6), PaddingRight = UDim.new(0, 6) }) })
+		end
 	end
 	return f
 end
-local function placeDots(holder: Instance, size: number, named: boolean, toPos: (Vector3) -> UDim2?)
+-- toPos gives where a player goes (or nil if off this map); edge(pos) pins friends to the rim instead
+local function placeDots(holder: Instance, size: number, toPos: (Vector3) -> UDim2?, edge: ((Vector3) -> UDim2?)?)
 	local seen = {}
 	for _, p in Players:GetPlayers() do
 		if p ~= player then
 			local root = p.Character and p.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
-			local pos = root and toPos(root.Position)
-			if pos then
-				local f = dotFor(holder, p, size, named)
-				f.Position = pos
-				seen[p.Name] = true
+			if root then
+				local rel = relation(p)
+				local pos = toPos(root.Position)
+				if not pos and edge and rel ~= "other" then
+					pos = edge(root.Position)
+				end
+				if pos then
+					local f = dotFor(holder, p, size, rel)
+					f.Position = pos
+					seen[p.Name] = true
+				end
 			end
 		end
 	end
@@ -293,6 +344,21 @@ local function placeDots(holder: Instance, size: number, named: boolean, toPos: 
 	end
 end
 
+-- a fog image over a map image (a child of it, so it pans and zooms with it)
+local function fogLabel(parent: Instance): ImageLabel
+	return new("ImageLabel", { Name = "Fog", BackgroundTransparency = 1, ScaleType = Enum.ScaleType.Stretch, Size = UDim2.fromScale(1, 1), ZIndex = 2, Parent = parent })
+end
+local function setFog(label: ImageLabel)
+	local f = MapData.fogImage
+	label.Visible = f ~= nil
+	if f then
+		label.ImageContent = Content.fromObject(f)
+		label.Size = UDim2.fromScale(MapData.fogScale.X, MapData.fogScale.Y)
+	end
+end
+local miniFog = fogLabel(miniImg)
+local fogVer = 0 -- counts map changes, so an open big map knows to refresh its clouds
+
 local function setImage(label: ImageLabel)
 	local img = MapData.image
 	if img then
@@ -300,7 +366,9 @@ local function setImage(label: ImageLabel)
 	end
 end
 MapData.Changed:Connect(function()
+	fogVer += 1
 	setImage(miniImg)
+	setFog(miniFog)
 end)
 
 RunService.RenderStepped:Connect(function()
@@ -309,6 +377,7 @@ RunService.RenderStepped:Connect(function()
 		mini.Visible = show
 		if show then
 			setImage(miniImg)
+			setFog(miniFog)
 			setArea()
 		end
 	end
@@ -331,12 +400,21 @@ RunService.RenderStepped:Connect(function()
 	miniImg.Position = UDim2.fromOffset(inner / 2 - uv.X * spanX * pxPerStud, inner / 2 - uv.Y * spanZ * pxPerStud)
 	miniArrow.Rotation = face
 	miniCone.Rotation = look
-	placeDots(miniDots, 8, false, function(p: Vector3)
+	local rim = inner / 2 - 8
+	placeDots(miniDots, 8, function(p: Vector3)
 		local dx, dz = (p.X - pos.X) * pxPerStud, (p.Z - pos.Z) * pxPerStud
-		if dx * dx + dz * dz > (inner / 2 - 6) ^ 2 then
+		if dx * dx + dz * dz > rim * rim then
 			return nil
 		end
 		return UDim2.new(0.5, dx, 0.5, dz)
+	end, function(p: Vector3)
+		-- a friend or party member further off: on the rim, in their direction
+		local d = Vector2.new(p.X - pos.X, p.Z - pos.Z)
+		if d.Magnitude < 1 then
+			return nil
+		end
+		d = d.Unit * rim
+		return UDim2.new(0.5, d.X, 0.5, d.Y)
 	end)
 end)
 
@@ -395,6 +473,9 @@ local function buildMap()
 	end
 	local img = new("ImageLabel", { BackgroundTransparency = 1, ScaleType = Enum.ScaleType.Stretch, Size = UDim2.fromScale(1, 1), ZIndex = 2, Parent = view })
 	setImage(img)
+	local bigFog = fogLabel(img)
+	setFog(bigFog)
+	local seenFog = fogVer
 	local inner = new("Frame", { BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 3, Parent = img })
 	-- named places: a pin and the name once found, a "?" until then
 	ribbonText.Text = "Map of " .. string.gsub(info.name, "^The ", "the ")
@@ -416,6 +497,16 @@ local function buildMap()
 		tag.Name = "Tag"
 	end
 	local others = new("Frame", { BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 4, Parent = inner })
+	others:SetAttribute("Named", true)
+	-- a key for the dots, bottom left
+	local key = new("Frame", { BackgroundColor3 = LEATHER, BackgroundTransparency = 0.1, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 10, 1, -10), Size = UDim2.fromOffset(0, 26), AutomaticSize = Enum.AutomaticSize.X, ZIndex = 8, Parent = view }, {
+		round(13), stroke(GOLD, 1.2, 0.3), new("UIPadding", { PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10) }),
+		new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, VerticalAlignment = Enum.VerticalAlignment.Center, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }),
+	})
+	for i, k in { { "Party", PARTY_C }, { "Friends", FRIEND_C }, { "Others", OTHER_C } } do
+		new("Frame", { BackgroundColor3 = k[2], Size = UDim2.fromOffset(9, 9), LayoutOrder = i * 2, ZIndex = 9, Parent = key }, { round() })
+		new("TextLabel", { BackgroundTransparency = 1, Size = UDim2.fromOffset(0, 20), AutomaticSize = Enum.AutomaticSize.X, Text = k[1] .. (if i < 3 then "   " else ""), FontFace = SANS, TextSize = 12, TextColor3 = INK, LayoutOrder = i * 2 + 1, ZIndex = 9, Parent = key })
+	end
 	-- you: a pulse, the view cone and the arrow
 	local you = new("Frame", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(2, 2), ZIndex = 5, Parent = inner })
 	local pulse = new("Frame", { BackgroundColor3 = GOLD, BackgroundTransparency = 0.6, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(10, 10), ZIndex = 5, Parent = you }, { round(), stroke(GOLD, 1.5, 0.2) })
@@ -521,7 +612,11 @@ local function buildMap()
 			arrow.Rotation = face
 			cone.Rotation = look
 		end
-		placeDots(others, 10, true, function(p: Vector3)
+		if seenFog ~= fogVer then
+			seenFog = fogVer
+			setFog(bigFog)
+		end
+		placeDots(others, 10, function(p: Vector3)
 			local uv = MapData.toUV(p)
 			return UDim2.fromScale(uv.X, uv.Y)
 		end)

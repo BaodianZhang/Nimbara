@@ -895,7 +895,7 @@ function Wilds.init(remotes)
 	build()
 	-- its map: the camp is always on it, each wayshrine once you've attuned to it
 	require(script.Parent.MapService).add("thornwild", folder, {
-		name = "The Thornwild", sub = "wild woods off the Sky Plaza", center = CENTER, radius = W.Radius + 10,
+		name = "The Thornwild", sub = "wild woods off the Sky Plaza", center = CENTER, radius = W.Radius + 10, fog = true, organic = true,
 		places = function()
 			local out = { { "Camp", CENTER + Vector3.new(CAMP.X, 0, CAMP.Y), "known", "camp" } }
 			for _, s in SHRINES do
