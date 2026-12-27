@@ -348,6 +348,9 @@ local function onKill(kind: string, kills: number, moonlit: boolean, pos: Vector
 end
 
 local function onNewEntry(kind: string)
+	pcall(function()
+		require(script.Parent:WaitForChild("JournalPage")).markNew("mob:" .. kind) -- a "New" tag on its Journal card
+	end)
 	if cards[kind] then
 		return
 	end
