@@ -97,6 +97,10 @@ def build():
     for name, script, prefix, studio, folder, args in CREATURES:
         ms = owned[prefix]
         prev = newest(glob.glob(os.path.join(REV, folder, "*_side.png"))) or newest(glob.glob(os.path.join(REV, folder, "*.png")))
+        view = "face" if folder=="bat" else "front"
+        silk = os.path.join(REV, "silk", folder+"_"+view+".png")
+        if os.path.isfile(silk) and (not prev or os.path.getmtime(silk)>=os.path.getmtime(prev)):
+            prev = silk
         entries.append({
             "model": name, "group": "Creature", "script": "tools/blender/" + script,
             "build": "%s tools/blender/%s -- %s" % (BL, script, args), "meshes": ms,

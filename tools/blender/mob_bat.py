@@ -46,9 +46,18 @@ def cel(light, shadow, rim=RIM, edge=0.14):
 
 def tuft(base, d, L, w, col=(FUR, FUR_SH), bend=Vector((0, 0, 0)), name="tuft"):
     d = Vector(d).normalized()
-    pts = K.bez(base, base + d * L * 0.4, base + d * L * 0.75 + bend * 0.5, base + d * L + bend, n=6)
-    ob = K.tube(pts, lambda t: w * math.sin(math.pi * min(1.0, 0.3 + t * 0.75)) ** 0.6 + 0.004, sides=6, flat=0.6, name=name)
-    return K.paint(ob, cel(col[0], col[1]), occlusion=False)
+    # Follow the ridge with a full root, rising crest and wind-swept tip.
+    lift = Vector((0,0,1))
+    arc = (lift - d*d.z) * L
+    sway = math.sin(base.y*5.1+base.x*3.4+base.z*2)
+    sweep = Vector((sway*.13,0,0))*L
+    pts = K.bez(base-d*w*.56, base+d*L*.33+arc*.32, base+d*L*.83+arc*.24+bend*.4+sweep, base+d*L*1.15+bend-arc*.12+sweep, n=8)
+    ob = K.tube(pts, lambda t: w*(1.14+.22*math.sin(t*5.6))*(1-t**1.65)**.84+.003, sides=7,flat=.77,name=name)
+    def silk(p,n,ao,fi):
+        t=max(0,min(1,(p-base).dot(d)/L))
+        tint=N.mix(col[0],N.rgb(235,235,255),.44*t**2)
+        return K.cel(N.mix(col[1],tint,.42+.58*t),col[1],n,ao,rim=RIM)
+    return K.paint(ob,silk,occlusion=False)
 
 
 def body():
@@ -59,7 +68,7 @@ def body():
         v.co += (v.co - c).normalized() * 0.05 * noise.noise(v.co * 5)
 
     def f(p, n, ao, fi):
-        front = max(0.0, n.y)
+        front = max(0.0, n.y)**.62
         return K.cel(N.mix(FUR, RUFF, front ** 1.5 * 0.7), N.mix(FUR_SH, RUFF_SH, front ** 1.5 * 0.7), n, ao, rim=RIM)
     out.append(K.paint(b, f, dist=0.3, rays=6))
     rng = random.Random(2)
@@ -83,38 +92,54 @@ def head():
     out, gl = [], []
     c = R(0, 0.55, -0.12)
     hd = ball(c, (0.72, 0.62, 0.62), name="head", u=28, v=18)
-    out.append(K.paint(hd, cel(FUR, FUR_SH), dist=0.3, rays=6))
+    for v in hd.data.vertices:
+        x,y,z=v.co-c
+        v.co.y+=.106*math.exp(-((z+.137)/.167)**2-(x/.235)**2)*max(0,y/.62)
+        v.co.x*=1+.085*math.exp(-((z+.15)/.135)**2)
+    def furbrush(p,n,ao,fi):
+        x,y,z=p-c
+        mask=max(0,min(1, (.02-z-.12*math.cos(8*x))*6))*max(0,n.y)
+        return K.cel(N.mix(FUR,RUFF,mask),N.mix(FUR_SH,RUFF_SH,mask),n,ao,rim=RIM)
+    out.append(K.paint(hd,furbrush,dist=.25,rays=4))
     # lilac ruff collar
     rng = random.Random(4)
     for k in range(14):
         a = 2 * math.pi * k / 14
-        p0 = c + Vector((math.cos(a) * 0.55, math.sin(a) * 0.45, -0.42))
+        p0 = c + Vector((math.cos(a) * 0.54, math.sin(a) * 0.43, -0.45))
         d = Vector((math.cos(a), math.sin(a) * 0.8, -0.35))
-        out.append(tuft(p0, d, 0.42 + rng.uniform(0, 0.1), 0.14, col=(RUFF, RUFF_SH), bend=Vector((0, 0, -0.08)), name="ruff"))
+        out.append(tuft(p0, d, 0.34 + rng.uniform(0, .23), 0.14, col=(RUFF, RUFF_SH), bend=Vector((0, 0, -0.08)), name="ruff"))
     # muzzle
-    mz = ball(c + R(0, -0.12, -0.5), (0.34, 0.24, 0.24), name="muzzle", u=16, v=10)
-    out.append(K.paint(mz, cel(RUFF, RUFF_SH), occlusion=False))
-    nose = petal(c + R(0, -0.02, -0.72), R(0, 1, -0.15), R(0, 0.2, -1), 0.18, 0.1, cup=0.4, nu=3, nv=4, thick=0.02,
-                 col=(BLUSH, BLUSH_SH), edge=(BLUSH, BLUSH_SH), rim=RIM, name="noseleaf")
-    out.append(nose)
+    nose=ball(c+R(0,-.115,-.696),(.079,.044,.05),name="nose",u=16,v=10)
+    out.append(K.paint(nose,cel(BLUSH,INK),occlusion=False))
+    for s in (-1,1):
+        lip=K.bez(c+R(0,-.14,-.72),c+R(s*.052,-.24,-.696),c+R(s*.113,-.23,-.672),c+R(s*.159,-.175,-.645),n=9)
+        out.append(K.paint(K.tube(lip,.012,sides=6,name="lip"),cel(INK,INK),occlusion=False))
     for s in (-1, 1):
-        fg = K.bez(c + R(s * 0.1, -0.24, -0.66), c + R(s * 0.1, -0.3, -0.68), c + R(s * 0.1, -0.36, -0.67), c + R(s * 0.09, -0.4, -0.65), n=4)
+        fg = K.bez(c + R(s * 0.1, -0.192, -0.668), c + R(s * 0.1, -0.3, -0.68), c + R(s * 0.1, -0.36, -0.67), c + R(s * 0.09, -0.315, -0.625), n=4)
         out.append(K.paint(K.tube(fg, lambda t: 0.035 * (1 - t) + 0.004, sides=5, name="fang"), cel(IVORY, RUFF_SH), occlusion=False))
     # ears: tall, pointed, blush inside
     for s in (-1, 1):
-        base = c + R(s * 0.42, 0.45, 0.05)
+        base = c + R(s * 0.38, 0.266, 0.05)
         tip = c + R(s * 0.75, 1.42, 0.15)
-        ear = K.tube(K.bez(base, base + (tip - base) * 0.35, base + (tip - base) * 0.7, tip, n=8),
-                     lambda t: 0.3 * (1 - t) ** 0.85 + 0.01, sides=8, flat=0.4, name="ear")
-        out.append(K.paint(ear, cel(FUR, FUR_SH), occlusion=False))
-        d = (tip - base).normalized()
-        out.append(petal(base + R(0, 0.05, -0.1), d, R(s * 0.2, 0, -1), (tip - base).length * 0.85, 0.19, cup=0.4, nu=5, nv=7,
-                         thick=0.02, col=(BLUSH, BLUSH_SH), edge=(RUFF, RUFF_SH), rim=RIM, name="earin", point=0.5))
-        out.append(tuft(tip - d * 0.08, d + R(s * 0.3, 0, 0), 0.22, 0.05, col=(RUFF, RUFF_SH), name="eartuft"))
+        grid=[]
+        for j in range(16):
+            t=j/15
+            centre=base.lerp(tip,t)+R(s*.092*math.sin(t*math.pi),0,-.07)
+            width=.303*math.sin(.31+t*2.83)**.76
+            grid.append([centre+R(width*i/6,0,-.148*(i/6)**2*min(1,(1-t)*6)-.045*math.cos(t*5)) for i in range(-6,7)])
+        ear=K.sheet(grid,name="concha",thick=.063)
+        def folded(p,n,ao,fi):
+            rim=abs(n.x)>.56 or n.y<0
+            return K.cel(FUR if rim else BLUSH,FUR_SH if rim else BLUSH_SH,n,ao,rim=RIM)
+        out.append(K.paint(ear,folded,occlusion=False))
+        for j in (0,-1):
+            out.append(K.paint(K.tube([row[j] for row in grid],lambda t:.042*(1-t)+.019,sides=7,name="rim"),cel(FUR,FUR_SH),occlusion=False))
+        for j in range(3):
+            out.append(tuft(base+R((j-1)*.085,.101,-.075),R(s*.51,1,-.32),.25+.08*j,.088,col=(RUFF,RUFF_SH),name="eartuft"))
     # big anime eyes: gold-violet iris, dark pupil, catch-lights
     for s in (-1, 1):
-        ec = c + R(s * 0.3, 0.1, -0.5)
-        eye = ball(ec, (0.17, 0.12, 0.19), name="eye", u=28, v=18)
+        ec = c + R(s * 0.3, 0.091, -0.517)
+        eye = ball(ec, (0.181, 0.132, 0.157), name="eye", u=28, v=18)
         fwd = R(s * 0.35, 0.05, -1).normalized()
 
         def eye_col(p, n, ao, fi, fwd=fwd, s=s):
@@ -126,21 +151,23 @@ def head():
             if d > 0.42:
                 t = max(0.0, min(1.0, 0.5 - hy * 1.4))
                 col = N.mix(N.mix(FUR_SH, INK, 0.3), GOLD, t * t)
-                if d > 0.86:
+                if d > 0.849:
                     col = INK_SH
-                if (hx + 0.12 * s) ** 2 + (hy - 0.17) ** 2 < 0.014:
-                    return (1, 1, 1)
-                if (hx - 0.12 * s) ** 2 + (hy + 0.16) ** 2 < 0.004:
-                    return N.mix(col, (1, 1, 1), 0.8)
                 return col
             if d > 0.34:
                 return INK
             return N.mix(IVORY, RUFF, 0.3)
         out.append(K.paint(eye, eye_col, occlusion=False))
+        for x,z,radius in ((-.034,.053,.028),(.066,-.036,.012)):
+            at=ec+R(x+s*.029,z,-.117)
+            out.append(K.paint(ball(at,(radius,.014,radius),name="spark",u=10,v=7),cel(IVORY,IVORY),occlusion=False))
+        arc=[ec+R(.191*math.cos(j*math.pi/14),.153*math.sin(j*math.pi/14),-.06) for j in range(15)]
+        out.append(K.paint(K.tube(arc,lambda t:.006+.022*math.sin(t*math.pi),sides=6,name="lash"),cel(INK,INK),occlusion=False))
+        for j in range(3):
+            out.append(tuft(c+R(s*.54,.07-.11*j,-.15),R(s,-.15-.21*j,.18),.34-.048*j,.12,col=(RUFF,RUFF_SH),name="cheek"))
     # a small moon crescent mark on the forehead (glow)
-    for i in range(7):
-        a = math.radians(200 + 140 * i / 6)
-        gl.append(ball(c + R(0.11 * math.cos(a), 0.45 + 0.11 * math.sin(a), -0.6 + 0.02 * math.sin(a)), (0.03, 0.03, 0.03), name="moonmark", u=6, v=4))
+    arc=[c+R(.12*math.cos(a),.466+.111*math.sin(a),-.432+.086*math.sin(a)) for a in [math.radians(192+156*i/18) for i in range(19)]]
+    gl.append(K.tube(arc,lambda t:.003+.019*math.sin(t*math.pi),sides=8,name="moonmark"))
     return out, gl
 
 
@@ -150,7 +177,8 @@ def wing():
     o = Vector((0, 0, 0))
     wrist = R(1.55, 0.85, 0.25)
     tips = [R(4.0, 1.7, 0.4), R(3.9, 0.25, 0.5), R(3.1, -1.15, 0.5), R(1.7, -1.5, 0.4)]
-    root = R(0.25, -1.05, 0.3)  # the membrane's back edge meets the body here
+    root = R(-.48, -1.04, -.12)  # the membrane's back edge meets the body here
+    o=R(-.31,-.12,-.08)
     arm = K.bez(o, o + (wrist - o) * 0.4 + R(0, 0.25, 0), wrist - (wrist - o) * 0.2, wrist, n=8)
     out.append(K.paint(K.tube(arm, lambda t: 0.16 * (1 - t) + 0.09 * t, sides=8, name="armbone"), cel(FUR, FUR_SH), occlusion=False))
     fingers = []
@@ -185,10 +213,10 @@ def wing():
             else:
                 out_.append(pts[-1].copy())
         return out_
-    chain = [resample(list(reversed(arm)))] + [resample(f) for f in fingers]
+    chain = [resample(f) for f in fingers]
     # back panel: from the last finger to the body root
     back = resample(K.bez(wrist, wrist + (root - wrist) * 0.35, root + R(0.3, 0.1, 0), root, n=10))
-    chain.append(back)
+    chain.extend([back,resample(list(reversed(arm)))])
     panels = []
     for a, b in zip(chain[:-1], chain[1:]):
         rows = []
@@ -210,6 +238,8 @@ def wing():
     def memb(p, n, ao, fi):
         dist = (p - wrist).length / 2.6
         base = N.mix(MEMB, MEMB_LT, max(0.0, min(1.0, dist - 0.35)) * 0.8)
+        vein = math.cos(13*dist + 2*math.sin(p.z*3))
+        base=N.mix(base,N.rgb(236,178,250), .4*max(0,vein)**4)
         return K.cel(base, MEMB_SH, n, max(ao, 0.8), edge=0.2, rim=RIM)
     for pn in panels:
         out.append(K.paint(pn, memb, occlusion=False))

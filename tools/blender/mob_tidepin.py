@@ -111,7 +111,7 @@ def tail_seg(a, b, r0, r1, n=2):
         r = r0 + (r1 - r0) * (t0 + t1) / 2
         # enough rings along each bead that the exporter's 30-degree smoothing keeps it round, not faceted
         seg = K.tube([c + d * L * (-0.62 + 1.24 * i / 12) for i in range(13)],
-                     lambda t, r=r: r * (0.5 + 0.5 * math.sin(math.pi * t) ** 0.6), sides=20, name="tailseg")
+                     lambda t, r=r: r * (.61+.39*math.sin(math.pi*t)**.68+.067*math.sin(t*math.tau)), sides=20, name="tailseg")
         out.append(K.paint(seg, shell, occlusion=False))
         ring = [c + d * L * 0.5 + (d.cross(Vector((0, 0, 1))).normalized() * math.cos(q) + d.cross(d.cross(Vector((0, 0, 1)))).normalized() * math.sin(q)) * r * 0.62
                 for q in [i * 2 * math.pi / 16 for i in range(17)]]
@@ -183,11 +183,15 @@ def claw():
     out.append(K.paint(arm, shell, dist=0.2, rays=6))
     palm_c = R(0.72, 0.05, -2.45)
     out.append(plate(palm_c, (0.66, 0.85, 0.5), name="palm", u=24, v=14))
+    for k in range(3):
+        b=palm_c+R(-.35+.31*k,.245,-.16)
+        line=K.bez(b+R(0,0,.63),b+R(0,.28,.19),b+R(.09,.25,-.22),b+R(0,-.065,-.65),n=13)
+        out.append(K.paint(K.tube(line,lambda t:.012+.066*math.sin(t*math.pi),sides=9,name="keel"),shell,occlusion=False))
     # fixed outer finger and movable inner finger, curving to meet at the front
     for s, col in ((1, shell), (-1, shell)):
         base = palm_c + R(s * 0.3, 0.0, -0.62)
-        tip = R(0.72 - s * 0.02, 0.0, -3.55)
-        pts = K.bez(base, base + R(s * 0.22, 0.05, -0.35), tip + R(s * 0.25, 0.0, 0.25), tip, n=10)
+        tip = R(0.72 + s * 0.035, .056*s, -3.75)
+        pts = K.bez(base, base + R(s * 0.32, .095, -.43), tip + R(s * 0.25, 0.0, 0.25), tip, n=10)
         f = K.tube(pts, lambda t: 0.27 * (1 - t) ** 0.8 + 0.02, sides=10, flat=0.75, name="finger")
         out.append(K.paint(f, col, occlusion=False))
         # aqua inner cutting edge (glow)

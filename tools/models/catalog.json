@@ -17,11 +17,11 @@
    "WolfTail",
    "WolfTail2"
   ],
-  "kb": 990,
+  "kb": 1031,
   "studio": "ServerStorage.MoonveilCast.Petalwolf",
   "placed": null,
   "placedBy": [],
-  "preview": "tools/moonveil2/revisions/wolf/wolf_side.png",
+  "preview": "tools/moonveil2/revisions/silk/wolf_front.png",
   "previewFile": "previews/Petalwolf.jpg"
  },
  {
@@ -43,11 +43,11 @@
    "MantisScytheL",
    "MantisScytheR"
   ],
-  "kb": 619,
+  "kb": 682,
   "studio": "ServerStorage.MoonveilCast.CamelliaMantis",
   "placed": null,
   "placedBy": [],
-  "preview": "tools/moonveil2/revisions/mantis/mantis_side.png",
+  "preview": "tools/moonveil2/revisions/silk/mantis_front.png",
   "previewFile": "previews/CamelliaMantis.jpg"
  },
  {
@@ -64,18 +64,20 @@
    "WardenBody2",
    "WardenBody3",
    "WardenBody4",
+   "WardenBody5",
    "WardenBodyGlow",
    "WardenHead",
    "WardenHead2",
+   "WardenHead3",
    "WardenHeadGlow",
    "WardenLegL",
    "WardenLegR"
   ],
-  "kb": 1247,
+  "kb": 1527,
   "studio": "ServerStorage.MoonveilCast.Rootwarden",
   "placed": null,
   "placedBy": [],
-  "preview": "tools/moonveil2/revisions/warden/warden_side.png",
+  "preview": "tools/moonveil2/revisions/silk/warden_front.png",
   "previewFile": "previews/Rootwarden.jpg"
  },
  {
@@ -86,17 +88,18 @@
   "meshes": [
    "BatBody",
    "BatHead",
+   "BatHead2",
    "BatHeadGlow",
    "BatWingL",
    "BatWingLGlow",
    "BatWingR",
    "BatWingRGlow"
   ],
-  "kb": 298,
+  "kb": 424,
   "studio": "ServerStorage.MoonveilCast.Shardbat",
   "placed": null,
   "placedBy": [],
-  "preview": "tools/moonveil2/revisions/bat/bat_face.png",
+  "preview": "tools/moonveil2/revisions/silk/bat_face.png",
   "previewFile": "previews/Shardbat.jpg"
  },
  {
@@ -126,11 +129,11 @@
    "TidepinTail3",
    "TidepinTail3Glow"
   ],
-  "kb": 415,
+  "kb": 463,
   "studio": "ServerStorage.MoonveilCast.Tidepin",
   "placed": null,
   "placedBy": [],
-  "preview": "tools/moonveil2/revisions/tidepin/tidepin_side.png",
+  "preview": "tools/moonveil2/revisions/silk/tidepin_front.png",
   "previewFile": "previews/Tidepin.jpg"
  },
  {
@@ -143,11 +146,11 @@
    "FoxBody2",
    "FoxBody3"
   ],
-  "kb": 274,
+  "kb": 289,
   "studio": "ServerStorage.MoonveilCast.BlushFox",
   "placed": null,
   "placedBy": [],
-  "preview": "tools/moonveil2/revisions/friends/friends_side.png",
+  "preview": "tools/moonveil2/revisions/silk/friends_front.png",
   "previewFile": "previews/BlushFox.jpg"
  },
  {
@@ -160,11 +163,11 @@
    "GardenBody2",
    "GardenBody3"
   ],
-  "kb": 310,
+  "kb": 392,
   "studio": "ServerStorage.MoonveilCast.Gardenback",
   "placed": null,
   "placedBy": [],
-  "preview": "tools/moonveil2/revisions/friends/friends_side.png",
+  "preview": "tools/moonveil2/revisions/silk/friends_front.png",
   "previewFile": "previews/Gardenback.jpg"
  },
  {
@@ -176,13 +179,15 @@
    "DrakeBody",
    "DrakeBody2",
    "DrakeBody3",
+   "DrakeBody4",
+   "DrakeBody5",
    "DrakeBodyGlow"
   ],
-  "kb": 326,
+  "kb": 622,
   "studio": "ServerStorage.MoonveilCast.MidnightDrake",
   "placed": null,
   "placedBy": [],
-  "preview": "tools/moonveil2/revisions/drake/drake_side.png",
+  "preview": "tools/moonveil2/revisions/silk/drake_front.png",
   "previewFile": "previews/MidnightDrake.jpg"
  },
  {
@@ -192,8 +197,11 @@
   "build": "blender -b -P tools/blender/mob_drakeboss.py -- <outdir> render export src/shared/Meshes tools/moonveil2/DrakeBossRig.luau",
   "meshes": [
    "DrakeBBody",
+   "DrakeBBody2",
    "DrakeBBodyGlow",
    "DrakeBHead",
+   "DrakeBHead2",
+   "DrakeBHead3",
    "DrakeBHeadGlow",
    "DrakeBJaw",
    "DrakeBLegBL",
@@ -201,16 +209,19 @@
    "DrakeBLegFL",
    "DrakeBLegFR",
    "DrakeBNeck",
+   "DrakeBNeck2",
    "DrakeBTail",
    "DrakeBTail2",
    "DrakeBWingL",
-   "DrakeBWingR"
+   "DrakeBWingL2",
+   "DrakeBWingR",
+   "DrakeBWingR2"
   ],
-  "kb": 550,
+  "kb": 1591,
   "studio": "ServerStorage.MoonveilBoss.MoonDrake",
   "placed": null,
   "placedBy": [],
-  "preview": "tools/moonveil2/revisions/drakeboss/drakeboss_side.png",
+  "preview": "tools/moonveil2/revisions/silk/drakeboss_front.png",
   "previewFile": "previews/MoonDrakeBoss.jpg"
  },
  {
@@ -226,12 +237,13 @@
    "BushAzalea1",
    "BushAzalea2"
   ],
-  "kb": 359,
+  "kb": 384,
   "studio": "ForgeDress markers (Mesh = BushAzalea<n>) in workspace.MoonveilNew",
   "placed": 263,
   "placedBy": [
    "BushPlant.luau",
-   "FillDress.luau"
+   "FillDress.luau",
+   "LanternIslet.luau"
   ],
   "preview": "tools/moonveil2/revisions/bush2/BushAzalea2_fin_1.png",
   "previewFile": "previews/BushAzalea.jpg"
@@ -251,13 +263,14 @@
    "BushCamellia2",
    "BushCamellia3"
   ],
-  "kb": 534,
+  "kb": 568,
   "studio": "ForgeDress markers (Mesh = BushCamellia<n>) in workspace.MoonveilNew",
   "placed": 377,
   "placedBy": [
    "BushPlant.luau",
    "CastDump.luau",
-   "FillDress.luau"
+   "FillDress.luau",
+   "LanternIslet.luau"
   ],
   "preview": "tools/moonveil2/revisions/bush2/BushCamellia3_fin_1.png",
   "previewFile": "previews/BushCamellia.jpg"
@@ -275,12 +288,13 @@
    "BushMoonbell1",
    "BushMoonbell2"
   ],
-  "kb": 351,
+  "kb": 377,
   "studio": "ForgeDress markers (Mesh = BushMoonbell<n>) in workspace.MoonveilNew",
   "placed": 283,
   "placedBy": [
    "BushPlant.luau",
-   "FillDress.luau"
+   "FillDress.luau",
+   "LanternIslet.luau"
   ],
   "preview": "tools/moonveil2/revisions/bush2/BushMoonbell2_fin_1.png",
   "previewFile": "previews/BushMoonbell.jpg"
@@ -300,7 +314,7 @@
    "PropBamboo2",
    "PropBamboo3"
   ],
-  "kb": 173,
+  "kb": 187,
   "studio": "ForgeDress markers (Mesh = PropBamboo<n>) in workspace.MoonveilNew",
   "placed": 140,
   "placedBy": [
@@ -326,7 +340,7 @@
    "PropBridge1_Rail",
    "PropBridge1_Stone"
   ],
-  "kb": 511,
+  "kb": 540,
   "studio": "ForgeDress markers (Mesh = PropBridge<n>) in workspace.MoonveilNew",
   "placed": 1,
   "placedBy": [
@@ -347,7 +361,7 @@
   "meshes": [
    "PropCarpetBlue1"
   ],
-  "kb": 140,
+  "kb": 150,
   "studio": "ForgeDress markers (Mesh = PropCarpetBlue<n>) in workspace.MoonveilNew",
   "placed": 117,
   "placedBy": [
@@ -367,7 +381,7 @@
   "meshes": [
    "PropCarpetGold1"
   ],
-  "kb": 149,
+  "kb": 160,
   "studio": "ForgeDress markers (Mesh = PropCarpetGold<n>) in workspace.MoonveilNew",
   "placed": 105,
   "placedBy": [
@@ -387,7 +401,7 @@
   "meshes": [
    "PropCarpetLilac1"
   ],
-  "kb": 139,
+  "kb": 149,
   "studio": "ForgeDress markers (Mesh = PropCarpetLilac<n>) in workspace.MoonveilNew",
   "placed": 100,
   "placedBy": [
@@ -407,7 +421,7 @@
   "meshes": [
    "PropCarpetPink1"
   ],
-  "kb": 144,
+  "kb": 153,
   "studio": "ForgeDress markers (Mesh = PropCarpetPink<n>) in workspace.MoonveilNew",
   "placed": 109,
   "placedBy": [
@@ -427,7 +441,7 @@
   "meshes": [
    "PropCarpetWhite1"
   ],
-  "kb": 146,
+  "kb": 154,
   "studio": "ForgeDress markers (Mesh = PropCarpetWhite<n>) in workspace.MoonveilNew",
   "placed": 205,
   "placedBy": [
@@ -447,13 +461,13 @@
   "meshes": [
    "PropChochin1"
   ],
-  "kb": 10,
+  "kb": 40,
   "studio": "ForgeDress markers (Mesh = PropChochin<n>) in workspace.MoonveilNew",
   "placed": 48,
   "placedBy": [
    "PropSwap.luau"
   ],
-  "preview": "tools/moonveil2/revisions/props/PropChochin1_x_1.png",
+  "preview": "tools/moonveil2/revisions/silk/PropChochin1_finSilk_1.png",
   "previewFile": "previews/PropChochin.jpg"
  },
  {
@@ -469,13 +483,13 @@
    "PropClover1",
    "PropClover2"
   ],
-  "kb": 217,
+  "kb": 151,
   "studio": "ForgeDress markers (Mesh = PropClover<n>) in workspace.MoonveilNew",
   "placed": 481,
   "placedBy": [
    "GroundCover.luau"
   ],
-  "preview": "tools/moonveil2/revisions/cover/PropClover2_fin2_1.png",
+  "preview": "tools/moonveil2/revisions/silk/PropClover2_finSilk_1.png",
   "previewFile": "previews/PropClover.jpg"
  },
  {
@@ -489,7 +503,7 @@
   "meshes": [
    "PropDais1"
   ],
-  "kb": 99,
+  "kb": 103,
   "studio": "ForgeDress markers (Mesh = PropDais<n>) in workspace.MoonveilNew",
   "placed": 1,
   "placedBy": [
@@ -511,7 +525,7 @@
    "PropDock1_Deck",
    "PropDock1_Frame"
   ],
-  "kb": 220,
+  "kb": 227,
   "studio": "ForgeDress markers (Mesh = PropDock<n>) in workspace.MoonveilNew",
   "placed": 1,
   "placedBy": [
@@ -531,7 +545,7 @@
   "meshes": [
    "PropFence1"
   ],
-  "kb": 23,
+  "kb": 24,
   "studio": "ForgeDress markers (Mesh = PropFence<n>) in workspace.MoonveilNew",
   "placed": 4,
   "placedBy": [
@@ -555,12 +569,13 @@
    "PropFern2",
    "PropFern3"
   ],
-  "kb": 267,
+  "kb": 282,
   "studio": "ForgeDress markers (Mesh = PropFern<n>) in workspace.MoonveilNew",
   "placed": 1987,
   "placedBy": [
    "CollisionAudit.luau",
    "FillDress.luau",
+   "LanternIslet.luau",
    "Pockets.luau",
    "PropSwap.luau"
   ],
@@ -578,7 +593,7 @@
   "meshes": [
    "PropFestPole1"
   ],
-  "kb": 63,
+  "kb": 67,
   "studio": "ForgeDress markers (Mesh = PropFestPole<n>) in workspace.MoonveilNew",
   "placed": 18,
   "placedBy": [
@@ -598,7 +613,7 @@
   "meshes": [
    "PropFox1"
   ],
-  "kb": 81,
+  "kb": 86,
   "studio": "ForgeDress markers (Mesh = PropFox<n>) in workspace.MoonveilNew",
   "placed": 2,
   "placedBy": [
@@ -625,13 +640,13 @@
    "PropGrassCarpet2",
    "PropGrassCarpet3"
   ],
-  "kb": 392,
+  "kb": 388,
   "studio": "ForgeDress markers (Mesh = PropGrassCarpet<n>) in workspace.MoonveilNew",
   "placed": 2903,
   "placedBy": [
    "GroundCover.luau"
   ],
-  "preview": "tools/moonveil2/revisions/cover/PropGrassCarpet3_fin2_1.png",
+  "preview": "tools/moonveil2/revisions/silk/PropGrassCarpet3_finSilk_1.png",
   "previewFile": "previews/PropGrassCarpet.jpg"
  },
  {
@@ -649,13 +664,13 @@
    "PropGrassPatch2",
    "PropGrassPatch3"
   ],
-  "kb": 347,
+  "kb": 356,
   "studio": "ForgeDress markers (Mesh = PropGrassPatch<n>) in workspace.MoonveilNew",
   "placed": 226,
   "placedBy": [
    "GroundCover.luau"
   ],
-  "preview": "tools/moonveil2/revisions/cover/PropGrassPatch3_fin_1.png",
+  "preview": "tools/moonveil2/revisions/silk/PropGrassPatch3_finSilk_1.png",
   "previewFile": "previews/PropGrassPatch.jpg"
  },
  {
@@ -669,7 +684,7 @@
   "meshes": [
    "PropHokora1"
   ],
-  "kb": 16,
+  "kb": 17,
   "studio": "ForgeDress markers (Mesh = PropHokora<n>) in workspace.MoonveilNew",
   "placed": 1,
   "placedBy": [
@@ -695,10 +710,13 @@
    "PropIslet2",
    "PropIslet3"
   ],
-  "kb": 478,
+  "kb": 499,
   "studio": "ForgeDress markers (Mesh = PropIslet<n>) in workspace.MoonveilNew",
   "placed": 7,
-  "placedBy": [],
+  "placedBy": [
+   "FitIsletTrees.luau",
+   "TestIsletTrees.luau"
+  ],
   "preview": "tools/moonveil2/revisions/islet/PropIslet3_preview_1.png",
   "previewFile": "previews/PropIslet.jpg"
  },
@@ -713,7 +731,7 @@
   "meshes": [
    "PropKasa1"
   ],
-  "kb": 13,
+  "kb": 14,
   "studio": "ForgeDress markers (Mesh = PropKasa<n>) in workspace.MoonveilNew",
   "placed": null,
   "placedBy": [
@@ -757,10 +775,11 @@
   "meshes": [
    "PropLotus1"
   ],
-  "kb": 4,
+  "kb": 5,
   "studio": "ForgeDress markers (Mesh = PropLotus<n>) in workspace.MoonveilNew",
   "placed": 9,
   "placedBy": [
+   "AreaZones.luau",
    "CollisionAudit.luau",
    "IslandFx.luau",
    "PropSwap.luau"
@@ -783,7 +802,7 @@
    "PropMonolith2",
    "PropMonolith3"
   ],
-  "kb": 261,
+  "kb": 275,
   "studio": "ForgeDress markers (Mesh = PropMonolith<n>) in workspace.MoonveilNew",
   "placed": 6,
   "placedBy": [
@@ -808,7 +827,7 @@
    "PropMoss2",
    "PropMoss3"
   ],
-  "kb": 98,
+  "kb": 99,
   "studio": "ForgeDress markers (Mesh = PropMoss<n>) in workspace.MoonveilNew",
   "placed": 494,
   "placedBy": [
@@ -816,12 +835,13 @@
    "FillDress.luau",
    "IslandFx.luau",
    "IslandWonders.luau",
+   "LanternIslet.luau",
    "PetalStair.luau",
    "Pockets.luau",
    "PropSwap.luau",
    "SliceBuild.luau"
   ],
-  "preview": "tools/moonveil2/revisions/props2/PropMoss3_fin_1.png",
+  "preview": "tools/moonveil2/revisions/silk/PropMoss3_finSilk_1.png",
   "previewFile": "previews/PropMoss.jpg"
  },
  {
@@ -837,11 +857,12 @@
    "PropMushroom1",
    "PropMushroom2"
   ],
-  "kb": 30,
+  "kb": 32,
   "studio": "ForgeDress markers (Mesh = PropMushroom<n>) in workspace.MoonveilNew",
   "placed": 273,
   "placedBy": [
    "FillDress.luau",
+   "LanternIslet.luau",
    "PropSwap.luau"
   ],
   "preview": "tools/moonveil2/revisions/props/PropMushroom2_r02_1.png",
@@ -858,10 +879,11 @@
   "meshes": [
    "PropOffering1"
   ],
-  "kb": 20,
+  "kb": 22,
   "studio": "ForgeDress markers (Mesh = PropOffering<n>) in workspace.MoonveilNew",
   "placed": 19,
   "placedBy": [
+   "LanternIslet.luau",
    "Pockets.luau",
    "PropSwap.luau"
   ],
@@ -879,7 +901,7 @@
   "meshes": [
    "PropPavilion1"
   ],
-  "kb": 171,
+  "kb": 175,
   "studio": "ForgeDress markers (Mesh = PropPavilion<n>) in workspace.MoonveilNew",
   "placed": 1,
   "placedBy": [
@@ -902,7 +924,7 @@
    "PropPetalScatter1",
    "PropPetalScatter2"
   ],
-  "kb": 52,
+  "kb": 54,
   "studio": "ForgeDress markers (Mesh = PropPetalScatter<n>) in workspace.MoonveilNew",
   "placed": 154,
   "placedBy": [
@@ -950,7 +972,7 @@
    "PropRock2",
    "PropRock3"
   ],
-  "kb": 92,
+  "kb": 93,
   "studio": "ForgeDress markers (Mesh = PropRock<n>) in workspace.MoonveilNew",
   "placed": 320,
   "placedBy": [
@@ -958,11 +980,12 @@
    "FillDress.luau",
    "IslandCheck.luau",
    "IslandDress.luau",
+   "LanternIslet.luau",
    "Pockets.luau",
    "PropSwap.luau",
    "SliceBuild.luau"
   ],
-  "preview": "tools/moonveil2/revisions/props2/PropRock3_fin_1.png",
+  "preview": "tools/moonveil2/revisions/silk/PropRock3_finSilk_1.png",
   "previewFile": "previews/PropRock.jpg"
  },
  {
@@ -979,7 +1002,7 @@
    "PropShrine1_Roof",
    "PropShrine1_Top"
   ],
-  "kb": 433,
+  "kb": 448,
   "studio": "ForgeDress markers (Mesh = PropShrine<n>) in workspace.MoonveilNew",
   "placed": 1,
   "placedBy": [
@@ -1000,7 +1023,7 @@
   "meshes": [
    "PropSignpost1"
   ],
-  "kb": 98,
+  "kb": 102,
   "studio": "ForgeDress markers (Mesh = PropSignpost<n>) in workspace.MoonveilNew",
   "placed": 1,
   "placedBy": [
@@ -1021,7 +1044,7 @@
   "meshes": [
    "PropSkiff1"
   ],
-  "kb": 20,
+  "kb": 22,
   "studio": "ForgeDress markers (Mesh = PropSkiff<n>) in workspace.MoonveilNew",
   "placed": 1,
   "placedBy": [
@@ -1044,7 +1067,7 @@
    "PropSpiderLily1",
    "PropSpiderLily2"
   ],
-  "kb": 71,
+  "kb": 75,
   "studio": "ForgeDress markers (Mesh = PropSpiderLily<n>) in workspace.MoonveilNew",
   "placed": 295,
   "placedBy": [
@@ -1069,7 +1092,7 @@
    "PropStepStone2",
    "PropStepStone3"
   ],
-  "kb": 99,
+  "kb": 105,
   "studio": "ForgeDress markers (Mesh = PropStepStone<n>) in workspace.MoonveilNew",
   "placed": 26,
   "placedBy": [
@@ -1092,7 +1115,7 @@
    "PropTeaHedge1",
    "PropTeaHedge2"
   ],
-  "kb": 306,
+  "kb": 323,
   "studio": "ForgeDress markers (Mesh = PropTeaHedge<n>) in workspace.MoonveilNew",
   "placed": 183,
   "placedBy": [
@@ -1113,7 +1136,7 @@
   "meshes": [
    "PropTeaSet1"
   ],
-  "kb": 103,
+  "kb": 107,
   "studio": "ForgeDress markers (Mesh = PropTeaSet<n>) in workspace.MoonveilNew",
   "placed": 1,
   "placedBy": [
@@ -1133,11 +1156,12 @@
   "meshes": [
    "PropTorii1"
   ],
-  "kb": 47,
+  "kb": 48,
   "studio": "ForgeDress markers (Mesh = PropTorii<n>) in workspace.MoonveilNew",
   "placed": 10,
   "placedBy": [
    "CollisionAudit.luau",
+   "LanternIslet.luau",
    "Pockets.luau",
    "PropSwap.luau"
   ],
@@ -1157,7 +1181,7 @@
    "PropToro1",
    "PropToro2"
   ],
-  "kb": 112,
+  "kb": 122,
   "studio": "ForgeDress markers (Mesh = PropToro<n>) in workspace.MoonveilNew",
   "placed": 34,
   "placedBy": [
@@ -1182,7 +1206,7 @@
    "PropVine2",
    "PropVine3"
   ],
-  "kb": 84,
+  "kb": 90,
   "studio": "ForgeDress markers (Mesh = PropVine<n>) in workspace.MoonveilNew",
   "placed": 466,
   "placedBy": [
@@ -1205,7 +1229,7 @@
   "meshes": [
    "PropWildflowerBlue1"
   ],
-  "kb": 25,
+  "kb": 26,
   "studio": "ForgeDress markers (Mesh = PropWildflowerBlue<n>) in workspace.MoonveilNew",
   "placed": 380,
   "placedBy": [
@@ -1225,7 +1249,7 @@
   "meshes": [
    "PropWildflowerGold1"
   ],
-  "kb": 22,
+  "kb": 23,
   "studio": "ForgeDress markers (Mesh = PropWildflowerGold<n>) in workspace.MoonveilNew",
   "placed": 450,
   "placedBy": [
@@ -1245,7 +1269,7 @@
   "meshes": [
    "PropWildflowerLilac1"
   ],
-  "kb": 27,
+  "kb": 28,
   "studio": "ForgeDress markers (Mesh = PropWildflowerLilac<n>) in workspace.MoonveilNew",
   "placed": 387,
   "placedBy": [
@@ -1265,7 +1289,7 @@
   "meshes": [
    "PropWildflowerPink1"
   ],
-  "kb": 25,
+  "kb": 26,
   "studio": "ForgeDress markers (Mesh = PropWildflowerPink<n>) in workspace.MoonveilNew",
   "placed": 378,
   "placedBy": [
@@ -1285,7 +1309,7 @@
   "meshes": [
    "PropWildflowerWhite1"
   ],
-  "kb": 25,
+  "kb": 26,
   "studio": "ForgeDress markers (Mesh = PropWildflowerWhite<n>) in workspace.MoonveilNew",
   "placed": 425,
   "placedBy": [
@@ -1317,13 +1341,14 @@
    "TreeMaple2_Leaf3",
    "TreeMaple2_Leaf4"
   ],
-  "kb": 2031,
+  "kb": 2033,
   "studio": "ForgeDress markers (Mesh = TreeMaple<n>) in workspace.MoonveilNew",
   "placed": 31,
   "placedBy": [
-   "FillDress.luau"
+   "FillDress.luau",
+   "LanternIslet.luau"
   ],
-  "preview": "tools/moonveil2/revisions/tree2/TreeMaple2_fin_2.png",
+  "preview": "tools/moonveil2/revisions/silk/TreeMaple2_finSilk_2.png",
   "previewFile": "previews/TreeMaple.jpg"
  },
  {
@@ -1356,14 +1381,15 @@
    "TreeMoonoak3_Leaf3",
    "TreeMoonoak3_Leaf4"
   ],
-  "kb": 3047,
+  "kb": 3048,
   "studio": "ForgeDress markers (Mesh = TreeMoonoak<n>) in workspace.MoonveilNew",
   "placed": 58,
   "placedBy": [
    "FillDress.luau",
+   "LanternIslet.luau",
    "TreePlant.luau"
   ],
-  "preview": "tools/moonveil2/revisions/tree2/TreeMoonoak3_fin_2.png",
+  "preview": "tools/moonveil2/revisions/silk/TreeMoonoak3_finSilk_2.png",
   "previewFile": "previews/TreeMoonoak.jpg"
  },
  {
@@ -1396,15 +1422,16 @@
    "TreeSakura3_Leaf3",
    "TreeSakura3_Leaf4"
   ],
-  "kb": 3036,
+  "kb": 3047,
   "studio": "ForgeDress markers (Mesh = TreeSakura<n>) in workspace.MoonveilNew",
   "placed": 150,
   "placedBy": [
    "FillDress.luau",
    "GroundCover.luau",
+   "LanternIslet.luau",
    "TreePlant.luau"
   ],
-  "preview": "tools/moonveil2/revisions/tree2/TreeSakura3_fin_2.png",
+  "preview": "tools/moonveil2/revisions/silk/TreeSakura3_finSilk_2.png",
   "previewFile": "previews/TreeSakura.jpg"
  },
  {
@@ -1430,16 +1457,17 @@
    "TreeWisteria2_Leaf3",
    "TreeWisteria2_Leaf4"
   ],
-  "kb": 2031,
+  "kb": 2032,
   "studio": "ForgeDress markers (Mesh = TreeWisteria<n>) in workspace.MoonveilNew",
   "placed": 28,
   "placedBy": [
    "FillDress.luau",
    "GroundCover.luau",
+   "LanternIslet.luau",
    "TreeDress.luau",
    "TreePlant.luau"
   ],
-  "preview": "tools/moonveil2/revisions/tree2/TreeWisteria2_fin_2.png",
+  "preview": "tools/moonveil2/revisions/silk/TreeWisteria2_finSilk_2.png",
   "previewFile": "previews/TreeWisteria.jpg"
  }
 ]

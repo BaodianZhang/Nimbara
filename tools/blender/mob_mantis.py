@@ -136,7 +136,7 @@ def body():
     out = []
     # thorax and neck: one smooth skinned chain, chest to the head joint (0.07, 1.87, -0.62)
     pts = [R(X0, -0.42, 0.95), R(X0, -0.3, 0.35), R(X0, -0.12, -0.12), R(X0, 0.35, -0.36), R(X0, 0.9, -0.44),
-           R(X0, 1.4, -0.52), R(0.08, 1.8, -0.6)]
+           R(X0, 1.4, -0.52), R(0.08, 2.02, -0.67)]
     rad = [(0.36, 0.3), (0.46, 0.4), (0.42, 0.38), (0.26, 0.24), (0.19, 0.18), (0.16, 0.15), (0.14, 0.14)]
     th = K.skin(pts, [(i, i + 1) for i in range(len(pts) - 1)], rad, subdiv=2, name="thorax", smooth=2)
 
@@ -230,6 +230,7 @@ def leg(knee, ankle, foot, seed):
     out.append(petal(fem[3] + Vector((0, 0, 0.05)), dfem, Vector((0, 0, 1)) + back * 0.4, (knee - o).length * 0.75, 0.5,
                      cup=-0.25, curl=0.04, nu=7, nv=9, thick=0.025, col=(ROSE, ROSE_SH), edge=(BLUSH, BLUSH_SH),
                      name="lobe"))
+    out.append(K.paint(ball(knee,(.17,.17,.17),name="hinge",u=12,v=8),cel(PEONY,PEONY_SH),occlusion=False))
     # knee: a small wine ball joint
     kn = K.skin([knee - dfem * 0.06, knee + dfem * 0.06], [(0, 1)], [0.18, 0.18], subdiv=2, name="knee")
     out.append(K.paint(kn, cel(WINE, WINE_SH), occlusion=False))
@@ -273,6 +274,8 @@ def scythe():
     # coxa: thick, pink
     cx = K.skin([o, C], [(0, 1)], [(0.19, 0.17), (0.15, 0.14)], subdiv=2, name="coxa")
     out.append(K.paint(cx, cel(PEONY, PEONY_SH), dist=0.25, rays=6))
+    joint=K.bez(-C*.22,C*.3,C*.86,C*1.075,n=10)
+    out.append(K.paint(K.tube(joint,lambda t:.134+.029*math.sin(t*math.tau),sides=12,name="scythejoint"),cel(PEONY,PEONY_SH),occlusion=False))
     # femur: a flat blade, deep at the base, sweeping forward
     fem = K.bez(C, C + (FK - C) * 0.3 + Vector((0, 0, 0.22)), FK - (FK - C) * 0.25 + Vector((0, 0, 0.12)), FK, n=16)
     dfe = (FK - C).normalized()
@@ -302,6 +305,7 @@ def scythe():
         tip = base + Vector((0, 0, -L)) + dfe * L * 0.5
         out.append(K.paint(K.tube([base, base + (tip - base) * 0.5 + dfe * 0.02, tip], lambda tt: 0.035 * (1 - tt) + 0.003,
                                   sides=5, name="spine"), cel(CREAM, CREAM_SH), occlusion=False))
+    out.append(K.paint(ball(FK,(.139,.132,.14),name="hinge",u=12,v=8),cel(PEONY,PEONY_SH),occlusion=False))
     # elbow joint
     out.append(K.paint(K.skin([FK - dfe * 0.06, FK + dfe * 0.04], [(0, 1)], [0.12, 0.11], subdiv=2, name="elbow"),
                        cel(WINE, WINE_SH), occlusion=False))
@@ -329,7 +333,7 @@ def scythe():
 def head():
     out, gl = [], []
     # head capsule: a soft inverted triangle, wide at the eyes, narrowing to the jaw
-    hs = [R(0, -0.06, -0.05), R(0, 0.2, -0.24), R(0, 0.46, -0.32), R(0, 0.68, -0.3)]
+    hs = [R(0, -.19, -.015), R(0, 0.2, -0.24), R(0, 0.46, -0.32), R(0, 0.68, -0.3)]
     hd = K.skin(hs, [(0, 1), (1, 2), (2, 3)], [(0.13, 0.13), (0.24, 0.2), (0.36, 0.26), (0.4, 0.24)], subdiv=2, name="headcap", smooth=1)
 
     def head_col(p, n, ao, fi):

@@ -89,7 +89,7 @@ def body():
             b = R(XC + sx * 0.82, -0.35, -0.6 + k * 0.75)
             out.append(tuft(b, R(sx * 0.4, -0.8, 0.5), 0.5, 0.17, col=(FUR, FUR_SH), name="flankfur"))
     # the mane: three rings of rounded petals around the shoulders, sweeping back and up, rose to ivory
-    mc = R(XC, 0.55, -1.25)
+    mc = R(XC, 0.20, -1.55)
     # a soft ruff that hugs the neck and lies back over the shoulders (it used to fan up like a peacock)
     rings = [(19, 1.05, 1.55, 0.4, 0.05, (ROSE, ROSE_SH), (BLUSH, BLUSH_SH)),
              (17, 0.9, 1.3, 0.36, 0.15, (BLUSH, BLUSH_SH), (IVORY, IVORY_SH)),
@@ -100,18 +100,18 @@ def body():
             # an arc over the top and down the sides of the neck (not under the chin)
             a = math.radians(-118 + 236 * k / (n - 1)) + (0.08 if ri == 1 else 0)
             radial = Vector((math.sin(a), 0, math.cos(a)))
-            base = mc + radial * r0 + Vector((0, -0.22 * ri, 0))
-            d = (radial * (0.42 - 0.06 * ri) + Vector((0, -1.3, 0)) + Vector((0, 0, 0.3 * lift))).normalized()
+            base = mc + radial * (r0*.81) + Vector((0, .122 * ri, 0))
+            d = (radial * (0.55 - 0.055 * ri) + Vector((0, -1.3, 0)) + Vector((0, 0, 0.3 * lift))).normalized()
             nrm = radial - d * radial.dot(d)
             c_, e_ = col, edge
             if ri == 0 and k % 4 == 1:
                 c_, e_ = (JADE, JADE_SH), (N.mix(JADE, IVORY, 0.5), JADE_SH)
-            out.append(petal(base, d, nrm, L * (1 - 0.12 * abs(math.sin(a)) ** 3), W, cup=0.38, curl=0.2, notch=0.0, nu=5, nv=8,
+            out.append(petal(base, d, nrm, L * (1 - 0.18 * abs(math.sin(a)) ** 3+.12*math.sin(k*3.6+ri)), W, cup=0.38, curl=0.2, notch=0.0, nu=5, nv=8,
                              thick=0.03, point=0.75, col=c_, edge=e_, twist=0.1 * math.sin(a), rim=RIM, name="mane"))
     # a ridge of small petals down the spine to the tail
     for k in range(6):
         t = k / 5
-        b = R(XC, 1.3 - 0.15 * t, -0.2 + 2.4 * t)
+        b = R(XC, 1.01 - 0.13 * t, -0.2 + 2.4 * t)
         out.append(petal(b, R(0, 0.5, 1), R(0, 1, -0.3), 0.62 - 0.2 * t, 0.26 - 0.06 * t, cup=0.35, curl=0.1, nu=4, nv=6,
                          thick=0.025, col=(ROSE, ROSE_SH), edge=(BLUSH, BLUSH_SH), rim=RIM, name="spinepetal"))
     return out
@@ -142,7 +142,7 @@ def head():
     for s in (-1, 1):
         fg = K.bez(R(s * 0.16, 0.74, -2.38), R(s * 0.17, 0.66, -2.4), R(s * 0.16, 0.58, -2.4), R(s * 0.15, 0.52, -2.38), n=5)
         out.append(K.paint(K.tube(fg, lambda t: 0.04 * (1 - t) + 0.004, sides=6, name="fang"), cel(IVORY, IVORY_SH), occlusion=False))
-    nose = ball(R(0, 0.98, -2.82), (0.14, 0.11, 0.1), name="nose", u=16, v=10)
+    nose = ball(R(0, 0.939, -2.633), (0.14, 0.11, 0.1), name="nose", u=16, v=10)
 
     def nose_col(p, n, ao, fi):
         return (0.85, 0.85, 1.0) if n.z > 0.55 and n.y > 0.2 else K.cel(INK, INK_SH, n, 1.0)
@@ -218,6 +218,8 @@ def front_leg(g):
                 [(0.5, 0.56), (0.38, 0.4), (0.27, 0.28), (0.25, 0.25)], subdiv=2,
                 name="foreleg", smooth=2)
     out.append(K.paint(up, fur, dist=0.3, rays=6))
+    cuff=K.bez(wrist+R(0,.37,0),wrist,wrist+R(0,-.29,0),paw,n=9)
+    out.append(K.paint(K.tube(cuff,lambda t:.218+.042*math.cos(t*math.tau),sides=12,name="pastern"),fur,occlusion=False))
     out.append(tuft(elbow + R(0, 0, 0.18), R(0, -0.5, 1), 0.42, 0.13, col=(TUFT, TUFT_SH), name="elbowfur"))
     for k, yy in enumerate((0.15, -0.3)):
         for sx in (-1, 1):
@@ -235,6 +237,8 @@ def back_leg(g):
     th = K.skin([o + R(0, 0.3, 0.1), knee, hock, paw + R(0, 0.25, 0.1)], [(0, 1), (1, 2), (2, 3)],
                 [(0.66, 0.74), (0.52, 0.56), (0.3, 0.31), (0.26, 0.26)], subdiv=2, name="hindleg", smooth=2)
     out.append(K.paint(th, fur, dist=0.35, rays=6))
+    cuff=K.bez(hock,hock+R(0,-.25,-.04),paw+R(0,.36,.08),paw,n=11)
+    out.append(K.paint(K.tube(cuff,lambda t:.225+.045*math.cos(t*math.tau),sides=12,name="hock"),fur,occlusion=False))
     out.append(tuft(hock, R(0, 0.1, 1), 0.38, 0.11, col=(TUFT, TUFT_SH), name="hockfur"))
     # fur on the thigh: a few locks sweeping back and down, so the leg grows out of the body under fur
     for k, (yy, zz) in enumerate(((0.1, 0.15), (-0.25, 0.3), (-0.6, 0.35))):
@@ -324,6 +328,11 @@ J = {"Root": (0, 0, 0), "BoneHead": (-0.132, -0.608, -1.535), "BoneLegFL": (-1.4
 pieces = {}
 pieces["Body"] = body()
 pieces["Head"], glows = head()
+# Broaden the skull and raise the muzzle as one unit around the neck insertion.
+pivot = Vector(R(0, .75, -1.15))
+face_scale = Matrix.Translation(pivot + Vector((0,0,.13))) @ Matrix.Diagonal((1.27,1.12,1.25,1)) @ Matrix.Translation(-pivot)
+for part in pieces["Head"][1:] + glows:
+    part.matrix_world = face_scale @ part.matrix_world
 pieces["LegFR"] = front_leg(GROUND - J["BoneLegFR"][1])
 pieces["LegFL"] = mirror(front_leg(GROUND - J["BoneLegFL"][1]))
 pieces["LegBR"] = back_leg(GROUND - J["BoneLegBR"][1])

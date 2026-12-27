@@ -98,6 +98,8 @@ def fox():
         out.append(tuft(b, R(math.sin(a) * 0.4, -0.9, -0.5), 0.42 + rng.uniform(0, 0.08), 0.13, (SNOW, SNOW_SH), name="ruff"))
     # head
     hc = R(0, 0.68, -0.32)
+    scruff=K.bez(R(0,-.59,.05),R(0,-.22,-.16),R(0,.14,-.28),hc,n=11)
+    out.append(K.paint(K.tube(scruff,lambda t:.42+.064*math.sin(t*math.pi),sides=15,name="scruff"),cel(SNOW,SNOW_SH),occlusion=False))
     head = ball(hc, (0.78, 0.66, 0.7), name="foxhead", u=30, v=20)
     out.append(K.paint(head, cel(SNOW, SNOW_SH), dist=0.3, rays=6))
     # muzzle, nose, smile
@@ -123,12 +125,12 @@ def fox():
             out.append(tuft(base + d * (0.2 + 0.15 * k) + R(s * 0.12, 0, 0), R(s, 0.4, 0.2), 0.22, 0.05, (SNOW, SNOW_SH), name="eartuft"))
         # cheek fluff
         for k in range(3):
-            out.append(tuft(hc + R(s * 0.68, -0.1 - 0.12 * k, -0.15), R(s, -0.3 - 0.2 * k, 0.3), 0.28, 0.08, (SNOW, SNOW_SH), name="cheekfluff"))
+            out.append(tuft(hc + R(s * 0.595, -0.1 - 0.12 * k, -0.15), R(s, -0.3 - 0.2 * k, 0.3), 0.28, 0.08, (SNOW, SNOW_SH), name="cheekfluff"))
         # front paws, pink toes
         pw = R(s * 0.28, -1.18, -0.42)
         out.append(K.paint(ball(pw, (0.16, 0.22, 0.12), name="paw", u=14, v=10), cel(SNOW, SNOW_SH), occlusion=False))
         out.append(K.paint(ball(pw + R(0, -0.05, -0.18), (0.11, 0.06, 0.06), name="toes", u=10, v=6), cel(PINK, PINK_SH), occlusion=False))
-        leg = K.skin([R(s * 0.25, -0.35, -0.3), pw + R(0, 0.12, 0.05)], [(0, 1)], [(0.14, 0.14), (0.13, 0.13)], subdiv=2, name="foreleg")
+        leg = K.skin([R(s * 0.25, -0.35, -0.3), pw + R(0, -.05, .045)], [(0, 1)], [(0.14, 0.14), (0.13, 0.13)], subdiv=2, name="foreleg")
         out.append(K.paint(leg, cel(SNOW, SNOW_SH), occlusion=False))
     # a small sakura flower behind one ear
     fc = hc + R(-0.45, 0.6, 0.1)
@@ -189,6 +191,8 @@ def gardenback():
     out = []
     # shell: a dome of soft plates, deep teal-green with lighter moss tops
     sc = R(0, -0.35, 0.35)
+    belly=ball(sc+R(0,-.278,0), (1.061,1.34,.437), name="plastron",u=32,v=16)
+    out.append(K.paint(belly,cel(CREAM,CREAM_SH),occlusion=False))
     dome = ball(sc, (1.2, 1.5, 0.95), name="dome", u=48, v=28)
     for v in dome.data.vertices:
         if v.co.z < sc.z - 0.15:
@@ -234,14 +238,17 @@ def gardenback():
     for (dx, dy, dz, r) in ((0, 0, 0.25, 0.48), (-0.5, 0.1, 0.05, 0.38), (0.5, -0.05, 0.08, 0.38), (0.05, 0.45, 0.02, 0.34),
                             (0.0, -0.45, 0.06, 0.34), (-0.3, -0.3, 0.3, 0.3), (0.3, 0.3, 0.3, 0.3)):
         c = tr[-1] + Vector((dx, dy, dz))
-        pf = ball(c, (r, r, r * 0.8), name="puff", u=18, v=12)
+        pf = ball(c, (r, r, r * .72), name="puff", u=22, v=14)
+        for v in pf.data.vertices:
+            q=v.co-c
+            v.co+=q*(.12*math.sin(6*math.atan2(q.y,q.x)+v.co.z*6.4)+.09*math.sin(17*v.co.y+11*v.co.x)*math.cos(13*v.co.z))
         for v in pf.data.vertices:
             v.co += (v.co - c).normalized() * 0.1 * r * noise.noise(v.co * 3.0)
         out.append(K.paint(pf, lambda p, n, ao, fi: K.cel(N.mix(BLOSSOM, (1, 0.97, 0.98), max(0.0, n.z) ** 2 * 0.6), BLOSSOM_SH, n, ao, rim=RIM), dist=0.3, rays=6))
     # head: round teal, big eyes, blush, a little smile
     hc = R(0, -0.55, -1.45)
     out.append(K.paint(ball(hc, (0.55, 0.5, 0.48), name="head", u=26, v=18), cel(TEAL, TEAL_SH), dist=0.3, rays=6))
-    neck = K.skin([R(0, -0.75, -0.75), hc + R(0, -0.05, 0.2)], [(0, 1)], [(0.32, 0.3), (0.3, 0.3)], subdiv=2, name="neck")
+    neck = K.skin([R(0, -.62, -.53), hc + R(0, -0.05, 0.2)], [(0, 1)], [(0.32, 0.3), (0.3, 0.3)], subdiv=2, name="neck")
     out.append(K.paint(neck, cel(TEAL, TEAL_SH), occlusion=False))
     out.append(K.paint(ball(hc + R(0, -0.2, -0.08), (0.42, 0.24, 0.4), name="chin", u=18, v=10), cel(CREAM, CREAM_SH), occlusion=False))
     for s in (-1, 1):
@@ -255,11 +262,13 @@ def gardenback():
     # chubby legs with cream toes
     for (x, z) in ((-0.72, -0.55), (0.72, -0.55), (-0.72, 1.15), (0.72, 1.15)):
         c = R(x, -1.15, z)
+        path=K.bez(R(x*.55,-.48,z*.76),R(x*.86,-.63,z),R(x,-.8,z+.05),c,n=10)
+        out.append(K.paint(K.tube(path,lambda t:.24+.072*math.sin(t*math.pi),sides=12,name="shoulder"),cel(TEAL,TEAL_SH),occlusion=False))
         out.append(K.paint(ball(c, (0.32, 0.32, 0.36), name="leg", u=16, v=12), cel(TEAL, TEAL_SH), occlusion=False))
         for t in (-0.12, 0.0, 0.12):
             out.append(K.paint(ball(c + R(t, -0.22, -0.26), (0.06, 0.06, 0.05), name="toe", u=8, v=6), cel(CREAM, CREAM_SH), occlusion=False))
     # a stubby tail
-    out.append(K.paint(K.tube(K.bez(R(0, -0.85, 1.6), R(0, -0.9, 1.85), R(0.05, -1.0, 2.0), R(0.1, -1.1, 2.1), n=5),
+    out.append(K.paint(K.tube(K.bez(R(0, -.74, 1.37), R(0, -0.9, 1.85), R(0.05, -1.0, 2.0), R(0.1, -1.1, 2.1), n=5),
                               lambda t: 0.18 * (1 - t) + 0.02, sides=8, name="tail"), cel(TEAL, TEAL_SH), occlusion=False))
     return out
 

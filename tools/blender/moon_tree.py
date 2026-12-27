@@ -29,17 +29,17 @@ rng = random.Random(seed * 7919 + sum(map(ord, species)))
 SPECIES = {
     "Sakura": dict(H=46, R0=2.7, limbs=(3, 4), spread=1.0, crown=1.0, flat=0.78,
                    bark=((52, 34, 34), (112, 78, 66), (160, 124, 104)),
-                   leaf=((206, 112, 152), (246, 180, 206), (255, 238, 244)), fleck=(255, 250, 252), fleckAmt=0.24, card=1.35, cardW=0.8),
+                   leaf=((165, 84, 145), (246, 180, 206), (255, 238, 244)), fleck=(255, 250, 252), fleckAmt=0.24, card=1.35, cardW=0.8),
     "Wisteria": dict(H=42, R0=2.9, limbs=(4, 5), spread=1.25, crown=0.95, flat=0.62,
                      bark=((50, 38, 44), (104, 86, 92), (150, 132, 130)),
-                     leaf=((96, 74, 160), (168, 140, 232), (226, 212, 255)), fleck=(250, 240, 255), fleckAmt=0.18, drip=True, card=1.3, cardW=0.7),
+                     leaf=((72, 64, 142), (173, 142, 229), (255, 222, 247)), fleck=(250, 240, 255), fleckAmt=0.18, drip=True, card=1.3, cardW=0.7),
     "Moonoak": dict(H=48, R0=3.1, limbs=(4, 5), spread=1.1, crown=1.05, flat=0.8,
                     bark=((46, 38, 34), (104, 88, 72), (150, 134, 110)),
-                    leaf=((30, 78, 86), (62, 144, 132), (150, 214, 176)), fleck=(214, 246, 206), fleckAmt=0.08, card=1.6, cardW=0.55),
+                    leaf=((27, 67, 87), (62, 144, 132), (150, 214, 176)), fleck=(214, 246, 206), fleckAmt=0.08, card=1.6, cardW=0.55),
     # momiji: a low, wide Japanese maple (the anime-garden accent): layered flat crowns in vermilion, orange and gold
     "Maple": dict(H=36, R0=2.3, limbs=(4, 5), spread=1.3, crown=0.92, flat=0.6,
                   bark=((44, 34, 36), (96, 76, 72), (140, 118, 108)),
-                  leaf=((168, 40, 40), (232, 96, 56), (255, 186, 102)), fleck=(255, 222, 140), fleckAmt=0.16, card=1.15, cardW=0.95),
+                  leaf=((124, 37, 70), (232, 96, 56), (255, 186, 102)), fleck=(255, 222, 140), fleckAmt=0.16, card=1.15, cardW=0.95),
 }
 S = SPECIES[species]
 H = S["H"] * rng.uniform(0.92, 1.08)
@@ -380,10 +380,10 @@ for mi, (c, r) in enumerate(masses):
             th = rng.uniform(0, math.tau)
             rr = r * math.sqrt(rng.uniform(0.05, 0.85))
             top = c + Vector((math.cos(th) * rr, math.sin(th) * rr, -r * S["flat"] * 0.4))
-            L = r * rng.uniform(0.45, 0.9)
+            L = r * rng.uniform(0.51, 1.09)
             for j in range(5):
                 t = j / 4
-                blob(top + Vector((math.sin(j * 1.7 + k) * 0.25, 0, -L * t)), r * 0.13 * (1 - 0.6 * t), 1.1, off + Vector((k, j, 0)), 0.18)
+                blob(top + Vector((math.sin(k + t*2.1)*0.19 + L*.14*t*t, .19*math.cos(k+t), -L*t)), r * 0.155 * (1 - 0.67 * t), 1.38, off + Vector((k, j, 0)), 0.18)
 # soft lobes hanging round each limb where it enters, so the blossom swallows the fork instead of slicing it
 for ei, (ep, er) in enumerate(entries):
     blob(ep + Vector((0, 0, -er * 0.6)), er * 2.2 + 1.2, 0.8, Vector((ei * 7.7, seed, 2)), 0.14)
@@ -439,6 +439,13 @@ def leaf_colour(co, n, k, hz, jitter=0.0):
     f = noise.noise(co * 0.9 + Vector((seed, 3, 7)))   # broad patches of paler blossom
     if f > 1 - S["fleckAmt"] * 2.0:
         c = mix(c, fleck, min(1.0, (f - (1 - S["fleckAmt"] * 2.0)) * 3.0) * (0.3 + 0.7 * lightf))
+    # Broad skylight on upper crowns, reflected meadow light on low leaves.
+    cloud = noise.noise(co * .31 + Vector((seed,0,4)))
+    edge = max(0,min(1,.44 + .67*cloud + .38*n.z))
+    c = mix(c, shade, .22*(1-edge))
+    c = mix(c, top, .20*edge*edge)
+    if n.z < -.12:
+        c = mix(c, base_c, -.19*n.z)
     if jitter:
         c = tuple(max(0.0, min(1.0, x * (1 + jitter))) for x in c)
     return c
@@ -478,9 +485,9 @@ for i in range(NCARD):
     n = sum((Vector(normals[vs[j]]) * bc[j] for j in range(3)), Vector()).normalized()
     col = tuple(sum(vcol[vs[j]][ch] * bc[j] for j in range(3)) for ch in range(3))
     L = S.get("card", 2.0) * rng.uniform(0.75, 1.3)
-    W = L * S.get("cardW", 0.62)
+    W = L * S.get("cardW", 0.62) * .86
     if S.get("drip") and n.z < -0.25:
-        L *= 0.6   # wisteria undersides: small soft petals, not big leaf points seen from below
+        L *= 0.38   # wisteria undersides: small soft petals, not big leaf points seen from below
         W = L * 0.85
     c = p + n * rng.uniform(0.0, 0.3) * L
     # card plane: mostly facing out, tilted and twisted at random; tips droop a little
@@ -518,7 +525,7 @@ for (ep, er) in entries:
         c = ep + Vector((math.cos(th) * rad, math.sin(th) * rad, rng.uniform(-0.8, 0.6)))
         n = Vector((math.cos(th) * 0.7, math.sin(th) * 0.7, -0.5)).normalized()
         L = S.get("card", 2.0) * rng.uniform(0.7, 1.15)
-        W = L * S.get("cardW", 0.62)
+        W = L * S.get("cardW", 0.62) * .86
         t = n.cross(Vector((0, 0, 1))).normalized()
         t = Matrix.Rotation(rng.uniform(0, math.tau), 3, n) @ t
         b = n.cross(t).normalized()

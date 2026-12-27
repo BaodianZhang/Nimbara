@@ -305,6 +305,14 @@ elif kind == "Moss":
     # speckles of paler moss, a fringe of small cards only round the rim, tiny white star flowers and sprouts
     blobs = [(Vector((rng.uniform(-0.45, 0.45), rng.uniform(-0.45, 0.45), 0)), W * rng.uniform(0.26, 0.36), 0.32, Vector((i, variant, 1)), 0.14) for i in range(5)]
     hull = F.blob_hull(blobs, 0.13, cut_below=-0.1, max_verts=900)
+    for v in hull.data.vertices:
+        q = v.co
+        a = math.atan2(q.y, q.x)
+        spread = 1.04 + .09 * math.sin(5*a+variant) + .06*math.cos(3*a)
+        q.x *= spread
+        q.y *= spread
+        q.z = min(0,q.z) + max(0,q.z) * max(.18,.72-.45*(q.x*q.x+q.y*q.y)) - .028
+    hull.data.update()
     lo = min(v.co.z for v in hull.data.vertices)
     hi = max(v.co.z for v in hull.data.vertices)
     nrm = F.hull_normals(hull, Vector((0, 0, -0.5)), Vector((W / 2, W / 2, 1.0)))
@@ -459,13 +467,13 @@ elif kind == "Lotus":
 elif kind == "Chochin":
     # ribbed paper lantern: an oval lathe with rib grooves, black top and bottom caps
     bm = bmesh.new()
-    seg, rings = 18, 14
+    seg, rings = 36, 32
     Hc, Rc = 1.9, 0.75
     vs = []
     for i in range(rings + 1):
         t = i / rings
         z = -Hc / 2 + Hc * t
-        r = Rc * math.sin(math.pi * (0.12 + 0.76 * t)) * (0.96 if i % 2 else 1.0)
+        r = Rc * math.sin(math.pi * (0.12 + 0.76 * t)) * (0.979 if i % 2 else 1.0)
         vs.append([bm.verts.new((math.cos(j / seg * math.tau) * r, math.sin(j / seg * math.tau) * r, z)) for j in range(seg)])
     for i in range(rings):
         for j in range(seg):
@@ -473,12 +481,26 @@ elif kind == "Chochin":
             bm.faces.new((vs[i][j], vs[i][k], vs[i + 1][k], vs[i + 1][j]))
     body = N.obj_from_bmesh(bm, "body")
     smooth(body)
-    lit, rim, rib = srgb((255, 196, 140)), srgb((214, 58, 50)), srgb((150, 36, 36))
-    paint(body, lambda co, n, p: mix(mix(lit, rim, min(1.0, (abs(co.z) / (Hc / 2)) ** 1.4 + 0.15)), rib, 0.3 if int((co.z + Hc / 2) / Hc * rings + 0.5) % 2 else 0.0))
+    lit, rim, rib = srgb((255,222,157)), srgb((180,37,51)), srgb((107,27,58))
+    def washi(co,n,p):
+        u=math.atan2(co.y,co.x)
+        h=co.z/(Hc*.5)
+        c=mix(lit,rim,min(1,abs(h)**1.4+.055))
+        if int((h+1)*rings*.5+.5)%2:
+            c=mix(c,rib,.19)
+        if abs(h-.27*math.sin(3*u)-.10*math.cos(6*u))<.081:
+            c=mix(c,rib,.76)
+        elif abs(h+.51+.08*math.cos(6*u))<.047:
+            c=mix(c,srgb((255,191,83)),.85)
+        return c
+    paint(body,washi)
     caps = [prim("cyl", r1=0.42, h=0.22, seg=16, loc=(0, 0, Hc / 2 - 0.05)), prim("cyl", r1=0.42, h=0.22, seg=16, loc=(0, 0, -Hc / 2 + 0.05))]
     cp = N.join(caps, "caps")
     paint(cp, lambda co, n, p: srgb((30, 26, 30)))
-    obs = [body, cp]
+    rims = [prim("cyl",r1=.428,h=.042,seg=32,loc=(0,0,sign*.834)) for sign in (-1,1)]
+    gold = N.join(rims,"brass")
+    paint(gold,lambda co,n,p:mix(srgb((148,76,45)),srgb((255,209,118)),.5+.45*math.sin(3*co.x+2*co.y)))
+    obs = [body, cp, gold]
     for o in obs:
         for v in o.data.vertices:
             v.co.z += Hc / 2 + 0.1
@@ -1216,10 +1238,14 @@ elif kind == "Rock":
         c = loC if t < -0.15 else (midC if t < 0.45 else hiC)   # three cel bands
         c = mix(c, midC, 0.25)
         c = mix(c, loC, max(0.0, 0.35 - co.z) * 0.8)            # occlusion at the foot
-        mk = n_.z + 0.25 * noise.noise(co * 1.1 + Vector((0, variant, 9)))
-        if mk > 0.72:
+        # Tilted weathering seams and cool occlusion under lichen shelves
+        vein = math.sin(co.z*9 + co.x*1.7 - co.y*.8 + 4*g)
+        c = mix(c, srgb((63,78,104)), .28*max(0,-vein)**3)
+        c = mix(c, srgb((214,213,190)), .17*max(0,vein)**4)
+        mk = n_.z + 0.39 * noise.noise(co * 1.1 + Vector((0, variant, 9)))
+        if mk > 0.66:
             c = mix(mossA, mossB, 0.5 + 0.5 * max(0.0, lf))     # the moss cap
-        elif mk > 0.62:
+        elif mk > 0.48:
             c = mix(c, mossA, 0.5)                              # its soft edge
         return c
     paint(ob, rk)
@@ -2291,10 +2317,10 @@ elif kind in ("GrassPatch", "PetalScatter", "Clover", "GrassCarpet"):
         centres = []
         while len(centres) < ntuft:
             q = Vector((rng.uniform(-R, R), rng.uniform(-R, R), 0))
-            if q.length < R and all((q - c).length > 0.6 for c in centres):
+            if q.length < R*(.91+.1*math.sin(3*math.atan2(q.y,q.x)+variant)) and all((q - c).length > 0.6 for c in centres):
                 centres.append(q)
         for c0 in centres:
-            tall = rng.uniform(0.55, 0.95) * (1 - 0.35 * c0.length / R)   # taller in the middle: soft dome
+            tall = rng.uniform(0.55, 0.95) * (1 - 0.59 * c0.length / R)   # taller in the middle: soft dome
             for b_ in range(rng.randint(12, 17)):
                 a_ = rng.uniform(0, math.tau)
                 out = Vector((math.cos(a_), math.sin(a_), 0))
@@ -2333,20 +2359,23 @@ elif kind in ("GrassPatch", "PetalScatter", "Clover", "GrassCarpet"):
         # overlapping carpets melt into one painted field; a few taller curved tufts and tiny flowers break it up.
         R = 4.6
         hue = rng.uniform(-1, 1)
-        root = srgb((92 + 6 * hue, 150, 96))
+        root = srgb((61 + 6 * hue, 119, 101))
         midc = srgb((104 + 10 * hue, 164, 92))
         tipc = srgb((150 + 14 * hue, 206, 96 - 8 * hue))
         cool = srgb((118, 176, 150))
         def dens(r):
-            return math.exp(-((r / R) ** 4) * 1.5)
+            return math.exp(-((r / R) ** 3) * 2.2)
         placed = 0
         while placed < 1200:
             q = Vector((rng.uniform(-R, R), rng.uniform(-R, R), 0))
-            r = q.length
+            # Interlocking scalloped edges. A single seed defines the prevailing wind.
+            angle = math.atan2(q.y,q.x)
+            rim = 0.90 + .13 * math.sin(angle*3 + variant) + .07 * math.cos(angle*7 - variant)
+            r = q.length / rim
             if r > R or rng.random() > dens(r):
                 continue
             f = dens(r)
-            th = rng.uniform(0.4, 0.78) * (0.6 + 0.4 * f)
+            th = rng.uniform(0.38, 0.70) * (0.32 + 0.68 * f)
             a0 = rng.uniform(0, math.tau)
             nb = rng.randint(4, 6)
             for j in range(nb):
@@ -2430,7 +2459,7 @@ elif kind in ("GrassPatch", "PetalScatter", "Clover", "GrassCarpet"):
         gD, gM, gL = srgb((62, 124, 70)), srgb((108, 176, 98)), srgb((176, 224, 136))
         for k in range(rng.randint(170, 190)):
             c0 = Vector((rng.uniform(-R, R), rng.uniform(-R, R), 0))
-            if c0.length > R:
+            if c0.length > R*(.86+.13*math.sin(3*math.atan2(c0.y,c0.x)+variant)+.09*math.cos(5*math.atan2(c0.y,c0.x))) or rng.random()<.21*(c0.length/R)**3:
                 continue
             h = rng.uniform(0.1, 0.26) * (1 - 0.4 * c0.length / R)
             top = c0 + Vector((rng.uniform(-0.05, 0.05), rng.uniform(-0.05, 0.05), h))

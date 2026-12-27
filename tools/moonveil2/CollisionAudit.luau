@@ -214,7 +214,7 @@ function CA.run(opts)
 	-- Blender trees: bark at waist height inside the boxes
 	local trees, treeBad = 0, 0
 	for _, m in island:GetDescendants() do
-		if m:IsA("BasePart") and m:GetAttribute("Forge") == "blender" and m:GetAttribute("Parts") then
+		if m:IsA("BasePart") and m:GetAttribute("Forge") == "blender" and m:GetAttribute("Parts") and tostring(m:GetAttribute("Mesh")):match("^Tree") then
 			trees += 1
 			-- every bark point of the trunk band must lie inside (or within 0.6 studs of) one of the tree's boxes
 			local pts = trunkPoints(m:GetAttribute("Mesh"))
@@ -311,8 +311,10 @@ function CA.sweep()
 	local pass, rows = 0, {}
 	local body = Vector3.new(3.4, 7.5, 3.4)
 	for _, t in targets do
-		local g = groundY(t.at)
+		local elevated = t.owner:IsDescendantOf(island.SkyIslets)
+		local g = if elevated then t.at.Y else groundY(t.at)
 		if not g then
+			table.insert(rows, t.name .. ": no ground to test")
 			continue
 		end
 		local leaks = 0
@@ -321,7 +323,14 @@ function CA.sweep()
 			local dir = Vector3.new(math.cos(a), 0, math.sin(a))
 			local r = (t.r or 6) + 6
 			local from = Vector3.new(t.at.X, g + 0.6 + body.Y / 2, t.at.Z) + dir * r -- feet to head
-			local hit = workspace:Blockcast(CFrame.new(from), body, -dir * r, params)
+			local probe=params
+			if elevated then
+				probe=RaycastParams.new()
+				probe.FilterType=Enum.RaycastFilterType.Include
+				probe.FilterDescendantsInstances={t.owner}
+				probe.RespectCanCollide=true
+			end
+			local hit = workspace:Blockcast(CFrame.new(from), body, -dir * r, probe)
 			-- terrain in the way (a slope, a cliff lip) stops the player as surely as the collider does
 			-- (the cast ends at the object's centre, so anything solid it meets on the way, the object itself, terrain
 			-- or a neighbour standing in front of it, stops the player short: only a clean miss is a walk-in)

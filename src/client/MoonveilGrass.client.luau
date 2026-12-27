@@ -23,8 +23,8 @@ local Forge = require(ReplicatedStorage:WaitForChild("Nimbara"):WaitForChild("Me
 local CELL = 16
 local RADIUS = 92 -- tufts exist within this of the camera
 local ANIM_R = 64 -- and move within this (beyond, they rest; too small on screen to see)
-local PER_CELL = 22
-local PUSH_R = 5.5
+local PER_CELL = 26
+local PUSH_R = 4.9
 local WIND = Vector3.new(0.82, 0, 0.57).Unit
 local GRASSY = {
 	[Enum.Material.Grass] = true,
@@ -56,8 +56,8 @@ local function tuft(seed: number, height: number, blades: number, tipColour: Col
 		f:sheet(function(u, v)
 			local t = v
 			local arc = base + lean * (t * t) + Vector3.new(0, h * t, 0)
-			local wv = w * (1 - t) ^ 0.8
-			local sd = (side * math.cos(twist * t) + Vector3.new(0, 0, 0)).Unit
+			local wv = w * math.max(.013,(1 - t) ^ .8)
+			local sd = side * math.cos(twist*t) + Vector3.new(math.cos(ang),0,math.sin(ang))*math.sin(twist*t)
 			return arc + sd * (u - 0.5) * wv
 		end, 1, 4, function(u, v)
 			local c = if v < 0.45 then ROOT:Lerp(MID, v / 0.45) else MID:Lerp(tipColour, (v - 0.45) / 0.55)
@@ -161,17 +161,21 @@ local function dropCell(key: string)
 end
 
 -- ------------------------------------------------------------------------------------------------ motion
-local camera = workspace.CurrentCamera
 local parts, cfs = {}, {}
 local lastScan = 0
 local pending = {}
+-- Keep the camera stream inside the new island even with streaming enabled.
+local function inField(x,z)
+	return x>=1010 and x<=2100 and z>=390 and z<=1530
+end
 
 RunService.Heartbeat:Connect(function()
 	if #templates < 6 then
 		return
 	end
 	local now = os.clock()
-	local cam = camera.CFrame.Position
+	local cam = workspace.CurrentCamera and workspace.CurrentCamera.CFrame.Position
+	if not cam then return end
 	if now - lastScan > 0.5 then
 		lastScan = now
 		local ccx, ccz = math.floor(cam.X / CELL), math.floor(cam.Z / CELL)
@@ -181,7 +185,7 @@ RunService.Heartbeat:Connect(function()
 			for dz = -n, n do
 				local cx, cz = ccx + dx, ccz + dz
 				local centre = Vector3.new((cx + 0.5) * CELL, cam.Y, (cz + 0.5) * CELL)
-				if (centre - cam).Magnitude <= RADIUS + CELL then
+				if inField(centre.X,centre.Z) and (centre - cam).Magnitude <= RADIUS + CELL then
 					local key = cx .. ":" .. cz
 					want[key] = true
 					if not cells[key] and not pending[key] then
@@ -227,16 +231,29 @@ RunService.Heartbeat:Connect(function()
 end)
 
 local chars = {}
+local previous = setmetatable({}, {__mode = "k"})
+local function brush(root, dt, cam)
+	local at = root.Position
+	local before = previous[root] or at
+	previous[root] = at
+	local delta = at - before
+	if delta.Magnitude > 10 then delta = Vector3.zero end
+	if (at - cam).Magnitude > ANIM_R + 15 then return end
+	local speed = math.min(1, delta.Magnitude / math.max(dt * 16, .001))
+	table.insert(chars, {at, delta, speed})
+end
 RunService.RenderStepped:Connect(function(dt)
 	dt = math.min(dt, 1 / 20)
+	if #tufts==0 then return end
 	local t = os.clock()
-	local cam = camera.CFrame.Position
+	local cam = workspace.CurrentCamera and workspace.CurrentCamera.CFrame.Position
+	if not cam then return end
 	table.clear(chars)
 	for _, plr in Players:GetPlayers() do
 		local c = plr.Character
 		local hrp = c and c:FindFirstChild("HumanoidRootPart")
 		if hrp then
-			table.insert(chars, hrp.Position)
+			brush(hrp, dt, cam)
 		end
 	end
 	-- creatures brush the grass too
@@ -245,7 +262,7 @@ RunService.RenderStepped:Connect(function(dt)
 		for _, m in mobs:GetChildren() do
 			local root = m:IsA("Model") and (m.PrimaryPart or m:FindFirstChild("HumanoidRootPart"))
 			if root and (root.Position - cam).Magnitude < ANIM_R then
-				table.insert(chars, root.Position)
+				brush(root, dt, cam)
 			end
 		end
 	end
@@ -257,6 +274,11 @@ RunService.RenderStepped:Connect(function(dt)
 		local pos = r[9]
 		local dc = pos - cam
 		if dc.X * dc.X + dc.Z * dc.Z > ANIM_R * ANIM_R then
+			if r[3] ~= 0 or r[4] ~= 0 then
+				r[3],r[4] = 0,0
+				n += 1
+				parts[n],cfs[n] = r[1],r[2]*CFrame.new(0,r[8],0)
+			end
 			continue
 		end
 		-- wind: a gust band travelling with the wind, plus flutter
@@ -265,23 +287,34 @@ RunService.RenderStepped:Connect(function(dt)
 		g = g * g
 		local flutter = math.sin(t * 3.3 + r[7]) * 0.05 + math.sin(t * 5.1 + r[7] * 1.7) * 0.025
 		local windA = 0.07 + 0.26 * g + flutter
+		windA *= math.clamp((ANIM_R - math.sqrt(dc.X*dc.X+dc.Z*dc.Z))/12,0,1)
 		local tx, tz = wx * windA, wz * windA
 		-- push: bend away from anyone close
 		local pushed = false
-		for _, cp in chars do
+		for _, step in chars do
+			-- Sweep the path between samples so fast dashes still part the field.
+			local cp, travel, speed = step[1], step[2], step[3]
+			if math.abs(pos.X-cp.X)>PUSH_R+10 or math.abs(pos.Z-cp.Z)>PUSH_R+10 then continue end
+			local len2 = travel:Dot(travel)
+			if len2 > .00001 then
+				cp -= travel*math.clamp((cp-pos):Dot(travel)/len2,0,1)
+			end
 			local dx, dz = pos.X - cp.X, pos.Z - cp.Z
 			local d2 = dx * dx + dz * dz
 			if d2 < PUSH_R * PUSH_R and math.abs(pos.Y - cp.Y) < 8 then
 				local d = math.sqrt(d2) + 1e-3
 				local k = (1 - d / PUSH_R)
-				k = k * k * 1.15
+				k = k*k*(3-2*k)*(.66+.62*speed)
+				local drag = speed*k*.43/math.max(.001,travel.Magnitude)
+				tx += travel.X*drag
+				tz += travel.Z*drag
 				tx += dx / d * k
 				tz += dz / d * k
 				pushed = true
 			end
 		end
 		-- spring toward the target lean: quick to be pushed, slow to recover
-		local rate = if pushed then 16 else 3.2
+		local rate = if pushed then 24 else 3.8
 		local a = 1 - math.exp(-rate * dt)
 		r[3] += (tx - r[3]) * a
 		r[4] += (tz - r[4]) * a

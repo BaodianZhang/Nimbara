@@ -67,9 +67,18 @@ def hide(p, n, ao, fi):
 
 def tuft(base, d, L, w, col=(MANE, MANE_SH), bend=Vector((0, 0, 0)), name="tuft"):
     d = Vector(d).normalized()
-    pts = K.bez(base, base + d * L * 0.4, base + d * L * 0.75 + bend * 0.5, base + d * L + bend, n=6)
-    ob = K.tube(pts, lambda t: w * math.sin(math.pi * min(1.0, 0.3 + t * 0.75)) ** 0.6 + 0.005, sides=6, flat=0.6, name=name)
-    return K.paint(ob, cel(col[0], col[1]), occlusion=False)
+    # Follow the ridge with a full root, rising crest and wind-swept tip.
+    lift = Vector((0,0,1))
+    arc = (lift - d*d.z) * L
+    sway = math.sin(base.y*5.1+base.x*3.4+base.z*2)
+    sweep = Vector((sway*.13,0,0))*L
+    pts = K.bez(base-d*w*.56, base+d*L*.33+arc*.32, base+d*L*.83+arc*.24+bend*.4+sweep, base+d*L*1.15+bend-arc*.12+sweep, n=8)
+    ob = K.tube(pts, lambda t: w*(1.14+.22*math.sin(t*5.6))*(1-t**1.65)**.84+.003, sides=7,flat=.77,name=name)
+    def silk(p,n,ao,fi):
+        t=max(0,min(1,(p-base).dot(d)/L))
+        tint=N.mix(col[0],N.rgb(235,235,255),.44*t**2)
+        return K.cel(N.mix(col[1],tint,.42+.58*t),col[1],n,ao,rim=RIM)
+    return K.paint(ob,silk,occlusion=False)
 
 
 A, B = 4.0, 3.4  # the curl: an ellipse in plan
@@ -95,9 +104,34 @@ out, gl = [], []
 
 # body: a skinned loop from the chest round to the hips
 ths = [i * 3.5 / 9 for i in range(10)]
-pts = [spine(t) + Vector((0, 0, radius(t) * 0.82)) for t in ths]
-rad = [(radius(t), radius(t) * 0.82) for t in ths]
-body = K.skin(pts, [(i, i + 1) for i in range(len(pts) - 1)], rad, subdiv=2, name="body", smooth=3)
+# One uninterrupted hide from shoulder through tail. Fit rings to the ellipse.
+verts, faces = [], []
+steps, sides = 76, 24
+for j in range(steps+1):
+    t = 5.85*j/steps
+    along = max(0,(t-3.5)/2.35)
+    center = spine(t)*(1-.06*along**2)
+    side = Vector((math.sin(t),math.cos(t),0))
+    rib = math.exp(-((t-.87)/.53)**2)
+    hip = math.exp(-((t-2.92)/.44)**2)
+    waist = math.exp(-((t-2.15)/.43)**2)
+    r = radius(t)
+    for i in range(sides):
+        a = i*2*math.pi/sides
+        width = r*(1+.045*rib+.07*hip-.12*waist)
+        z = .82*r*(1+math.cos(a))*(1+.035*rib+.05*hip-.075*waist)
+        verts.append(center+side*width*math.sin(a)+Vector((0,0,z)))
+        if j:
+            q = j*sides+i
+            k = j*sides+(i+1)%sides
+            faces.append((q-sides,q,k,k-sides))
+faces.extend([tuple(range(sides)),tuple(reversed(range(steps*sides,(steps+1)*sides)))])
+mesh = bpy.data.meshes.new('Continuous hide')
+mesh.from_pydata(verts,[],faces)
+mesh.update()
+body = bpy.data.objects.new('body',mesh)
+bpy.context.collection.objects.link(body)
+for poly in mesh.polygons: poly.use_smooth=True
 out.append(K.paint(body, hide, dist=0.8, rays=8))
 for t in ths[:-1]:
     c = spine(t + 0.19)
@@ -106,8 +140,6 @@ for t in ths[:-1]:
 
 # tail: wraps on round to the front, tapering, with a fluffy mane tip by the head
 tpts = [spine(3.5 + 2.35 * i / 12) * (1 - 0.06 * i / 12) + Vector((0, 0, radius(3.5 + 2.35 * i / 12) * 0.75)) for i in range(13)]
-tail = K.tube(tpts, lambda t: radius(3.5 + 2.35 * t), sides=14, flat=0.82, name="tail")
-out.append(K.paint(tail, hide, dist=0.5, rays=6))
 for i in range(0, 12, 3):
     c = tpts[i + 1]
     r = radius(3.5 + 2.35 * (i + 1) / 12)
@@ -138,7 +170,7 @@ for i in range(16):
 # folded wings: a membrane draped down each flank from beside the mane, the trailing edge scalloped between
 # finger bones, like a sleeping bat-winged dragon tucked in
 for s, (t0, t1) in ((1, (0.5, 2.3)), (-1, (0.6, 2.1))):
-    NV, NU = 22, 8
+    NV, NU = 43, 10
     rows = []
     tops, tipsv = [], []
     for j in range(NV):
@@ -154,7 +186,7 @@ for s, (t0, t1) in ((1, (0.5, 2.3)), (-1, (0.6, 2.1))):
         for i in range(NU):
             u = i / (NU - 1)
             ang = 0.32 + (amax - 0.32) * u
-            off = 0.07 + 0.05 * u
+            off = .082 + .055*u + .075*math.sin(u*math.pi)*scal
             row.append(c + outward * s * math.sin(ang) * (r + off) + Vector((0, 0, r * 0.82 + math.cos(ang) * (r * 0.82 + off))))
         rows.append(row)
         tops.append(row[0])
@@ -168,18 +200,33 @@ for s, (t0, t1) in ((1, (0.5, 2.3)), (-1, (0.6, 2.1))):
     # the arm bone along the top, a pearl claw at the wrist and finger bones fanning to the scallop tips
     out.append(K.paint(K.tube(tops, lambda t: 0.16 * math.sin(math.pi * min(1, 0.15 + t)) + 0.05, sides=8, name="wingarm"),
                        cel(NAVY, NAVY_SH), occlusion=False))
-    wrist = tops[4]
+    wrist = tops[8]
     out.append(K.paint(K.tube(K.bez(wrist, wrist + Vector((0, 0, 0.25)), wrist + Vector((0, 0, 0.42)) - (tops[5] - tops[3]) * 0.4,
                                     wrist + Vector((0, 0, 0.45)) - (tops[5] - tops[3]) * 0.9, n=6),
                               lambda t: 0.09 * (1 - t) + 0.01, sides=6, name="wingclaw"), cel(PEARL, PEARL_SH), occlusion=False))
     for vk in (1 / 3.5, 2 / 3.5, 3 / 3.5):
         j = round(vk * (NV - 1))
-        sc_, tp = tipsv[j]
-        if True:
-            fp = K.bez(wrist, wrist + (tp - wrist) * 0.3 + Vector((0, 0, 0.1)), wrist + (tp - wrist) * 0.7, tp, n=10)
-            # hug the membrane: push each point onto the drape surface
-            out.append(K.paint(K.tube([q + (q - spine(t0)).normalized() * 0.0 for q in fp], lambda t: 0.07 * (1 - t) + 0.025, sides=6, name="finger"),
-                               cel(NAVY, NAVY_SH), occlusion=False))
+        fp = []
+        for h in range(19):
+            u = h/18
+            a = 8+(j-8)*u**.8
+            b = (NU-1)*u
+            ia, ib = min(NV-2,int(a)),min(NU-2,int(b))
+            def sample(k):
+                return rows[k][ib].lerp(rows[k][ib+1],b-ib)
+            fp.append(sample(ia).lerp(sample(ia+1),a-ia))
+        out.append(K.paint(K.tube(fp, lambda t:.097*(1-t)+.038,sides=7,name="finger"),cel(NAVY,NAVY_SH),occlusion=False))
+    out.append(K.paint(K.tube([row[-1] for row in rows],lambda t:.027+.014*math.sin(t*math.pi),sides=6,name="hem"),cel(PEARL,PEARL_SH),occlusion=False))
+
+# Layer short, swept guard scales over the hips, narrowing at the tail.
+for i in range(14):
+    t = 2.45+i*.19
+    r = radius(t)
+    d = Vector((math.cos(t),-math.sin(t),0))
+    side = Vector((math.sin(t),math.cos(t),0))
+    for sign in (-1,1):
+        base = spine(t)* (1-.06*(max(0,t-3.5)/2.35)**2)+side*sign*.47*r+Vector((0,0,r*1.45))
+        out.append(tuft(base,d+side*sign*.22+Vector((0,0,.24)),.65*r,.19*r,(NAVY,MANE_SH),bend=Vector((0,0,-.12*r)),name='mantle'))
 
 # neck and head: from the chest the neck curves in and down so the head rests on the paws at the front
 chest = spine(0.0) + Vector((0, 0, 1.2))
@@ -198,17 +245,30 @@ out.append(K.paint(snout, hide, dist=0.3, rays=6))
 boxes.append((hc - Vector((1.3, 1.3, hc.z)), hc + Vector((1.3, 1.3, 0.9))))
 # nostrils and a small smile line
 for s in (-1, 1):
-    out.append(K.paint(ball(hc + fwd * 2.2 + side * s * 0.16 + Vector((0, 0, -0.05)), (0.06, 0.06, 0.04), name="nostril", u=8, v=6), cel(INK, INK), occlusion=False))
+    out.append(K.paint(ball(snout.closest_point_on_mesh(hc + fwd * 2.2 + side * s * 0.16 + Vector((0, 0, -0.05)))[1], (0.06, 0.06, 0.04), name="nostril", u=8, v=6), cel(INK, INK), occlusion=False))
+def brow(q):
+    ok, pt, normal, _ = skull.closest_point_on_mesh(q)
+    assert ok
+    return pt+normal*.006
+
 # closed eyes: two soft arcs (sleeping), with lashes
 for s in (-1, 1):
     ec = hc + fwd * 0.62 + side * s * 0.6 + Vector((0, 0, 0.32))
-    arc = [ec + side * s * 0.22 * math.cos(a) + Vector((0, 0, 0.1 * math.sin(a))) + fwd * 0.18 * (1 - abs(math.cos(a))) for a in [math.pi * i / 10 for i in range(11)]]
-    out.append(K.paint(K.tube(arc, 0.035, sides=5, name="lid"), cel(INK, INK), occlusion=False))
+    arc = []
+    for j in range(21):
+        t = j/20
+        a = .84-.49*t
+        h = .305-.075*math.sin(t*math.pi)
+        arc.append(brow(hc+side*s*a+fwd*(1.15*math.sqrt(1-a*a-(h/.78)**2))+Vector((0,0,h))))
+    browline = [brow(q+Vector((0,0,.12))) for q in arc]
+    out.append(K.paint(K.tube(browline,lambda t:.004+.025*math.sin(t*math.pi),sides=7,name="brow"),cel(MANE,MANE_SH),occlusion=False))
+    out.append(K.paint(K.tube(arc, lambda t:.014+.031*math.sin(math.pi*t), sides=5, name="lid"), cel(INK, INK), occlusion=False))
     for k in range(3):
-        b = arc[7 + k] if s > 0 else arc[3 - k]
+        b = arc[1+k*2]
         out.append(K.paint(K.tube([b, b + side * s * 0.12 + Vector((0, 0, 0.06))], lambda t: 0.02 * (1 - t) + 0.004, sides=4, name="lash"), cel(INK, INK), occlusion=False))
     # a soft blush under each eye
-    out.append(K.paint(ball(ec + Vector((0, 0, -0.18)) + fwd * 0.12, (0.18, 0.12, 0.05), name="blush", u=10, v=8),
+    fleck = [brow(hc + fwd*.74 + side*s*(.64+.28*k/10) + Vector((0,0,.062+.055*k/10))) for k in range(11)]
+    out.append(K.paint(K.tube(fleck,lambda t:.006+.032*math.sin(math.pi*t),sides=6,name="blush"),
                        cel(N.rgb(230, 150, 200), N.rgb(170, 90, 150)), occlusion=False))
 # horns: pearl, swept back, ridged
 for s in (-1, 1):
@@ -221,8 +281,9 @@ for s in (-1, 1):
                      cup=-0.2, curl=0.05, nu=5, nv=7, thick=0.03, col=(MANE, MANE_SH), edge=(PEARL, PEARL_SH), rim=RIM, name="frill", point=0.6))
 # the brow crescent (glow)
 cc = hc + fwd * 0.85 + Vector((0, 0, 0.66))
-cres = [cc + side * 0.2 * math.cos(a) + fwd * 0.2 * math.sin(a) for a in [math.radians(40 + 280 * i / 14) for i in range(15)]]
-gl.append(K.tube(cres, lambda t: 0.05 * math.sin(math.pi * t) + 0.012, sides=5, name="crescent"))
+cres = [cc + side * 0.22 * math.sin(a) + fwd * 0.2 * math.cos(a) for a in [math.radians(-135 + 270 * i / 26) for i in range(27)]]
+cres = [brow(q) for q in cres]
+gl.append(K.tube(cres, lambda t: 0.034 * math.sin(math.pi * t) + 0.008, sides=5, name="crescent"))
 # cheek and chin mane
 for s in (-1, 1):
     for k in range(4):
@@ -243,17 +304,32 @@ hh = spine(2.7)
 out_ = Vector((math.sin(2.7), math.cos(2.7), 0))
 tan_ = Vector((math.cos(2.7), -math.sin(2.7), 0))
 hcen = hh + out_ * 0.85 + Vector((0, 0, 1.0))
-haunch = K.skin([hcen - tan_ * 0.5, hcen + tan_ * 0.4 + Vector((0, 0, -0.1)), hh + out_ * 1.35 - tan_ * 1.3 + Vector((0, 0, 0.3))],
-                [(0, 1), (1, 2)], [(1.05, 0.95), (0.95, 0.85), (0.4, 0.32)], subdiv=2, name="haunch", smooth=2)
+# Tucked hock, shin and ankle. The upper thigh rolls into the flank.
+hiproot = hh + out_*.74 + Vector((0,0,1.28))
+ankle = hh + out_*1.45 - tan_*1.5 + Vector((0,0,.25))
+haunch = K.skin([hiproot, hiproot+out_*.60-tan_*.35, hh+out_*1.68+tan_*.15+Vector((0,0,.63)), ankle+tan_*.8+out_*.26, ankle-tan_*.18],
+                [(0,1),(1,2),(2,3),(3,4)],[(.83,.72),(.88,.78),(.56,.51),(.44,.33),(.31,.27)],subdiv=2,name="haunch",smooth=1)
 out.append(K.paint(haunch, hide, dist=0.4, rays=6))
 hp_ = hh + out_ * 1.45 - tan_ * 1.55 + Vector((0, 0, 0.25))
 out.append(K.paint(ball(hp_, (0.42, 0.48, 0.25), name="hindpaw", u=16, v=10), hide, occlusion=False))
 for k in (-1, 0, 1):
+    toe = hp_ - tan_*.27 + out_*k*.185
+    out.append(K.paint(ball(toe,(.21,.145,.17),name="toe",u=12,v=7),hide,occlusion=False))
     cl = hp_ - tan_ * 0.42 + out_ * k * 0.17 + Vector((0, 0, -0.05))
     out.append(K.paint(K.tube(K.bez(cl, cl - tan_ * 0.08, cl - tan_ * 0.13 + Vector((0, 0, -0.05)), cl - tan_ * 0.15 + Vector((0, 0, -0.13)), n=4),
                               lambda t: 0.05 * (1 - t) + 0.008, sides=5, name="hclaw"), cel(PEARL, PEARL_SH), occlusion=False))
 boxes.append((hcen - Vector((1.1, 1.1, hcen.z)), hcen + Vector((1.1, 1.1, 0.9))))
 
+# Compress the resting underside to a shared floor, including the paws.
+for ob in out:
+    mat = ob.matrix_world.copy()
+    inv = mat.inverted()
+    for v in ob.data.vertices:
+        q = mat @ v.co
+        if q.z < .14:
+            q.z = .14*math.exp((q.z-.14)/.14)
+            v.co = inv @ q
+    ob.data.update()
 print("parts", len(out), "tris", sum(K.tris(o) for o in out), "boxes", len(boxes))
 
 if meshdir:

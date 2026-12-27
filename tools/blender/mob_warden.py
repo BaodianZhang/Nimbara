@@ -79,6 +79,11 @@ def bark(p, n, ao, fi):
         base = N.mix(BARK, EDGE, min(1.0, (-0.4 - g) / 0.3) * 0.55)
     if n.z > 0.75:
         base = N.mix(base, EDGE, 0.3)
+    ridge=math.sin(19*p.x + 8*p.y + 1.3*math.sin(p.z*4))
+    base=N.mix(base, GROOVE, .29*max(0,ridge)**3)
+    lichen=n.z*.76+noise.noise(p*2.3)*.6
+    if lichen>.39:
+        base=N.mix(base,N.rgb(107,174,127),min(.91,(lichen-.39)*1.75))
     return K.cel(base, N.mix(base, BARK_SH, 0.75), n, ao, rim=RIM)
 
 
@@ -170,7 +175,7 @@ def body():
     out, gl = [], []
     pts = [R(XC, -0.9, 0.2), R(XC, 0.4, 0.15), R(XC, 1.7, -0.1), R(XC, 2.85, -0.4), R(XC, 3.5, -0.45)]
     rad = [(1.45, 1.3), (1.85, 1.6), (2.05, 1.7), (1.95, 1.55), (1.3, 1.1)]
-    tr = K.skin(pts, [(i, i + 1) for i in range(len(pts) - 1)], rad, subdiv=2, name="trunk", smooth=3)
+    tr = K.skin(pts, [(i, i + 1) for i in range(len(pts) - 1)], rad, subdiv=2, name="trunk", smooth=2)
     gnarl(tr, amp=0.14, lump=0.18, freq=0.9)
     out.append(K.paint(tr, bark, dist=0.5, rays=8))
     # shoulder beam: a thick bough running across to the arm sockets
@@ -181,7 +186,25 @@ def body():
     # a knot hollow in the chest with a faint glow inside
     out.append(K.paint(ball(R(XC + 0.5, 1.6, -1.72), (0.34, 0.12, 0.46), name="knot", u=14, v=10), cel(GROOVE, BARK_SH), occlusion=False))
     gl.append(ball(R(XC + 0.5, 1.6, -1.76), (0.14, 0.06, 0.22), name="knotglow", u=10, v=8))
+    for j in range(9):
+        t=j/8
+        a=R(XC+1.95*math.cos(math.pi*t),3.18,.07)
+        b=R(XC+2.21*math.cos(math.pi*t),2.03,1.36+.28*math.sin(math.pi*t))
+        c=R(XC+1.63*math.cos(math.pi*t+.36),.07,1.91-.68*abs(t*2-1))
+        d=R(XC+.79*math.cos(math.pi*t+.52),-.81,.46)
+        back=K.bez(a,b,c,d,n=17)
+        out.append(K.paint(K.tube(back,lambda t:.048+.156*math.sin(t*math.pi),sides=8,name="backroot"),bark,occlusion=False))
     # root ribs: a few raised roots twisting around the trunk
+    # Buttress roots follow the load path from shoulder to opposite hip.
+    for side in (-1,1):
+        for j in range(4):
+            a=R(XC+side*(2.0-.17*j),3.16,-.99)
+            b=R(XC+side*(2.31-.33*j),2.01,-1.5-.12*j)
+            c=R(XC+side*(1.75-.37*j),.12,-1.45-.04*j)
+            d=R(XC+side*(.68-.14*j),-.77,-.53)
+            path=K.bez(a,b,c,d,n=16)
+            rib=K.tube(path,lambda t:.036+.169*math.sin(t*math.pi)**.7,sides=10,name="rib")
+            out.append(K.paint(rib,bark,occlusion=False))
     # moss blanket over the shoulders and back, with ferns, blossoms and a sapling
     rng = random.Random(9)
     tops = [(-2.3, 3.9, -0.4), (-1.3, 4.25, -0.2), (-0.2, 4.4, 0.0), (0.9, 4.25, -0.2), (1.9, 3.9, -0.35),
@@ -204,7 +227,10 @@ def body():
     for (dx, dy, dz, r) in ((0.0, 0.1, 0.0, 0.8), (-0.6, -0.25, 0.25, 0.6), (0.55, -0.2, -0.3, 0.55), (-1.15, -0.5, 0.0, 0.5),
                             (0.1, -0.45, 0.6, 0.5), (-0.4, 0.35, -0.4, 0.45)):
         c = sp[-1] + R(dx, dy, dz)
-        ob = ball(c, (r, r, r * 0.85), name="blossompuff", u=18, v=12)
+        ob = ball(c, (r*1.12, r, r * 0.75), name="blossompuff", u=22, v=15)
+        for vert in ob.data.vertices:
+            q=vert.co-c
+            vert.co+=q*(.21*noise.noise(vert.co*5)+.092*math.cos(math.atan2(q.y,q.x)*7))
         for v in ob.data.vertices:
             v.co += (v.co - c).normalized() * 0.12 * r * noise.noise(v.co * 2.6)
         out.append(K.paint(ob, lambda p, n, ao, fi: K.cel(N.mix(PINK, (1, 0.97, 0.97), max(0.0, n.z) ** 2 * 0.6), PINK_SH, n, ao, rim=RIM), dist=0.4, rays=6))
@@ -217,7 +243,7 @@ def body():
 def head():
     out, gl = [], []
     # the mask: a pale wooden face, broad brow, long chin, set forward of the chest
-    mask = ball(R(0, 1.55, -1.75), (1.0, 0.55, 1.2), name="mask", u=28, v=20)
+    mask = ball(R(0, 1.55, -1.75), (1.0, 0.55, 1.2), name="mask", u=48, v=35)
     for v in mask.data.vertices:
         q = v.co - R(0, 1.55, -1.75)
         if q.z < 0:
@@ -232,23 +258,37 @@ def head():
     # hood of bark behind the mask
     hood = ball(R(0, 1.75, -1.15), (1.25, 0.85, 1.35), name="hood", u=24, v=16)
     out.append(K.paint(hood, bark, dist=0.4, rays=6))
-    # deep eye sockets with glowing eyes and a brow ridge
-    for s in (-1, 1):
-        sock = ball(R(s * 0.42, 1.8, -2.2), (0.28, 0.1, 0.2), name="socket", u=14, v=10)
-        out.append(K.paint(sock, cel(GROOVE, BARK_SH), occlusion=False))
-        gl.append(ball(R(s * 0.42, 1.8, -2.27), (0.17, 0.05, 0.11), name="eyeglow", u=12, v=8))
-        br = K.bez(R(s * 0.1, 2.15, -2.18), R(s * 0.35, 2.25, -2.22), R(s * 0.6, 2.2, -2.15), R(s * 0.82, 2.05, -2.0), n=8)
-        out.append(K.paint(K.tube(br, lambda t: 0.1 * math.sin(math.pi * min(1, t + 0.1)) + 0.03, sides=6, name="brow"), cel(EDGE, BARK_SH), occlusion=False))
-    # a carved glowing rune on the forehead
-    gl.append(K.tube([R(0, 2.35, -2.12), R(0, 2.65, -2.0)], 0.035, sides=4, name="rune"))
-    for s in (-1, 1):
-        gl.append(K.tube([R(0, 2.5, -2.07), R(s * 0.14, 2.42, -2.08)], 0.025, sides=4, name="rune"))
+    # Seat every inlay on the deformed wooden surface.
+    def face(x,h,d=.015):
+        p=R(x,h,-2.95)
+        ok,q,n,idx=mask.ray_cast(p,Vector((0,-1,0)))
+        assert ok, (x,h)
+        return q+Vector((0,d,0))
+    for s in (-1,1):
+        def arc(u,off=0,d=.02):
+            return face(s*(.45+.34*u),1.74+.155*u+.092*u*u+off,d)
+        for height,depth,glowing in ((.155,.022,False),(.053,.048,True)):
+            grid=[]
+            for j in range(19):
+                t=j/9-1
+                grid.append([arc(t,max(.004,height*(1-t*t)**.75)*k,depth) for k in (-1,0,1)])
+            if s<0: grid.reverse()
+            inset=K.sheet(grid,name="lacquer",thick=.012)
+            if glowing: gl.append(inset)
+            else: out.append(K.paint(inset,cel(GROOVE,BARK_SH),occlusion=False))
+        for stroke in range(3):
+            path=[face(s*(.25+.145*stroke+.095*math.sin(t*.35)),1.55-.048*t+.065*stroke,.016) for t in range(14)]
+            out.append(K.paint(K.tube(path,lambda t:.006+.032*math.sin(t*math.pi),sides=7,name="incision"),cel(EDGE,GROOVE),occlusion=False))
+        path=[arc(t/9-1,.18,.02) for t in range(19)]
+        out.append(K.paint(K.tube(path,lambda t:.009+.071*math.sin(t*math.pi),sides=8,name="brow"),bark,occlusion=False))
+        path=[face(s*.21*math.sin(i*math.pi/18),2.04+.031*i,.03) for i in range(19)]
+        gl.append(K.tube(path,lambda t:.011+.016*math.sin(t*math.pi),sides=7,name="rune"))
     # beard of hanging moss and roots
     rng = random.Random(4)
-    for k in range(11):
-        x = -0.75 + 1.5 * k / 10
-        top = R(x, 1.0 - 0.25 * abs(x), -2.0 + 0.3 * abs(x))
-        L = 1.0 + 0.6 * (1 - abs(x)) + rng.uniform(-0.15, 0.15)
+    for k in range(13):
+        x = -0.74 + 1.48 * k / 12
+        top = face(x*.92,1.04+.16*abs(x),-.09)
+        L = .83 + .73 * (1 - abs(x)) + rng.uniform(-0.15, 0.15)
         pts = K.bez(top, top + R(0, -L * 0.35, -0.1), top + R(rng.uniform(-0.1, 0.1), -L * 0.7, 0.05), top + R(rng.uniform(-0.15, 0.15), -L, 0.15), n=8)
         if k % 3 == 1:
             out.append(K.paint(K.tube(pts, lambda t: 0.09 * (1 - t) + 0.02, sides=6, name="beardroot"), bark, occlusion=False))
@@ -288,7 +328,7 @@ def braid(path, rad, n=5, twist=1.1, sr=0.2, seed=0):
             s1 = tg.cross(ref).normalized()
             s2 = tg.cross(s1).normalized()
             a = a0 + t * twist * 2 * math.pi
-            pts.append(q + (s1 * math.cos(a) + s2 * math.sin(a)) * rad(t) * 0.86)
+            pts.append(q + (s1 * math.cos(a) + s2 * math.sin(a)) * rad(t) * .91 * (.38+.62*min(1, t*6,(1-t)*7)))
         w = sr * rng.uniform(0.8, 1.15)
         ob = K.tube(pts, lambda t, w=w: w * (1 - 0.35 * t) * (0.85 + 0.15 * math.sin(t * 9 + k)), sides=7, name="strand")
         out.append(K.paint(ob, bark, dist=0.3, rays=5))
@@ -308,10 +348,10 @@ def arm(g):
     gnarl(up, amp=0.08, lump=0.1, freq=1.4)
     out.append(K.paint(up, bark, dist=0.45, rays=6))
     path = K.bez(o, mid1 + (mid1 - o) * 0.2, elbow, elbow, n=10)[:-1] + K.bez(elbow, mid2, mid2, wrist, n=10)
-    out += braid(path, lambda t: 0.85 - 0.3 * t if t < 0.45 else 0.62 + 0.04 * math.sin((t - 0.45) * 5) - 0.1 * (t - 0.45), n=6, twist=0.9, sr=0.2, seed=7)
+    out += braid(path, lambda t: 0.85 - 0.3 * t if t < 0.45 else 0.62 + 0.04 * math.sin((t - 0.45) * 5) - 0.1 * (t - 0.45), n=6, twist=0.69, sr=0.21, seed=7)
     # a knot at the elbow
     out.append(K.paint(gnarl(ball(elbow + R(0.3, 0, 0.25), (0.42, 0.38, 0.4), name="knot", u=14, v=10), amp=0.04, lump=0.06), bark, occlusion=False))
-    out.append(moss_mound(R(0.2, 0.75, 0.0), 0.8, 21))
+    out.append(moss_mound(R(0.1, 0.32, 0.0), 0.92, 21))
     out += fern(R(0.4, 0.95, 0.2), R(1, 0.3, 0.5), 0.9, 22)
     out += blossom(R(0.05, 1.08, -0.2), (0, 0, 1), 0.2, 23)
     # twig spurs on the forearm
@@ -319,13 +359,15 @@ def arm(g):
         b = elbow + (wrist - elbow) * t
         out.append(branch(K.bez(b, b + R(0.5, 0.1, a * 0.4), b + R(0.85, 0.35, a * 0.6), b + R(1.0, 0.7, a * 0.6), n=6), 0.12, 0.03, name="spur", sides=6))
         out += leaf_spray(b + R(1.0, 0.7, a * 0.6), (0, 0, 1), 0.32, 30 + k, n=4)
+    palm=ball(wrist+R(0,-.235,-.136),(.64,.64,.57),name="palm",u=20,v=12)
+    out.append(K.paint(gnarl(palm,amp=.036,lump=.06),bark,occlusion=False))
     # root fingers: five thick roots splaying out onto the ground
     for k in range(5):
         a = math.radians(-80 + 40 * k)
         d = Vector((math.sin(a), math.cos(a) * 0.9 + 0.35, 0)).normalized()
         tip = wrist + Vector((d.x * 1.3, d.y * 1.3, 0))
         tip.z = g + 0.05
-        pts = K.bez(wrist + Vector((d.x * 0.3, d.y * 0.3, -0.35)), wrist + Vector((d.x * 0.8, d.y * 0.8, -0.65)),
+        pts = K.bez(wrist + Vector((d.x * 0.26, d.y * 0.26, -0.24)), wrist + Vector((d.x * 0.8, d.y * 0.8, -0.65)),
                     tip + Vector((-d.x * 0.25, -d.y * 0.25, 0.2)), tip, n=8)
         out.append(branch(pts, 0.32, 0.06, name="rootfinger", sides=8))
     return out
