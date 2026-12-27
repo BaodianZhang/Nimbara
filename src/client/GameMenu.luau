@@ -1029,7 +1029,9 @@ local HELP = {
 	{ "Sword arts", "1 to 4 use your sword's arts. Fighting fills your ultimate; press G to unleash it." },
 	{ "Your island", "Plant crops, raise creatures and build (B). It's yours, and friends can visit." },
 	{ "Adventures", "Step through the Sky Gate on your island to reach Moonveil, the Thornwild and more." },
-	{ "Every day", "Daily tasks pay coins and Moon Shards. Hunting earns titles that show over your head." },
+	{ "Every day", "Your three daily tasks wait under the Menu button: claim them right there. Finish all three for bonus shards." },
+	{ "Hunting", "Every kill is written in your Field Journal. Ten of a kind earns a Hunter title to wear (Hero page); quick kills build a chain." },
+	{ "Moonveil nights", "Watch the right of the screen: at Moonrise, rare silver Moonlit beasts roam, and the Midnight Drake wakes on the spring mesa." },
 }
 local function helpPage()
 	d.windowTitle.Text = "Help"
