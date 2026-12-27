@@ -215,15 +215,17 @@ local function swap()
 	task.spawn(call, "UltPick", nextIdx)
 end
 
-holder.Activated:Connect(unleash)
-local pressStart = 0
+local pressStart: number? = nil
 holder.MouseButton1Down:Connect(function()
 	pressStart = os.clock()
 end)
-holder.MouseButton1Up:Connect(function()
-	-- hold the gauge on a phone to switch
-	if UserInputService.PreferredInput == Enum.PreferredInput.Touch and os.clock() - pressStart > 0.6 then
+holder.Activated:Connect(function(input)
+	local started = pressStart
+	pressStart = nil
+	if input and input.UserInputType == Enum.UserInputType.Touch and started and os.clock()-started >= .6 then
 		swap()
+	else
+		unleash()
 	end
 end)
 
@@ -301,6 +303,6 @@ RunService.RenderStepped:Connect(function(dt)
 	local useKey, swapKey = hints()
 	title.Text = string.upper(def.name)
 	title.TextColor3 = if full then Color3.new(1, 1, 1) else c2:Lerp(Color3.new(1, 1, 1), 0.4)
-	keyHint.Text = if full then ("[" .. useKey .. "] UNLEASH") else ("[" .. swapKey .. "] switch")
+	keyHint.Text = if full then ("[" .. useKey .. "] UNLEASH") else (tostring(math.floor(v*100)) .. "%  [" .. swapKey .. "] switch")
 	keyHint.TextTransparency = if full then 0.15 * (1 + math.sin(t * 8)) else 0.35
 end)

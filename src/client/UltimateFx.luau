@@ -73,6 +73,68 @@ end
 
 ---------------------------------------------------------------------------------------------------
 -- the cut-in (caster only)
+-- Temporary camera layer. Restore the underlying pose before the normal
+-- camera and lock-on run so neither controller integrates our orbit.
+local function burstShot(root: BasePart, kind: string, busy: number)
+	local cam = workspace.CurrentCamera
+	local char = player.Character
+	if not cam or not char or player:GetAttribute("SettingShake") == 0
+		or game:GetService("VRService").VREnabled then return end
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = {char}
+	params.RespectCanCollide = true
+	local start = os.clock()
+	local duration = math.clamp(busy, .72, 1.26)
+	local area = kind == "quake" or kind == "field"
+	local side = if kind == "wave" or kind == "blink" then -1 else 1
+	local pre, post = "NimbaraBurstBase", "NimbaraBurstShot"
+	local baseline: CFrame? = nil
+	local written: CFrame? = nil
+	local function restore()
+		if baseline and cam.CFrame == written then cam.CFrame = baseline end
+		baseline, written = nil, nil
+	end
+	local function smooth(x: number): number
+		x = math.clamp(x, 0, 1)
+		return x*x*(3-2*x)
+	end
+	local heading = root.CFrame.Rotation
+	RunService:BindToRenderStep(pre, Enum.RenderPriority.Camera.Value-1, restore)
+	RunService:BindToRenderStep(post, Enum.RenderPriority.Camera.Value+10, function()
+		local t = os.clock()-start
+		if t >= duration or workspace.CurrentCamera ~= cam or not root.Parent
+			or player.Character ~= char or not hum or hum.Health <= 0 or cam.CameraSubject ~= hum then
+			restore()
+			RunService:UnbindFromRenderStep(pre)
+			RunService:UnbindFromRenderStep(post)
+			return
+		end
+		local base = cam.CFrame
+		local focus = root.Position + Vector3.yAxis*1.15
+		if (base.Position-focus).Magnitude < 1.8 then return end
+		-- Low blade-side profile, then pull back on the first impact.
+		local pull = smooth((t-.22)/.39)
+		local angle = side * math.rad(105-27*smooth(t/.25)-53*pull)
+		local radius = 5.7-1.1*smooth(t/.22)+pull*(if area then 11 else 7)
+		local offset = heading * Vector3.new(math.sin(angle)*radius, -.35+pull*(if area then 12 else 4), math.cos(angle)*radius)
+		local weight = smooth(t/.115)*(1-smooth((t-duration*.62)/(duration*.38)))
+		local aim = focus+heading.LookVector*pull*(if area then .6 else 5)
+		local shot = base:Lerp(CFrame.lookAt(focus+offset, aim),weight)
+		local ray = shot.Position-focus
+		if ray.Magnitude < 1 then return end
+		local hit = workspace:Spherecast(focus,.35,ray,params)
+		if hit then
+			if hit.Distance < 2 then return end
+			shot = CFrame.new(focus+ray.Unit*(hit.Distance-.1))*shot.Rotation
+		end
+		baseline = base
+		cam.CFrame = shot
+		written = cam.CFrame
+	end)
+end
+
 local function cutIn(name: string, color: Color3)
 	local pg = player:FindFirstChildOfClass("PlayerGui")
 	if not pg then
@@ -88,7 +150,7 @@ local function cutIn(name: string, color: Color3)
 		local f = Instance.new("Frame")
 		f.BorderSizePixel = 0
 		f.BackgroundColor3 = Color3.new(0, 0, 0)
-		f.AnchorPoint = Vector2.new(0, if top then 1 else 0)
+		f.AnchorPoint = Vector2.new(0, if top then 0 else 1)
 		f.Position = UDim2.fromScale(0, if top then 0 else 1)
 		f.Size = UDim2.fromScale(1, 0.13)
 		f.Parent = g
@@ -101,7 +163,7 @@ local function cutIn(name: string, color: Color3)
 	band.BackgroundColor3 = color
 	band.BackgroundTransparency = 0.15
 	band.AnchorPoint = Vector2.new(0.5, 0.5)
-	band.Position = UDim2.fromScale(0.5, 0.5)
+	band.Position = UDim2.fromScale(0.5, 0.76)
 	band.Size = UDim2.new(0, 0, 0, 74)
 	band.Rotation = -7
 	band.Parent = g
@@ -124,14 +186,14 @@ local function cutIn(name: string, color: Color3)
 	title.BackgroundTransparency = 1
 	title.AnchorPoint = Vector2.new(0.5, 0.5)
 	title.Position = UDim2.fromScale(0.5, 0.5)
-	title.Size = UDim2.new(1, 0, 0, 70)
-	title.Rotation = -7
+	title.Size = UDim2.new(.62, 0, 0, 52)
+	title.Rotation = 0
 	title.FontFace = Font.new("rbxasset://fonts/families/PermanentMarker.json")
 	title.Text = string.upper(name)
 	title.TextScaled = true
 	title.TextColor3 = Color3.new(1, 1, 1)
 	title.TextTransparency = 1
-	title.Parent = g
+	title.Parent = band
 	local st = Instance.new("UIStroke")
 	st.Color = color:Lerp(Color3.new(0, 0, 0), 0.55)
 	st.Thickness = 3
@@ -140,7 +202,7 @@ local function cutIn(name: string, color: Color3)
 	local tag = Instance.new("TextLabel")
 	tag.BackgroundTransparency = 1
 	tag.AnchorPoint = Vector2.new(0.5, 0)
-	tag.Position = UDim2.new(0.5, 0, 0.5, 40)
+	tag.Position = UDim2.new(0.5, 0, 0.76, 32)
 	tag.Size = UDim2.new(0.6, 0, 0, 20)
 	tag.Rotation = -7
 	tag.FontFace = Font.new("rbxasset://fonts/families/BuilderSans.json", Enum.FontWeight.Bold)
@@ -176,10 +238,7 @@ local function cutIn(name: string, color: Color3)
 		g:Destroy()
 		cc:Destroy()
 	end)
-	local ok, Moves = pcall(require, script.Parent.Moves)
-	if ok and Moves and Moves.zoom then
-		Moves.zoom(-9)
-	end
+
 end
 
 ---------------------------------------------------------------------------------------------------
@@ -305,6 +364,7 @@ local function play(caster: Player, weaponId: string, def: any, payload: any)
 	local mine = caster == player
 	if mine then
 		cutIn(def.name, def.color)
+		if root then burstShot(root, def.kind, def.busy) end
 	end
 	local kind = def.kind
 	if kind == "quake" and typeof(payload) == "Vector3" then

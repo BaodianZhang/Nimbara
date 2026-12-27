@@ -2819,7 +2819,7 @@ task.spawn(function()
 		local now = os.clock()
 		for _, p in Players:GetPlayers() do
 			local v = p:GetAttribute("Resolve")
-			if v and v > 0 and now - (fightAt[p] or 0) > R.DecayAfter then
+			if v and v > 0 and v < R.Max and now - (fightAt[p] or 0) > R.DecayAfter then
 				p:SetAttribute("Resolve", math.max(0, v - R.DecayPerSec * 0.5))
 			end
 		end
