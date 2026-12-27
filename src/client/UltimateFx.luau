@@ -75,7 +75,7 @@ end
 -- the cut-in (caster only)
 -- Temporary camera layer. Restore the underlying pose before the normal
 -- camera and lock-on run so neither controller integrates our orbit.
-local function burstShot(root: BasePart, kind: string, busy: number)
+local function burstShot(root: BasePart, kind: string, busy: number, def: any)
 	local cam = workspace.CurrentCamera
 	local char = player.Character
 	if not cam or not char or player:GetAttribute("SettingShake") == 0
@@ -86,7 +86,7 @@ local function burstShot(root: BasePart, kind: string, busy: number)
 	params.FilterDescendantsInstances = {char}
 	params.RespectCanCollide = true
 	local start = os.clock()
-	local duration = math.clamp(busy, .72, 1.26)
+	local duration = if kind == 'wave' then 1.14 else math.clamp(busy,.72,1.26)
 	local area = kind == "quake" or kind == "field"
 	local side = if kind == "wave" or kind == "blink" then -1 else 1
 	local pre, post = "NimbaraBurstBase", "NimbaraBurstShot"
@@ -116,11 +116,16 @@ local function burstShot(root: BasePart, kind: string, busy: number)
 		if (base.Position-focus).Magnitude < 1.8 then return end
 		-- Low blade-side profile, then pull back on the first impact.
 		local pull = smooth((t-.22)/.39)
-		local angle = side * math.rad(105-27*smooth(t/.25)-53*pull)
-		local radius = 5.7-1.1*smooth(t/.22)+pull*(if area then 11 else 7)
-		local offset = heading * Vector3.new(math.sin(angle)*radius, -.35+pull*(if area then 12 else 4), math.cos(angle)*radius)
+		local angle = side * math.rad(105-27*smooth(t/.25)-(if kind=='wave' then 42 else 53)*pull)
+		local radius = 5.7-1.1*smooth(t/.22)+pull*(if area then 16 else 8)
+		local offset = heading * Vector3.new(math.sin(angle)*radius, 1.85+pull*(if area then 15 else 6), math.cos(angle)*radius)
 		local weight = smooth(t/.115)*(1-smooth((t-duration*.62)/(duration*.38)))
 		local aim = focus+heading.LookVector*pull*(if area then .6 else 5)
+		if kind=='wave' then
+			local travel=math.clamp((t-.3)*def.speed,0,def.range)
+			offset+=heading.LookVector*travel*.61
+			aim+=heading.LookVector*travel*.76
+		end
 		local shot = base:Lerp(CFrame.lookAt(focus+offset, aim),weight)
 		local ray = shot.Position-focus
 		if ray.Magnitude < 1 then return end
@@ -146,6 +151,17 @@ local function cutIn(name: string, color: Color3)
 	g.DisplayOrder = 50
 	g.ResetOnSpawn = false
 	g.Parent = pg
+	local paused: {ScreenGui} = {}
+	for _,n in {"NimbaraHUD","MapHud","Tracker","UltimateHud"} do
+		local ui=pg:FindFirstChild(n)
+		if ui and ui:IsA("ScreenGui") and ui.Enabled then
+			ui.Enabled=false
+			table.insert(paused,ui)
+		end
+	end
+	g.Destroying:Once(function()
+		for _,ui in paused do if ui.Parent then ui.Enabled=true end end
+	end)
 	local function bar(top: boolean): Frame
 		local f = Instance.new("Frame")
 		f.BorderSizePixel = 0
@@ -165,7 +181,7 @@ local function cutIn(name: string, color: Color3)
 	band.AnchorPoint = Vector2.new(0.5, 0.5)
 	band.Position = UDim2.fromScale(0.5, 0.76)
 	band.Size = UDim2.new(0, 0, 0, 74)
-	band.Rotation = -7
+	band.Rotation = 0
 	band.Parent = g
 	local grad = Instance.new("UIGradient")
 	grad.Transparency = NumberSequence.new({
@@ -177,7 +193,7 @@ local function cutIn(name: string, color: Color3)
 	grad.Parent = band
 	local core = Instance.new("Frame")
 	core.BorderSizePixel = 0
-	core.BackgroundColor3 = Color3.new(1, 1, 1)
+	core.BackgroundTransparency = 1
 	core.AnchorPoint = Vector2.new(0.5, 0.5)
 	core.Position = UDim2.fromScale(0.5, 0.5)
 	core.Size = UDim2.new(1, 0, 0, 3)
@@ -204,7 +220,7 @@ local function cutIn(name: string, color: Color3)
 	tag.AnchorPoint = Vector2.new(0.5, 0)
 	tag.Position = UDim2.new(0.5, 0, 0.76, 32)
 	tag.Size = UDim2.new(0.6, 0, 0, 20)
-	tag.Rotation = -7
+	tag.Rotation = 0
 	tag.FontFace = Font.new("rbxasset://fonts/families/BuilderSans.json", Enum.FontWeight.Bold)
 	tag.Text = "U L T I M A T E"
 	tag.TextSize = 16
@@ -215,25 +231,26 @@ local function cutIn(name: string, color: Color3)
 	local cc = Instance.new("ColorCorrectionEffect")
 	cc.Name = "UltimateCutIn"
 	cc.Parent = Lighting
-	local life = 0.95
+	local life = 1.1
 	run(life, function(age, _)
 		local k = age / life
 		local inK = math.clamp(age / 0.12, 0, 1)
-		local outK = math.clamp((age - 0.7) / 0.25, 0, 1)
+		local outK = math.clamp((age - .81) / .29, 0, 1)
 		local e = 1 - (1 - inK) ^ 3
 		local vis = e * (1 - outK)
 		topBar.Size = UDim2.fromScale(1, 0.12 * vis)
 		botBar.Size = UDim2.fromScale(1, 0.12 * vis)
 		band.Size = UDim2.new(1.4 * math.clamp(age / 0.16, 0, 1), 0, 0, 74 * (1 - outK) + 2)
-		band.BackgroundTransparency = 0.15 + 0.85 * outK
+		band.BackgroundTransparency = 1
 		local tk = math.clamp((age - 0.08) / 0.1, 0, 1)
 		title.TextTransparency = 1 - tk * (1 - outK)
 		st.Transparency = title.TextTransparency
 		title.Position = UDim2.new(0.5, (1 - tk) * 60 - k * 30, 0.5, 0)
 		tag.TextTransparency = title.TextTransparency
-		cc.Brightness = -0.12 * vis
-		cc.Saturation = -0.45 * vis
-		cc.Contrast = 0.12 * vis
+		local daylight=math.clamp((Lighting:GetSunDirection().Y+.06)*3,0,1)
+		cc.Brightness = (.032-.16*daylight)*vis
+		cc.Saturation = -.12 * vis
+		cc.Contrast = (.10*daylight-.018)*vis
 	end, function()
 		g:Destroy()
 		cc:Destroy()
@@ -242,11 +259,216 @@ local function cutIn(name: string, color: Color3)
 end
 
 ---------------------------------------------------------------------------------------------------
+-- Cloudstone templates share geometry between casts. One tapered, ridged
+-- mineral and one twisted scroll of sea glass, both shaded per vertex.
+local masters: {[string]:MeshPart} = {}
+local function forge(form: string)
+	local service = game:GetService("AssetService")
+	local mesh = service:CreateEditableMesh()
+	if not mesh then return end
+	local rows = {}
+	local wing = form == "Surf"
+	local count = if wing then 60 else 5
+	local sides = if wing then 7 else 8
+	local function tri(a,b,c)
+		local f = mesh:AddTriangle(a[1],b[1],c[1])
+		mesh:SetFaceColors(f,{a[2],b[2],c[2]})
+		if wing then mesh:SetFaceColors(mesh:AddTriangle(c[1],b[1],a[1]),{c[2],b[2],a[2]}) end
+	end
+	for i=0,count do
+		local t = i/count
+		local row = {}
+		for j=1,sides do
+			local u = (j-1)/(sides-1)
+			local a = math.pi*2*(j-1)/sides
+			local pos, col, alpha
+			if wing then
+				local arc = (t-.5)*2.64
+				local w = math.sin(t*math.pi)^.72
+				local fray = .075*math.sin(25*t+u*3)+.042*math.sin(68*t+u)
+				local r = 1-w*(1-u)*(.46+fray)
+				pos = Vector3.new(r*math.sin(arc),w*(.25*math.sin(arc*3)+.18*math.sin(u*4+t*7))+.25*arc,-r*math.cos(arc))
+				col = ({0x091027,0x10253e,0x125470,0x2db9b2,0xa0fff5,0xffffff,0x6ee7ef})[j]
+				alpha = math.min(1,w*3)*({.02,.54,.82,.68,.94,1,.18})[j]
+			else
+				local r = ({.31,.49,.44,.39,.25,.004})[i+1]*(1+.12*math.cos(3*a))
+				local h = ({-.5,-.27,.05,.18,.32,.5})[i+1]
+				local seam = if i==0 or i==count then 0 else .07*math.sin(2*a+i*.37)
+				pos = Vector3.new(math.sin(a+.21*t)*r+.31*t*t,h+seam,math.cos(a+.21*t)*r)
+				col = ({0x0b1127,0x1d3853,0x356478,0x79d1c6,0xffd492,0xfff7e0})[i+1]
+				alpha = 1
+			end
+			local ink = Color3.fromHex(string.format("%06x",col))
+			if not wing then ink = ink:Lerp(Color3.fromRGB(9,18,40),.33*(.5+.5*math.sin(a*3))) end
+			row[j] = {mesh:AddVertex(pos),mesh:AddColor(ink,alpha)}
+		end
+		if i>0 then
+			local prev = rows[i]
+			for j=1,(if wing then sides-1 else sides) do
+				local k = j%sides+1
+				tri(prev[j],prev[k],row[k])
+				tri(prev[j],row[k],row[j])
+			end
+		end
+		rows[i+1] = row
+	end
+	if not wing then
+		for j=2,sides-1 do
+			tri(rows[1][1],rows[1][j+1],rows[1][j])
+			tri(rows[count+1][1],rows[count+1][j],rows[count+1][j+1])
+		end
+	end
+	local m = service:CreateMeshPartAsync(Content.fromObject(mesh))
+	m.Name=form
+	m.Anchored=true
+	m.CanCollide=false
+	m.CanTouch=false
+	m.CanQuery=false
+	m.CastShadow=false
+	m.Color=Color3.new(1,1,1)
+	m.Material=if wing then Enum.Material.Neon else Enum.Material.SmoothPlastic
+	masters[form]=m
+end
+
+local function sculpt(form:string): BasePart
+	local m = masters[form]
+	if not m then return fxPart("WedgePart",{Transparency=1}) end
+	local p=m:Clone()
+	p.Transparency=1
+	p.Parent=folder
+	return p
+end
+local function awakening(root:BasePart, ground:Vector3, quake:boolean, look:Vector3, def:any)
+	local camera=workspace.CurrentCamera
+	if camera and (camera.CFrame.Position-root.Position).Magnitude>175 then return end
+	local texture = require(script.Parent.FxTextures)
+	local blue = Color3.fromRGB(72,223,222)
+	local gold = Color3.fromRGB(255,192,97)
+	local tint = if quake then gold else blue
+	local up=Vector3.yAxis
+	local side=look:Cross(up).Unit
+	local spark=fxPart(nil,{Name="CloudstoneCore",Transparency=1,Size=Vector3.one*.2,Position=root.Position})
+	local light=Instance.new("PointLight")
+	light.Range=14
+	light.Color=tint
+	light.Parent=spark
+	local motes=Instance.new("ParticleEmitter")
+	motes.Texture=texture.uri("glint_star")
+	motes.Color=ColorSequence.new(Color3.new(1,1,1),tint)
+	motes.Size=NumberSequence.new({NumberSequenceKeypoint.new(0,.12),NumberSequenceKeypoint.new(.18,.48),NumberSequenceKeypoint.new(1,0)})
+	motes.Transparency=NumberSequence.new(.04,1)
+	motes.LightEmission=.9
+	motes.Rate=0
+	motes.Lifetime=NumberRange.new(.32,.76)
+	motes.Speed=NumberRange.new(8,25)
+	motes.SpreadAngle=Vector2.new(75,75)
+	motes.Acceleration=-up*31
+	motes.Drag=2
+	motes.Parent=spark
+	local weapon=root.Parent and root.Parent:FindFirstChild("Weapon")
+	local tip:Attachment?=nil
+	if weapon then
+		for _,obj in weapon:GetDescendants() do
+			if obj:IsA("Attachment") and (not tip or obj.Position.Y>tip.Position.Y) then tip=obj end
+		end
+	end
+	local halo=Instance.new("ParticleEmitter")
+	halo.Texture=texture.uri("core_glow")
+	halo.Size=NumberSequence.new(2.45,0)
+	halo.Color=ColorSequence.new(tint,blue)
+	halo.Transparency=NumberSequence.new(.22,1)
+	halo.LightEmission=1
+	halo.Lifetime=NumberRange.new(.12,.22)
+	halo.Speed=NumberRange.new(.2,.4)
+	halo.Rate=60
+	halo.Parent=spark
+	local emitted=false
+	run(1.22,function(t,_)
+		local a=math.max(0,t-.3)
+		spark.Position=if t<.3 then (if tip and tip.Parent then tip.WorldPosition else root.Position+look*.9+up*(1.7-6*t)) else ground+up*.65+look*(if quake then 1 else math.min(def.range,a*def.speed))
+		halo.Enabled = t < (if quake then .41 else .8)
+		light.Brightness=if t<.3 then 1+t*8 else 5*math.exp(-3.5*a)
+		if not emitted and t>=.3 then emitted=true motes:Emit(36) end
+	end,function() spark:Destroy() end)
+	-- Draw briefly into the hilt before the stored energy breaks out.
+	for j=1,5 do
+		local anchor=fxPart(nil,{Transparency=1,Size=Vector3.one*.08,Position=root.Position})
+		local a,b=Instance.new("Attachment"),Instance.new("Attachment")
+		a.Position=up*.26
+		b.Position=-up*.26
+		a.Parent=anchor
+		b.Parent=anchor
+		local tail=Instance.new("Trail")
+		tail.Attachment0=a
+		tail.Attachment1=b
+		tail.Texture=texture.uri("wind_streak")
+		tail.FaceCamera=true
+		tail.Color=ColorSequence.new(Color3.new(1,1,1),if j%2==0 then blue else tint)
+		tail.Transparency=NumberSequence.new(.08,1)
+		tail.WidthScale=NumberSequence.new(.94,0)
+		tail.Lifetime=.16
+		tail.MinLength=.025
+		tail.LightEmission=.8
+		tail.Parent=anchor
+		run(.57,function(t,_)
+			local k=math.min(1,t/.34)
+			local theta=j*2.4+3.5*k
+			local r=(1-k)^1.4*(3.5+j*.3)
+			local center=if tip and tip.Parent then root.Position:Lerp(tip.WorldPosition,k*k) else root.Position
+			anchor.Position=center+look*(math.cos(theta)*r+.8*(1-k))+side*(math.sin(theta)*r)+up*((1-k)*(j*.78-2)+math.sin(k*3))
+			tail.Enabled=k<1
+		end,function() anchor:Destroy() end)
+	end
+	if masters.Surf then
+		for j=1,(if quake then 3 else 2) do
+			local p=sculpt("Surf")
+			local dt=if quake then .54 else def.range/def.speed
+			run(.3+dt+.16,function(t,_)
+				local a=t-.29
+				if a<0 then return end
+				local u=math.min(1,a/dt)
+				local fade=math.clamp((a-dt+.07)/.21,0,1)
+				p.Transparency=math.max(1-math.min(1,a*16),fade,if j==1 then .04 else .31)
+				if quake then
+					local r=2+16*u
+					p.Size=Vector3.new(1.85*r,1.3+u*2,.8*r)
+					p.CFrame=CFrame.new(ground+up*(.5+u))*CFrame.Angles(0,j*2.094+u*1.75,0)*CFrame.new(0,0,-r*.53)
+				else
+					local pos=ground+up*(2.15+.64*math.sin(u*math.pi))+look*(u*def.range-1.4-(j-1)*1.15)
+					p.Size=Vector3.new(def.width*(1-.14*(j-1)),2.8,3.8)
+					p.CFrame=CFrame.lookAt(pos,pos+look)*CFrame.Angles(0,0,(if j==1 then -1 else 1)*(.32+.2*math.cos(u*4)))
+				end
+			end,function() p:Destroy() end)
+		end
+	end
+	-- Broken stone flakes follow ballistic paths and tumble around their long axes.
+	local rng=Random.new(135)
+	for j=1,24 do
+		local p=sculpt("Strata")
+		local dir=CFrame.Angles(0,j*2.4,0).LookVector
+		local speed=rng:NextNumber(4,13)
+		local h=rng:NextNumber(7,17)
+		local d=if quake then 0 else def.range*j/24
+		local delay=.31+(if quake then rng:NextNumber(0,.1) else d/def.speed)
+		local base=ground+look*d+(if quake then dir*1.5 else side*(if j%2==0 then 3 else -3))
+		run(delay+.78,function(t,_)
+			local a=t-delay
+			if a<0 then return end
+			local pos=base+dir*speed*a+up*(h*a-24*a*a)
+			p.Size=Vector3.new(.24,.58,.18)*(.45+h*.04)
+			p.CFrame=CFrame.new(pos)*CFrame.Angles(j+a*9,j*2,a*5)
+			p.Transparency=math.clamp((a-.38)*3,0,1)
+		end,function() p:Destroy() end)
+	end
+end
+
 -- building blocks
 local function spire(at: Vector3, outward: Vector3, height: number, color: Color3, delay: number)
-	local w = fxPart("WedgePart", { Color = color, Size = Vector3.new(0.5, 0.1, 0.9), Transparency = 1 })
-	local tilt = CFrame.lookAt(at, at + outward) * CFrame.Angles(math.rad(-90 + 18), 0, 0)
+	local w = sculpt("Strata")
+	local tilt = CFrame.lookAt(at, at + outward) * CFrame.Angles(math.rad(-23), 0, 0)
 	local spin = math.random() * 0.6 - 0.3
+	local shard = if height>3.8 and masters.Strata then sculpt("Strata") else nil
+	if shard then shard.Material=Enum.Material.Neon end
 	run(delay + 0.75, function(age, _)
 		local a = age - delay
 		if a < 0 then
@@ -255,11 +477,17 @@ local function spire(at: Vector3, outward: Vector3, height: number, color: Color
 		local up = if a < 0.09 then a / 0.09 elseif a < 0.45 then 1 else math.max(0, 1 - (a - 0.45) / 0.3)
 		local h = height * (1 - (1 - up) ^ 2)
 		w.Transparency = if a > 0.5 then (a - 0.5) / 0.25 else 0
-		w.Color = color:Lerp(Color3.new(1, 1, 1), math.max(0, 0.6 - a * 3))
-		w.Size = Vector3.new(0.55 + height * 0.08, math.max(0.05, h), 0.9 + height * 0.1)
+		w.Color = if w:IsA("MeshPart") then Color3.new(1,1,1) else color
+		w.Size = Vector3.new(.42 + height * .21, math.max(.05,h), .55 + height*.13)
 		w.CFrame = tilt * CFrame.Angles(0, spin, 0) * CFrame.new(0, h / 2 - 0.4, 0)
+		if shard then
+			shard.Size=w.Size*Vector3.new(.36,.64,.48)
+			shard.CFrame=w.CFrame*CFrame.new(-w.Size.X*.38,-h*.18,0)*CFrame.Angles(.18,0,.42)
+			shard.Transparency=math.clamp(.14+a*.83+w.Transparency,0,1)
+		end
 	end, function()
 		w:Destroy()
+		if shard then shard:Destroy() end
 	end)
 end
 
@@ -364,9 +592,16 @@ local function play(caster: Player, weaponId: string, def: any, payload: any)
 	local mine = caster == player
 	if mine then
 		cutIn(def.name, def.color)
-		if root then burstShot(root, def.kind, def.busy) end
+		if root then burstShot(root, def.kind, def.busy, def) end
 	end
 	local kind = def.kind
+	if root and weaponId=="StoneBlade" and (kind=="wave" or kind=="quake") then
+		local quake=kind=="quake"
+		local poses=require(script.Parent.Poses)
+		poses.play(caster.Character,if quake then poses.LIB.plunge else poses.LIB.prism)
+		local dir=if quake then root.CFrame.LookVector else payload[2]
+		awakening(root,if quake then payload else payload[1],quake,dir,def)
+	end
 	if kind == "quake" and typeof(payload) == "Vector3" then
 		local o = payload
 		CombatFx.ring(o, 0.5, 3.5, 0.3, Color3.new(1, 1, 1), 0.3, true)
@@ -374,17 +609,17 @@ local function play(caster: Player, weaponId: string, def: any, payload: any)
 			local t = 0.32 + (i - 1) * def.gap
 			task.delay(t, function()
 				CombatFx.ring(o, math.max(0.5, r - 2.5), r + 0.8, 0.35, if i % 2 == 0 then accent else main, 0.6, true)
-				CombatFx.dustRing(groundAt(o), r, main:Lerp(Color3.fromRGB(120, 110, 100), 0.6))
-				if mine then
-					CombatFx.flash(0.15, main)
+				if i==1 then CombatFx.dustRing(groundAt(o), 2.6, main:Lerp(Color3.fromRGB(120,110,100),.6)) end
+				if mine and i==1 then
+					CombatFx.flash(0.09, main)
 				end
 			end)
 			local count = math.floor(r * 1.6)
 			for k = 1, count do
 				local ang = (k / count) * math.pi * 2 + i * 0.37
 				local out = Vector3.new(math.cos(ang), 0, math.sin(ang))
-				local at = groundAt(o + out * r)
-				spire(at, out, 2.2 + r * 0.16 + math.random() * 1.5, if (k + i) % 4 == 0 then accent else main, t + math.random() * 0.05)
+				local at = groundAt(o + out * (r-.65+.62*math.sin(k*7.31+i)))
+				spire(at, out, (2.9+r*.21)*(1+.43*math.sin(ang*4+i))+.55*math.random(), if (k + i) % 4 == 0 then accent else main, t + math.random() * 0.05)
 			end
 		end
 		task.delay(0.32, function()
@@ -401,14 +636,14 @@ local function play(caster: Player, weaponId: string, def: any, payload: any)
 			local b = side
 			AnimeSlash.spawn(center, a, b, def.width * 0.62, colors, { big = true, life = def.range / def.speed + 0.25, velocity = look * def.speed, quiet = true })
 			local a2 = -look * math.cos(math.rad(35)) - side * math.sin(math.rad(35))
-			AnimeSlash.spawn(center + up * 0.4, a2, -side, def.width * 0.5, colors, { life = def.range / def.speed + 0.2, velocity = look * def.speed, quiet = true })
+			AnimeSlash.spawn(center + up * 0.9, a2, -side, def.width * 0.5, colors, { life = def.range / def.speed + 0.2, velocity = look * def.speed, quiet = true })
 			-- the ground tears along its path
 			local steps = math.floor(def.range / 3)
 			for i = 1, steps do
 				local d = i * 3
 				task.delay(d / def.speed, function()
 					local g = groundAt(from + look * d)
-					CombatFx.dustRing(g, 2.5, main:Lerp(Color3.fromRGB(120, 110, 100), 0.5))
+					if i%3==0 then CombatFx.dustRing(g,1.6,main:Lerp(Color3.fromRGB(120,110,100),.5)) end
 					if i % 2 == 0 then
 						spire(g + side * (math.random() * 2 - 1) * def.width * 0.3, look, 1.6 + math.random(), main, 0)
 					end
@@ -417,7 +652,7 @@ local function play(caster: Player, weaponId: string, def: any, payload: any)
 		end)
 		if mine then
 			task.delay(0.3, function()
-				CombatFx.speedLines(0.4, main)
+				CombatFx.flash(.07,main)
 			end)
 		end
 	elseif kind == "flurry" and typeof(payload) == "Vector3" then
@@ -544,6 +779,10 @@ function UltimateFx.init()
 	f.Name = "UltimateFx"
 	f.Parent = workspace
 	folder = f
+	for _,form in {"Strata","Surf"} do task.spawn(function()
+		local ok,msg=pcall(forge,form)
+		if not ok then warn("Cloudstone mesh",msg) end
+	end) end
 	RunService.Heartbeat:Connect(function(dt)
 		local i = 1
 		while i <= #live do
