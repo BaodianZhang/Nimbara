@@ -73,6 +73,8 @@ local function islandMap(player: Player, island)
 	})
 end
 IslandService.onSpawned(islandMap)
+-- friendly Moonveil residents drop by home islands now and then (Greet them for a small gift)
+IslandService.onSpawned(require(script.Parent.IslandVisitors).start)
 IslandService.onExpanded(islandMap)
 Combat.init(Remotes)
 require(script.Parent.Hunts).init(Remotes)
