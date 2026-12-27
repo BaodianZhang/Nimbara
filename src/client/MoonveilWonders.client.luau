@@ -349,54 +349,151 @@ local function areaCard(name: string, sub: string?)
 	if not pg then
 		return
 	end
+	local GOLD = Color3.fromRGB(232, 198, 124)
+	local GOLD_LIGHT = Color3.fromRGB(255, 240, 200)
+	local SERIF = Font.new("rbxasset://fonts/families/Merriweather.json", Enum.FontWeight.Regular)
+	local SERIF_IT = Font.new("rbxasset://fonts/families/Merriweather.json", Enum.FontWeight.Light, Enum.FontStyle.Italic)
+	local old = pg:FindFirstChild("AreaCard")
+	if old then
+		old:Destroy() -- one card at a time
+	end
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "AreaCard"
 	gui.IgnoreGuiInset = true
 	gui.ResetOnSpawn = false
 	gui.DisplayOrder = 5
+	-- everything sits in one box so it scales with the screen height
+	local box = Instance.new("Frame")
+	box.BackgroundTransparency = 1
+	box.AnchorPoint = Vector2.new(0.5, 0.5)
+	box.Position = UDim2.fromScale(0.5, 0.3)
+	box.Size = UDim2.fromOffset(640, 130)
+	box.Parent = gui
+	local fit = Instance.new("UIScale")
+	fit.Scale = math.clamp(camera.ViewportSize.Y / 820, 0.6, 1.2)
+	fit.Parent = box
+	-- a soft dark wash behind the words so they read over bright sky or blossom: nested faint pills, so
+	-- the edges fall away in every direction instead of ending in a line
+	local washes = {}
+	for k, sz in { Vector2.new(640, 150), Vector2.new(540, 122), Vector2.new(440, 96), Vector2.new(340, 72) } do
+		local wash = Instance.new("Frame")
+		wash.BackgroundColor3 = Color3.fromRGB(10, 12, 30)
+		wash.BackgroundTransparency = 1
+		wash.BorderSizePixel = 0
+		wash.AnchorPoint = Vector2.new(0.5, 0.5)
+		wash.Position = UDim2.new(0.5, 0, 0, 72)
+		wash.Size = UDim2.fromOffset(sz.X, sz.Y)
+		wash.ZIndex = 0
+		wash.Parent = box
+		Instance.new("UICorner", wash).CornerRadius = UDim.new(1, 0)
+		local wg = Instance.new("UIGradient")
+		wg.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0), NumberSequenceKeypoint.new(1, 1) })
+		wg.Parent = wash
+		washes[k] = wash
+	end
 	local title = Instance.new("TextLabel")
 	title.BackgroundTransparency = 1
 	title.AnchorPoint = Vector2.new(0.5, 0.5)
-	title.Position = UDim2.fromScale(0.5, 0.3)
-	title.Size = UDim2.fromScale(0.6, 0.07)
-	title.Font = Enum.Font.Garamond
+	title.Position = UDim2.new(0.5, 0, 0, 52)
+	title.Size = UDim2.fromOffset(640, 54)
+	title.FontFace = SERIF
 	title.Text = name
-	title.TextScaled = true
-	title.TextColor3 = Color3.fromRGB(244, 240, 255)
-	title.TextStrokeColor3 = Color3.fromRGB(30, 34, 60)
-	title.TextStrokeTransparency = 0.75
+	title.TextSize = 44
+	title.TextColor3 = Color3.fromRGB(248, 244, 255)
+	title.TextStrokeColor3 = Color3.fromRGB(20, 22, 48)
+	title.TextStrokeTransparency = 1
 	title.TextTransparency = 1
-	title.Parent = gui
-	local line = Instance.new("Frame")
-	line.AnchorPoint = Vector2.new(0.5, 0.5)
-	line.Position = UDim2.fromScale(0.5, 0.345)
-	line.Size = UDim2.new(0, 0, 0, 1)
-	line.BorderSizePixel = 0
-	line.BackgroundColor3 = Color3.fromRGB(220, 214, 255)
-	line.BackgroundTransparency = 0.3
-	line.Parent = gui
-	local grad = Instance.new("UIGradient")
-	grad.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0), NumberSequenceKeypoint.new(1, 1) })
-	grad.Parent = line
-	local subL = title:Clone()
-	subL.Position = UDim2.fromScale(0.5, 0.37)
-	subL.Size = UDim2.fromScale(0.5, 0.032)
-	subL.Font = Enum.Font.Garamond
+	title.Parent = box
+	-- the divider: two hairlines drawing outward from a small gold diamond
+	local lines = {}
+	for _, side in { -1, 1 } do
+		local line = Instance.new("Frame")
+		line.AnchorPoint = Vector2.new(if side < 0 then 1 else 0, 0.5)
+		line.Position = UDim2.new(0.5, side * 9, 0, 88)
+		line.Size = UDim2.fromOffset(0, 1)
+		line.BorderSizePixel = 0
+		line.BackgroundColor3 = GOLD
+		line.BackgroundTransparency = 0.2
+		line.Parent = box
+		local g = Instance.new("UIGradient")
+		g.Transparency = NumberSequence.new(if side < 0 then 1 else 0, if side < 0 then 0 else 1)
+		g.Parent = line
+		table.insert(lines, line)
+	end
+	local gem = Instance.new("Frame")
+	gem.AnchorPoint = Vector2.new(0.5, 0.5)
+	gem.Position = UDim2.new(0.5, 0, 0, 88)
+	gem.Size = UDim2.fromOffset(0, 0)
+	gem.Rotation = 45
+	gem.BorderSizePixel = 0
+	gem.BackgroundColor3 = GOLD_LIGHT
+	gem.Parent = box
+	local subL = Instance.new("TextLabel")
+	subL.BackgroundTransparency = 1
+	subL.AnchorPoint = Vector2.new(0.5, 0.5)
+	subL.Position = UDim2.new(0.5, 0, 0, 110)
+	subL.Size = UDim2.fromOffset(600, 24)
+	subL.FontFace = SERIF_IT
 	subL.Text = sub or ""
-	subL.TextColor3 = Color3.fromRGB(206, 210, 236)
-	subL.Parent = gui
+	subL.TextSize = 18
+	subL.TextColor3 = Color3.fromRGB(214, 214, 240)
+	subL.TextStrokeColor3 = Color3.fromRGB(20, 22, 48)
+	subL.TextStrokeTransparency = 1
+	subL.TextTransparency = 1
+	subL.Parent = box
 	gui.Parent = pg
+
+	-- in: the title rises a little as it fades up, the lines draw out, the subtitle follows
 	local inInfo = TweenInfo.new(1.4, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
-	TweenService:Create(title, inInfo, { TextTransparency = 0, TextStrokeTransparency = 0.6 }):Play()
-	TweenService:Create(line, TweenInfo.new(1.8, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), { Size = UDim2.new(0.28, 0, 0, 1) }):Play()
+	title.Position = UDim2.new(0.5, 0, 0, 62)
+	TweenService:Create(title, TweenInfo.new(1.6, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), { Position = UDim2.new(0.5, 0, 0, 52) }):Play()
+	TweenService:Create(title, inInfo, { TextTransparency = 0, TextStrokeTransparency = 0.7 }):Play()
+	for _, w in washes do
+		TweenService:Create(w, inInfo, { BackgroundTransparency = 0.93 }):Play()
+	end
+	TweenService:Create(gem, TweenInfo.new(0.7, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Size = UDim2.fromOffset(7, 7) }):Play()
+	for _, line in lines do
+		TweenService:Create(line, TweenInfo.new(1.8, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), { Size = UDim2.fromOffset(150, 1) }):Play()
+	end
 	task.delay(0.5, function()
-		TweenService:Create(subL, inInfo, { TextTransparency = 0.1, TextStrokeTransparency = 0.8 }):Play()
+		TweenService:Create(subL, inInfo, { TextTransparency = 0.05, TextStrokeTransparency = 0.8 }):Play()
 	end)
+	-- a few gold motes drift up around the name
+	for k = 1, 7 do
+		task.delay(0.2 + k * 0.18, function()
+			if not gui.Parent then
+				return
+			end
+			local m = Instance.new("Frame")
+			local sz = math.random(3, 5)
+			m.AnchorPoint = Vector2.new(0.5, 0.5)
+			m.Position = UDim2.new(0.5, math.random(-230, 230), 0, math.random(40, 100))
+			m.Size = UDim2.fromOffset(sz, sz)
+			m.BorderSizePixel = 0
+			m.BackgroundColor3 = if k % 2 == 0 then GOLD else GOLD_LIGHT
+			m.BackgroundTransparency = 0.1
+			m.Parent = box
+			Instance.new("UICorner", m).CornerRadius = UDim.new(1, 0)
+			local t = 2.2 + math.random() * 1.2
+			TweenService:Create(m, TweenInfo.new(t, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), {
+				Position = m.Position + UDim2.fromOffset(math.random(-20, 20), -math.random(30, 60)), BackgroundTransparency = 1,
+			}):Play()
+			task.delay(t, function()
+				m:Destroy()
+			end)
+		end)
+	end
 	task.delay(4.6, function()
 		local out = TweenInfo.new(1.6, Enum.EasingStyle.Sine, Enum.EasingDirection.In)
 		TweenService:Create(title, out, { TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
 		TweenService:Create(subL, out, { TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
-		TweenService:Create(line, out, { BackgroundTransparency = 1 }):Play()
+		for _, w in washes do
+			TweenService:Create(w, out, { BackgroundTransparency = 1 }):Play()
+		end
+		TweenService:Create(gem, out, { BackgroundTransparency = 1 }):Play()
+		for _, line in lines do
+			TweenService:Create(line, out, { BackgroundTransparency = 1 }):Play()
+		end
 		task.wait(1.7)
 		gui:Destroy()
 	end)
