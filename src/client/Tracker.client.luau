@@ -76,6 +76,20 @@ local list = new("Frame", { BackgroundTransparency = 1, Position = UDim2.fromOff
 })
 
 local folded = false
+-- on touch screens the list starts folded (the header still shows the count), so it never sits over the
+-- on-screen buttons; a tap on the header opens it
+local UserInputService = game:GetService("UserInputService")
+local touchFolded = false
+local function touchCheck()
+	local ok, touch = pcall(function()
+		return UserInputService.PreferredInput == Enum.PreferredInput.Touch
+	end)
+	if ok and touch and not touchFolded then
+		touchFolded = true
+		folded = true
+	end
+end
+touchCheck()
 local rows = {} -- index -> { frame, text, num, fill, btn, check, last, claimed }
 
 local function layout(animate: boolean)
@@ -95,6 +109,12 @@ local function layout(animate: boolean)
 	end
 end
 
+pcall(function()
+	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(function()
+		touchCheck()
+		layout(true)
+	end)
+end)
 header.Activated:Connect(function()
 	folded = not folded
 	BookFx.sound("click", 0.3, 1.3)
