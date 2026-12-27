@@ -79,6 +79,42 @@ function DailyPage.render(deps)
 			claimed += 1
 		end
 	end
+	-- the daily gift (the card that greets you each day), so it can still be claimed after closing it
+	local login = state.login
+	if login and Config.LoginRewards and login.streak and login.streak >= 1 then
+		local got = login.claimed == login.last
+		local n = #Config.LoginRewards
+		local g = card(row, 70)
+		if not got then
+			g:FindFirstChildOfClass("UIStroke").Transparency = 0.35
+		end
+		text(g, { Text = string.format("Daily gift  -  day %d of %d", login.streak, n), FontFace = SERIF, TextSize = 16, TextColor3 = GOLD, Position = UDim2.fromOffset(18, 12), Size = UDim2.new(1, -150, 0, 22) })
+		for i = 1, n do
+			local lit = i < login.streak or (i == login.streak and got)
+			local here = i == login.streak and not got
+			new("Frame", {
+				BackgroundColor3 = if lit then GOLD elseif here then GOLD_LIGHT else TRACK, Rotation = 45, AnchorPoint = Vector2.new(0.5, 0.5),
+				BackgroundTransparency = if here then 0.3 else 0,
+				Position = UDim2.fromOffset(24 + (i - 1) * 20, 48), Size = UDim2.fromOffset(if i == n then 11 else 9, if i == n then 11 else 9), Parent = g,
+			}, { corner(2) })
+		end
+		if got then
+			text(g, { Text = "Back tomorrow", FontFace = SANS, TextSize = 14, TextColor3 = MUTED, TextXAlignment = Enum.TextXAlignment.Right, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -20, 0.5, 0), Size = UDim2.fromOffset(120, 24) })
+		else
+			local b = new("TextButton", {
+				Text = "Claim", FontFace = SANS, TextSize = 15, TextColor3 = DARK, BackgroundColor3 = GOLD, AutoButtonColor = false,
+				AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -16, 0.5, 0), Size = UDim2.fromOffset(96, 34), Parent = g,
+			}, { corner(17) })
+			b.MouseEnter:Connect(function()
+				TweenService:Create(b, TweenInfo.new(0.12), { BackgroundColor3 = GOLD_LIGHT }):Play()
+			end)
+			b.MouseLeave:Connect(function()
+				TweenService:Create(b, TweenInfo.new(0.15), { BackgroundColor3 = GOLD }):Play()
+			end)
+			b.Activated:Connect(deps.act("Claim", "login"))
+		end
+	end
+
 	local head = card(deps.row, 74)
 	head.BackgroundTransparency = 0.25
 	text(head, { Text = if claimed >= #daily.list then "All done for today" else "Today's tasks", FontFace = SERIF, TextSize = 17, TextColor3 = GOLD, Position = UDim2.fromOffset(18, 14), Size = UDim2.new(1, -150, 0, 24) })

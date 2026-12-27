@@ -48,6 +48,10 @@ end
 function WindowDress.apply(window: Frame, title: TextLabel, sub: TextLabel, content: ScrollingFrame, C: any)
 	local BookFx = require(script.Parent:WaitForChild("BookFx")) :: any
 	local z = window.ZIndex
+	local homeParent = window.Parent
+	-- the Menu book borrows this window as its right page (GameMenu dockWindow): the page has its own
+	-- frame and close button, so these extras only show when the window stands on its own
+	local extras: { GuiObject } = {}
 
 	-- page and rim
 	window.BackgroundColor3 = PAGE_TOP
@@ -77,7 +81,7 @@ function WindowDress.apply(window: Frame, title: TextLabel, sub: TextLabel, cont
 		Parent = stroke,
 	})
 	-- inner hairline rim
-	new("Frame", {
+	extras[#extras + 1] = new("Frame", {
 		Name = "InnerRim", BackgroundTransparency = 1, Position = UDim2.fromOffset(6, 6), Size = UDim2.new(1, -12, 1, -12), ZIndex = z, Parent = window,
 	}, {
 		new("UICorner", { CornerRadius = UDim.new(0, 12) }),
@@ -85,7 +89,7 @@ function WindowDress.apply(window: Frame, title: TextLabel, sub: TextLabel, cont
 	})
 	-- tiny gold diamonds on the corners of the inner rim
 	for _, p in { UDim2.fromOffset(14, 14), UDim2.new(1, -14, 0, 14), UDim2.new(0, 14, 1, -14), UDim2.new(1, -14, 1, -14) } do
-		diamond(window, p, 5, z + 1)
+		extras[#extras + 1] = diamond(window, p, 5, z + 1)
 	end
 
 	-- header
@@ -132,8 +136,24 @@ function WindowDress.apply(window: Frame, title: TextLabel, sub: TextLabel, cont
 			b.MouseLeave:Connect(function()
 				tween(b, 0.25, { Rotation = 0 })
 			end)
+			extras[#extras + 1] = b
 		end
 	end
+	local function docked(): boolean
+		return window.Parent ~= homeParent
+	end
+	local drop: Tween? = nil
+	local function syncDock()
+		for _, e in extras do
+			e.Visible = not docked()
+		end
+		if docked() and drop then
+			drop:Cancel() -- the book places the page itself
+			drop = nil
+			window.Rotation = 0
+		end
+	end
+	window:GetPropertyChangedSignal("Parent"):Connect(syncDock)
 
 	-- rows and buttons the menus add: match the page instead of the old grey-blue
 	local plain, accent, yellow = C.panel2, C.accent, C.gold
@@ -165,11 +185,19 @@ function WindowDress.apply(window: Frame, title: TextLabel, sub: TextLabel, cont
 	-- opening: drop in with a little settle, rim shimmer, chat held away; closing gives chat back
 	local home = window.Position
 	local function onVisible()
+		if docked() then
+			syncDock()
+			if window.Visible then
+				divider.Size = UDim2.new(0, 0, 0, 1)
+				tween(divider, 0.6, { Size = UDim2.new(1, -60, 0, 1) })
+			end
+			return -- the book does its own opening
+		end
 		if window.Visible then
 			BookFx.holdChat("window", true)
 			window.Position = home + UDim2.fromOffset(0, 22)
 			window.Rotation = -1.2
-			tween(window, 0.45, { Position = home, Rotation = 0 }, Enum.EasingStyle.Back)
+			drop = tween(window, 0.45, { Position = home, Rotation = 0 }, Enum.EasingStyle.Back)
 			shimmer.Offset = Vector2.new(-1.2, 0)
 			tween(shimmer, 0.9, { Offset = Vector2.new(1.2, 0) }, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
 			divider.Size = UDim2.new(0, 0, 0, 1)
