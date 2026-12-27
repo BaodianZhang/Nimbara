@@ -97,9 +97,9 @@ local function makePill(icon: string, y: number)
 
 	return pill, stroke, title, sub
 end
-local pill, stroke, title, sub = makePill("moon", 150)
+local pill, stroke, title, sub = makePill("moon", 206)
 -- the Midnight Drake (server DrakeBoss): workspace DrakeWakeAt (next wake) and DrakeAwakeUntil (end of its fight)
-local dPill, dStroke, dTitle, dSub = makePill("star", 208)
+local dPill, dStroke, dTitle, dSub = makePill("star", 264)
 local DR = Config.Hunts.Drake
 
 -- the moonlit tint: its own ColorCorrection, so it never fights the day/night grading

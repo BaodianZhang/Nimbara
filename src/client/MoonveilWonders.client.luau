@@ -553,8 +553,14 @@ task.spawn(function()
 			end
 			if found ~= insideZone then
 				zoneAmbience(found)
+				-- the map's area name reads this
+				Players.LocalPlayer:SetAttribute("AreaNow", if found then found:GetAttribute("AreaName") else nil)
 			end
-			if found and found ~= insideZone and now - (shownAt[found] or -math.huge) > 60 then
+			local bookOpen = false
+			pcall(function()
+				bookOpen = require(script.Parent.GameMenu).isOpen() -- no name card over the open Menu book
+			end)
+			if found and found ~= insideZone and not bookOpen and now - (shownAt[found] or -math.huge) > 60 then
 				shownAt[found] = now
 				areaCard(found:GetAttribute("AreaName"), found:GetAttribute("AreaSub"))
 			end
