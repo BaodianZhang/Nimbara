@@ -115,7 +115,65 @@ for i, skill in Config.Skills do
 	local lv = UI.label({ Text = "Lv 1", TextSize = 15, TextColor3 = Config.SkillInfo[skill].color, TextXAlignment = Enum.TextXAlignment.Right, Size = UDim2.new(0.4, 0, 0, 16), Position = UDim2.fromScale(0.6, 0), Parent = row })
 	local bar, fill = UI.bar(Config.SkillInfo[skill].color, { Size = UDim2.new(1, 0, 0, 10), Position = UDim2.fromOffset(0, 21), Parent = row })
 	skillRows[skill] = { lv = lv, fill = fill, bar = bar, row = row }
+	row.Visible = false -- the card stays small: a skill shows only while it earns XP (or on hover)
 end
+do -- (a block, so its locals don't count against this script's top-level limit)
+-- Show one skill row for a few seconds (when it earns XP), or all of them while the card is hovered
+local hoverStats = false
+local function peekSkill(skill: string?)
+	for name, r in skillRows do
+		if hoverStats or name == skill then
+			r.row.Visible = true
+			if name == skill then
+				r.until_ = os.clock() + 4
+			end
+		end
+	end
+end
+-- sit just under Roblox's chat window (top left) so chat never covers the card; follows it if it moves
+local TCS = game:GetService("TextChatService")
+local function placeStats()
+	local win = TCS:FindFirstChildOfClass("ChatWindowConfiguration")
+	local bar = TCS:FindFirstChildOfClass("ChatInputBarConfiguration")
+	if not (win and win.Enabled) then
+		return -- hidden for a book: keep the card where it is
+	end
+	local y = win.AbsolutePosition.Y + win.AbsoluteSize.Y
+	if bar and bar.Enabled then
+		y = math.max(y, bar.AbsolutePosition.Y + bar.AbsoluteSize.Y)
+	end
+	if win.AbsoluteSize.Y < 1 or win.AbsolutePosition.X > 300 then
+		y = 0 -- chat off or moved away
+	end
+	statsCard.Position = UDim2.fromOffset(14, math.max(14, y + 10))
+end
+task.spawn(function()
+	while statsCard.Parent do
+		pcall(placeStats)
+		task.wait(1)
+	end
+end)
+local baseOrder = gui.DisplayOrder
+statsCard.MouseEnter:Connect(function()
+	hoverStats = true
+	gui.DisplayOrder = 40 -- the opened card sits over neighbouring buttons (e.g. Blades, order 28) while hovered
+	peekSkill(nil)
+end)
+statsCard.MouseLeave:Connect(function()
+	hoverStats = false
+	gui.DisplayOrder = baseOrder
+end)
+task.spawn(function()
+	while statsCard.Parent do
+		task.wait(0.5)
+		local now = os.clock()
+		for _, r in skillRows do
+			if r.row.Visible and not hoverStats and (r.until_ or 0) < now then
+				r.row.Visible = false
+			end
+		end
+	end
+end)
 
 local function floatText(parent: GuiObject, text: string, color: Color3)
 	local l = UI.label({ Text = text, FontFace = UI.Bold, TextSize = 15, TextColor3 = color, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -4, 0, 8), Size = UDim2.fromOffset(120, 18), TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5, Parent = parent })
@@ -127,9 +185,11 @@ end
 Remotes.XP.OnClientEvent:Connect(function(skill, amount)
 	local r = skillRows[skill]
 	if r then
+		peekSkill(skill)
 		floatText(r.row, "+" .. amount .. " XP", Config.SkillInfo[skill].color)
 	end
 end)
+end
 
 ---------------------------------------------------------------------------------------------------
 -- Side buttons (right): now tabs in the Menu book (GameMenu.addTab, near the end of this script)
