@@ -33,7 +33,7 @@ Config.MaxLevel = 50
 
 Config.IslandTopY = 200 -- world height of every island's grass surface
 Config.CloudSeaY = 110 -- falling below this sends you home
-Config.SlotRingRadius = 420 -- distance of player islands from the central plaza
+Config.SlotRingRadius = 500 -- distance of player islands from the central plaza (clear of the Thornwild and the islet)
 Config.MaxSlots = 8
 Config.GridSize = 4
 Config.GroundOffset = 2 -- the sculpted lawn surface sits this far above IslandTopY; build layer 0 rests on it
@@ -57,11 +57,13 @@ Config.LevelCoinReward = 8
 
 -- Island tiers (expanded at the Island Heart with shards + coins).
 Config.Tiers = {
-	{ radius = 40, plots = 4, trees = 4, rocks = 3, maxBuild = 150 },
-	{ radius = 48, plots = 6, trees = 5, rocks = 4, maxBuild = 260, shards = 5, coins = 300, level = 3 },
-	{ radius = 56, plots = 8, trees = 6, rocks = 5, maxBuild = 380, shards = 12, coins = 1200, level = 8 },
-	{ radius = 64, plots = 10, trees = 7, rocks = 6, maxBuild = 520, shards = 25, coins = 3500, level = 14 },
-	{ radius = 72, plots = 12, trees = 8, rocks = 7, maxBuild = 680, shards = 45, coins = 8000, level = 22 },
+	-- (2026-12-27: the home island is about 2.5x bigger: a village in the middle and a ring of places round it,
+	-- see HomeIsland. Each tier widens the rim and unlocks a new place: Bamboo Copse, Fox Shrine, Wisteria Walk)
+	{ radius = 100, plots = 4, trees = 8, rocks = 6, maxBuild = 200 },
+	{ radius = 112, plots = 6, trees = 10, rocks = 7, maxBuild = 320, shards = 5, coins = 300, level = 3 },
+	{ radius = 124, plots = 8, trees = 12, rocks = 8, maxBuild = 460, shards = 12, coins = 1200, level = 8 },
+	{ radius = 136, plots = 10, trees = 14, rocks = 9, maxBuild = 600, shards = 25, coins = 3500, level = 14 },
+	{ radius = 150, plots = 12, trees = 16, rocks = 10, maxBuild = 780, shards = 45, coins = 8000, level = 22 },
 }
 
 Config.Items = {

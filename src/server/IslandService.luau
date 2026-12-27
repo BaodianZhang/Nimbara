@@ -4,6 +4,7 @@ local Config = require(ReplicatedStorage.Nimbara.Config)
 local Models = require(ReplicatedStorage.Nimbara.Models)
 local DataService = require(script.Parent.DataService)
 local Progress = require(script.Parent.Progress)
+local HomeIsland = require(script.Parent.HomeIsland)
 
 local Terrain = workspace.Terrain
 local IslandService = {}
@@ -54,7 +55,8 @@ end
 -- Terrain
 local function sculpt(center: Vector3, radius: number, seed: number)
 	local rng = Random.new(seed)
-	local depth = radius * 1.5
+	-- (capped: a big island's underside would otherwise reach the cloud sea and the terrain clears)
+	local depth = math.min(radius * 1.5, 104)
 	local layers = math.floor(depth / 4)
 	-- body: stacked, shrinking, jittered layers give a rough inverted mountain
 	for i = 1, layers do
@@ -110,7 +112,8 @@ local function clearTerrain(center: Vector3, square: boolean?)
 	if square then
 		Terrain:FillBlock(CFrame.new(center + Vector3.new(0, -60, 0)), Vector3.new(200, 200, 200), Enum.Material.Air)
 	else
-		Terrain:FillCylinder(CFrame.new(center + Vector3.new(0, -60, 0)), 200, 90, Enum.Material.Air)
+		-- (from the cloud sea's ceiling at y 40 up to 70 above the lawn: the hill and anything left over above it)
+		Terrain:FillCylinder(CFrame.new(center + Vector3.new(0, -45, 0)), 230, Config.Tiers[#Config.Tiers].radius + 18, Enum.Material.Air)
 	end
 end
 
@@ -198,6 +201,16 @@ local function paintGrounds(island)
 	for idx = 1, tierDef.plots do
 		paintDisc(c, PLOT_POSITIONS[idx], 5, dirt)
 	end
+	-- winding paths out to each of the island's places (HomeIsland)
+	for _, path in HomeIsland.paths(island) do
+		local a, m, b = path[1], path[2], path[3]
+		local steps = math.max(2, math.ceil(((m - a).Magnitude + (b - m).Magnitude) / 3))
+		for s = 0, steps do
+			local t = s / steps
+			local p = a * (1 - t) ^ 2 + m * 2 * t * (1 - t) + b * t * t
+			paintDisc(c, p, 1, dirt) -- one voxel wide: a footpath through the grass
+		end
+	end
 end
 
 ---------------------------------------------------------------------------------------------------
@@ -232,38 +245,6 @@ local function inExclusion(p: Vector3, radius: number, tree: boolean?): boolean
 	return false
 end
 
-local function nodeSpots(seed: number, tierDef)
-	local rng = Random.new(seed + 77)
-	local candidates = {}
-	for i = 1, 90 do
-		local a = i * 2.39996 + rng:NextNumber(-0.3, 0.3)
-		local d = 14 + (i / 90) * 56 + rng:NextNumber(-3, 3)
-		table.insert(candidates, Vector3.new(math.cos(a) * d, 0, math.sin(a) * d))
-	end
-	local trees, rocks = {}, {}
-	local taken = {}
-	local function free(p)
-		for _, q in taken do
-			if (p - q).Magnitude < 11 then
-				return false
-			end
-		end
-		return true
-	end
-	for idx, p in candidates do
-		if not inExclusion(p, tierDef.radius, idx % 2 == 0) and free(p) then
-			if idx % 2 == 0 and #trees < tierDef.trees then
-				table.insert(trees, { id = "T" .. idx, pos = p })
-				table.insert(taken, p)
-			elseif idx % 2 == 1 and #rocks < tierDef.rocks then
-				table.insert(rocks, { id = "R" .. idx, pos = p, ore = idx % 5 == 1 })
-				table.insert(taken, p)
-			end
-		end
-	end
-	return trees, rocks
-end
-
 ---------------------------------------------------------------------------------------------------
 local function prompt(parent: Instance, action: string, object: string, hold: number, kind: string)
 	local p = Instance.new("ProximityPrompt")
@@ -282,6 +263,18 @@ local function world(island, localPos: Vector3): Vector3
 	return island.center + localPos
 end
 IslandService.world = world
+
+-- the island's places, for its map: { { name, pos (world), key } } (only the ones its tier has unlocked)
+function IslandService.places(island)
+	local out = {}
+	for id, z in HomeIsland.ZONES do
+		local at = HomeIsland.zone(island, id)
+		if at then
+			table.insert(out, { name = z.name, pos = IslandService.groundAt(island.center + at), key = "home:" .. id })
+		end
+	end
+	return out
+end
 
 function IslandService.radius(island): number
 	return Config.Tiers[island.data.island.tier].radius
@@ -383,23 +376,30 @@ end
 
 local function spawnNodes(island)
 	local tierDef = Config.Tiers[island.data.island.tier]
-	local trees, rocks = nodeSpots(island.seed, tierDef)
+	local trees, rocks = HomeIsland.treeSpots(island), HomeIsland.rockSpots(island)
+	-- (tierDef.trees / rocks cap the count, in the order the spots are listed: the orchard and hill fill first)
+	trees = table.move(trees, 1, math.min(#trees, tierDef.trees), 1, {})
+	rocks = table.move(rocks, 1, math.min(#rocks, tierDef.rocks), 1, {})
 	island.nodes = island.nodes or {}
 	for _, t in trees do
 		if not island.nodes[t.id] then
-			island.nodes[t.id] = { id = t.id, kind = "Tree", rich = math.random() < Config.Gather.Tree.richChance, pos = IslandService.groundAt(world(island, t.pos)), rng = Random.new(island.seed + #t.id * 31 + t.pos.X) }
+			island.nodes[t.id] = { id = t.id, kind = "Tree", rich = math.random() < Config.Gather.Tree.richChance, pos = IslandService.groundAt(world(island, t.pos)), seed = island.seed + math.round(t.pos.X * 31 + t.pos.Z * 7) }
 			IslandService.growNode(island, island.nodes[t.id])
 		end
 	end
 	for _, r in rocks do
 		if not island.nodes[r.id] then
-			island.nodes[r.id] = { id = r.id, kind = "Rock", ore = r.ore, rich = math.random() < Config.Gather.Rock.richChance, pos = IslandService.groundAt(world(island, r.pos)), rng = Random.new(island.seed + r.pos.Z * 3) }
+			island.nodes[r.id] = { id = r.id, kind = "Rock", ore = r.ore, rich = math.random() < Config.Gather.Rock.richChance, pos = IslandService.groundAt(world(island, r.pos)), seed = island.seed + math.round(r.pos.Z * 3 + r.pos.X * 11) }
 			IslandService.growNode(island, island.nodes[r.id])
 		end
 	end
 end
 
--- Decorative bushes, stones and flowers on open lawn. Rebuilt on expansion; skips built-on cells.
+-- The island's scenery (HomeIsland.dress): Blender trees, bushes, rocks, grass, flowers and the props of each
+-- place. Rebuilt on expansion; nothing lands on a built cell, the village's set pieces, a path or the farm.
+local grassParams = RaycastParams.new()
+grassParams.FilterType = Enum.RaycastFilterType.Include
+grassParams.FilterDescendantsInstances = { Terrain }
 local function decorate(island)
 	local folder = island.folder:FindFirstChild("Scenery")
 	if folder then
@@ -407,45 +407,30 @@ local function decorate(island)
 	end
 	folder = Instance.new("Folder")
 	folder.Name = "Scenery"
-	local radius = IslandService.radius(island)
-	local rng = Random.new(island.seed + 4242)
 	local g = Config.GridSize
-	local want = math.floor(radius * 0.45)
-	local placed = {}
-	for i = 1, want * 4 do
-		if #placed >= want then
-			break
+	local radius = IslandService.radius(island)
+	-- free(p, r, solid): open lawn (grass, not path, soil or stone), no build piece within r, and for something
+	-- solid also clear of the village's set pieces and the farm field
+	local function free(p: Vector3, r: number, solid: boolean): boolean
+		local hit = workspace:Raycast(island.center + p + Vector3.new(0, 30, 0), Vector3.new(0, -50, 0), grassParams)
+		if not hit or (hit.Material ~= Enum.Material.Grass and hit.Material ~= Enum.Material.LeafyGrass) then
+			return false
 		end
-		local a = i * 2.39996 + rng:NextNumber(-0.4, 0.4)
-		local d = rng:NextNumber(10, radius - 4)
-		local p = Vector3.new(math.cos(a) * d, 0, math.sin(a) * d)
-		local ok = not inExclusion(p, radius + 3)
-		for _, node in island.nodes do
-			if ok and ((node.pos - island.center) * Vector3.new(1, 0, 1) - p).Magnitude < 7 then
-				ok = false
-			end
+		if solid and inExclusion(p, radius + 40) then
+			return false
 		end
-		for _, q in placed do
-			if ok and (q - p).Magnitude < 6 then
-				ok = false
-			end
-		end
+		local reach = math.ceil((r + 1) / g)
 		local ci, cj = math.round(p.X / g), math.round(p.Z / g)
-		for di = -1, 1 do
-			for dj = -1, 1 do
+		for di = -reach, reach do
+			for dj = -reach, reach do
 				if island.cells[(ci + di) .. ",0," .. (cj + dj)] then
-					ok = false
+					return false
 				end
 			end
 		end
-		if ok then
-			table.insert(placed, p)
-			local roll = rng:NextNumber()
-			local kind = if roll < 0.42 then "Bush" elseif roll < 0.68 then "Flowers" elseif roll < 0.84 then "Stones" else "Glowcaps"
-			local m = Models.scenery(folder, kind, IslandService.groundAt(world(island, p)), Random.new(rng:NextInteger(1, 1e6)))
-			m:SetAttribute("Cell", ci .. "," .. cj)
-		end
+		return true
 	end
+	HomeIsland.dress(island, folder, free, IslandService.groundAt)
 	folder.Parent = island.folder
 end
 
@@ -475,15 +460,13 @@ function IslandService.growNode(island, node)
 	node.depleted = false
 	local rich = if node.rich then "Rich " else ""
 	if node.kind == "Tree" then
-		local m, blobs = Models.tree(island.folder.Nodes, node.pos, Random.new(node.rng:NextInteger(1, 1e6)))
+		-- a Blender oak or maple (HomeIsland), drawn on each client; no terrain canopy any more
+		local m = HomeIsland.treeModel(island.folder.Nodes, node.pos, Random.new(node.seed))
 		node.model = m
-		node.blobs = blobs
-		for _, b in blobs do
-			Terrain:FillBall(b[1], b[2], Enum.Material.LeafyGrass)
-		end
+		node.blobs = nil
 		m:SetAttribute("Label", rich .. "Sky Oak")
 	else
-		local m = Models.rock(island.folder.Nodes, node.pos, Random.new(node.rng:NextInteger(1, 1e6)), node.ore)
+		local m = HomeIsland.rockModel(island.folder.Nodes, node.pos, Random.new(node.seed), node.ore)
 		node.model = m
 		m:SetAttribute("Label", rich .. (if node.ore then "Glimmer Rock" else "Cloudstone Rock"))
 	end
@@ -665,6 +648,9 @@ function IslandService.place(player: Player, id: string, i: number, k: number, j
 	if Vector2.new(i * g, j * g).Magnitude > tierDef.radius - 3 then
 		return false, "Outside your island"
 	end
+	if HomeIsland.reserved(island, Vector3.new(i * g, 0, j * g)) then
+		return false, "Keep this spot wild"
+	end
 	local f = island.folder
 	overlap.FilterDescendantsInstances = { f.Features, f.Nodes, f.Plots, f.Creatures }
 	for h = 0, height - 1 do
@@ -776,6 +762,7 @@ function IslandService.create(player: Player, data)
 
 	clearTerrain(center)
 	sculpt(center, Config.Tiers[data.island.tier].radius, island.seed)
+	HomeIsland.shape(island)
 	paintGrounds(island)
 	buildFeatures(island)
 	spawnNodes(island)
@@ -830,6 +817,7 @@ function IslandService.expand(player: Player)
 	data.island.tier += 1
 	island.folder:SetAttribute("Tier", data.island.tier)
 	sculpt(island.center, nextTier.radius, island.seed)
+	HomeIsland.shape(island)
 	paintGrounds(island)
 	buildDock(island)
 	spawnNodes(island)

@@ -243,6 +243,24 @@ function Dress.parts(m: BasePart)
 	return rec and rec.parts
 end
 
+-- the dressed model of a marker (nil until it is built near the camera)
+function Dress.model(m: BasePart): Model?
+	local rec = markers[m]
+	return rec and rec.model
+end
+
+-- a struck swaying model (a gather tree) shivers: a quick decaying wobble on top of its sway
+function Dress.kick(m: BasePart, strong: boolean, from: Vector3?)
+	local rec = markers[m]
+	if not rec or not rec.sway then
+		return false
+	end
+	local away = if from then (m.Position - from) * Vector3.new(1, 0, 1) else Vector3.xAxis
+	away = if away.Magnitude > 0.01 then away.Unit else Vector3.xAxis
+	rec.kick = { t0 = os.clock(), amp = if strong then 0.05 else 0.03, axis = Vector3.yAxis:Cross(away) }
+	return true
+end
+
 function Dress.start()
 	if folder then
 		return
@@ -305,6 +323,17 @@ function Dress.start()
 				local ax = c.amp * breeze * (math.sin(t) + 0.35 * math.sin(t * 2.3 + 1.1))
 				local az = c.amp * breeze * 0.7 * (math.sin(t * 0.83 + 2.0) + 0.3 * math.sin(t * 1.9))
 				local pcf = (if tr then tr.T else CFrame.identity) * sw.pivot * CFrame.Angles(ax, 0, az)
+				local kick = rec.kick
+				if kick then
+					local age = now - kick.t0
+					if age > 1 then
+						rec.kick = nil
+					else
+						local k = kick.amp * math.exp(-age * 4.5) * math.sin(age * 26)
+						local foot = sw.pivot.Position
+						pcf = CFrame.new(foot) * CFrame.fromAxisAngle(kick.axis, k) * CFrame.new(-foot) * pcf
+					end
+				end
 				local push = sw.push
 				if push and #walkers > 0 and (sw.pivot.Position - cam).Magnitude < 60 then
 					-- lean away from the nearest walker: a stiff spring going out, a soft one coming back

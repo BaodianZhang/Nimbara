@@ -79,6 +79,7 @@ local function vAt(k: number): (number, number)
 	return (RING - k) / (V - 1), -1
 end
 
+local warned = false
 local function build(): Shell?
 	local ok, res = pcall(function()
 		local em = AssetService:CreateEditableMesh()
@@ -150,7 +151,10 @@ local function build(): Shell?
 	if ok then
 		return res
 	end
-	warn("[Slash3D] editable meshes unavailable: " .. tostring(res))
+	if not warned then -- once: the pool keeps retrying quietly
+		warned = true
+		warn("[Slash3D] editable meshes unavailable (will retry): " .. tostring(res))
+	end
 	return nil
 end
 
@@ -161,15 +165,23 @@ function Slash3D.init()
 		f.Name = "Slash3D"
 		f.Parent = Workspace
 		folder = f
-		for _ = 1, POOL do
-			local s = build()
-			if not s then
+		-- (the client's EditableMesh budget can be full for a while at start, while the island's trees and plants
+		-- are baked: keep trying every few seconds rather than going without slashes for the whole session)
+		for _ = 1, 40 do
+			while #pool < POOL do
+				local s = build()
+				if not s then
+					break
+				end
+				table.insert(pool, s)
+				task.wait()
+			end
+			ready = #pool >= 3
+			if #pool >= POOL then
 				break
 			end
-			table.insert(pool, s)
-			task.wait()
+			task.wait(3)
 		end
-		ready = #pool >= 3
 	end)
 end
 

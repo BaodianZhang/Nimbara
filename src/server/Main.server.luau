@@ -63,7 +63,12 @@ local function islandMap(player: Player, island)
 		center = island.center, radius = IslandService.radius(island) + 10,
 		places = function()
 			local gate = island.folder:FindFirstChild("SkyGate", true)
-			return if gate and gate:IsA("Model") then { { "Sky Gate", gate:GetPivot().Position, "known", "gate" } } else {}
+			local out = if gate and gate:IsA("Model") then { { "Sky Gate", gate:GetPivot().Position, "known", "gate" } } else {}
+			-- the island's places (HomeIsland): the orchard, the hill, the pond and the rest it has unlocked
+			for _, p in IslandService.places(island) do
+				table.insert(out, { p.name, p.pos, "known", "place" })
+			end
+			return out
 		end,
 	})
 end

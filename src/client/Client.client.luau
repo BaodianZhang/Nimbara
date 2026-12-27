@@ -3407,17 +3407,37 @@ do
 	local tagFill = new("Frame", { BackgroundColor3 = Color3.fromRGB(255, 210, 110), BorderSizePixel = 0, Size = UDim2.fromScale(1, 1), Parent = tagBack }, { UI.corner(4) })
 	local focused = nil
 	local since = 0
+	-- a home island's trees and rocks are Blender meshes dressed on this client (ForgeDress) from an invisible
+	-- marker in the node: the glow and the shudder go to that dressed model
+	local Dress = require(script.Parent:WaitForChild("ForgeDress"))
+	local function dressOf(m: Model?): (Model?, BasePart?)
+		local mk = m and m:FindFirstChild("Marker")
+		if mk then
+			return Dress.model(mk), mk
+		end
+		return nil, nil
+	end
+	local glowFor = nil
 	RunService.Heartbeat:Connect(function(dt)
 		since += dt
 		if since < 0.08 then
 			return
 		end
 		since = 0
+		-- (the dressed model can arrive after the focus moved to it)
+		if focused and glowFor ~= focused then
+			local dressed = dressOf(focused)
+			if dressed then
+				glow.Adornee = dressed
+				glowFor = focused
+			end
+		end
 		local root = rootOf(player)
 		local m = if root and not building and player:GetAttribute("Drawn") == true then focusNode(root) else nil
 		if m ~= focused then
 			focused = m
-			glow.Adornee = m
+			glow.Adornee = dressOf(m) or m
+			glowFor = if dressOf(m) then m else nil
 			glow.Enabled = m ~= nil
 			tag.Adornee = m and m.PrimaryPart
 			tag.Enabled = m ~= nil
@@ -3435,6 +3455,15 @@ do
 	end)
 	-- a struck tree or rock shudders
 	local function shudder(m: Model?, strong: boolean)
+		local dressed, mk = dressOf(m)
+		if mk then
+			-- a swaying mesh tree shivers inside its sway; a mesh rock shakes its dressed model
+			local root = rootOf(player)
+			if Dress.kick(mk, strong, root and root.Position) then
+				return
+			end
+			m = dressed
+		end
 		if not m or not m.Parent or m:GetAttribute("Shaking") then
 			return
 		end
