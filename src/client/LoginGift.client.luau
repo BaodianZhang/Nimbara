@@ -183,6 +183,7 @@ local showing, claiming, closing = false, false, false
 local bobConn: RBXScriptConnection? = nil
 local stopShimmer: (() -> ())? = nil
 local testDay: number? = nil
+local gotIt = false -- claimed while this card was up
 
 local function flyHome()
 	if closing then
@@ -216,6 +217,9 @@ local function flyHome()
 		showing, closing = false, false
 		BookFx.holdChat("gift", false)
 		pcall(GameMenu.bounce)
+		if not gotIt and not testDay then
+			pcall(GameMenu.flagTab, "Daily") -- still waiting on the Daily page
+		end
 	end)
 end
 
@@ -224,6 +228,7 @@ local function show(streak: number, claimedToday: boolean)
 		return
 	end
 	showing, claiming, closing = true, false, false
+	gotIt = false
 	buildTiles(streak, claimedToday)
 	sub.Text = if claimedToday
 		then "Come back tomorrow for day " .. (streak % #Config.LoginRewards + 1)
@@ -325,6 +330,7 @@ claimBtn.Activated:Connect(function()
 		tween(t.tick, 0.3, { BackgroundTransparency = 0.15 })
 		t.today = false
 	end
+	gotIt = true
 	claimBtn.Text = "Collected!"
 	claimBtn.Active = false
 	claimScale.Scale = 1
