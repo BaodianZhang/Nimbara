@@ -76,6 +76,7 @@ IslandService.onSpawned(islandMap)
 IslandService.onExpanded(islandMap)
 Combat.init(Remotes)
 require(script.Parent.Hunts).init(Remotes)
+require(script.Parent.MoveGuard).init() -- lenient speed/teleport/fly check: puts impossible moves back
 Harvest.init(Remotes)
 Wardrobe.init()
 if World.hasPlaza() then
