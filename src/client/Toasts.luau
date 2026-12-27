@@ -38,10 +38,51 @@ local function tween(o, t, props, style, dir)
 	return tw
 end
 
+-- A skill level-up also gets a moment in the middle of the screen: LEVEL UP, the skill and its new level,
+-- a gold ring that bursts outward and sparkles, then it fades.
+local function levelBanner(gui: ScreenGui, skill: string, level: string)
+	local holder = new("CanvasGroup", { BackgroundTransparency = 1, GroupTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.3), Size = UDim2.fromOffset(420, 150), ZIndex = 60, Parent = gui })
+	local sc = new("UIScale", { Scale = 0.7, Parent = holder })
+	local ring = new("Frame", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.55), Size = UDim2.fromOffset(60, 60), Parent = gui, ZIndex = 59 })
+	new("UICorner", { CornerRadius = UDim.new(1, 0), Parent = ring })
+	local rs = new("UIStroke", { Color = GOLD, Thickness = 4, Transparency = 0.1, Parent = ring })
+	ring.Position = UDim2.fromScale(0.5, 0.3)
+	local function lbl(t, font, size, color, y, h)
+		return new("TextLabel", { BackgroundTransparency = 1, Text = t, FontFace = font, TextSize = size, TextColor3 = color, TextStrokeTransparency = 0.6, TextStrokeColor3 = Color3.fromRGB(20, 18, 40), Position = UDim2.fromOffset(0, y), Size = UDim2.new(1, 0, 0, h), Parent = holder })
+	end
+	-- a soft dark band behind the words so they read over a bright sky
+	local band = new("Frame", { BackgroundColor3 = Color3.fromRGB(16, 16, 36), BorderSizePixel = 0, Position = UDim2.fromOffset(0, 14), Size = UDim2.new(1, 0, 0, 108), Parent = holder })
+	new("UIGradient", { Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0.5), NumberSequenceKeypoint.new(1, 1) }), Parent = band })
+	lbl("LEVEL UP", Font.new("rbxasset://fonts/families/BuilderSans.json", Enum.FontWeight.Heavy), 16, GOLD, 18, 20)
+	lbl(skill, SERIF, 38, Color3.fromRGB(255, 240, 210), 40, 46)
+	lbl("Level " .. level, Font.new("rbxasset://fonts/families/BuilderSans.json", Enum.FontWeight.Bold), 20, Color3.fromRGB(220, 226, 255), 90, 26)
+	-- in
+	tween(holder, 0.25, { GroupTransparency = 0 })
+	tween(sc, 0.45, { Scale = 1 }, Enum.EasingStyle.Back)
+	tween(ring, 0.8, { Size = UDim2.fromOffset(460, 460) }, Enum.EasingStyle.Quart)
+	tween(rs, 0.8, { Transparency = 1, Thickness = 1 }, Enum.EasingStyle.Quad)
+	local c = holder.AbsolutePosition + holder.AbsoluteSize / 2
+	BookFx.sparkles(gui, c.X, c.Y, 58, 16, 170)
+	-- out
+	task.delay(2.3, function()
+		tween(holder, 0.45, { GroupTransparency = 1, Position = UDim2.fromScale(0.5, 0.27) }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+		task.wait(0.5)
+		holder:Destroy()
+		ring:Destroy()
+	end)
+end
+
 local order = 0
 -- holder: a Frame with a vertical UIListLayout (Client's toastHolder)
 function Toasts.show(holder: GuiObject, text: string, kind: string?)
 	local k = KIND[kind or "info"] or KIND.info
+	local skill, level = string.match(text, "^(%a+) reached level (%d+)")
+	if kind == "level" and skill then
+		local gui = holder:FindFirstAncestorOfClass("ScreenGui")
+		if gui then
+			task.spawn(levelBanner, gui, skill, level)
+		end
+	end
 	order += 1
 	local slot = new("Frame", { Name = "Toast", BackgroundTransparency = 1, AutomaticSize = Enum.AutomaticSize.XY, Size = UDim2.fromOffset(0, 0), LayoutOrder = order, Parent = holder })
 	local card = new("CanvasGroup", {
