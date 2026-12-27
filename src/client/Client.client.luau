@@ -3062,14 +3062,19 @@ do -- its own scope: the main chunk is near Luau's 200-local limit
 		m:SetAttribute("Pose", pose)
 	end
 	for i, h in HOT do
-		local b = new("TextButton", { Text = "", AutoButtonColor = false, BackgroundColor3 = C.panel, BackgroundTransparency = 0.15, Size = UDim2.fromOffset(64, 64), LayoutOrder = i, Parent = hotbar }, { UI.corner(12), UI.stroke(0.6, Color3.new(1, 1, 1)) })
-		local vf = new("ViewportFrame", { BackgroundTransparency = 1, Ambient = Color3.fromRGB(150, 150, 160), LightColor = Color3.fromRGB(255, 250, 240), LightDirection = Vector3.new(-1, -1.5, -1), Position = UDim2.fromOffset(4, 2), Size = UDim2.new(1, -8, 1, -14), Parent = b })
+		-- a leather slot with a gold rim, like the Menu book; the name sits underneath, the key on a small badge
+		local b = new("TextButton", { Text = "", AutoButtonColor = false, BackgroundColor3 = Color3.fromRGB(30, 36, 70), BackgroundTransparency = 0.05, Size = UDim2.fromOffset(64, 64), LayoutOrder = i, Parent = hotbar }, {
+			UI.corner(14), UI.stroke(0.4, Color3.fromRGB(150, 116, 60)),
+			new("UIGradient", { Rotation = 90, Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(150, 150, 168)) }),
+		})
+		local vf = new("ViewportFrame", { BackgroundTransparency = 1, Ambient = Color3.fromRGB(150, 150, 160), LightColor = Color3.fromRGB(255, 250, 240), LightDirection = Vector3.new(-1, -1.5, -1), Position = UDim2.fromOffset(3, 3), Size = UDim2.new(1, -6, 1, -6), Parent = b })
 		local cam = Instance.new("Camera")
 		cam.FieldOfView = 30
 		cam.Parent = vf
 		vf.CurrentCamera = cam
-		local key = UI.label({ Text = h.key, FontFace = UI.Bold, TextSize = 13, TextColor3 = C.gold, Position = UDim2.fromOffset(6, 3), Size = UDim2.fromOffset(24, 14), ZIndex = 3, Parent = b })
-		local name = UI.label({ Text = h.label, FontFace = UI.Bold, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Center, TextStrokeTransparency = 0.5, Position = UDim2.new(0, 0, 1, -15), Size = UDim2.new(1, 0, 0, 13), ZIndex = 3, Parent = b })
+		local badge = new("Frame", { BackgroundColor3 = Color3.fromRGB(22, 27, 50), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(4, 4), Size = UDim2.fromOffset(20, 20), ZIndex = 3, Parent = b }, { UI.corner(10), UI.stroke(0.2, Color3.fromRGB(232, 198, 124)) })
+		local key = UI.label({ Text = h.key, FontFace = UI.Bold, TextSize = 12, TextColor3 = Color3.fromRGB(232, 198, 124), TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromScale(1, 1), ZIndex = 4, Parent = badge })
+		local name = UI.label({ Text = h.label, FontFace = Font.new("rbxasset://fonts/families/Merriweather.json", Enum.FontWeight.Bold), TextSize = 11, TextColor3 = Color3.fromRGB(236, 232, 220), TextXAlignment = Enum.TextXAlignment.Center, TextStrokeTransparency = 0.35, TextStrokeColor3 = Color3.fromRGB(10, 12, 26), AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 1, 3), Size = UDim2.fromOffset(150, 13), ZIndex = 3, Parent = b })
 		local lock = new("Frame", { Visible = false, BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 0.45, BorderSizePixel = 0, Size = UDim2.fromScale(1, 1), ZIndex = 4, Parent = b }, { UI.corner(12) })
 		hotSlots[h.id] = { button = b, vf = vf, key = key, name = name, lock = lock, stroke = b:FindFirstChildOfClass("UIStroke"), shown = nil }
 	end
@@ -3086,7 +3091,7 @@ do -- its own scope: the main chunk is near Luau's 200-local limit
 		local touch = input == Enum.PreferredInput.Touch
 		local pad = input == Enum.PreferredInput.Gamepad
 		-- in a fight the health bar takes the bottom centre: sit just above it
-		hotbar.Position = UDim2.new(0.5, 0, 1, if fight then -92 else -16)
+		hotbar.Position = UDim2.new(0.5, 0, 1, if fight then -92 else -24)
 		hotbar.Visible = not building and state ~= nil
 		for _, h in HOT do
 			local s = hotSlots[h.id]
@@ -3109,11 +3114,13 @@ do -- its own scope: the main chunk is near Luau's 200-local limit
 			if not usable then
 				s.key.Text = ""
 			end
+			s.key.Parent.Visible = s.key.Text ~= ""
+			s.key.Parent.Size = UDim2.fromOffset(if #s.key.Text > 1 then 30 else 20, 20)
 			local on = holding(h.id)
-			s.stroke.Color = if on then C.gold else Color3.new(1, 1, 1)
-			s.stroke.Thickness = if on then 2.5 else 1
-			s.stroke.Transparency = if on then 0 else 0.6
-			s.button.BackgroundColor3 = if on then C.panel2 else C.panel
+			s.stroke.Color = if on then Color3.fromRGB(255, 226, 150) else Color3.fromRGB(150, 116, 60)
+			s.stroke.Thickness = if on then 2.5 else 1.2
+			s.stroke.Transparency = if on then 0 else 0.4
+			s.button.BackgroundColor3 = if on then Color3.fromRGB(46, 54, 100) else Color3.fromRGB(30, 36, 70)
 		end
 		if ToolContext then
 			ToolContext.Enabled = false -- R (CombatContext) draws the blade now
