@@ -553,16 +553,8 @@ menus.Journal = function(page)
 end
 
 menus.Bag = function()
-	do
-		local card = row(64)
-		rowText(card, "Field Journal", "Creatures you've met and materials you've gathered")
-		rowButtons(card, { { "Journal", function()
-			openWindow("Journal", "Mobs")
-		end, C.accent } })
-	end
 	windowTitle.Text = "Bag"
-	local s = state.stats
-	windowSub.Text = string.format("Bag %d / %d   -   rocks %d  -  trees %d  -  fish %d  -  harvests %d", Config.bagUsed(state.inv), Config.Bag[state.bag or 1].size, s.mined, s.chopped, s.fished, s.harvested)
+	windowSub.Text = string.format("%d of %d slots used", Config.bagUsed(state.inv), Config.Bag[state.bag or 1].size)
 	-- tools in use
 	local tr = row(56)
 	local names = {}

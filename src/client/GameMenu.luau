@@ -29,6 +29,7 @@ local isOpen, current = false, nil
 local windowHome -- where the window lives when the book is closed
 local settings = { music = 1, sfx = 1, flashes = true, warnings = "subtle", shake = 1, ui = 1 }
 local saveQueued = false
+local blur -- a soft blur over the world while the book is open
 
 local function new(class, props, children)
 	local o = Instance.new(class)
@@ -53,16 +54,6 @@ local function goldStroke(th, tr)
 end
 local function leatherGradient()
 	return new("UIGradient", { Rotation = 90, Color = ColorSequence.new(Color3.fromRGB(255, 255, 255), Color3.fromRGB(190, 190, 205)) })
-end
-
--- a gold medallion with a letter, the tabs' icons (drawn, so no image assets are needed)
-local function medallion(letter: string, size: number, parent)
-	local m = new("Frame", { BackgroundColor3 = LEATHER_DK, Size = UDim2.fromOffset(size, size), Parent = parent }, {
-		new("UICorner", { CornerRadius = UDim.new(1, 0) }),
-		goldStroke(1.5),
-	})
-	new("TextLabel", { BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Text = letter, FontFace = SERIF, TextSize = math.floor(size * 0.55), TextColor3 = GOLD, Parent = m })
-	return m
 end
 
 -- a crescent moon from two discs
@@ -139,9 +130,13 @@ local function select(name: string?)
 	for _, t in tabs do
 		if t.button then
 			local on = t.name == name
-			t.button.BackgroundTransparency = if on then 0 else 1
-			t.ribbon.Visible = on
-			t.label.TextColor3 = if on then GOLD else INK
+			if t.footer then
+				t.label.TextColor3 = if on then GOLD else Color3.fromRGB(170, 176, 204)
+			else
+				t.button.BackgroundTransparency = if on then 0 else 1
+				t.ribbon.Visible = on
+				t.label.TextColor3 = if on then GOLD else INK
+			end
 		end
 	end
 end
@@ -195,6 +190,9 @@ function GameMenu.close()
 	d.closeWindow()
 	dockWindow(false)
 	TweenService:Create(overlay, TweenInfo.new(0.18), { BackgroundTransparency = 1 }):Play()
+	if blur then
+		TweenService:Create(blur, TweenInfo.new(0.18), { Size = 0 }):Play()
+	end
 	local sc = book:FindFirstChild("Pop")
 	TweenService:Create(sc, TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Scale = 0.94 }):Play()
 	task.delay(0.16, function()
@@ -229,7 +227,11 @@ function GameMenu.open(name: string?)
 		book.Visible = true
 		dockWindow(true)
 		overlay.BackgroundTransparency = 1
-		TweenService:Create(overlay, TweenInfo.new(0.22), { BackgroundTransparency = 0.45 }):Play()
+		TweenService:Create(overlay, TweenInfo.new(0.22), { BackgroundTransparency = 0.3 }):Play()
+		if not blur or not blur.Parent then
+			blur = new("BlurEffect", { Name = "MenuBlur", Size = 0, Parent = game:GetService("Lighting") })
+		end
+		TweenService:Create(blur, TweenInfo.new(0.25), { Size = 10 }):Play()
 		local sc = book:FindFirstChild("Pop")
 		sc.Scale = 0.92
 		TweenService:Create(sc, TweenInfo.new(0.28, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
@@ -259,17 +261,49 @@ function GameMenu.isOpen(): boolean
 	return isOpen
 end
 
+local footer -- the links at the bottom of the left page (Settings, Help)
+local dividerMade = false
 local function buildTab(t)
+	if t.footer then
+		local b = new("TextButton", {
+			Text = "", AutoButtonColor = false, BackgroundTransparency = 1, Size = UDim2.fromOffset(96, 30), LayoutOrder = t.order, Parent = footer,
+		})
+		t.label = new("TextLabel", { BackgroundTransparency = 1, Text = t.name, FontFace = SERIF_REG, TextSize = 15, TextColor3 = Color3.fromRGB(170, 176, 204), Size = UDim2.fromScale(1, 1), Parent = b })
+		b.MouseEnter:Connect(function()
+			if current ~= t.name then
+				t.label.TextColor3 = INK
+			end
+		end)
+		b.MouseLeave:Connect(function()
+			if current ~= t.name then
+				t.label.TextColor3 = Color3.fromRGB(170, 176, 204)
+			end
+		end)
+		b.Activated:Connect(function()
+			d.Sfx.play("click", nil, 0.5)
+			openTab(t)
+		end)
+		t.button = b
+		t.hintLabel = t.label
+		t.badge = new("Frame", { Visible = false, Parent = b })
+		return
+	end
+	-- a thin rule between the everyday pages and the rest
+	if t.order >= 5 and not dividerMade then
+		dividerMade = true
+		new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 17), LayoutOrder = 45, Parent = rail }, {
+			new("Frame", { BackgroundColor3 = GOLD, BackgroundTransparency = 0.72, BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(1, -36, 0, 1) }),
+		})
+	end
 	local b = new("TextButton", {
-		Text = "", AutoButtonColor = false, BackgroundColor3 = LEATHER, BackgroundTransparency = 1,
-		Size = UDim2.new(1, 0, 0, 44), LayoutOrder = t.order, Parent = rail,
-	}, { corner(10) })
-	t.ribbon = new("Frame", { Visible = false, BackgroundColor3 = GOLD, BorderSizePixel = 0, Size = UDim2.new(0, 4, 1, -14), Position = UDim2.fromOffset(0, 7), Parent = b }, { corner(2) })
-	local m = medallion(t.name:sub(1, 1), 30, b)
-	m.Position = UDim2.fromOffset(12, 7)
-	t.label = new("TextLabel", { BackgroundTransparency = 1, Text = t.name, FontFace = SERIF, TextSize = 16, TextColor3 = INK, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(52, 5), Size = UDim2.new(1, -60, 0, 20), Parent = b })
-	t.hintLabel = new("TextLabel", { Name = "Hint", BackgroundTransparency = 1, Text = t.hint or "", FontFace = SERIF_REG, TextSize = 12, TextColor3 = Color3.fromRGB(170, 176, 200), TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(52, 24), Size = UDim2.new(1, -60, 0, 14), Parent = b })
-	t.badge = new("Frame", { Name = "Badge", Visible = false, BackgroundColor3 = Color3.fromRGB(240, 100, 100), Size = UDim2.fromOffset(10, 10), Position = UDim2.new(1, -18, 0.5, -5), Parent = b }, { new("UICorner", { CornerRadius = UDim.new(1, 0) }) })
+		Text = "", AutoButtonColor = false, BackgroundColor3 = Color3.fromRGB(40, 48, 92), BackgroundTransparency = 1,
+		Size = UDim2.new(1, 0, 0, 42), LayoutOrder = t.order * 10, Parent = rail,
+	}, { corner(12) })
+	-- the chosen page: a small gold diamond before its name
+	t.ribbon = new("Frame", { Visible = false, BackgroundColor3 = GOLD, BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(22, 21), Size = UDim2.fromOffset(8, 8), Rotation = 45, Parent = b })
+	t.label = new("TextLabel", { BackgroundTransparency = 1, Text = t.name, FontFace = SERIF, TextSize = 18, TextColor3 = INK, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(40, 0), Size = UDim2.new(1, -60, 1, 0), Parent = b })
+	t.hintLabel = t.label
+	t.badge = new("Frame", { Name = "Badge", Visible = false, BackgroundColor3 = Color3.fromRGB(240, 110, 110), Size = UDim2.fromOffset(9, 9), Position = UDim2.new(1, -22, 0.5, -4), Parent = b }, { new("UICorner", { CornerRadius = UDim.new(1, 0) }) })
 	t.badge:GetPropertyChangedSignal("Visible"):Connect(function()
 		-- any tab waiting for you lights the Menu button too
 		local any = false
@@ -282,7 +316,7 @@ local function buildTab(t)
 	end)
 	b.MouseEnter:Connect(function()
 		if current ~= t.name then
-			b.BackgroundTransparency = 0.6
+			b.BackgroundTransparency = 0.55
 		end
 	end)
 	b.MouseLeave:Connect(function()
@@ -300,7 +334,10 @@ end
 -- Adds a tab. kind "action" closes the book and runs onClick (Build); otherwise onClick opens a window page.
 -- Returns the button, its hint label and its badge (the same shape the old side buttons returned).
 function GameMenu.addTab(name: string, hint: string?, order: number, onClick, kind: string?)
-	local t = { name = name, hint = hint, order = order, onClick = onClick, kind = kind }
+	local t = { name = name, hint = hint, order = order, onClick = onClick, kind = kind, footer = kind == "footer" }
+	if t.footer then
+		t.kind = nil
+	end
 	table.insert(tabs, t)
 	if rail then
 		buildTab(t)
@@ -309,95 +346,191 @@ function GameMenu.addTab(name: string, hint: string?, order: number, onClick, ki
 end
 
 ---------------------------------------------------------------------------------------------------
--- pages the book adds itself: Settings and Help
+-- pages the book adds itself: Settings and Help. Both are drawn as open page rows (no boxes): a small
+-- gold heading per group, the setting's name on the left and one simple control on the right.
+local MUTED = Color3.fromRGB(150, 156, 186)
+local TRACK = Color3.fromRGB(54, 60, 98)
+
+local function openRow(height: number)
+	local r = d.row(height)
+	r.BackgroundTransparency = 1
+	return r
+end
+local function heading(text: string, first: boolean?)
+	local r = openRow(if first then 24 else 34)
+	new("TextLabel", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 4, 1, -2), Size = UDim2.new(1, -8, 0, 18), Text = string.upper(text), FontFace = Font.new("rbxasset://fonts/families/BuilderSans.json", Enum.FontWeight.Bold), TextSize = 13, TextColor3 = GOLD, TextXAlignment = Enum.TextXAlignment.Left, Parent = r })
+	new("Frame", { BackgroundColor3 = GOLD, BackgroundTransparency = 0.75, BorderSizePixel = 0, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 4, 1, 0), Size = UDim2.new(1, -8, 0, 1), Parent = r })
+end
+local function settingRow(title: string, sub: string?)
+	local r = openRow(if sub then 50 else 40)
+	new("TextLabel", { BackgroundTransparency = 1, Position = UDim2.fromOffset(4, if sub then 6 else 0), Size = UDim2.new(0.5, 0, 0, if sub then 22 else 40), Text = title, FontFace = d.UI.Bold, TextSize = 17, TextColor3 = INK, TextXAlignment = Enum.TextXAlignment.Left, Parent = r })
+	if sub then
+		new("TextLabel", { BackgroundTransparency = 1, Position = UDim2.fromOffset(4, 28), Size = UDim2.new(0.5, 0, 0, 18), Text = sub, FontFace = d.UI.Font, TextSize = 13, TextColor3 = MUTED, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Parent = r })
+	end
+	return r
+end
+
+-- a notched slider: a track with a few stops; the stops up to the value are gold
+local function notches(r, values: { number }, get: () -> number, set: (number) -> (), fmt: (number) -> string)
+	local holder = new("Frame", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -4, 0.5, 0), Size = UDim2.fromOffset(236, 30), Parent = r })
+	local W = 170
+	new("Frame", { BackgroundColor3 = TRACK, BorderSizePixel = 0, AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 7, 0.5, 0), Size = UDim2.fromOffset(W - 14, 4), Parent = holder }, { new("UICorner", { CornerRadius = UDim.new(1, 0) }) })
+	local fill = new("Frame", { BackgroundColor3 = GOLD, BorderSizePixel = 0, AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 7, 0.5, 0), Size = UDim2.fromOffset(0, 4), Parent = holder }, { new("UICorner", { CornerRadius = UDim.new(1, 0) }) })
+	local valueLbl = new("TextLabel", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, 0, 0.5, 0), Size = UDim2.fromOffset(56, 30), FontFace = d.UI.Bold, TextSize = 16, TextColor3 = INK, TextXAlignment = Enum.TextXAlignment.Right, Parent = holder })
+	local dots = {}
+	local function refresh()
+		local v = get()
+		local idx = 1
+		for i, x in values do
+			if math.abs(x - v) < 1e-3 then
+				idx = i
+			end
+		end
+		for i, dot in dots do
+			local on = i <= idx
+			dot.BackgroundColor3 = if on then GOLD else TRACK
+			dot.Size = if i == idx then UDim2.fromOffset(16, 16) else UDim2.fromOffset(10, 10)
+		end
+		fill.Size = UDim2.fromOffset((idx - 1) / (#values - 1) * (W - 14), 4)
+		valueLbl.Text = fmt(v)
+	end
+	for i, x in values do
+		local px = 7 + (i - 1) / (#values - 1) * (W - 14)
+		local hit = new("TextButton", { Text = "", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0, px, 0.5, 0), Size = UDim2.fromOffset(26, 30), Parent = holder })
+		dots[i] = new("Frame", { BackgroundColor3 = TRACK, BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(10, 10), Parent = hit }, {
+			new("UICorner", { CornerRadius = UDim.new(1, 0) }),
+		})
+		hit.Activated:Connect(function()
+			set(x)
+			d.Sfx.play("click", nil, 0.4)
+			saveSettings()
+			refresh()
+		end)
+	end
+	refresh()
+end
+
+-- an on/off switch
+local function switch(r, get: () -> boolean, set: (boolean) -> ())
+	local b = new("TextButton", { Text = "", AutoButtonColor = false, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -4, 0.5, 0), Size = UDim2.fromOffset(52, 28), BackgroundColor3 = TRACK, Parent = r }, { new("UICorner", { CornerRadius = UDim.new(1, 0) }) })
+	local knob = new("Frame", { BackgroundColor3 = INK, BorderSizePixel = 0, AnchorPoint = Vector2.new(0, 0.5), Size = UDim2.fromOffset(22, 22), Parent = b }, { new("UICorner", { CornerRadius = UDim.new(1, 0) }) })
+	local function refresh(animate: boolean?)
+		local on = get()
+		local goal = { Position = if on then UDim2.new(1, -25, 0.5, 0) else UDim2.new(0, 3, 0.5, 0) }
+		if animate then
+			TweenService:Create(knob, TweenInfo.new(0.15, Enum.EasingStyle.Quad), goal):Play()
+		else
+			knob.Position = goal.Position
+		end
+		b.BackgroundColor3 = if on then GOLD_DK else TRACK
+		knob.BackgroundColor3 = if on then Color3.fromRGB(255, 240, 204) else INK
+	end
+	b.Activated:Connect(function()
+		set(not get())
+		d.Sfx.play("click", nil, 0.4)
+		saveSettings()
+		refresh(true)
+	end)
+	refresh()
+end
+
+-- two or three choices side by side
+local function segmented(r, options: { { string } }, get: () -> string, set: (string) -> ())
+	local holder = new("Frame", { BackgroundColor3 = TRACK, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -4, 0.5, 0), Size = UDim2.fromOffset(84 * #options + 6, 32), Parent = r }, {
+		new("UICorner", { CornerRadius = UDim.new(1, 0) }),
+		new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, VerticalAlignment = Enum.VerticalAlignment.Center, HorizontalAlignment = Enum.HorizontalAlignment.Center, Padding = UDim.new(0, 0) }),
+	})
+	local buttons = {}
+	local function refresh()
+		for key, b in buttons do
+			local on = get() == key
+			b.BackgroundTransparency = if on then 0 else 1
+			b.TextColor3 = if on then LEATHER_DK else INK
+		end
+	end
+	for i, o in options do
+		local b = new("TextButton", { Text = o[2], AutoButtonColor = false, LayoutOrder = i, BackgroundColor3 = GOLD, BackgroundTransparency = 1, Size = UDim2.fromOffset(84, 26), FontFace = d.UI.Bold, TextSize = 15, Parent = holder }, { new("UICorner", { CornerRadius = UDim.new(1, 0) }) })
+		buttons[o[1]] = b
+		b.Activated:Connect(function()
+			set(o[1])
+			d.Sfx.play("click", nil, 0.4)
+			saveSettings()
+			refresh()
+		end)
+	end
+	refresh()
+end
+
 local function settingsPage()
-	local UI, C = d.UI, d.C
 	d.windowTitle.Text = "Settings"
-	d.windowSub.Text = "Saved with your game, so they follow you to every island."
-	local function stepper(title, sub, getText, dec, inc)
-		local r = d.row(56)
-		d.rowText(r, title, sub)
-		local holder = new("Frame", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -10, 0.5, 0), Size = UDim2.fromOffset(190, 34), Parent = r })
-		UI.button("-", C.panel2, function()
-			dec()
-			saveSettings()
-			d.renderWindow()
-		end, { Size = UDim2.fromOffset(34, 32), Position = UDim2.fromOffset(0, 1), Parent = holder })
-		UI.label({ Text = getText(), FontFace = UI.Bold, TextSize = 16, TextXAlignment = Enum.TextXAlignment.Center, Position = UDim2.fromOffset(38, 0), Size = UDim2.fromOffset(110, 34), Parent = holder })
-		UI.button("+", C.panel2, function()
-			inc()
-			saveSettings()
-			d.renderWindow()
-		end, { Size = UDim2.fromOffset(34, 32), Position = UDim2.fromOffset(152, 1), Parent = holder })
-	end
-	local function toggle(title, sub, getText, flip)
-		local r = d.row(56)
-		d.rowText(r, title, sub)
-		d.rowButtons(r, { { getText(), function()
-			flip()
-			saveSettings()
-			d.renderWindow()
-		end, C.panel2, 110 } })
-	end
+	d.windowSub.Text = "Saved with your game, so they follow you everywhere."
 	local function pct(v)
 		return if v <= 0 then "Off" else string.format("%d%%", math.floor(v * 100 + 0.5))
 	end
-	local function step(key, by, lo, hi)
+	local quarter = { 0, 0.25, 0.5, 0.75, 1 }
+	local function key(k)
 		return function()
-			settings[key] = math.clamp(math.floor((settings[key] + by) * 4 + 0.5) / 4, lo, hi)
+			return settings[k]
+		end, function(v)
+			settings[k] = v
 		end
 	end
-	stepper("Music", "The island songs", function()
-		return pct(settings.music)
-	end, step("music", -0.25, 0, 1), step("music", 0.25, 0, 1))
-	stepper("Sound effects", "Swords, footsteps, the world around you", function()
-		return pct(settings.sfx)
-	end, step("sfx", -0.25, 0, 1), step("sfx", 0.25, 0, 1))
-	stepper("Camera shake", "How hard big hits shake the view", function()
-		return pct(settings.shake)
-	end, step("shake", -0.25, 0, 1), step("shake", 0.25, 0, 1))
-	stepper("Interface size", "Bigger or smaller menus and buttons", function()
-		return string.format("%d%%", math.floor(settings.ui * 100 + 0.5))
-	end, function()
-		settings.ui = math.clamp(math.floor((settings.ui - 0.1) * 10 + 0.5) / 10, 0.8, 1.3)
-	end, function()
-		settings.ui = math.clamp(math.floor((settings.ui + 0.1) * 10 + 0.5) / 10, 0.8, 1.3)
+
+	heading("Sound", true)
+	local g, s = key("music")
+	notches(settingRow("Music"), quarter, g, s, pct)
+	g, s = key("sfx")
+	notches(settingRow("Sound effects"), quarter, g, s, pct)
+
+	heading("Screen")
+	g, s = key("ui")
+	notches(settingRow("Interface size"), { 0.8, 0.9, 1, 1.1, 1.2, 1.3 }, g, s, function(v)
+		return string.format("%d%%", math.floor(v * 100 + 0.5))
 	end)
-	toggle("Screen flashes", "The white flash on heavy hits", function()
-		return if settings.flashes then "On" else "Off"
-	end, function()
-		settings.flashes = not settings.flashes
+	g, s = key("shake")
+	notches(settingRow("Camera shake"), quarter, g, s, pct)
+	g, s = key("flashes")
+	switch(settingRow("Screen flashes", "A white flash on the heaviest hits"), g, s)
+
+	heading("Combat")
+	g, s = key("warnings")
+	segmented(settingRow("Attack warnings", "Where a monster's strike will land"), { { "subtle", "Subtle" }, { "clear", "Clear" } }, g, s)
+
+	-- start over: a quiet link at the end
+	local r = openRow(46)
+	local reset = new("TextButton", { Text = "Reset to defaults", AutoButtonColor = false, BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.6), Size = UDim2.fromOffset(180, 28), FontFace = d.UI.Bold, TextSize = 14, TextColor3 = MUTED, Parent = r })
+	reset.MouseEnter:Connect(function()
+		reset.TextColor3 = GOLD
 	end)
-	toggle("Attack warnings", "Subtle: only the exact reach. Clear: bold filled zones", function()
-		return if settings.warnings == "clear" then "Clear" else "Subtle"
-	end, function()
-		settings.warnings = if settings.warnings == "clear" then "subtle" else "clear"
+	reset.MouseLeave:Connect(function()
+		reset.TextColor3 = MUTED
 	end)
-	local r = d.row(56)
-	d.rowText(r, "Start over", "Back to the default settings")
-	d.rowButtons(r, { { "Reset", function()
+	reset.Activated:Connect(function()
 		settings = { music = 1, sfx = 1, flashes = true, warnings = "subtle", shake = 1, ui = 1 }
 		saveSettings()
 		d.renderWindow()
-	end, C.panel2, 110 } })
+	end)
 end
 
 local HELP = {
-	{ "Moving", "WASD or the thumbstick to walk, Shift to run, Space to jump. Dash with Q (or B on a gamepad)." },
-	{ "Fighting", "Click to swing your sword, keep clicking for a combo. Watch a monster's body: it winds up before it strikes, and the ground shows where. Step out, then hit back." },
-	{ "Arts and ultimate", "1-4 use your sword arts. Fill the meter by fighting, then G for your ultimate." },
-	{ "Your island", "Your home island is yours: plant crops, raise creatures and build (Build tab, or B). Visit friends' islands from the Sky Plaza." },
-	{ "Adventures", "Adventures leave from the Sky Gate on your own island: Moonveil, the Thornwild and more, with monsters, wayshrines, caches and the Midnight Drake." },
-	{ "Daily", "New tasks every day pay coins and Moon Shards. Hunts give titles that show over your head." },
-	{ "This book", "M (or Select on a gamepad) opens it from anywhere." },
+	{ "Moving", "WASD or the thumbstick to walk, Shift to run, Space to jump. Q dashes (B on a gamepad)." },
+	{ "Fighting", "Click to swing, keep clicking for a combo. Monsters wind up before they strike and the ground shows where: step out, then hit back." },
+	{ "Sword arts", "1 to 4 use your sword's arts. Fighting fills your ultimate; press G to unleash it." },
+	{ "Your island", "Plant crops, raise creatures and build (B). It's yours, and friends can visit." },
+	{ "Adventures", "Step through the Sky Gate on your island to reach Moonveil, the Thornwild and more." },
+	{ "Every day", "Daily tasks pay coins and Moon Shards. Hunting earns titles that show over your head." },
 }
 local function helpPage()
 	d.windowTitle.Text = "Help"
-	d.windowSub.Text = "How Nimbara works, in a page."
-	for _, h in HELP do
-		local r = d.row(70)
-		d.UI.label({ Text = h[1], FontFace = d.UI.Bold, TextSize = 17, Position = UDim2.fromOffset(12, 6), Size = UDim2.new(1, -24, 0, 20), Parent = r })
-		d.UI.label({ Text = h[2], TextSize = 14, TextColor3 = d.C.sub, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top, Position = UDim2.fromOffset(12, 27), Size = UDim2.new(1, -24, 0, 40), Parent = r })
+	d.windowSub.Text = "Everything you need, in a page. M opens this book anywhere."
+	for i, h in HELP do
+		local r = openRow(66)
+		new("Frame", { BackgroundColor3 = GOLD, BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(10, 18), Size = UDim2.fromOffset(7, 7), Rotation = 45, Parent = r })
+		new("TextLabel", { BackgroundTransparency = 1, Position = UDim2.fromOffset(24, 6), Size = UDim2.new(1, -30, 0, 22), Text = h[1], FontFace = d.UI.Bold, TextSize = 17, TextColor3 = GOLD, TextXAlignment = Enum.TextXAlignment.Left, Parent = r })
+		new("TextLabel", { BackgroundTransparency = 1, Position = UDim2.fromOffset(24, 28), Size = UDim2.new(1, -30, 0, 36), Text = h[2], TextWrapped = true, FontFace = d.UI.Font, TextSize = 14, TextColor3 = INK, TextTransparency = 0.12, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, Parent = r })
+		if i < #HELP then
+			new("Frame", { BackgroundColor3 = GOLD, BackgroundTransparency = 0.85, BorderSizePixel = 0, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 24, 1, 0), Size = UDim2.new(1, -30, 0, 1), Parent = r })
+		end
 	end
 end
 
@@ -483,26 +616,33 @@ function GameMenu.init(deps)
 	new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, -16, 1, -16), Position = UDim2.fromOffset(8, 8), ZIndex = 21, Parent = book }, { corner(15), goldStroke(1, 0.5) })
 	local leftPage = new("Frame", { BackgroundColor3 = PAGE, Position = UDim2.fromOffset(18, 18), Size = UDim2.new(0, 250, 1, -36), ZIndex = 22, Parent = book }, { corner(12) })
 	rightPage = new("Frame", { BackgroundColor3 = PAGE, Position = UDim2.fromOffset(282, 18), Size = UDim2.new(1, -300, 1, -36), ZIndex = 22, Parent = book }, { corner(12) })
-	new("Frame", { BackgroundColor3 = LEATHER_DK, BorderSizePixel = 0, Position = UDim2.fromOffset(271, 14), Size = UDim2.new(0, 8, 1, -28), ZIndex = 23, Parent = book }, {
-		new("UIGradient", { Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, LEATHER), ColorSequenceKeypoint.new(0.5, Color3.fromRGB(8, 10, 26)), ColorSequenceKeypoint.new(1, LEATHER) }) }),
+	-- the spine: a soft fold between the pages, with a fine gold thread down its middle
+	new("Frame", { BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, Position = UDim2.fromOffset(270, 22), Size = UDim2.new(0, 10, 1, -44), ZIndex = 23, Parent = book }, {
+		new("UIGradient", { Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, PAGE), ColorSequenceKeypoint.new(0.5, LEATHER_DK), ColorSequenceKeypoint.new(1, PAGE) }) }),
 	})
+	new("Frame", { BackgroundColor3 = GOLD, BackgroundTransparency = 0.6, BorderSizePixel = 0, Position = UDim2.fromOffset(274.5, 40), Size = UDim2.new(0, 1, 1, -80), ZIndex = 24, Parent = book })
 	-- corner studs, like a bound book
 	for _, p in { Vector2.new(0, 0), Vector2.new(1, 0), Vector2.new(0, 1), Vector2.new(1, 1) } do
 		new("Frame", { BackgroundColor3 = GOLD, Rotation = 45, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(p.X, if p.X == 0 then 9 else -9, p.Y, if p.Y == 0 then 9 else -9), Size = UDim2.fromOffset(9, 9), ZIndex = 24, Parent = book }, {
 			new("UIGradient", { Rotation = 45, Color = ColorSequence.new(Color3.fromRGB(255, 240, 200), GOLD_DK) }),
 		})
 	end
-	-- the left page: title, then the tabs
-	local head = crescent(22, leftPage, PAGE)
-	head.Position = UDim2.fromOffset(18, 18)
+	-- the left page: title and the traveller's name, the tabs, and Settings / Help at the foot
+	local head = crescent(24, leftPage, PAGE)
+	head.Position = UDim2.fromOffset(20, 20)
 	head.ZIndex = 23
-	new("TextLabel", { BackgroundTransparency = 1, Text = "Nimbara", FontFace = SERIF, TextSize = 26, TextColor3 = GOLD, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(48, 12), Size = UDim2.new(1, -56, 0, 32), ZIndex = 23, Parent = leftPage })
-	new("TextLabel", { BackgroundTransparency = 1, Text = "A traveller's journal", FontFace = SERIF_REG, TextSize = 12, TextColor3 = Color3.fromRGB(170, 176, 200), TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(49, 42), Size = UDim2.new(1, -56, 0, 16), ZIndex = 23, Parent = leftPage })
-	new("Frame", { BackgroundColor3 = GOLD, BackgroundTransparency = 0.6, BorderSizePixel = 0, Position = UDim2.fromOffset(18, 66), Size = UDim2.new(1, -36, 0, 1), ZIndex = 23, Parent = leftPage })
+	new("TextLabel", { BackgroundTransparency = 1, Text = "Nimbara", FontFace = SERIF, TextSize = 26, TextColor3 = GOLD, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(52, 13), Size = UDim2.new(1, -60, 0, 32), ZIndex = 23, Parent = leftPage })
+	new("TextLabel", { BackgroundTransparency = 1, Text = Players.LocalPlayer.DisplayName .. "'s journal", FontFace = SERIF_REG, TextSize = 13, TextColor3 = Color3.fromRGB(170, 176, 204), TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Position = UDim2.fromOffset(53, 43), Size = UDim2.new(1, -62, 0, 16), ZIndex = 23, Parent = leftPage })
+	new("Frame", { BackgroundColor3 = GOLD, BackgroundTransparency = 0.65, BorderSizePixel = 0, Position = UDim2.fromOffset(20, 72), Size = UDim2.new(1, -40, 0, 1), ZIndex = 23, Parent = leftPage })
 	rail = new("ScrollingFrame", {
-		BackgroundTransparency = 1, BorderSizePixel = 0, Position = UDim2.fromOffset(10, 76), Size = UDim2.new(1, -20, 1, -86), ZIndex = 23,
-		CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollBarThickness = 3, ScrollBarImageColor3 = GOLD, Parent = leftPage,
-	}, { new("UIListLayout", { Padding = UDim.new(0, 2), SortOrder = Enum.SortOrder.LayoutOrder }) })
+		BackgroundTransparency = 1, BorderSizePixel = 0, Position = UDim2.fromOffset(12, 84), Size = UDim2.new(1, -24, 1, -146), ZIndex = 23,
+		CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollBarThickness = 0, Parent = leftPage,
+	}, { new("UIListLayout", { Padding = UDim.new(0, 3), SortOrder = Enum.SortOrder.LayoutOrder }) })
+	new("Frame", { BackgroundColor3 = GOLD, BackgroundTransparency = 0.8, BorderSizePixel = 0, Position = UDim2.new(0, 20, 1, -56), Size = UDim2.new(1, -40, 0, 1), ZIndex = 23, Parent = leftPage })
+	footer = new("Frame", { BackgroundTransparency = 1, Position = UDim2.new(0, 0, 1, -48), Size = UDim2.new(1, 0, 0, 32), ZIndex = 23, Parent = leftPage }, {
+		new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Center, VerticalAlignment = Enum.VerticalAlignment.Center, SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 2) }),
+	})
+	new("Frame", { BackgroundColor3 = GOLD_DK, BorderSizePixel = 0, Size = UDim2.fromOffset(5, 5), Rotation = 45, LayoutOrder = 92, Parent = footer })
 	-- close: a small gold X on the cover's corner
 	local x = new("TextButton", { Text = "X", FontFace = Font.new("rbxasset://fonts/families/BuilderSans.json", Enum.FontWeight.Heavy), TextSize = 17, TextColor3 = LEATHER_DK, BackgroundColor3 = GOLD, AutoButtonColor = true, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(1, -6, 0, 6), Size = UDim2.fromOffset(32, 32), ZIndex = 30, Parent = book }, {
 		new("UICorner", { CornerRadius = UDim.new(1, 0) }),
@@ -513,12 +653,12 @@ function GameMenu.init(deps)
 	-- the pages the book carries itself
 	d.menus.Settings = settingsPage
 	d.menus.Help = helpPage
-	GameMenu.addTab("Settings", "sound, shake, size", 90, function()
+	GameMenu.addTab("Settings", nil, 90, function()
 		d.openWindow("Settings")
-	end)
-	GameMenu.addTab("Help", "how to play", 95, function()
+	end, "footer")
+	GameMenu.addTab("Help", nil, 95, function()
 		d.openWindow("Help")
-	end)
+	end, "footer")
 	for _, t in tabs do
 		if not t.button then
 			buildTab(t)
