@@ -380,29 +380,7 @@ menus.Heart = function()
 end
 
 menus.Daily = function()
-	windowTitle.Text = "Daily Challenges"
-	local nextReset = (state.daily.day + 1) * 86400 - os.time()
-	windowSub.Text = "New challenges in " .. UI.fmtTime(nextReset) .. ". Finish all three for +" .. Config.ChallengeAllBonusShards .. " bonus shards."
-	for i, c in state.daily.list do
-		local def
-		for _, d in Config.ChallengePool do
-			if d.id == c.id then
-				def = d
-			end
-		end
-		if def then
-			local r = row(70)
-			local done = c.progress >= def.goal
-			rowText(r, string.format(def.text, def.goal), string.format("Reward: %d coins + %d shard", def.coins, def.shards), if c.claimed then C.sub else C.text)
-			local _, fill = UI.bar(C.gold, { Size = UDim2.new(0.6, 0, 0, 8), Position = UDim2.fromOffset(12, 54), Parent = r })
-			fill.Size = UDim2.fromScale(c.progress / def.goal, 1)
-			if c.claimed then
-				rowButtons(r, { { "Claimed", nil, C.panel2, 90, false } })
-			else
-				rowButtons(r, { { if done then "Claim" else string.format("%d/%d", c.progress, def.goal), act("Claim", i), C.gold, 90, done } })
-			end
-		end
-	end
+	require(script.Parent.DailyPage).render({ row = row, state = state, windowTitle = windowTitle, windowSub = windowSub, act = act })
 end
 
 menus.Islands = function()

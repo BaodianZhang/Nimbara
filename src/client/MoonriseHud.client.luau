@@ -24,7 +24,7 @@ local function makePill(icon: string, y: number)
 	local pill = Instance.new("Frame")
 	pill.AnchorPoint = Vector2.new(1, 0)
 	pill.Position = UDim2.new(1, -14, 0, y)
-	pill.Size = UDim2.fromOffset(250, 52)
+	pill.Size = UDim2.fromOffset(270, 52)
 	pill.BackgroundColor3 = Color3.fromRGB(26, 30, 58)
 	pill.BackgroundTransparency = 0.08
 	pill.Visible = false
@@ -92,6 +92,7 @@ local function makePill(icon: string, y: number)
 	sub.TextSize = 14
 	sub.TextXAlignment = Enum.TextXAlignment.Left
 	sub.TextColor3 = Color3.fromRGB(180, 200, 235)
+	sub.TextTruncate = Enum.TextTruncate.AtEnd -- never spill past the pill
 	sub.Parent = pill
 
 	return pill, stroke, title, sub
@@ -124,6 +125,15 @@ local function clock(sec: number): string
 	return string.format("%d:%02d", sec // 60, sec % 60)
 end
 
+-- step aside while the Menu book is open
+task.spawn(function()
+	local GameMenu = require(script.Parent:WaitForChild("GameMenu"))
+	while gui.Parent do
+		gui.Enabled = not GameMenu.isOpen()
+		task.wait(0.2)
+	end
+end)
+
 while true do
 	local at = workspace:GetAttribute("MoonriseAt")
 	local untilAt = workspace:GetAttribute("MoonriseUntil") or 0
@@ -153,13 +163,13 @@ while true do
 	if awake > now then
 		dPill.Visible = true
 		dTitle.Text = "DRAKE AWAKE  " .. clock(awake - now)
-		dSub.Text = "Spring mesa - strike it to share its hoard"
+		dSub.Text = "Strike it to share its hoard"
 		dStroke.Transparency = 0.1 + 0.3 * (0.5 + 0.5 * math.sin(os.clock() * 4))
 		dPill.BackgroundColor3 = Color3.fromRGB(52, 40, 92)
 	elseif wake and wake > now and wake - now <= DR.WarnAt then
 		dPill.Visible = true
 		dTitle.Text = "Drake wakes in " .. clock(wake - now)
-		dSub.Text = "The Midnight Drake, on the spring mesa"
+		dSub.Text = "On the spring mesa, Moonveil"
 		dStroke.Transparency = 0.35
 		dPill.BackgroundColor3 = Color3.fromRGB(26, 30, 58)
 	else
