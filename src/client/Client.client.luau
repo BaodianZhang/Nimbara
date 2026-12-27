@@ -1063,8 +1063,37 @@ local function refreshHUD()
 	if not state then
 		return
 	end
-	coinLabel.Text = UI.formatNumber(state.coins)
-	shardLabel.Text = tostring(state.shards)
+	-- coins and shards count up to their new value, with a "+N" that floats off (a drop just pops)
+	for _, pair in { { coinLabel, state.coins, Color3.fromRGB(255, 214, 120) }, { shardLabel, state.shards, C.shard } } do
+		local label, target, color = pair[1], pair[2], pair[3]
+		local from = label:GetAttribute("Shown")
+		label:SetAttribute("Shown", target)
+		if from == nil or from == target then
+			label.Text = UI.formatNumber(target)
+			continue
+		end
+		local tok = (label:GetAttribute("Tok") or 0) + 1
+		label:SetAttribute("Tok", tok)
+		if target > from then
+			local plus = UI.label({ Text = "+" .. UI.formatNumber(target - from), FontFace = UI.Bold, TextSize = 16, TextColor3 = color, TextStrokeTransparency = 0.6, Position = UDim2.new(0, label.TextBounds.X + 6, 0, 2), Size = UDim2.fromOffset(80, 20), ZIndex = 5, Parent = label })
+			TweenService:Create(plus, TweenInfo.new(1.1, Enum.EasingStyle.Quad), { Position = plus.Position - UDim2.fromOffset(0, 18), TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
+			task.delay(1.2, function()
+				plus:Destroy()
+			end)
+		end
+		task.spawn(function()
+			local t0 = os.clock()
+			while label:GetAttribute("Tok") == tok do
+				local a = math.min(1, (os.clock() - t0) / 0.6)
+				local e = 1 - (1 - a) ^ 3
+				label.Text = UI.formatNumber(math.floor(from + (target - from) * e + 0.5))
+				if a >= 1 then
+					break
+				end
+				task.wait()
+			end
+		end)
+	end
 	for skill, r in skillRows do
 		local s = state.skills[skill]
 		r.lv.Text = "Lv " .. s.level
