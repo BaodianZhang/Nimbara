@@ -870,7 +870,7 @@ local function openTitle(first: boolean)
 		tween(cover, 0.35, { BackgroundTransparency = 1 }, Enum.EasingStyle.Sine).Completed:Wait()
 		cover:Destroy()
 		-- the open book: gold motes drift up around it, and its trim shimmers now and then
-		local stopMotes = BookFx.motes(stage, 15, 0.12)
+		local stopMotes = BookFx.motes(stage, 1, 0.1)
 		local stopShimmer = BookFx.shimmer(pages:FindFirstChildOfClass("UIStroke"), 4)
 		stage.Destroying:Connect(function()
 			stopMotes()

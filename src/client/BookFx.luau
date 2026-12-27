@@ -200,7 +200,55 @@ function BookFx.glint(frame: GuiObject, z: number, t: number?, strength: number?
 	Debris:AddItem(band, (t or 0.55) + 0.05)
 end
 
--- Gold motes drifting up around an open book. Returns a function that stops them.
+-- A silk bookmark ribbon hanging from the bottom edge of a book, at (x, y) in `parent`'s design pixels.
+-- It swings on a soft spring: call the returned `kick(strength)` when the book moves (a landing, a page
+-- turn) and it sways and settles.
+function BookFx.ribbon(parent: GuiObject, x: number, y: number, z: number, color: Color3, length: number?)
+	local L = length or 74
+	-- the holder is twice the ribbon's length and centred on the pivot, so rotating it swings the ribbon
+	-- about the book's edge
+	local holder = new("Frame", { Name = "Ribbon", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(16, L * 2), ZIndex = z, Parent = parent })
+	local band = new("Frame", {
+		BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0.5, -4), Size = UDim2.fromOffset(15, L - 6), ZIndex = z, Parent = holder,
+	}, {
+		new("UIGradient", { Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, color:Lerp(Color3.new(0, 0, 0), 0.25)), ColorSequenceKeypoint.new(0.35, color:Lerp(Color3.new(1, 1, 1), 0.18)), ColorSequenceKeypoint.new(1, color:Lerp(Color3.new(0, 0, 0), 0.3)) }) }),
+	})
+	-- a fine gold stitch down its middle
+	new("Frame", { BackgroundColor3 = GOLD, BackgroundTransparency = 0.45, BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 6), Size = UDim2.new(0, 1, 1, -12), ZIndex = z, Parent = band })
+	-- the swallow-tail end: two little points
+	for _, side in { -1, 1 } do
+		new("Frame", {
+			BackgroundColor3 = color:Lerp(Color3.new(0, 0, 0), 0.15), BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0.5), Rotation = 45 * side,
+			Position = UDim2.new(0.5, side * 3.5, 1, 0), Size = UDim2.fromOffset(8, 12), ZIndex = z, Parent = band,
+		})
+	end
+	local angle, vel = 0, 0
+	local running = false
+	local function kick(strength: number?)
+		vel += (strength or 1) * 160 * (if math.random() < 0.5 then -1 else 1)
+		if running then
+			return
+		end
+		running = true
+		task.spawn(function()
+			local RS = game:GetService("RunService")
+			while holder.Parent and (math.abs(angle) > 0.05 or math.abs(vel) > 0.5) do
+				local dt = math.min(RS.RenderStepped:Wait(), 1 / 30)
+				-- a damped spring back to hanging straight
+				vel += (-angle * 60 - vel * 3.2) * dt
+				angle += vel * dt
+				holder.Rotation = angle
+			end
+			holder.Rotation = 0
+			angle, vel = 0, 0
+			running = false
+		end)
+	end
+	return kick, holder
+end
+
+-- Gold motes drifting up around an open book (give a ZIndex below the book so they pass behind it).
+-- Returns a function that stops them.
 function BookFx.motes(book: GuiObject, z: number, rate: number?)
 	local alive = true
 	task.spawn(function()
@@ -210,8 +258,12 @@ function BookFx.motes(book: GuiObject, z: number, rate: number?)
 				local W = book.AbsoluteSize.X / k
 				local H = book.AbsoluteSize.Y / k
 				local s = math.random(2, 5)
-				local x = math.random() * W
-				local y = H * (0.55 + math.random() * 0.5)
+				-- (drawn behind the book: they show along its sides and rise past its top edge)
+				local x = if math.random() < 0.5 then -70 + math.random() * 110 else W - 40 + math.random() * 110
+				if math.random() < 0.3 then
+					x = math.random() * W
+				end
+				local y = H * (0.45 + math.random() * 0.6)
 				local m = new("Frame", {
 					BackgroundColor3 = if math.random() < 0.7 then GOLD else GOLD_LIGHT, BorderSizePixel = 0, ZIndex = z,
 					AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(s, s), BackgroundTransparency = 1, Parent = book,

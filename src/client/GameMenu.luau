@@ -35,6 +35,7 @@ local animToken = 0
 local turning = false -- a page is turning (the window may blink shut while its page changes)
 local settled = false -- the book is open and still (page turns animate only then)
 local stopMotes, stopShimmer
+local kickRibbon -- the bookmark ribbon's swing (BookFx.ribbon)
 local isOpen, current = false, nil
 local windowHome -- where the window lives when the book is closed
 local settings = { music = 1, sfx = 1, flashes = true, warnings = "subtle", shake = 1, ui = 1 }
@@ -336,7 +337,8 @@ local function playOpen()
 	leaf.Visible = false
 	book.ClipsDescendants = false
 	settled = true
-	stopMotes = BookFx.motes(rig, 26, 0.14)
+	kickRibbon(1)
+	stopMotes = BookFx.motes(rig, 20, 0.12)
 	stopShimmer = BookFx.shimmer(bookStroke, 5)
 end
 
@@ -468,6 +470,7 @@ local function openTab(t)
 		settled = false
 		turning = true
 		task.spawn(function()
+			kickRibbon(0.6)
 			BookFx.pageTurn(book, rightPage, 40, PAGE, function()
 				show()
 				d.window.Position = UDim2.fromOffset(10, 0)
@@ -589,6 +592,7 @@ local function buildTab(t)
 	b.MouseEnter:Connect(function()
 		if current ~= t.name then
 			BookFx.tween(b, 0.15, { BackgroundTransparency = 0.55 })
+			BookFx.sound("click", 0.12, 1.6)
 			BookFx.tween(t.label, 0.18, { Position = UDim2.fromOffset(45, 0) }, Enum.EasingStyle.Quint)
 		end
 	end)
@@ -889,12 +893,12 @@ function GameMenu.init(deps)
 		Position = UDim2.fromScale(0.5, 0.52), Size = UDim2.fromOffset(BOOK_W, BOOK_H), ZIndex = 21, Parent = gui,
 	}))
 	-- a soft shadow on the table under the book
-	shadow = new("Frame", { BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 0.55, BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 1, 8), Size = UDim2.fromOffset(BOOK_W + 40, 46), ZIndex = 21, Parent = rig }, {
+	shadow = new("Frame", { BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 0.55, BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 1, 8), Size = UDim2.fromOffset(BOOK_W + 40, 46), ZIndex = 20, Parent = rig }, {
 		new("UICorner", { CornerRadius = UDim.new(1, 0) }),
 		new("UIGradient", { Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0.2), NumberSequenceKeypoint.new(1, 1) }) }),
 	})
 	-- a soft gold glow that flares behind the book when it lands
-	halo = new("Frame", { BackgroundColor3 = GOLD, BackgroundTransparency = 1, BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(BOOK_W, BOOK_H), ZIndex = 21, Parent = rig }, {
+	halo = new("Frame", { BackgroundColor3 = GOLD, BackgroundTransparency = 1, BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(BOOK_W, BOOK_H), ZIndex = 20, Parent = rig }, {
 		new("UICorner", { CornerRadius = UDim.new(0, 60) }),
 		new("UIGradient", { Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.2, 0.3), NumberSequenceKeypoint.new(0.5, 0), NumberSequenceKeypoint.new(0.8, 0.3), NumberSequenceKeypoint.new(1, 1) }) }),
 	})
@@ -914,6 +918,8 @@ function GameMenu.init(deps)
 		new("UIGradient", { Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, PAGE), ColorSequenceKeypoint.new(0.5, LEATHER_DK), ColorSequenceKeypoint.new(1, PAGE) }) }),
 	})
 	new("Frame", { BackgroundColor3 = GOLD, BackgroundTransparency = 0.6, BorderSizePixel = 0, Position = UDim2.fromOffset(274.5, 40), Size = UDim2.new(0, 1, 1, -80), ZIndex = 24, Parent = spread })
+	-- a rose silk bookmark hanging out of the bottom of the book, a little right of the spine
+	kickRibbon = BookFx.ribbon(spread, 318, BOOK_H - 10, 20, Color3.fromRGB(176, 66, 92), 58)
 	-- corner studs, like a bound book
 	for _, p in { Vector2.new(0, 0), Vector2.new(1, 0), Vector2.new(0, 1), Vector2.new(1, 1) } do
 		new("Frame", { BackgroundColor3 = GOLD, Rotation = 45, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(p.X, if p.X == 0 then 9 else -9, p.Y, if p.Y == 0 then 9 else -9), Size = UDim2.fromOffset(9, 9), ZIndex = 62, Parent = book }, {
