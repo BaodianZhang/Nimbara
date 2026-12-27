@@ -682,6 +682,17 @@ Config.Hunts = {
 }
 Config.ChallengeAllBonusShards = 2
 
+-- Daily gift: one per day, walking a 7-day streak (missing a day starts again from day 1)
+Config.LoginRewards = {
+	{ coins = 150 },
+	{ shards = 4 },
+	{ coins = 300 },
+	{ shards = 8 },
+	{ coins = 500 },
+	{ shards = 12 },
+	{ coins = 800, shards = 20, item = "MoonlitPetal", count = 1 }, -- the big one
+}
+
 -- Sky Plaza hub: a daily market, a daily gift with a login streak, the Cloudhop Climb and Starfall.
 Config.Hub = {
 	Radius = 88,

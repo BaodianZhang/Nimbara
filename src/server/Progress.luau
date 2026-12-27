@@ -45,6 +45,7 @@ local function snapshot(data)
 		hunts = data.hunts or {},
 		settings = data.settings or {},
 		prologue = data.prologue == true,
+		login = data.login,
 	}
 end
 
@@ -180,9 +181,59 @@ local function today(): number
 	return math.floor(os.time() / 86400)
 end
 
+-- Daily gift: a 7-day streak. Coming back the next day moves you one step along (after day 7 it starts
+-- over); missing a day starts it again from day 1. One gift per day, claimed with Claim("login").
+local function refreshLogin(data, day: number)
+	local login = data.login
+	if type(login) ~= "table" then
+		login = { streak = 0, last = -1, claimed = -1, total = 0 }
+		data.login = login
+	end
+	if login.last == day then
+		return
+	end
+	login.streak = if login.last == day - 1 then login.streak % #Config.LoginRewards + 1 else 1
+	login.last = day
+	login.total = (login.total or 0) + 1
+end
+
+function Progress.claimLogin(player: Player)
+	local data = DataService.get(player)
+	if not data then
+		return false, "Not loaded yet"
+	end
+	local day = today()
+	refreshLogin(data, day)
+	local login = data.login
+	if login.claimed == day then
+		return false, "Today's gift is already yours - come back tomorrow"
+	end
+	local r = Config.LoginRewards[login.streak]
+	login.claimed = day
+	local parts = {}
+	if r.coins then
+		data.coins += r.coins
+		table.insert(parts, string.format("+%d coins", r.coins))
+	end
+	if r.shards then
+		data.shards += r.shards
+		table.insert(parts, string.format("+%d Sky Shards", r.shards))
+	end
+	if r.item then
+		local got = Progress.addItem(player, r.item, r.count or 1)
+		if got > 0 then
+			table.insert(parts, string.format("+%d %s", got, Config.Items[r.item].name))
+		end
+	end
+	Progress.notify(player, string.format("Daily gift, day %d:  %s", login.streak, table.concat(parts, "  ")), "reward")
+	Progress.push(player)
+	return true
+end
+
 function Progress.refreshDaily(player: Player)
 	local data = DataService.get(player)
 	local day = today()
+	refreshLogin(data, day)
 	if data.daily.day == day then
 		return
 	end
@@ -226,7 +277,10 @@ function Progress.challenge(player: Player, id: string, amount: number)
 	end
 end
 
-function Progress.claim(player: Player, index: number)
+function Progress.claim(player: Player, index: any)
+	if index == "login" then
+		return Progress.claimLogin(player)
+	end
 	local data = DataService.get(player)
 	Progress.refreshDaily(player)
 	local c = data.daily.list[index]
