@@ -9,6 +9,7 @@
 -- When the server says the island changed (MapPatch), the things are painted again over the kept ground.
 
 local AssetService = game:GetService("AssetService")
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
@@ -21,7 +22,7 @@ MapData.size = Vector2.new(1, 1) -- image size in pixels
 MapData.info = nil :: any
 MapData.bounds = { 0, 0, 1, 1 } -- the land's extent, as 0..1 of the map
 
-local SCALE = 2 -- image pixels per map cell
+local SCALE = 2 -- image pixels per map cell (small islands get more, so they stay sharp when opened up)
 
 local remotes = ReplicatedStorage:WaitForChild("Nimbara"):WaitForChild("Remotes")
 
@@ -65,6 +66,7 @@ local THING_COLOURS: { [string]: RGB } = {
 local IW, IH = 1, 1
 local px: buffer = buffer.create(4)
 local base: buffer? = nil -- the painted ground, kept so the things can be repainted over it
+local paintedBounds = { 0, 0, 1, 1 }
 
 local function put(x: number, y: number, c: RGB, a: number)
 	if x < 0 or y < 0 or x >= IW or y >= IH or a <= 0 then
@@ -246,7 +248,7 @@ local function paintGround(info)
 					col = mix(col, FOAM, 0.45)
 				end
 				-- soft sparkle streaks across the water, like a painted lake
-				if (x * 3 + y * 7) % 53 == 0 then
+				if bit32.bxor(x * 7919, y * 104729) % 157 == 0 then
 					col = mix(col, FOAM, 0.5)
 				end
 				buffer.writeu8(px, o, col[1])
@@ -285,7 +287,7 @@ local function paintGround(info)
 			end
 		end
 	end
-	MapData.bounds = { (i0 - 2) / w, (j0 - 2) / h, (i1 + 3) / w, (j1 + 3) / h }
+	paintedBounds = { (i0 - 2) / w, (j0 - 2) / h, (i1 + 3) / w, (j1 + 3) / h }
 	base = buffer.create(IW * IH * 4)
 	buffer.copy(base :: buffer, 0, px, 0)
 end
@@ -335,7 +337,15 @@ local function paintThings(info)
 	end
 	-- 2. visible parts from above
 	local p: buffer = info.parts
+	-- lowest first, so a canopy covers its trunk and a roof its floor
+	local porder = table.create(buffer.len(p) // 12, 0)
 	for i = 0, buffer.len(p) // 12 - 1 do
+		porder[i + 1] = i
+	end
+	table.sort(porder, function(a, b)
+		return buffer.readu8(p, a * 12 + 10) < buffer.readu8(p, b * 12 + 10)
+	end)
+	for _, i in porder do
 		local o = i * 12
 		local cx, cy = buffer.readu16(p, o) / 8 * SCALE, buffer.readu16(p, o + 2) / 8 * SCALE
 		local fx, fz = buffer.readu8(p, o + 4) / 2 * cellPx, buffer.readu8(p, o + 5) / 2 * cellPx
@@ -458,23 +468,36 @@ local function paintThings(info)
 	end
 end
 
-local function present(info)
-	local img = MapData.image
-	if not img or img.Size.X ~= IW or img.Size.Y ~= IH then
-		if img then
-			img:Destroy()
-		end
-		img = AssetService:CreateEditableImage({ Size = Vector2.new(IW, IH) })
-		MapData.image = img
+-- each map this client has painted: its info, its pixels and ground, and its image
+type Entry = { id: string, info: any, px: buffer, base: buffer?, w: number, h: number, bounds: { number }, img: EditableImage?, scale: number }
+local entries: { [string]: Entry } = {}
+local order: { string } = {} -- most recently shown last; only a couple are kept
+local current: Entry? = nil
+
+-- write an entry's pixels into its image (made on first use)
+local function upload(e: Entry): boolean
+	if not e.img then
+		e.img = AssetService:CreateEditableImage({ Size = Vector2.new(e.w, e.h) })
 	end
-	if not img then
+	if not e.img then
 		warn("[Map] no room for the map image on this device")
-		return
+		return false
 	end
-	img:WritePixelsBuffer(Vector2.zero, Vector2.new(IW, IH), px)
-	MapData.size = Vector2.new(IW, IH)
-	MapData.info = info
-	MapData.ready = true
+	(e.img :: EditableImage):WritePixelsBuffer(Vector2.zero, Vector2.new(e.w, e.h), e.px)
+	return true
+end
+
+local function show(e: Entry?)
+	current = e
+	if e then
+		MapData.image = e.img
+		MapData.size = Vector2.new(e.w, e.h)
+		MapData.info = e.info
+		MapData.bounds = e.bounds
+		MapData.ready = e.img ~= nil
+	else
+		MapData.ready = false
+	end
 	changed:Fire()
 end
 
@@ -487,13 +510,13 @@ function MapData.toUV(pos: Vector3): Vector2
 	end
 	return Vector2.new((pos.X - info.x0) / (info.w * info.cell), (pos.Z - info.z0) / (info.h * info.cell))
 end
--- the named places, as { name, u, v }
+-- the significant places, as { name, u, v, key, kind } (key: "known", or how the player's found it)
 function MapData.places(): { { any } }
 	local out = {}
 	local info = MapData.info
 	if info then
 		for _, p in info.places do
-			table.insert(out, { p[1], p[2] / info.w, p[3] / info.h })
+			table.insert(out, { p[1], p[2] / info.w, p[3] / info.h, p[4], p[5] })
 		end
 	end
 	return out
@@ -504,34 +527,135 @@ function MapData.span(): number
 	return if info then math.max(info.w, info.h) * info.cell else 1
 end
 
--- start: wait (without blocking anyone) for a map on this server, then paint it
-task.spawn(function()
-	local fn = remotes:FindFirstChild("MapData") or remotes:WaitForChild("MapData", 60)
-	if not fn then
-		return -- this place has no map
-	end
-	local ok, info = pcall((fn :: RemoteFunction).InvokeServer, fn)
-	if not ok or type(info) ~= "table" or not info.ground then
-		warn("[Map] couldn't load the map:", info)
-		return
-	end
+-- paint a map from what the server sent (the ground once, then the things over it)
+local function paint(info): Entry
+	SCALE = math.clamp(math.ceil(760 / math.max(info.w, info.h)), 2, 5)
 	paintGround(info)
 	paintThings(info)
-	present(info)
-	local patch = remotes:FindFirstChild("MapPatch")
+	return { id = info.id, info = info, px = px, base = base, w = IW, h = IH, bounds = paintedBounds, img = nil, scale = SCALE }
+end
+-- repaint an entry's things after a change
+local function repaint(e: Entry)
+	px, base, IW, IH, SCALE = e.px, e.base, e.w, e.h, e.scale
+	paintThings(e.info)
+	e.px = px
+end
+
+-- start: keep the map of wherever the player stands (Moonveil, the Thornwild, the plaza, an island)
+task.spawn(function()
+	local fn = remotes:FindFirstChild("MapData") or remotes:WaitForChild("MapData", 120)
+	if not fn then
+		return -- this place has no maps
+	end
+	local rf = fn :: RemoteFunction
+	local list: { any } = {}
+	local function refreshList()
+		local ok, l = pcall(rf.InvokeServer, rf, "list")
+		if ok and type(l) == "table" then
+			list = l
+		end
+	end
+	refreshList()
+	local loading = false
+	local patch = remotes:WaitForChild("MapPatch", 10) :: RemoteEvent?
 	if patch then
-		(patch :: RemoteEvent).OnClientEvent:Connect(function(update)
-			if type(update) ~= "table" or not base then
+		patch.OnClientEvent:Connect(function(id, update)
+			if id == "list" then
+				task.spawn(refreshList)
+				-- a map made afresh (an island grew): paint it again from the new ground
+				if type(update) == "string" and entries[update] then
+					local e = entries[update] :: Entry
+					entries[update] = nil
+					local at = table.find(order, update)
+					if at then
+						table.remove(order, at)
+					end
+					if e == current then
+						current = nil -- the loop below loads it again
+					end
+					task.delay(5, function()
+						if e.img and e ~= current then
+							e.img:Destroy()
+						end
+					end)
+				end
+				return
+			end
+			local e = entries[id]
+			if not e or type(update) ~= "table" then
 				return
 			end
 			for k, v in update do
-				if v ~= nil then
-					info[k] = v
-				end
+				e.info[k] = v
 			end
-			paintThings(info)
-			present(info)
+			repaint(e)
+			if upload(e) and e == current then
+				changed:Fire()
+			end
 		end)
+	end
+	-- which map is under the player (the smallest that holds them)
+	local function under(pos: Vector3): any
+		local best, area = nil, math.huge
+		for _, m in list do
+			local u, v = (pos.X - m.x0) / (m.w * m.cell), (pos.Z - m.z0) / (m.h * m.cell)
+			if u >= 0 and v >= 0 and u <= 1 and v <= 1 and m.w * m.h * m.cell * m.cell < area then
+				best, area = m, m.w * m.h * m.cell * m.cell
+			end
+		end
+		return best
+	end
+	local lastList = 0
+	while true do
+		task.wait(1)
+		local ch = Players.LocalPlayer.Character
+		local root = ch and ch:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if not root or loading then
+			continue
+		end
+		local m = under(root.Position)
+		if not m and os.clock() - lastList > 8 then
+			lastList = os.clock()
+			task.spawn(refreshList) -- maybe a map is new here (an island just made)
+		end
+		local id = m and m.id
+		if (current and current.id) == id then
+			continue
+		end
+		if not id then
+			show(nil)
+			continue
+		end
+		local e = entries[id]
+		if not e then
+			loading = true
+			local ok, info = pcall(rf.InvokeServer, rf, "get", id)
+			if ok and type(info) == "table" and info.ground then
+				e = paint(info)
+				entries[id] = e
+				upload(e :: Entry)
+			else
+				warn("[Map] couldn't load the map:", id, info)
+			end
+			loading = false
+		end
+		if e then
+			local at = table.find(order, id)
+			if at then
+				table.remove(order, at)
+			end
+			table.insert(order, id)
+			-- keep the two most recent maps; let the others go
+			while #order > 2 do
+				local old = table.remove(order, 1) :: string
+				local oe = entries[old]
+				if oe and oe.img then
+					oe.img:Destroy()
+				end
+				entries[old] = nil
+			end
+			show(e)
+		end
 	end
 end)
 

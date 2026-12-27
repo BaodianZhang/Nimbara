@@ -43,9 +43,32 @@ World.init()
 task.spawn(IslandService.buildSea)
 Progress.init(Remotes)
 Gameplay.init(Remotes)
+local MapService = require(script.Parent.MapService)
 if World.hasPlaza() then
 	IslandService.buildPlaza()
+	local plaza = workspace:FindFirstChild("Plaza")
+	if plaza then
+		MapService.add("plaza", plaza, {
+			name = "Sky Plaza", sub = "where every journey starts",
+			center = Vector3.new(0, Config.IslandTopY, 0), radius = Config.Hub.Radius + 10, places = function()
+				return {}
+			end,
+		})
+	end
 end
+-- each player's island has its map too: what they build is on it a moment later
+local function islandMap(player: Player, island)
+	MapService.add("island_" .. island.slot, island.folder, {
+		name = player.DisplayName .. "'s Island", sub = "a home in the sky",
+		center = island.center, radius = IslandService.radius(island) + 10,
+		places = function()
+			local gate = island.folder:FindFirstChild("SkyGate", true)
+			return if gate and gate:IsA("Model") then { { "Sky Gate", gate:GetPivot().Position, "known", "gate" } } else {}
+		end,
+	})
+end
+IslandService.onSpawned(islandMap)
+IslandService.onExpanded(islandMap)
 Combat.init(Remotes)
 require(script.Parent.Hunts).init(Remotes)
 Harvest.init(Remotes)

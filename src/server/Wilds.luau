@@ -893,6 +893,19 @@ end
 function Wilds.init(remotes)
 	Remotes = remotes
 	build()
+	-- its map: the camp is always on it, each wayshrine once you've attuned to it
+	require(script.Parent.MapService).add("thornwild", folder, {
+		name = "The Thornwild", sub = "wild woods off the Sky Plaza", center = CENTER, radius = W.Radius + 10,
+		places = function()
+			local out = { { "Camp", CENTER + Vector3.new(CAMP.X, 0, CAMP.Y), "known", "camp" } }
+			for _, s in SHRINES do
+				local m = folder:FindFirstChild("Wayshrine_" .. s.id)
+				local at = if m then m:GetPivot().Position else CENTER + Vector3.new(s.at.X, 0, s.at.Y)
+				table.insert(out, { s.id, at, "shrine:" .. s.id, "shrine" })
+			end
+			return out
+		end,
+	})
 	placeCache()
 	ProximityPromptService.PromptTriggered:Connect(function(prompt, player)
 		local kind = prompt:GetAttribute("Kind")

@@ -156,27 +156,38 @@ end
 
 ---------------------------------------------------------------------------------------------------
 local mapOpen = false -- the big map is showing (the minimap hides meanwhile)
+local shownImage: EditableImage? = nil -- the map image the big map was drawn with
 
--- discovered places (from the server's state)
+-- what the player has found (from the server's state): Moonveil's places and the Thornwild's wayshrines
 local found: { [string]: boolean } = {}
 Remotes:WaitForChild("State").OnClientEvent:Connect(function(s)
-	if type(s) == "table" and type(s.places) == "table" then
-		for k, v in s.places do
-			if v then
-				found[k] = true
-			end
+	if type(s) ~= "table" then
+		return
+	end
+	for k, v in (if type(s.places) == "table" then s.places else {}) do
+		if v then
+			found["place:" .. k] = true
+		end
+	end
+	for k, v in (if type(s.found) == "table" then s.found else {}) do
+		if v then
+			found["shrine:" .. k] = true
 		end
 	end
 end)
 
--- the named places, one point each (a place made of several zones sits at their middle)
-local function namedPlaces(): { { any } }
-	local sum: { [string]: { number } } = {}
+-- the places on the map: only the significant ones the server lists, and only once found (or ones
+-- everyone knows, like a camp or a Sky Gate). One point each: a place of several zones sits at their middle.
+local function shownPlaces(): { { any } }
+	local sum: { [string]: { any } } = {}
 	local order = {}
 	for _, p in MapData.places() do
+		if p[4] ~= "known" and not found[p[4]] then
+			continue
+		end
 		local s = sum[p[1]]
 		if not s then
-			s = { 0, 0, 0 }
+			s = { 0, 0, 0, p[5] }
 			sum[p[1]] = s
 			table.insert(order, p[1])
 		end
@@ -187,9 +198,12 @@ local function namedPlaces(): { { any } }
 	local out = {}
 	for _, name in order do
 		local s = sum[name]
-		table.insert(out, { name, s[1] / s[3], s[2] / s[3] })
+		table.insert(out, { name, s[1] / s[3], s[2] / s[3], s[4] })
 	end
 	return out
+end
+local function mapName(): string
+	return if MapData.info then MapData.info.name else ""
 end
 
 ---------------------------------------------------------------------------------------------------
@@ -238,7 +252,7 @@ end)
 
 local function setArea()
 	local a = player:GetAttribute("AreaNow")
-	local text = if type(a) == "string" then a else "Moonveil"
+	local text = if type(a) == "string" then a else mapName()
 	if areaLbl.Text ~= text then
 		areaLbl.Text = text
 		areaLbl.TextTransparency = 1
@@ -350,7 +364,7 @@ for _, c in { Vector2.new(0, 0), Vector2.new(1, 0), Vector2.new(0, 1), Vector2.n
 end
 -- a ribbon on top with the map's name, and the key under the map
 local ribbon2 = new("Frame", { BackgroundColor3 = LEATHER, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0, 0), Size = UDim2.fromOffset(250, 38), ZIndex = 11, Parent = frame }, { round(19), stroke(GOLD, 2) })
-new("TextLabel", { BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Text = "Map of Moonveil", FontFace = SERIF, TextSize = 17, TextColor3 = GOLD, ZIndex = 12, Parent = ribbon2 })
+local ribbonText = new("TextLabel", { BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Text = "Map", FontFace = SERIF, TextSize = 17, TextColor3 = GOLD, ZIndex = 12, Parent = ribbon2 })
 -- the key, on a small pill at the bottom of the map
 new("TextLabel", { BackgroundColor3 = LEATHER, BackgroundTransparency = 0.1, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 1, 0), Size = UDim2.fromOffset(0, 26), AutomaticSize = Enum.AutomaticSize.X, Text = "Scroll to zoom  ·  drag to look around  ·  N to close", FontFace = SERIF_IT, TextSize = 13, TextColor3 = INK, ZIndex = 11, Parent = frame }, {
 	round(13), stroke(GOLD, 1.5), new("UIPadding", { PaddingLeft = UDim.new(0, 14), PaddingRight = UDim.new(0, 14) }),
@@ -371,6 +385,7 @@ local function buildMap()
 		old:Destroy()
 	end
 	local info = MapData.info
+	shownImage = MapData.image
 	aspect.AspectRatio = info.w / info.h
 	local view = new("CanvasGroup", { Name = "View", BackgroundColor3 = Color3.new(1, 1, 1), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(1, -14, 1, -14), Active = true, Parent = frame }, { round(14), skyGradient() })
 	-- slow clouds in the sky round the island
@@ -382,20 +397,23 @@ local function buildMap()
 	setImage(img)
 	local inner = new("Frame", { BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 3, Parent = img })
 	-- named places: a pin and the name once found, a "?" until then
-	for _, p in namedPlaces() do
-		local name, u, v = p[1], p[2], p[3]
+	ribbonText.Text = "Map of " .. string.gsub(info.name, "^The ", "the ")
+	-- the places you've found: a pin in its own colour and the name on a small tag
+	local PIN = { place = GOLD, shrine = Color3.fromRGB(120, 214, 170), camp = Color3.fromRGB(250, 170, 96), gate = Color3.fromRGB(255, 220, 150) }
+	for _, p in shownPlaces() do
+		local name, u, v, kind = p[1], p[2], p[3], p[4]
 		local pin = new("Frame", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(u, v), Size = UDim2.fromOffset(16, 16), ZIndex = 3, Parent = inner })
-		if found[name] then
-			new("Frame", { BackgroundColor3 = GOLD, BorderSizePixel = 0, Rotation = 45, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(8, 8), ZIndex = 3, Parent = pin }, { stroke(MAP_INK, 1.5) })
-			local tag = new("TextLabel", {
-				BackgroundColor3 = Color3.fromRGB(255, 250, 238), BackgroundTransparency = 0.12, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 1, 1),
-				Size = UDim2.fromOffset(0, 18), AutomaticSize = Enum.AutomaticSize.X, Text = (string.gsub(name, "^The ", "")), FontFace = SERIF, TextSize = 12, TextColor3 = MAP_INK, ZIndex = 3, Parent = pin,
-			}, { round(9), stroke(GOLD_DK, 1, 0.4), new("UIPadding", { PaddingLeft = UDim.new(0, 7), PaddingRight = UDim.new(0, 7) }) })
-			tag.Name = "Tag"
+		local colour = PIN[kind] or GOLD
+		if kind == "camp" or kind == "gate" then
+			new("Frame", { BackgroundColor3 = colour, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(11, 11), ZIndex = 3, Parent = pin }, { round(), stroke(MAP_INK, 1.5) })
 		else
-			local q = new("Frame", { BackgroundColor3 = LEATHER, BackgroundTransparency = 0.15, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(18, 18), ZIndex = 3, Parent = pin }, { round(), stroke(GOLD, 1.2, 0.3) })
-			new("TextLabel", { BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Text = "?", FontFace = SERIF, TextSize = 12, TextColor3 = GOLD, ZIndex = 3, Parent = q })
+			new("Frame", { BackgroundColor3 = colour, BorderSizePixel = 0, Rotation = 45, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(9, 9), ZIndex = 3, Parent = pin }, { stroke(MAP_INK, 1.5) })
 		end
+		local tag = new("TextLabel", {
+			BackgroundColor3 = Color3.fromRGB(255, 250, 238), BackgroundTransparency = 0.12, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 1, 1),
+			Size = UDim2.fromOffset(0, 18), AutomaticSize = Enum.AutomaticSize.X, Text = (string.gsub(name, "^The ", "")), FontFace = SERIF, TextSize = 12, TextColor3 = MAP_INK, ZIndex = 3, Parent = pin,
+		}, { round(9), stroke(GOLD_DK, 1, 0.4), new("UIPadding", { PaddingLeft = UDim.new(0, 7), PaddingRight = UDim.new(0, 7) }) })
+		tag.Name = "Tag"
 	end
 	local others = new("Frame", { BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 4, Parent = inner })
 	-- you: a pulse, the view cone and the arrow
@@ -413,8 +431,8 @@ local function buildMap()
 	new("Frame", { BackgroundColor3 = GOLD, BorderSizePixel = 0, Rotation = 45, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0, 0), Size = UDim2.fromOffset(7, 7), ZIndex = 9, Parent = rose })
 	-- a cartouche for the island's name, so it reads over the map when zoomed in
 	new("Frame", { BackgroundColor3 = Color3.fromRGB(255, 250, 238), BackgroundTransparency = 0.18, Position = UDim2.fromOffset(8, 6), Size = UDim2.fromOffset(196, 50), ZIndex = 7, Parent = view }, { round(12), stroke(GOLD_DK, 1.2, 0.35) })
-	local title = new("TextLabel", { BackgroundTransparency = 1, Position = UDim2.fromOffset(18, 8), Size = UDim2.fromOffset(240, 26), Text = "Moonveil", FontFace = SERIF, TextSize = 20, TextColor3 = MAP_INK, TextStrokeColor3 = Color3.fromRGB(255, 252, 240), TextStrokeTransparency = 0.2, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 8, Parent = view })
-	new("TextLabel", { BackgroundTransparency = 1, Position = UDim2.new(0, 0, 1, 0), Size = UDim2.fromOffset(240, 16), Text = "the sanctuary of the moon", FontFace = SERIF_IT, TextSize = 12, TextColor3 = MAP_INK, TextTransparency = 0.25, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 8, Parent = title })
+	local title = new("TextLabel", { BackgroundTransparency = 1, Position = UDim2.fromOffset(18, 8), Size = UDim2.fromOffset(240, 26), Text = info.name, FontFace = SERIF, TextSize = 20, TextColor3 = MAP_INK, TextStrokeColor3 = Color3.fromRGB(255, 252, 240), TextStrokeTransparency = 0.2, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 8, Parent = view })
+	new("TextLabel", { BackgroundTransparency = 1, Position = UDim2.new(0, 0, 1, 0), Size = UDim2.fromOffset(240, 16), Text = info.sub, FontFace = SERIF_IT, TextSize = 12, TextColor3 = MAP_INK, TextTransparency = 0.25, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 8, Parent = title })
 
 	-- zoom and look around
 	-- open framed on the island itself (the map's edges are mostly sky)
@@ -556,6 +574,23 @@ local function openMap()
 	BookFx.holdChat("map", true)
 	BookFx.pageSound()
 end
+
+-- the map under you changed while the big map is open (you travelled, or it was drawn afresh): draw it
+-- again; a change of the things on the same map just shows in its image
+MapData.Changed:Connect(function()
+	if not mapOpen or closing then
+		return
+	end
+	if not MapData.ready then
+		closeMap()
+	elseif MapData.image ~= shownImage then
+		for _, c in conns do
+			c:Disconnect()
+		end
+		table.clear(conns)
+		buildMap()
+	end
+end)
 
 dim.Activated:Connect(closeMap)
 closeBtn.Activated:Connect(closeMap)
