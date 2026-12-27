@@ -478,58 +478,7 @@ menus.Journal = function(page)
 end
 
 menus.Bag = function()
-	windowTitle.Text = "Bag"
-	windowSub.Text = string.format("%d of %d slots used", Config.bagUsed(state.inv), Config.Bag[state.bag or 1].size)
-	-- tools in use
-	local tr = row(56)
-	local names = {}
-	for _, slot in { "rod" } do
-		local id = state.gear and state.gear[slot]
-		if not id or id == "" or (state.inv[id] or 0) <= 0 then
-			id = Config.ToolSlots[slot]
-		end
-		table.insert(names, string.format("%s (power %d)", Config.Items[id].name, Config.Items[id].power))
-	end
-	rowText(tr, "Tools", table.concat(names, "  -  "), C.accent)
-	local grid = new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, -8, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Parent = content }, {
-		new("UIGridLayout", { CellSize = UDim2.fromOffset(108, 74), CellPadding = UDim2.fromOffset(8, 8), SortOrder = Enum.SortOrder.LayoutOrder }),
-	})
-	local any = false
-	for i, id in Config.ItemOrder do
-		local n = state.inv[id] or 0
-		if n > 0 then
-			any = true
-			local def = Config.Items[id]
-			local card = new("Frame", { BackgroundColor3 = C.panel2, BackgroundTransparency = 0.15, LayoutOrder = i, Parent = grid }, { UI.corner(10) })
-			new("Frame", { BackgroundColor3 = def.color, Size = UDim2.new(1, -16, 0, 4), Position = UDim2.fromOffset(8, 6), BorderSizePixel = 0, Parent = card }, { UI.corner(2) })
-			UI.label({ Text = def.name, TextSize = 14, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.new(1, -8, 0, 32), Position = UDim2.fromOffset(4, 12), Parent = card })
-			UI.label({ Text = "x" .. n, FontFace = UI.Bold, TextSize = 18, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.new(1, 0, 0, 22), Position = UDim2.fromOffset(0, 46), Parent = card })
-		end
-	end
-	if not any then
-		note("Empty. Everything you gather, grow and catch lands here.")
-	end
-	-- gear and food
-	local gearAny = false
-	for _, id in Config.ItemOrder do
-		local def = Config.Items[id]
-		local n = state.inv[id] or 0
-		if n > 0 and (def.weapon or def.armor or def.heal or def.tool) then
-			if not gearAny then
-				gearAny = true
-				UI.label({ Text = "Tools, Gear & Food", FontFace = UI.Bold, TextSize = 18, Size = UDim2.new(1, -8, 0, 26), Parent = content })
-			end
-			local r = row()
-			local equipped = state.gear and (state.gear.weapon == id or state.gear.armor == id or (def.tool and state.gear[def.tool] == id))
-			local info = if def.weapon then string.format("%d damage per hit", def.weapon) elseif def.armor then string.format("+%d max health", def.armor) elseif def.tool then string.format("power %d, tier %d", def.power, def.tier) else string.format("Restores %d health", def.heal)
-			rowText(r, string.format("%s  x%d", def.name, n), info .. (if equipped then "  -  equipped" else ""), if equipped then C.good else def.color)
-			if def.heal then
-				rowButtons(r, { { "Eat", act("Eat", id), C.good } })
-			else
-				rowButtons(r, { { if equipped then "Unequip" else "Equip", act("Equip", id), if equipped then C.panel2 else C.accent } })
-			end
-		end
-	end
+	require(script.Parent.BagPage).render({ row = row, state = state, content = content, windowTitle = windowTitle, windowSub = windowSub, act = act })
 end
 
 -- Skills: every skill's level, progress, perks and what it unlocks next, plus lifetime stats.
