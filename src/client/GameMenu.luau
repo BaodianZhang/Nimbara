@@ -658,10 +658,10 @@ local function buildTab(t)
 	end
 	local b = new("TextButton", {
 		Text = "", AutoButtonColor = false, BackgroundColor3 = Color3.fromRGB(40, 48, 92), BackgroundTransparency = 1,
-		Size = UDim2.new(1, 0, 0, 42), LayoutOrder = t.order * 10, Parent = rail,
+		Size = UDim2.new(1, 0, 0, 38), LayoutOrder = t.order * 10, Parent = rail,
 	}, { corner(12) })
 	-- the chosen page: a small gold diamond before its name
-	t.ribbon = new("Frame", { Visible = false, BackgroundColor3 = GOLD, BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(22, 21), Size = UDim2.fromOffset(8, 8), Rotation = 45, Parent = b })
+	t.ribbon = new("Frame", { Visible = false, BackgroundColor3 = GOLD, BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(22, 19), Size = UDim2.fromOffset(8, 8), Rotation = 45, Parent = b })
 	t.label = new("TextLabel", { BackgroundTransparency = 1, Text = t.name, FontFace = SERIF, TextSize = 18, TextColor3 = INK, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(40, 0), Size = UDim2.new(1, -60, 1, 0), Parent = b })
 	t.hintLabel = t.label
 	t.badge = new("Frame", { Name = "Badge", Visible = false, BackgroundColor3 = Color3.fromRGB(240, 110, 110), Size = UDim2.fromOffset(9, 9), Position = UDim2.new(1, -22, 0.5, -4), Parent = b }, { new("UICorner", { CornerRadius = UDim.new(1, 0) }) })
@@ -697,6 +697,22 @@ end
 
 -- Adds a tab. kind "action" closes the book and runs onClick (Build); otherwise onClick opens a window page.
 -- Returns the button, its hint label and its badge (the same shape the old side buttons returned).
+-- A page drawn by another script (the Lanterns page): render(d) fills the window the usual way (d.row,
+-- d.windowTitle, d.windowSub, d.UI, d.C); d.renderWindow() redraws it. Safe to call before init (it waits).
+function GameMenu.addPage(name: string, hint: string?, order: number, render: (any) -> ())
+	task.spawn(function()
+		while not d do
+			task.wait(0.2)
+		end
+		d.menus[name] = function()
+			render(d)
+		end
+		GameMenu.addTab(name, hint, order, function()
+			d.openWindow(name)
+		end)
+	end)
+end
+
 function GameMenu.addTab(name: string, hint: string?, order: number, onClick, kind: string?)
 	local t = { name = name, hint = hint, order = order, onClick = onClick, kind = kind, footer = kind == "footer" }
 	if t.footer then

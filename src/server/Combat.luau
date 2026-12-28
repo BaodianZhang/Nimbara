@@ -402,6 +402,9 @@ local function hurtPlayer(player: Player, amount: number, from: Vector3?)
 	end
 	lastHurt[player] = now
 	fightAt[player] = now
+	if Combat.takenMult then
+		amount *= Combat.takenMult(player) -- a Warding lantern's circle (Lanterns)
+	end
 	hum:TakeDamage(amount)
 	-- the client owns its character's physics, so it applies the knock-back itself
 	Remotes.Combat:FireClient(player, "hurt", amount, from)
@@ -604,7 +607,8 @@ local function weaponDamage(player: Player, fist: boolean?): number
 	local data = DataService.get(player)
 	local w = if fist then nil else weaponOf(player)
 	local base = if w then Config.Items[w].weapon else CC.FistDamage
-	return base * (1 + CC.DamagePerLevel * (data.skills.Combat.level - 1))
+	local lantern = if Combat.dealtMult then Combat.dealtMult(player) else 1 -- a Valor lantern's circle (Lanterns)
+	return base * (1 + CC.DamagePerLevel * (data.skills.Combat.level - 1)) * lantern
 end
 
 -- Rolls a critical: 10%, or guaranteed while the perfect-dodge buff is up (which it consumes).

@@ -25,12 +25,14 @@ for i = 1, 64 do
 	DIGIT[string.byte("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/", i)] = i - 1
 end
 
--- data -> MeshForge builder (parsed once per data module)
-function BM.forge(data)
+-- data -> MeshForge builder (parsed once per data module). recolor (optional) turns each palette colour into
+-- another: one model in several colours (the lanterns, LanternFx).
+function BM.forge(data, recolor: ((Color3) -> Color3)?)
 	local f = Forge.new()
 	local pal = {}
 	for hex in string.gmatch(data.pal, "%x+") do
-		pal[#pal + 1] = Color3.fromHex(hex)
+		local c = Color3.fromHex(hex)
+		pal[#pal + 1] = if recolor then recolor(c) else c
 	end
 	local v, t = data.v, data.t
 	local byte = string.byte
@@ -72,14 +74,27 @@ function BM.forge(data)
 	return f
 end
 
--- The visible mesh, placed so its bottom middle sits at `cf`. opts go to Forge:build (static by default).
+-- The visible mesh, placed so its bottom middle sits at `cf`. opts go to Forge:build (static by default);
+-- opts.recolor with opts.tintKey builds a recoloured copy (cached under that key).
+local tinted = {}
 function BM.build(data, cf: CFrame, parent: Instance?, opts: any?)
-	local f = cache[data]
-	if not f then
-		f = BM.forge(data)
-		cache[data] = f
-	end
 	opts = opts or {}
+	local f
+	if opts.recolor and opts.tintKey then
+		local key = data.name .. "|" .. opts.tintKey
+		f = tinted[key]
+		if not f then
+			f = BM.forge(data, opts.recolor)
+			tinted[key] = f
+		end
+		opts.recolor, opts.tintKey = nil, nil
+	else
+		f = cache[data]
+		if not f then
+			f = BM.forge(data)
+			cache[data] = f
+		end
+	end
 	if opts.static == nil then
 		opts.static = true
 	end

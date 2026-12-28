@@ -79,6 +79,7 @@ require(script.Parent.Hunts).init(Remotes)
 require(script.Parent.MoveGuard).init() -- lenient speed/teleport/fly check: puts impossible moves back
 local Security = require(script.Parent.Security) -- suspicion score, honeypots, wrong-way remotes, coin watch
 Security.init(remotesFolder, DataService)
+require(script.Parent.Lanterns).init(Combat, Security) -- carried lanterns and the shrine lanterns set down with L
 Harvest.init(Remotes)
 Wardrobe.init()
 if World.hasPlaza() then
