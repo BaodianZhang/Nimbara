@@ -81,7 +81,12 @@ function DaySky.write(t: number)
 	local k = skyAt(clock)
 	Lighting.OutdoorAmbient = k[8]
 	Lighting.ColorShift_Top = k[9]
-	Lighting.Brightness = 1 + 1.6 * sun
+	-- a softer sun than it was (peak 2.15, was 2.6), no extra exposure and little shine on skin and clothes, so a
+	-- player standing in daylight never reads blown out (tools/LightAudit.luau, 2026-12-28)
+	Lighting.Brightness = 1 + 1.15 * sun
+	Lighting.ExposureCompensation = 0.05 * (1 - sun)
+	Lighting.EnvironmentSpecularScale = 0.22
+	Lighting.EnvironmentDiffuseScale = 0.5
 	local atm = Lighting:FindFirstChildOfClass("Atmosphere")
 	if atm then
 		atm.Color = k[2]

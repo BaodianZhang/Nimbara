@@ -24,6 +24,7 @@ function Ambience.night(): number
 	return 1
 end
 
+local NIGHT_LAMPS = 0.6
 local function lerp(a: number, b: number, t: number): number
 	return a + (b - a) * t
 end
@@ -152,8 +153,9 @@ local function step()
 		grade.Contrast = lerp(0.06, 0.12, n)
 	end
 	if bloom and not moonveil then
-		bloom.Intensity = lerp(0.4, 0.95, n)
-		bloom.Threshold = lerp(1.6, 0.95, n)
+		-- night bloom stays on lamps and lanterns, not on a lit player's shirt (it was threshold 0.95, intensity 0.95)
+		bloom.Intensity = lerp(0.35, 0.7, n)
+		bloom.Threshold = lerp(1.7, 1.3, n)
 		bloom.Size = lerp(28, 36, n)
 	end
 	if rays and not moonveil then
@@ -165,7 +167,8 @@ local function step()
 	for _, l in CollectionService:GetTagged("NightLight") do
 		if l:IsA("Light") then
 			local day, nightB = l:GetAttribute("Day") or 0.4, l:GetAttribute("Night") or 2
-			l.Brightness = lerp(day, nightB, n)
+			-- night lamps at 60% of their old strength: they still pool light, but no longer flood whoever walks past
+			l.Brightness = lerp(day, nightB * NIGHT_LAMPS, n)
 		end
 	end
 	local glowing = n > 0.45

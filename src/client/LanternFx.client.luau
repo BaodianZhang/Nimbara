@@ -335,7 +335,7 @@ type Held = {
 	glowCenter: Vector3,
 	orbit: { Orbiter }?,
 	cord: BasePart,
-	light: PointLight?,
+	light: Light?,
 	glowImg: ImageLabel?,
 	emitter: ParticleEmitter?,
 	h: number,
@@ -392,11 +392,15 @@ local function dressHeld(h: Held, def)
 	heart.Name = "Heart"
 	heart.Position = ((t.data.light or Vector3.zero) - tg.center) * CARRY_SCALE
 	heart.Parent = gp
+	-- a spot pointing straight down from the lantern: a pool of light on the ground beside its owner, never a
+	-- light shining on them (a point light at the hip lit the player from 2.7 studs and bloomed their clothes)
 	local lightAt = Instance.new("Attachment")
 	lightAt.Name = "LightAt"
-	lightAt.Position = heart.Position + Vector3.new(0, -1.2, 0)
+	lightAt.Position = heart.Position
 	lightAt.Parent = gp
-	local light = Instance.new("PointLight")
+	local light = Instance.new("SpotLight")
+	light.Face = Enum.NormalId.Bottom
+	light.Angle = 55
 	light.Color = def.flame
 	light.Brightness = def.light[1]
 	light.Range = def.light[2]
@@ -491,7 +495,7 @@ local function updateHeld(p: Player, dt: number, t: number, camPos: Vector3)
 	-- the flame breathes
 	local f = 0.85 + 0.1 * math.noise(t * 3 + h.seed, 0.5) + 0.05 * math.sin(t * 9 + h.seed)
 	if h.light then
-		h.light.Brightness = def.light[1] * 0.55 * f
+		h.light.Brightness = def.light[1] * 0.8 * f
 	end
 	if h.glowImg then
 		h.glowImg.ImageTransparency = 0.5 - (f - 0.85) * 1.5
@@ -526,7 +530,7 @@ type Placed = {
 	inner: ImageLabel,
 	fill: ImageLabel,
 	flame: Part,
-	light: PointLight,
+	light: Light,
 	flameGlow: ImageLabel,
 	label: TextLabel,
 	motes: ParticleEmitter,
@@ -607,17 +611,17 @@ local function addPlaced(marker: Instance)
 	flame.Size = Vector3.one * 0.3
 	flame.CFrame = base * CFrame.new(0, HOVER, 0)
 	flame.Parent = fx
-	-- the light sits low over the circle: it lights the ground and whoever stands there, not the lantern's own
-	-- frame (a light inside the model bleaches it white)
-	local lightAt = Instance.new("Attachment")
-	lightAt.Position = Vector3.new(0, 2.2, 0)
-	lightAt.Parent = ring
-	local light = Instance.new("PointLight")
+	-- a soft wide spot from the lantern down onto its circle, like the shaft of light it sends: the ground glows,
+	-- people inside get a gentle light from above, never a lamp in their face (a point light inside the model
+	-- bleached it white; one low over the circle flooded whoever stood next to it)
+	local light = Instance.new("SpotLight")
+	light.Face = Enum.NormalId.Bottom
+	light.Angle = 120
 	light.Color = def.flame
-	light.Range = math.max(def.light[2], r + 6)
+	light.Range = HOVER + 10
 	light.Brightness = 0
 	light.Shadows = false
-	light.Parent = lightAt
+	light.Parent = flame
 	glow(flame, def.flame, 5.5, 0.5)
 	local _, flameGlow = glow(flame, def.flame:Lerp(Color3.new(1, 1, 1), 0.45), 2, 0.2)
 	effect(flame, def.fx, def.flame, 1.3)
@@ -842,7 +846,7 @@ local function addPlaced(marker: Instance)
 	TweenService:Create(inner, TweenInfo.new(0.9, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), { Size = UDim2.fromScale(0.62, 0.62) }):Play()
 	TweenService:Create(fill, TweenInfo.new(1.2), { ImageTransparency = 0.78 }):Play()
 	TweenService:Create(shock, TweenInfo.new(0.8, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Size = UDim2.fromScale(1.25, 1.25), ImageTransparency = 1 }):Play()
-	TweenService:Create(light, TweenInfo.new(0.6), { Brightness = def.light[1] + 0.4 }):Play()
+	TweenService:Create(light, TweenInfo.new(0.6), { Brightness = def.light[1] * 0.6 }):Play()
 	task.delay(0.9, function()
 		shock:Destroy()
 	end)
@@ -1037,7 +1041,7 @@ local function updatePlaced(t: number)
 		if left < 5 then
 			f *= 0.55 + 0.45 * math.abs(math.sin(t * (6 + (5 - left) * 2)))
 		end
-		e.light.Brightness = (e.def.light[1] + 0.4) * f
+		e.light.Brightness = e.def.light[1] * 0.6 * f
 		e.flameGlow.ImageTransparency = 0.2 + (1 - f) * 0.8
 		e.outer.ImageTransparency = 0.15 + (1 - f) * 0.9
 		e.motes.Rate = 7 * rateScale()
