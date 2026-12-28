@@ -409,6 +409,15 @@ if kind == "Paper":
     mon.location = (0, fy - 0.006, cz)
     apply_tf(mon)
     body.append(paint(mon, flat((40, 20, 24))))
+    # a fringe of small red-and-gold beads under the top cap, and a rope wrap round the hook stem
+    for k in range(12):
+        a_ = k / 12 * TAU
+        bx, by = math.cos(a_) * 0.27, math.sin(a_) * 0.27
+        bz = cz + H / 2 - 0.02
+        body.append(paint(prim("cyl", r1=0.005, h=0.08, loc=(bx, by, bz - 0.04), seg=4), flat((120, 30, 40))))
+        body.append(paint(prim("uv", r=0.02, loc=(bx, by, bz - 0.09), u=6, v=4), metal((226, 186, 96)) if k % 2 else flat((200, 40, 50))))
+    for j in range(5):
+        body.append(paint(torus(0.04, 0.012, loc=(0, 0, cz + H / 2 + 0.13 + j * 0.022), seg=10, rseg=4), shaded((200, 170, 110))))
     light = Vector((0, 0, cz))
     GLOW_RGB = (255, 112, 78)
     dist = 3.2
@@ -453,7 +462,7 @@ elif kind == "Sakura":
     # meridian ribs
     for k in range(6):
         ang = k / 12 * TAU
-        rib = torus(R + 0.006, 0.009, loc=(0, 0, cz), rot=(math.pi / 2, 0, ang), seg=40, rseg=5)
+        rib = torus(R + 0.006, 0.009, loc=(0, 0, cz), rot=(math.pi / 2, 0, ang), seg=28, rseg=4)
         for v in rib.data.vertices:
             v.co.z = cz + (v.co.z - cz) * 0.9
         body.append(paint(rib, flat((150, 70, 96))))
@@ -486,6 +495,14 @@ elif kind == "Sakura":
     paint(charm, flat((250, 186, 212)))
     body.append(charm)
     body.append(paint(prim("uv", r=0.03, loc=(0, -0.03, botz - 0.3), u=8, v=6), metal((226, 182, 96))))
+    # tiny gold bells hanging from the tips of the big petals
+    for k in range(5):
+        a_ = k / 5 * TAU + math.pi / 2
+        bx, by = math.cos(a_) * 0.6, math.sin(a_) * 0.6
+        bz = capz - 0.34
+        body.append(paint(prim("cyl", r1=0.004, h=0.09, loc=(bx, by, bz + 0.03), seg=4), flat((180, 80, 110))))
+        bell = lathe([(0.0, 0.045), (0.02, 0.04), (0.032, 0.012), (0.035, -0.012), (0.0, -0.015)][::-1], seg=10, loc=(bx, by, bz - 0.04))
+        body.append(paint(bell, metal((236, 196, 106), shine=(255, 240, 200))))
     light = Vector((0, 0, cz))
     GLOW_RGB = (255, 150, 196)
     dist = 3.2
@@ -564,6 +581,18 @@ elif kind == "Firefly":
         apply_tf(leaf)
         body.append(paint(leaf, lambda co, n, p: mix(srgb((52, 120, 70)), srgb((130, 190, 100)), max(0.0, n.z))))
     GLOW_ALPHA = 0.5
+    # a little wooden ema tag tied to the twine with a red cord, a firefly painted on it
+    tag = prim("box", size=(0.16, 0.02, 0.13), loc=(0, 0, 0), bevel=0.01)
+    for v in tag.data.vertices:
+        if v.co.z > 0.03:
+            v.co.x *= 0.55 if abs(v.co.x) > 0.05 else 1.0
+            v.co.z += 0.025 * (1 - abs(v.co.x) / 0.08)
+    tag.rotation_euler = (0.15, 0.0, -0.5)
+    tag.location = (0.2, -0.34, cz + 0.22)
+    apply_tf(tag)
+    body.append(paint(tag, lambda co, n, p: srgb((214, 170, 110)) if n.y > -0.5 else srgb((236, 200, 140))))
+    body.append(paint(prim("cyl", r1=0.006, h=0.2, loc=(0.18, -0.32, cz + 0.36), rot=(0.2, 0, 0), seg=4), flat((200, 40, 50))))
+    body.append(paint(prim("uv", r=0.018, loc=(0.2, -0.36, cz + 0.22), u=6, v=4), flat((255, 240, 140))))
     light = Vector((0, 0, cz))
     GLOW_RGB = (190, 255, 120)
     dist = 3.2
@@ -602,6 +631,18 @@ elif kind == "Moonglass":
     body.append(chain((0, 0, cz - 0.32), links=3, R=0.035, r=0.008))
     paint(body[-1], metal((206, 214, 232)))
     body.append(paint(star((0, 0, cz - 0.52), 0.11, 0.045, thick=0.02), metal((240, 210, 120), shine=(255, 246, 210))))
+    # silver filigree curls along the crescent and a teardrop moonstone on a second chain
+    for k in range(4):
+        t0 = 0.18 + 0.2 * k
+        ang = math.radians(70 + 220 * t0)
+        cx_, cz_ = math.cos(ang) * 0.5, cz + math.sin(ang) * 0.5
+        curl = [Vector((cx_ + math.cos(ang) * (0.03 + 0.05 * u) + math.cos(u * 7) * 0.03 * u, -0.05, cz_ + math.sin(ang) * (0.03 + 0.05 * u) + math.sin(u * 7) * 0.03 * u)) for u in [i / 10 for i in range(11)]]
+        body.append(paint(tube(curl, 0.008, seg=4, taper=lambda t: 1 - 0.7 * t), metal((226, 232, 246), shine=(255, 255, 255))))
+    body.append(chain((0.24, 0, cz - 0.38), links=2, R=0.03, r=0.007))
+    paint(body[-1], metal((206, 214, 232)))
+    drop = lathe([(0.0, -0.1), (0.04, -0.06), (0.05, -0.02), (0.03, 0.03), (0.0, 0.05)], seg=8, loc=(0.24, 0, cz - 0.56))
+    smooth(drop, False)
+    glow.append(paint(drop, flat((180, 210, 255))))
     light = Vector((0, 0, cz))
     GLOW_RGB = (170, 206, 255)
     GLOW_ALPHA = 0.22
@@ -645,6 +686,17 @@ elif kind == "Ember":
         ex, ey = math.cos(ang) * 0.4, math.sin(ang) * 0.4
         body.append(paint(prim("cyl", r1=0.006, h=0.12, loc=(ex, ey, top - 0.18), seg=4), metal((74, 66, 64))))
         glow.append(paint(prim("ico", r=0.022, sub=1, loc=(ex, ey, top - 0.26)), flat((255, 130, 50))))
+    # diagonal braces across the cage panels and an iron charm with an ember bead hanging below
+    for k in range(6):
+        a0 = (k + 0.5) / 6 * TAU
+        a1 = (k + 1.5) / 6 * TAU
+        p0 = Vector((math.cos(a0) * 0.3, math.sin(a0) * 0.3, (zt + zb) / 2 + 0.02))
+        p1 = Vector((math.cos(a1) * 0.3, math.sin(a1) * 0.3, zt - 0.02))
+        body.append(paint(tube([p0, p1], 0.008, seg=4), shaded(iron)))
+    body.append(chain((0, 0, zb - 0.22), links=2, R=0.03, r=0.007))
+    paint(body[-1], metal((74, 66, 64)))
+    body.append(paint(torus(0.05, 0.012, loc=(0, 0, zb - 0.38), rot=(math.pi / 2, 0, 0), seg=12, rseg=4), metal((180, 120, 70))))
+    glow.append(paint(prim("ico", r=0.03, sub=1, loc=(0, 0, zb - 0.38)), flat((255, 130, 50))))
     light = Vector((0, 0, fz + 0.18))
     GLOW_RGB = (255, 136, 56)
     dist = 3.0
@@ -701,6 +753,15 @@ elif kind == "Hearth":
     for sx in (-1, 1):
         for sy in (-1, 1):
             body.append(tassel((sx * w2, sy * w2, zb - 0.14), length=0.34, r=0.06, colour=(214, 120, 50)))
+    # cloud-curl brackets under each roof corner and a wooden plaque on the front with an ink mark
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            curl = [Vector((sx * (w2 + 0.02 + 0.18 * u), sy * (w2 + 0.02 + 0.18 * u), zt + 0.05 - 0.12 * math.sin(u * math.pi) + 0.08 * u)) for u in [i / 10 for i in range(11)]]
+            body.append(paint(tube(curl, 0.025, seg=6, taper=lambda t: 1 - 0.5 * t), shaded(wood)))
+            body.append(paint(prim("uv", r=0.035, loc=tuple(curl[-1]), u=8, v=6, smooth=True), metal((210, 160, 80))))
+    plq = prim("box", size=(0.36, 0.03, 0.26), loc=(0, -(w2 + 0.06), zt - 0.3), bevel=0.012)
+    body.append(paint(plq, lambda co, n, p: srgb((40, 26, 22)) if (abs(co.x) < 0.05 and abs(co.z - (zt - 0.3)) < 0.08 and n.y < -0.5) else srgb((196, 150, 96))))
+    body.append(paint(torus(0.05, 0.008, loc=(0, -(w2 + 0.06), zt - 0.12), rot=(math.pi / 2, 0, 0), seg=10, rseg=4), flat((200, 40, 50))))
     light = Vector((0, 0, 0))
     GLOW_RGB = (255, 176, 96)
     dist = 5.6
@@ -798,14 +859,20 @@ elif kind == "Valor":
     for face in range(4):
         ang = face / 4 * TAU
         nx, ny = math.cos(ang), math.sin(ang)
-        # a gold hishi (diamond) emblem with a smaller one inside
-        for rr in (0.2, 0.1):
-            rg = torus(rr, 0.02, loc=(0, 0, 0), rot=(0, 0, math.pi / 4), seg=4, rseg=5)
-            smooth(rg, False)
-            rg.rotation_euler = (math.pi / 2, 0, ang + math.pi / 2)
-            rg.location = (nx * (w2 + 0.01), ny * (w2 + 0.01), 0.1)
-            apply_tf(rg)
-            body.append(paint(rg, metal(gold)))
+        # a gold mitsudomoe crest: a ring with three swirling commas, the old sign of fire and courage
+        parts_ = [torus(0.24, 0.018, loc=(0, 0, 0), seg=32, rseg=5)]
+        for c in range(3):
+            a0 = c / 3 * TAU
+            pts_ = [Vector((math.cos(a0 + u * 2.2) * (0.06 + 0.1 * u), math.sin(a0 + u * 2.2) * (0.06 + 0.1 * u), 0)) for u in [i / 12 for i in range(13)]]
+            parts_.append(tube(pts_, 0.05, seg=6, taper=lambda t: 1.0 - 0.85 * t))
+            parts_.append(prim("uv", r=0.055, u=10, v=6, loc=tuple(pts_[0]), smooth=True))
+        crest = N.join(parts_, "crest")
+        for v in crest.data.vertices:
+            v.co.z *= 0.3
+        crest.rotation_euler = (math.pi / 2, 0, ang + math.pi / 2)
+        crest.location = (nx * (w2 + 0.015), ny * (w2 + 0.015), 0.1)
+        apply_tf(crest)
+        body.append(paint(crest, metal(gold, shine=(255, 240, 180))))
     r1 = curled_roof(4, W * 1.05, 0.0, zt + 0.12, zt + 0.48, curl=0.95, thick=0.06)
     r2 = curled_roof(4, W * 0.72, 0.0, zt + 0.5, zt + 0.86, curl=0.95, thick=0.05)
     gold_ = srgb(gold)
@@ -822,6 +889,15 @@ elif kind == "Valor":
     for sx, sy in ((-1, -1), (1, 1)):
         body.append(tassel((sx * W * 0.62, sy * W * 0.62, zt + 0.14), length=0.4, r=0.065, colour=(214, 36, 46)))
     body.append(paint(lathe([(0.0, -0.16), (0.06, -0.12), (0.12, 0.0)], seg=4, loc=(0, 0, zb - 0.05)), metal(gold)))
+    # gold scroll brackets at the top of each post and two crimson streamers flowing from the upper roof
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            curl = [Vector((sx * (w2 + 0.06 + 0.1 * math.sin(u * 3)), sy * (w2 + 0.06 + 0.1 * math.sin(u * 3)), zt - 0.05 - 0.25 * u)) for u in [i / 10 for i in range(11)]]
+            body.append(paint(tube(curl, 0.02, seg=5, taper=lambda t: 1 - 0.6 * t), metal(gold, shine=(255, 240, 180))))
+    for k, (sx, sy) in enumerate(((1, -1), (-1, 1))):
+        pts_ = [Vector((sx * 0.3 + sx * 0.05 * i, sy * 0.3 + sy * 0.05 * i, zt + 0.6 - 0.09 * i + 0.04 * math.sin(i * 0.9 + k))) for i in range(12)]
+        st = ribbon(pts_, 0.09, thick=0.01)
+        body.append(paint(st, lambda co, n, p: srgb((196, 30, 44)) if int((co.z - zt) * 30) % 4 else srgb((236, 196, 100))))
     light = Vector((0, 0, -0.05))
     GLOW_RGB = (255, 120, 84)
     dist = 5.6
@@ -882,6 +958,19 @@ elif kind == "Moonlit":
         vio, lil = srgb((150, 110, 220)), srgb((214, 196, 255))
         paint(rb, lambda co, n, p, lil=lil, vio=vio: mix(lil, vio, min(1.0, max(0.0, (cz - R - 0.15 - co.z) / 0.7))))
         body.append(rb)
+    # four star-tipped spires rising from the cage and small silver bells hung from the gold band
+    for k in range(4):
+        a_ = k / 4 * TAU + math.pi / 4
+        base_ = Vector((math.cos(a_) * R * 0.62, math.sin(a_) * R * 0.62, cz + R * 0.78))
+        tip = base_ + Vector((math.cos(a_) * 0.12, math.sin(a_) * 0.12, 0.3))
+        body.append(paint(tube([base_, (base_ + tip) / 2 + Vector((0, 0, 0.03)), tip], 0.014, seg=5, taper=lambda t: 1 - 0.6 * t), metal(silver)))
+        glow.append(paint(star(tuple(tip + Vector((0, 0, 0.04))), 0.055, 0.022, thick=0.015), flat((255, 246, 200))))
+    for k in range(6):
+        a_ = k / 6 * TAU
+        bx, by = math.cos(a_) * (R + 0.01), math.sin(a_) * (R + 0.01)
+        body.append(paint(prim("cyl", r1=0.004, h=0.08, loc=(bx, by, cz - 0.05), seg=4), metal(silver)))
+        bell = lathe([(0.0, 0.045), (0.02, 0.04), (0.032, 0.012), (0.035, -0.012), (0.0, -0.015)][::-1], seg=10, loc=(bx, by, cz - 0.12))
+        body.append(paint(bell, metal(silver, shine=(255, 255, 255))))
     light = Vector((0, 0, cz))
     GLOW_RGB = (196, 176, 255)
     dist = 5.0

@@ -660,14 +660,16 @@ local function addPlaced(marker: Instance)
 	runeGroup.Size = UDim2.fromScale(1, 1)
 	runeGroup.GroupTransparency = 1
 	runeGroup.Parent = runes
-	local slots = 16
+	-- glyphs about 2.4 studs tall whatever the circle's size, as many as fit round it
+	local slots = math.clamp(math.floor(2 * math.pi * 0.8 * r / 3.4), 12, 40)
+	local gs = math.clamp(2.4 / (2 * r), 0.03, 0.1)
 	for i = 1, slots do
 		local ang = (i - 1) / slots * math.pi * 2
 		local g = Instance.new("TextLabel")
 		g.BackgroundTransparency = 1
 		g.AnchorPoint = Vector2.new(0.5, 0.5)
 		g.Position = UDim2.fromScale(0.5 + math.cos(ang) * 0.4, 0.5 + math.sin(ang) * 0.4)
-		g.Size = UDim2.fromScale(0.09, 0.09)
+		g.Size = UDim2.fromScale(gs, gs)
 		g.Rotation = math.deg(ang) + 90
 		g.Text = glyphs[(i - 1) % #glyphs + 1]
 		g.TextScaled = true
@@ -757,7 +759,7 @@ local function addPlaced(marker: Instance)
 	beam.Color = ColorSequence.new(def.flame:Lerp(Color3.new(1, 1, 1), 0.4), color)
 	beam.Transparency = seq(0, 0.55, 0.5, 0.72, 1, 0.92)
 	beam.Width0 = 0.9
-	beam.Width1 = if a.pillar then r * 0.55 else r * 0.3
+	beam.Width1 = math.min(if a.pillar then r * 0.5 else r * 0.3, 9)
 	beam.Segments = 6
 	beam.Parent = flame
 	entry.beam = beam
