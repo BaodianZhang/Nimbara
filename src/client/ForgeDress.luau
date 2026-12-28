@@ -37,6 +37,7 @@ local function distanceScale(): number -- the Graphics setting (Auto follows Rob
 	return Quality.scale()
 end
 local SWAY_NEAR = 140
+local BUILD_BUDGET = 0.004 -- seconds of each frame spent placing scenery while an area fills in
 local TREE_NEAR = 200
 local camera = workspace.CurrentCamera
 local folder: Folder
@@ -75,7 +76,7 @@ local RETRY = 12 -- seconds before a mesh that found the EditableMesh budget ful
 local function blenderPart(name: string): MeshPart?
 	local p = baked[name]
 	if p and p.Parent ~= nil then
-		return p:Clone()
+		return p:Clone(), false
 	end
 	if failedAt[name] and os.clock() - failedAt[name] < RETRY then
 		return nil
@@ -97,7 +98,7 @@ local function blenderPart(name: string): MeshPart?
 	local keep = part:Clone()
 	keep.Parent = script -- a template kept out of the world, cloned for every other placement
 	baked[name] = keep
-	return part
+	return part, true
 end
 
 local function buildBlender(m: BasePart, rec)
@@ -110,7 +111,7 @@ local function buildBlender(m: BasePart, rec)
 	local scale = m:GetAttribute("Scale") or 1
 	local single = m:GetAttribute("Parts") == nil -- a one-module model (Bush<Kind><Seed>): no part suffix
 	for name in string.gmatch(m:GetAttribute("Parts") or "Main", "[^,]+") do
-		local part = blenderPart(if single then base else base .. "_" .. name)
+		local part, fresh = blenderPart(if single then base else base .. "_" .. name)
 		if part then
 			-- the template sits at the origin; the data's pivot is the model's foot
 			local rel = part.CFrame
@@ -126,7 +127,9 @@ local function buildBlender(m: BasePart, rec)
 		else
 			missing += 1
 		end
-		task.wait()
+		if fresh then
+			task.wait() -- a new bake is heavy: give the frame back; a cached clone is cheap, so carry straight on
+		end
 	end
 	if rec.gone or missing > 0 then
 		-- (a part waiting on the mesh budget: leave the marker undressed, so the next scan queues it again; the
@@ -209,7 +212,8 @@ end
 
 local function watch(d: Instance)
 	if d:IsA("BasePart") and d:GetAttribute("Forge") and not markers[d] then
-		markers[d] = { queued = false }
+		-- markers are anchored and never move: keep their place and reach, so the scan below reads no properties
+		markers[d] = { queued = false, pos = d.Position, reach = d:GetAttribute("Near") or NEAR }
 	elseif d:IsA("Model") and typeof(d:GetAttribute("SwayPivot")) == "Vector3" and not trees[d] then
 		local p = d:GetAttribute("SwayPivot")
 		trees[d] = {
@@ -258,6 +262,14 @@ function Dress.start()
 		watch(d)
 	end
 	workspace.DescendantAdded:Connect(watch)
+	workspace.DescendantRemoving:Connect(function(d)
+		local rec = markers[d]
+		if rec then
+			rec.gone = true
+			clear(rec)
+			markers[d] = nil
+		end
+	end)
 	local busy = false
 	local scanAt = 0
 	-- sway: a slow breeze strength that drifts (eased toward a new target every few seconds), shared by all
@@ -396,15 +408,12 @@ function Dress.start()
 					tr.moving, tr.T = false, CFrame.identity
 				end
 			end
+			local reach = distanceScale()
+			-- (markers that stream out or are removed leave through DescendantRemoving below, so this loop only does
+			-- arithmetic: reading .Parent on 12,000 parts here cost ~7 ms twice a second and showed as a hitch)
 			for m, rec in markers do
-				if not m.Parent then
-					rec.gone = true
-					clear(rec)
-					markers[m] = nil
-					continue
-				end
-				local d = (m.Position - cam).Magnitude
-				local near = (m:GetAttribute("Near") or NEAR) * distanceScale()
+				local d = (rec.pos - cam).Magnitude
+				local near = rec.reach * reach
 				if d < near and not rec.model and not rec.queued then
 					rec.queued = true
 					table.insert(queue, m)
@@ -412,16 +421,28 @@ function Dress.start()
 					clear(rec)
 				end
 			end
-			table.sort(queue, function(a, b)
-				return (a.Position - cam).Magnitude < (b.Position - cam).Magnitude
-			end)
+			if #queue > 1 then
+				local dist = {}
+				for _, q in queue do
+					local r = markers[q]
+					dist[q] = if r then (r.pos - cam).Magnitude else math.huge
+				end
+				table.sort(queue, function(a, b)
+					return dist[a] < dist[b]
+				end)
+			end
 		end
-		if not busy and #queue > 0 then
+		-- build nearest first, several per frame: models whose meshes are already baked are only clones and
+		-- finish at once, so keep going until this frame's small time budget is used (or a build has to wait
+		-- on a new bake). One per frame made an island of ~1,500 pieces take close to a minute to fill in.
+		local t0 = os.clock()
+		local reach = distanceScale()
+		while not busy and #queue > 0 and os.clock() - t0 < BUILD_BUDGET do
 			local m = table.remove(queue, 1)
 			local rec = markers[m]
 			if rec then
 				rec.queued = false
-				if not rec.model and (m.Position - cam).Magnitude < (m:GetAttribute("Near") or NEAR) * distanceScale() then
+				if not rec.model and m.Parent and (rec.pos - cam).Magnitude < rec.reach * reach then
 					busy = true
 					task.spawn(function()
 						-- a recipe error must not wedge the queue: report it and move on
