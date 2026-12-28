@@ -402,7 +402,23 @@ local function setup()
 	local p = Instance.new("RemoteEvent")
 	p.Name = "MapPatch"
 	p.Parent = remotes
+	-- each map payload takes real work to build, so a player gets a small allowance of requests
+	-- (a token bucket: 6 at once, one more every 2 seconds) and a flood is refused and noted
+	local buckets: { [Player]: { n: number, at: number } } = {}
+	Players.PlayerRemoving:Connect(function(pl)
+		buckets[pl] = nil
+	end)
 	f.OnServerInvoke = function(player: Player, what, id)
+		local now = os.clock()
+		local b = buckets[player] or { n = 6, at = now }
+		buckets[player] = b
+		b.n = math.min(6, b.n + (now - b.at) / 2)
+		b.at = now
+		if b.n < 1 then
+			require(script.Parent.Security).flag(player, "map request flood", 2)
+			return nil
+		end
+		b.n -= 1
 		if what == "list" then
 			return listing()
 		elseif what == "get" and type(id) == "string" then

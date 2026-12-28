@@ -2,8 +2,8 @@
 -- MoveGuard: a lenient server-side check against speed, teleport and fly hacks. Characters move on the
 -- player's own device, so the server watches where each one actually goes and, when a move is clearly
 -- impossible, puts the character back where it last stood legitimately. It never kicks and never
--- punishes: an honest player should never notice it. Every catch is logged and counted on the player
--- ("MoveGuardCatches") so a pattern can be looked into.
+-- punishes: an honest player should never notice it. Every catch is logged and added to the player's
+-- server-side suspicion score (Security) so a pattern can be looked into.
 --
 -- Leniency, so normal play is never caught:
 --  * a distance budget refills at FAST studs a second, with a BURST bank on top for dodges, dashes,
@@ -147,7 +147,6 @@ local function returning(t: Track, p: Vector3, now: number): boolean
 end
 
 local function catch(player: Player, t: Track, root: BasePart, why: string, amount: number, back: CFrame?)
-	player:SetAttribute("MoveGuardCatches", (player:GetAttribute("MoveGuardCatches") or 0) + 1)
 	warn(string.format("[MoveGuard] %s: %s (%.0f), put back", player.Name, why, amount))
 	require(script.Parent.Security).flag(player, "movement: " .. why, 10)
 	t.selfMove = true

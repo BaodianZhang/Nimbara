@@ -1572,7 +1572,7 @@ Remotes.Fishing.OnClientEvent:Connect(function(kind, a, b)
 		end)
 	elseif kind == "hooked" then
 		-- the fight: stop the sweeping marker inside the zone
-		reeling = { zone = a.zone, sweep = a.sweep, center = Random.new():NextNumber(0.2 + a.zone / 2, 0.8 - a.zone / 2), t0 = os.clock() }
+		reeling = { zone = a.zone, sweep = a.sweep, center = a.center or Random.new():NextNumber(0.2 + a.zone / 2, 0.8 - a.zone / 2), t0 = os.clock() }
 		reelZone.Size = UDim2.fromScale(a.zone, 1)
 		reelZone.Position = UDim2.fromScale(reeling.center, 0)
 		reelBar.Visible = true

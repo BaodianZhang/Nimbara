@@ -6,8 +6,8 @@
 --  * Security.flag(player, reason, weight) adds to a suspicion score that fades over time (half of it
 --    gone every 10 minutes). Signals come from MoveGuard catches, malformed or unknown requests and
 --    request floods, and the coin-gain watch below. Nothing visible happens to the player; the server
---    logs it, and a player whose score passes FLAG_AT is marked ("SecurityFlagged") and counted in their
---    save (data.security) so repeat cases can be looked into later.
+--    logs it, and a player whose score passes FLAG_AT is counted in their save (data.security) so repeat
+--    cases can be looked into later. Scores stay on the server (Security.score / Security.report).
 --  * Honeypots: two remotes no game script ever uses. Only a cheat tool probing the game fires them, so
 --    that is the one high-confidence case that kicks.
 --  * Wrong-way remotes: the server -> client events Main makes (State, Combat, ...) are never fired by a
@@ -49,10 +49,10 @@ function Security.flag(player: Player, reason: string, weight: number)
 	local r = record(player)
 	r.score += weight
 	r.reasons[reason] = (r.reasons[reason] or 0) + 1
-	player:SetAttribute("SecurityScore", math.floor(r.score))
+	-- (kept on the server only: player attributes reach every client, and would show a cheater what
+	-- tripped the checks)
 	if r.score >= FLAG_AT and not r.flagged then
 		r.flagged = true
-		player:SetAttribute("SecurityFlagged", true)
 		local parts = {}
 		for k, n in r.reasons do
 			table.insert(parts, k .. " x" .. n)
@@ -71,6 +71,16 @@ end
 
 function Security.score(player: Player): number
 	return record(player).score
+end
+
+-- "score; reason xN, ..." for the Studio test hook and logs
+function Security.report(player: Player): string
+	local r = record(player)
+	local parts = {}
+	for k, n in r.reasons do
+		table.insert(parts, k .. " x" .. n)
+	end
+	return string.format("%d; %s", math.floor(r.score), table.concat(parts, ", "))
 end
 
 local function honeypot(player: Player, name: string)

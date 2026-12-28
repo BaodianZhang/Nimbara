@@ -139,14 +139,19 @@ function Gameplay.reel(player: Player)
 	local c = rollCatch(lvl, rod.power)
 	local F = Config.Fishing
 	local R = F.reel[c.id] or { 0.24, 1 }
-	st.hooked = { c = c, at = now }
+	-- the server places the reel bar's zone and keeps the bar's timing, so the pull's quality is checked
+	-- here instead of taken on the client's word (see Gameplay.land)
+	local zone = math.min(0.5, R[1] + (rod.power - 1) * F.reelPerRod)
+	local center = rng:NextNumber(0.2 + zone / 2, 0.8 - zone / 2)
+	st.hooked = { c = c, at = now, zone = zone, center = center, sweep = R[2] }
 	local name = if c.id == "Shard" then "Something glittering" elseif c.id == "Driftwood" then "Something heavy" else "A " .. Config.Items[c.id].name
 	if island and island.pool then
 		burst(island.pool.surface + Vector3.new(-3, 0.5, 0), Color3.fromRGB(220, 236, 255), 14)
 	end
 	Remotes.Fishing:FireClient(player, "hooked", {
 		name = name,
-		zone = math.min(0.5, R[1] + (rod.power - 1) * F.reelPerRod),
+		zone = zone,
+		center = center,
 		sweep = R[2],
 		rare = c.id == "Stormray" or c.id == "Shard" or c.id == "Glowgill",
 	})
@@ -165,6 +170,31 @@ function Gameplay.land(player: Player, quality)
 	local age = os.clock() - h.at
 	if age < 0.2 or age > 9 then
 		quality = "miss"
+	end
+	-- the best pull the timing allows: the marker's place on the bar at any moment the press could have
+	-- happened (the hook's trip to the client and the press's trip back, with room for lag). A claimed
+	-- quality better than that is lowered to it; honest players always get what they saw.
+	if (quality == "perfect" or quality == "good") and h.center then
+		local lag = math.clamp(player:GetNetworkPing() * 2 + 0.25, 0.25, 1.5)
+		local best = math.huge
+		for i = 0, 20 do
+			local t = age - lag * i / 20
+			if t >= 0 then
+				local u = (t / h.sweep) % 2
+				local x = if u < 1 then u else 2 - u
+				best = math.min(best, math.abs(x - h.center))
+			end
+		end
+		local allowed = if best <= h.zone * 0.2 + 0.03 then "perfect" elseif best <= h.zone / 2 + 0.03 then "good" else "miss"
+		local claimed = quality
+		if quality == "perfect" and allowed ~= "perfect" then
+			quality = allowed
+		elseif quality == "good" and allowed == "miss" then
+			quality = "miss"
+		end
+		if quality ~= claimed then
+			require(script.Parent.Security).flag(player, "fishing timing", 3)
+		end
 	end
 	local c = h.c
 	if quality ~= "perfect" and quality ~= "good" then
