@@ -29,7 +29,9 @@ local HISTORY = 60 -- seconds of grounded spots remembered for "back to where yo
 
 type Track = {
 	last: Vector3,
+	prev: Vector3, -- the sample before last: a wall check spans both, so a sample that lands inside a wall still counts
 	good: CFrame, -- the last legitimate place, to put the character back to
+	goodPrev: CFrame, -- the one before it (a wall catch goes back here: the latest may already be inside the wall)
 	bank: number,
 	airTime: number,
 	grantUntil: number,
@@ -43,6 +45,40 @@ local tracks: { [Player]: Track } = {}
 local rayParams = RaycastParams.new()
 rayParams.FilterType = Enum.RaycastFilterType.Exclude
 rayParams.IgnoreWater = false
+-- walls: only solid (CanCollide) parts count, so plants, glows and walk-through decor never block
+local wallParams = RaycastParams.new()
+wallParams.FilterType = Enum.RaycastFilterType.Exclude
+wallParams.RespectCanCollide = true
+wallParams.IgnoreWater = true
+
+-- did the body pass straight through a solid, anchored wall between two samples? Three rays (there and
+-- back at waist height, and once higher) must all hit the same kind of wall, so stairs, slopes, terrain
+-- hills and anything that moves never count.
+local function throughWall(char: Model, from: Vector3, to: Vector3): BasePart?
+	local d = to - from
+	if d.Magnitude < 1.5 then
+		return nil
+	end
+	wallParams.FilterDescendantsInstances = { char }
+	local function solid(a: Vector3, b: Vector3): BasePart?
+		local hit = workspace:Raycast(a, b - a, wallParams)
+		local part = hit and hit.Instance
+		if part and part:IsA("BasePart") and part ~= workspace.Terrain and part.Anchored and part.Transparency < 1 then
+			local m = part:FindFirstAncestorOfClass("Model")
+			if m and m:FindFirstChildOfClass("Humanoid") then
+				return nil -- a creature or another player, not a wall
+			end
+			return part
+		end
+		return nil
+	end
+	local up = Vector3.new(0, 1.5, 0)
+	local wall = solid(from, to)
+	if wall and solid(to, from) and solid(from + up, to + up) then
+		return wall
+	end
+	return nil
+end
 
 -- let a player move freely for a moment (a server-driven move the changed signal can't see)
 function MoveGuard.allow(player: Player, seconds: number)
@@ -54,7 +90,9 @@ end
 
 local function reset(t: Track, root: BasePart)
 	t.last = root.Position
+	t.prev = root.Position
 	t.good = root.CFrame
+	t.goodPrev = root.CFrame
 	t.bank = BURST
 	t.airTime = 0
 end
@@ -70,7 +108,9 @@ local function watch(player: Player, char: Model)
 	end
 	local t: Track = {
 		last = root.Position,
+		prev = root.Position,
 		good = root.CFrame,
+		goodPrev = root.CFrame,
 		bank = BURST,
 		airTime = 0,
 		grantUntil = os.clock() + 4, -- arriving and loading in
@@ -84,6 +124,7 @@ local function watch(player: Player, char: Model)
 		if t.selfMove then
 			t.selfMove = false
 			t.last = root.Position
+			t.prev = root.Position
 			return
 		end
 		reset(t, root)
@@ -105,13 +146,17 @@ local function returning(t: Track, p: Vector3, now: number): boolean
 	return false
 end
 
-local function catch(player: Player, t: Track, root: BasePart, why: string, amount: number)
+local function catch(player: Player, t: Track, root: BasePart, why: string, amount: number, back: CFrame?)
 	player:SetAttribute("MoveGuardCatches", (player:GetAttribute("MoveGuardCatches") or 0) + 1)
 	warn(string.format("[MoveGuard] %s: %s (%.0f), put back", player.Name, why, amount))
+	require(script.Parent.Security).flag(player, "movement: " .. why, 10)
 	t.selfMove = true
 	root.AssemblyLinearVelocity = Vector3.zero
+	t.good = back or t.good
+	t.goodPrev = t.good
 	root.CFrame = t.good
 	t.last = t.good.Position
+	t.prev = t.last
 	t.airTime = 0
 	t.bank = 0 -- no saved-up burst straight after a catch
 end
@@ -143,6 +188,11 @@ local function step()
 			continue
 		end
 		t.bank = math.min(BURST, left)
+		local wall = throughWall(char :: Model, t.last, p) or throughWall(char :: Model, t.prev, p)
+		if wall then
+			catch(player, t, root, "through " .. wall.Name, (p - t.last).Magnitude, t.goodPrev)
+			continue
+		end
 		-- in the air with nothing under you for a while, and not falling: flying
 		local grounded = hum.FloorMaterial ~= Enum.Material.Air
 		if grounded then
@@ -161,8 +211,10 @@ local function step()
 				continue
 			end
 		end
+		t.prev = t.last
 		t.last = p
 		if grounded then
+			t.goodPrev = t.good
 			t.good = root.CFrame
 			if now - t.lastHist > 2 then
 				t.lastHist = now

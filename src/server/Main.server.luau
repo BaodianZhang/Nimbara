@@ -77,6 +77,8 @@ IslandService.onExpanded(islandMap)
 Combat.init(Remotes)
 require(script.Parent.Hunts).init(Remotes)
 require(script.Parent.MoveGuard).init() -- lenient speed/teleport/fly check: puts impossible moves back
+local Security = require(script.Parent.Security) -- suspicion score, honeypots, wrong-way remotes, coin watch
+Security.init(remotesFolder, DataService)
 Harvest.init(Remotes)
 Wardrobe.init()
 if World.hasPlaza() then
@@ -442,6 +444,7 @@ end
 
 Request.OnServerInvoke = function(player: Player, action, ...)
 	if type(action) ~= "string" or not handlers[action] then
+		Security.flag(player, "unknown request", 25) -- the real client only ever sends known actions
 		return false, "Unknown action"
 	end
 	local argc = select("#", ...)
@@ -451,6 +454,7 @@ Request.OnServerInvoke = function(player: Player, action, ...)
 	for i = 1, argc do
 		if not cleanArg((select(i, ...)), 0) then
 			warn(string.format("[Nimbara] dropped %s from %s: bad argument %d", action, player.Name, i))
+			Security.flag(player, "bad argument", 15)
 			return false, "Bad request"
 		end
 	end
@@ -465,6 +469,7 @@ Request.OnServerInvoke = function(player: Player, action, ...)
 		table.remove(q, 1)
 	end
 	if #q >= 20 then
+		Security.flag(player, "request flood", 1)
 		return false, "Slow down"
 	end
 	table.insert(q, now)
