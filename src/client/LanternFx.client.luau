@@ -119,6 +119,13 @@ local AURA: { [string]: Aura } = {
 	Valor = { orbit = 3, r = 2.3, speed = 1.9, tilt = 0.3, pillar = true },
 	Moonlit = { orbit = 3, r = 2.8, speed = 0.55, tilt = 0.9, dome = true, fall = true },
 }
+-- the sigils a shrine lantern writes into its circle and lets drift round it
+local GLYPHS: { [string]: { string } } = {
+	Hearth = { "癒", "灯", "温", "火" },
+	Warding = { "守", "護", "結", "界" },
+	Valor = { "勇", "炎", "力", "武" },
+	Moonlit = { "月", "光", "星", "夢" },
+}
 local CARRY_SCALE = 0.9
 local SHRINE_SCALE = 1.45
 local HOVER = 5 -- studs from the ground to a shrine lantern's middle
@@ -505,6 +512,9 @@ type Placed = {
 	glowCenter: Vector3,
 	heart: Vector3,
 	rise: number, -- 0 below, 1 in place (it rises in, and lifts away when it ends)
+	runes: Frame?,
+	sigils: { BillboardGui },
+	sigilPart: { BasePart },
 	alpha: number, -- the glow mesh's own transparency
 	orbit: { Orbiter }?,
 	beam: Beam?,
@@ -631,9 +641,104 @@ local function addPlaced(marker: Instance)
 		marker = marker, def = def, ring = ring, outer = outer, inner = inner, fill = fill, flame = flame,
 		light = light, flameGlow = flameGlow, label = label, motes = motes, born = os.clock(), gone = false,
 		center = Vector3.zero, glowCenter = Vector3.zero, heart = Vector3.zero, rise = 0, alpha = 0.08, extra = {},
+		sigils = {}, sigilPart = {},
 	}
 	placedList[marker] = entry
 	local a = AURA[def.id] or AURA.Hearth
+	local glyphs = GLYPHS[def.id] or GLYPHS.Hearth
+
+	-- a ring of written sigils just inside the circle's edge: it turns against the outer ring and fades in
+	local runes = Instance.new("Frame")
+	runes.Name = "Runes"
+	runes.BackgroundTransparency = 1
+	runes.AnchorPoint = Vector2.new(0.5, 0.5)
+	runes.Position = UDim2.fromScale(0.5, 0.5)
+	runes.Size = UDim2.fromScale(1, 1)
+	runes.Parent = gui
+	local runeGroup = Instance.new("CanvasGroup")
+	runeGroup.BackgroundTransparency = 1
+	runeGroup.Size = UDim2.fromScale(1, 1)
+	runeGroup.GroupTransparency = 1
+	runeGroup.Parent = runes
+	local slots = 16
+	for i = 1, slots do
+		local ang = (i - 1) / slots * math.pi * 2
+		local g = Instance.new("TextLabel")
+		g.BackgroundTransparency = 1
+		g.AnchorPoint = Vector2.new(0.5, 0.5)
+		g.Position = UDim2.fromScale(0.5 + math.cos(ang) * 0.4, 0.5 + math.sin(ang) * 0.4)
+		g.Size = UDim2.fromScale(0.09, 0.09)
+		g.Rotation = math.deg(ang) + 90
+		g.Text = glyphs[(i - 1) % #glyphs + 1]
+		g.TextScaled = true
+		g.Font = Enum.Font.Antique
+		g.TextColor3 = color:Lerp(Color3.new(1, 1, 1), 0.35)
+		g.TextTransparency = 0.15
+		g.Parent = runeGroup
+	end
+	TweenService:Create(runeGroup, TweenInfo.new(1.6, Enum.EasingStyle.Sine), { GroupTransparency = 0.25 }):Play()
+	entry.runes = runes
+
+	-- a low mist that pools in the circle
+	local mist = Instance.new("ParticleEmitter")
+	mist.Texture = FxTextures.uri("smoke_flipbook")
+	mist.FlipbookLayout = Enum.ParticleFlipbookLayout.Grid4x4
+	mist.FlipbookMode = Enum.ParticleFlipbookMode.Loop
+	mist.FlipbookFramerate = NumberRange.new(4, 6)
+	mist.Shape = Enum.ParticleEmitterShape.Disc
+	mist.ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume
+	mist.EmissionDirection = Enum.NormalId.Top
+	mist.Color = ColorSequence.new(color:Lerp(Color3.new(1, 1, 1), 0.5))
+	mist.LightEmission = 0.4
+	mist.LightInfluence = 0.3
+	mist.Size = seq(0, 2.5, 1, 5)
+	mist.Transparency = seq(0, 1, 0.35, 0.82, 1, 1)
+	mist.Lifetime = NumberRange.new(4, 6)
+	mist.Speed = NumberRange.new(0.1, 0.35)
+	mist.Rotation = NumberRange.new(0, 360)
+	mist.RotSpeed = NumberRange.new(-8, 8)
+	mist.Rate = 2.5
+	mist:SetAttribute("BaseRate", 2.5)
+	mist.Parent = ring
+	table.insert(entry.extra, mist)
+
+	-- three sigils that drift slowly round the lantern, glowing in and out
+	for i = 1, 3 do
+		local sp = Instance.new("Part")
+		sp.Name = "LanternSigil"
+		sp.Anchored = true
+		sp.CanCollide, sp.CanQuery, sp.CanTouch = false, false, false
+		sp.Transparency = 1
+		sp.Size = Vector3.one * 0.1
+		sp.CFrame = base * CFrame.new(0, HOVER, 0)
+		sp.Parent = fx
+		local bb = Instance.new("BillboardGui")
+		bb.Size = UDim2.fromScale(1.3, 1.3)
+		bb.LightInfluence = 0
+		bb.MaxDistance = 90
+		bb.Parent = sp
+		local halo = Instance.new("ImageLabel")
+		halo.BackgroundTransparency = 1
+		halo.AnchorPoint = Vector2.new(0.5, 0.5)
+		halo.Position = UDim2.fromScale(0.5, 0.5)
+		halo.Size = UDim2.fromScale(2.2, 2.2)
+		halo.Image = FxTextures.uri("core_glow")
+		halo.ImageColor3 = color
+		halo.ImageTransparency = 0.6
+		halo.Parent = bb
+		local tl = Instance.new("TextLabel")
+		tl.BackgroundTransparency = 1
+		tl.Size = UDim2.fromScale(1, 1)
+		tl.Text = glyphs[i]
+		tl.TextScaled = true
+		tl.Font = Enum.Font.Antique
+		tl.TextColor3 = color:Lerp(Color3.new(1, 1, 1), 0.6)
+		tl.TextStrokeColor3 = color
+		tl.TextStrokeTransparency = 0.4
+		tl.Parent = bb
+		table.insert(entry.sigils, bb)
+		table.insert(entry.sigilPart, sp)
+	end
 
 	-- a soft shaft of light from the lantern down to the circle
 	local beamBottom = Instance.new("Attachment")
@@ -804,6 +909,27 @@ local function poseLantern(e: Placed, t: number, lift: number, fade: number)
 		local a = AURA[e.def.id] or AURA.Hearth
 		stepOrbiters(e.orbit, heart.Position, a, t, SHRINE_SCALE * math.max(e.rise, 0.2), fade < 0.5)
 	end
+	-- the drifting sigils: a slow wide circle, each rising and sinking, glowing in and out on its own beat
+	for i, sp in e.sigilPart do
+		local ang = -t * 0.25 + (i - 1) / 3 * math.pi * 2
+		local rr = 3.6 * math.max(e.rise, 0.3)
+		sp.CFrame = CFrame.new(base.Position + Vector3.new(math.cos(ang) * rr, HOVER - 0.8 + math.sin(t * 0.6 + i * 2) * 0.9, math.sin(ang) * rr))
+		local bb = e.sigils[i]
+		local pulse = 0.5 + 0.5 * math.sin(t * 0.8 + i * 2.1)
+		local tl = bb:FindFirstChildOfClass("TextLabel")
+		local halo = bb:FindFirstChildOfClass("ImageLabel")
+		local vis = math.clamp(e.rise, 0, 1) * (1 - fade)
+		if tl then
+			tl.TextTransparency = 1 - vis * (0.35 + 0.6 * pulse)
+			tl.TextStrokeTransparency = 1 - vis * 0.5 * pulse
+		end
+		if halo then
+			halo.ImageTransparency = 1 - vis * 0.35 * pulse
+		end
+	end
+	if e.runes then
+		e.runes.Rotation = (-t * 6) % 360
+	end
 end
 
 local function fadePlaced(e: Placed)
@@ -833,6 +959,10 @@ local function fadePlaced(e: Placed)
 	if e.beam then
 		TweenService:Create(e.beam, info, { Width1 = 0 }):Play()
 	end
+	local rg = e.runes and e.runes:FindFirstChildOfClass("CanvasGroup")
+	if rg then
+		TweenService:Create(rg, info, { GroupTransparency = 1 }):Play()
+	end
 	if e.dome then
 		TweenService:Create(e.dome, info, { Transparency = 1, Size = e.dome.Size * 1.15 }):Play()
 	end
@@ -857,6 +987,9 @@ local function fadePlaced(e: Placed)
 			e.dome:Destroy()
 		end
 		dropOrbiters(e.orbit)
+		for _, sp in e.sigilPart do
+			sp:Destroy()
+		end
 		for _, x in e.extra do
 			if x.Parent then
 				x:Destroy()
