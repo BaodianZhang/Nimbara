@@ -534,6 +534,13 @@ local function buildFeatures(island)
 	local gPos = IslandService.groundAt(world(island, LAYOUT.gate))
 	local gate = Models.portal(f, CFrame.lookAt(gPos, Vector3.new(island.center.X, gPos.Y, island.center.Z)), Color3.fromRGB(255, 214, 140), "Sky Gate")
 	gate.Name = "SkyGate"
+	-- a pale sky-blue veil you can see through, instead of a gold sheet the bloom turned into a white blob (lighting r4)
+	for _, d in gate:GetDescendants() do
+		if d:IsA("BasePart") and d.Material == Enum.Material.Neon and d.Transparency > 0.2 then
+			d.Color = Color3.fromRGB(170, 218, 255)
+			d.Transparency = 0.6
+		end
+	end
 	local gp = prompt(gate.PrimaryPart, "Travel", "Sky Gate", 0, "IslandGate")
 	gp.MaxActivationDistance = 12
 	-- a lantern post beside each landmark so the island reads at night

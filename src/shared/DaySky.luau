@@ -18,17 +18,20 @@ DaySky.DayShare = 0.5
 local rgb = Color3.fromRGB
 local SKY_KEYS = {
 	-- clock, horizon (Atmosphere.Color), far sky (Decay), haze, glare, density, cloud colour, outdoor ambient, sun tint (ColorShift_Top)
-	{ 0, rgb(46, 58, 104), rgb(18, 26, 58), 1.2, 0, 0.36, rgb(92, 104, 148), rgb(66, 76, 118), rgb(0, 0, 0) },
-	{ 4.6, rgb(58, 66, 116), rgb(26, 30, 70), 1.3, 0, 0.36, rgb(110, 114, 160), rgb(74, 80, 124), rgb(0, 0, 0) },
+	-- nights are moonlit blue, not black: a bluer horizon, a lifted cool fill and a pale moon tint (lighting pass r1-r2)
+	{ 0, rgb(72, 90, 150), rgb(30, 40, 92), 1.2, 0, 0.34, rgb(126, 138, 184), rgb(104, 120, 178), rgb(120, 140, 200) },
+	{ 4.6, rgb(78, 88, 152), rgb(34, 40, 96), 1.3, 0, 0.34, rgb(136, 140, 188), rgb(108, 118, 176), rgb(130, 140, 200) },
 	{ 5.8, rgb(214, 160, 196), rgb(112, 104, 176), 1.9, 0.5, 0.38, rgb(255, 190, 214), rgb(140, 120, 150), rgb(255, 170, 170) },
 	{ 7, rgb(255, 214, 190), rgb(150, 176, 226), 1.7, 0.6, 0.34, rgb(255, 236, 228), rgb(150, 146, 160), rgb(255, 212, 180) },
-	{ 9, rgb(196, 236, 244), rgb(104, 170, 230), 1.4, 0.35, 0.3, rgb(255, 255, 255), rgb(132, 144, 164), rgb(255, 244, 226) },
-	{ 15, rgb(190, 234, 246), rgb(96, 164, 228), 1.4, 0.35, 0.3, rgb(255, 255, 255), rgb(132, 144, 164), rgb(255, 244, 226) },
+	-- day: a cooler sky-blue fill in the shade and a softer warm sun, so grass reads green, not lime (r7)
+	{ 9, rgb(196, 236, 244), rgb(104, 170, 230), 1.4, 0.35, 0.3, rgb(255, 255, 255), rgb(140, 152, 180), rgb(255, 240, 222) },
+	{ 15, rgb(190, 234, 246), rgb(96, 164, 228), 1.4, 0.35, 0.3, rgb(255, 255, 255), rgb(140, 152, 180), rgb(255, 240, 222) },
 	{ 16.8, rgb(255, 222, 168), rgb(128, 160, 216), 1.7, 0.7, 0.33, rgb(255, 238, 210), rgb(150, 140, 140), rgb(255, 204, 150) },
-	{ 17.9, rgb(255, 150, 110), rgb(150, 100, 170), 2.2, 1.1, 0.38, rgb(255, 168, 150), rgb(150, 112, 126), rgb(255, 140, 96) },
-	{ 18.8, rgb(196, 98, 140), rgb(70, 54, 120), 2.0, 0.6, 0.38, rgb(210, 128, 170), rgb(110, 88, 128), rgb(200, 90, 120) },
-	{ 20, rgb(54, 62, 112), rgb(22, 28, 64), 1.3, 0, 0.36, rgb(100, 108, 156), rgb(68, 78, 120), rgb(0, 0, 0) },
-	{ 24, rgb(46, 58, 104), rgb(18, 26, 58), 1.2, 0, 0.36, rgb(92, 104, 148), rgb(66, 76, 118), rgb(0, 0, 0) },
+	-- sunset: a gold horizon under a violet sky (not one red wash), lavender shade instead of brown (r5-r6)
+	{ 17.9, rgb(255, 184, 140), rgb(118, 110, 196), 1.5, 0.9, 0.31, rgb(255, 196, 186), rgb(164, 144, 182), rgb(255, 170, 120) },
+	{ 18.8, rgb(214, 132, 170), rgb(74, 66, 146), 1.6, 0.5, 0.33, rgb(220, 150, 190), rgb(128, 116, 168), rgb(210, 120, 150) },
+	{ 20, rgb(76, 88, 152), rgb(32, 40, 94), 1.3, 0, 0.34, rgb(130, 136, 186), rgb(104, 118, 176), rgb(120, 140, 200) },
+	{ 24, rgb(72, 90, 150), rgb(30, 40, 92), 1.2, 0, 0.34, rgb(126, 138, 184), rgb(104, 120, 178), rgb(120, 140, 200) },
 }
 
 local function skyAt(clock: number)
@@ -83,8 +86,10 @@ function DaySky.write(t: number)
 	Lighting.ColorShift_Top = k[9]
 	-- a softer sun than it was (peak 2.15, was 2.6), no extra exposure and little shine on skin and clothes, so a
 	-- player standing in daylight never reads blown out (tools/LightAudit.luau, 2026-12-28)
-	Lighting.Brightness = 1 + 1.15 * sun
-	Lighting.ExposureCompensation = 0.05 * (1 - sun)
+	Lighting.Brightness = 1 + 1.0 * sun
+	-- a little more exposure as the light fades, so dusk and night stay readable (0.4 at night, ~0.12 at sunset)
+	Lighting.ExposureCompensation = 0.4 * (1 - sun) ^ 1.5
+	Lighting.Ambient = Color3.fromRGB(64, 66, 96):Lerp(Color3.fromRGB(70, 76, 120), 1 - sun)
 	Lighting.EnvironmentSpecularScale = 0.22
 	Lighting.EnvironmentDiffuseScale = 0.5
 	local atm = Lighting:FindFirstChildOfClass("Atmosphere")
@@ -99,7 +104,7 @@ function DaySky.write(t: number)
 	if clouds then
 		-- slow weather: cover wanders between a clear sky and a full deck over a few in-game days
 		local w = math.noise(t / 900, 3.7)
-		clouds.Cover = 0.5 + w * 0.35
+		clouds.Cover = 0.55 + w * 0.22 -- never a bare sky: from a few soft clouds to big anime cumulus (r8)
 		clouds.Density = 0.5 + w * 0.2
 		clouds.Color = k[7]
 	end

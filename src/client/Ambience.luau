@@ -49,17 +49,17 @@ end
 local rgb = Color3.fromRGB
 local LOOK = {
 	-- clock, tint, sat, con, bri, bloomI, bloomT, bloomS, raysI, raysSpread
-	{ 0, rgb(198, 212, 255), 0.04, 0.10, 0.012, 0.7, 1.3, 36, 0, 0.5 },
-	{ 4.8, rgb(206, 210, 255), 0.06, 0.09, 0.012, 0.65, 1.32, 36, 0, 0.5 },
+	{ 0, rgb(200, 214, 255), 0.08, 0.08, 0.03, 0.6, 1.4, 36, 0, 0.5 },
+	{ 4.8, rgb(206, 212, 255), 0.08, 0.08, 0.028, 0.6, 1.4, 36, 0, 0.5 },
 	{ 5.8, rgb(255, 222, 236), 0.14, 0.05, 0.01, 0.55, 1.42, 36, 0.13, 0.75 },
 	{ 7, rgb(255, 238, 224), 0.16, 0.06, 0.005, 0.45, 1.55, 32, 0.1, 0.7 },
-	{ 9, rgb(255, 250, 244), 0.14, 0.07, 0, 0.35, 1.7, 28, 0.05, 0.55 },
-	{ 15, rgb(255, 250, 244), 0.14, 0.07, 0, 0.35, 1.7, 28, 0.05, 0.55 },
+	{ 9, rgb(255, 252, 248), 0.12, 0.05, 0, 0.35, 1.7, 28, 0.05, 0.55 },
+	{ 15, rgb(255, 252, 248), 0.12, 0.05, 0, 0.35, 1.7, 28, 0.05, 0.55 },
 	{ 16.8, rgb(255, 236, 214), 0.18, 0.07, 0.004, 0.45, 1.55, 32, 0.12, 0.75 },
-	{ 17.9, rgb(255, 214, 198), 0.2, 0.08, 0.008, 0.58, 1.42, 36, 0.18, 0.85 },
-	{ 18.8, rgb(236, 202, 232), 0.12, 0.08, 0.01, 0.62, 1.36, 36, 0.06, 0.7 },
-	{ 20, rgb(204, 214, 255), 0.05, 0.10, 0.012, 0.7, 1.3, 36, 0, 0.5 },
-	{ 24, rgb(198, 212, 255), 0.04, 0.10, 0.012, 0.7, 1.3, 36, 0, 0.5 },
+	{ 17.9, rgb(255, 232, 218), 0.18, 0.06, 0.015, 0.5, 1.45, 34, 0.16, 0.8 },
+	{ 18.8, rgb(240, 214, 240), 0.12, 0.07, 0.022, 0.56, 1.42, 36, 0.05, 0.7 },
+	{ 20, rgb(204, 216, 255), 0.08, 0.08, 0.03, 0.6, 1.4, 36, 0, 0.5 },
+	{ 24, rgb(200, 214, 255), 0.08, 0.08, 0.03, 0.6, 1.4, 36, 0, 0.5 },
 }
 local function lookAt(clock: number)
 	for i = 1, #LOOK - 1 do
@@ -78,11 +78,12 @@ local function lookAt(clock: number)
 	return LOOK[1]
 end
 Ambience.lookAt = lookAt
+-- day grass: a cool fresh green (the place's own was a yellow-lime that went harsh under the noon sun, r7)
 local GRASS = {
-	[Enum.Material.Grass] = Terrain:GetMaterialColor(Enum.Material.Grass),
-	[Enum.Material.LeafyGrass] = Terrain:GetMaterialColor(Enum.Material.LeafyGrass),
+	[Enum.Material.Grass] = Color3.fromRGB(92, 152, 86),
+	[Enum.Material.LeafyGrass] = Color3.fromRGB(70, 128, 72),
 }
-local NIGHT_GRASS = Color3.fromRGB(38, 70, 62)
+local NIGHT_GRASS = Color3.fromRGB(58, 100, 98) -- moonlit blue-green, not black (lighting r13)
 
 -- glowcap caps: plain by day, neon at night
 local glowParts: { [BasePart]: Color3 } = {}
@@ -192,7 +193,7 @@ local function step()
 
 	-- on Moonveil's own servers MoonveilSky drives the grade, bloom and rays, and the terrain keeps its painted slots
 	local moonveil = workspace:GetAttribute("MoonveilSky") == true
-	local look = if moonveil then nil else lookAt(Lighting.ClockTime)
+	local look = if moonveil then nil else Ambience.lookAt(Lighting.ClockTime) -- (via the table: a Studio test can swap it)
 	if grade and look then
 		grade.TintColor = look[2]
 		grade.Saturation = look[3]
