@@ -35,9 +35,10 @@ local DUSK = {
 	bThreshold = 1.5,
 	gBrightness = 0.02,
 	gContrast = 0.07,
-	gSaturation = 0.1,
+	gSaturation = 0.13,
 	gTint = Color3.fromRGB(255, 246, 250),
-	rIntensity = 0.05,
+	rIntensity = 0.11, -- the low dusk sun: long soft god rays through the canopy
+	rSpread = 0.78,
 	dFar = 0.12,
 	cCover = 0.56,
 	cDensity = 0.55,
@@ -68,6 +69,7 @@ local NIGHT = {
 	gSaturation = 0.06,
 	gTint = Color3.fromRGB(240, 244, 255),
 	rIntensity = 0.02,
+	rSpread = 0.5,
 	dFar = 0.14,
 	cCover = 0.5,
 	cDensity = 0.5,
@@ -144,7 +146,7 @@ function MoonveilSky.write(k: number, clientSide: boolean?)
 	end
 	local rays = effect("SunRaysEffect")
 	if rays then
-		rays.Intensity, rays.Spread = s.rIntensity, 0.5
+		rays.Intensity, rays.Spread = s.rIntensity, s.rSpread
 	end
 	local depth = effect("DepthOfFieldEffect")
 	if depth then

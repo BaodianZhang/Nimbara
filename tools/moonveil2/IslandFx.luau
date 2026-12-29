@@ -185,6 +185,16 @@ function Fx.waterfall(parent: Instance, spec, info)
 		if tries == 12 then
 			warn("IslandFx: waterfall strand " .. i .. " still touches the cliff")
 		end
+		-- a second, finer layer that runs about twice as fast over the soft body: two flows at different speeds
+		-- read as moving water (the idea behind flow-mapped water), not one sheet sliding down
+		local fine = b:Clone()
+		fine.Name = "FlowFine"
+		fine.TextureLength = 3.5 + (i % 3) * 0.8
+		fine.TextureSpeed = b.TextureSpeed * 1.9
+		fine.Width0, fine.Width1 = b.Width0 * 0.55, b.Width1 * 0.55
+		fine.LightEmission = 0.6
+		fine.Transparency = seq({ { 0, 0.8 }, { 0.1, 0.45 }, { 0.85, 0.55 }, { 1, 0.9 } })
+		fine.Parent = rig
 	end
 	-- foam along the lip
 	local foam = ghost(m, "LipFoam", CFrame.lookAt(lip + Vector3.new(0, 0.2, 0), lip + dir), Vector3.new(width, 0.4, 2))

@@ -311,12 +311,14 @@ local function buildDock(island)
 	}
 end
 
--- Cloud water: pale sky-blue, mirror-bright, slow rolling waves.
+-- Cloud water: pale sky-blue, clear and calm. Roblox has no planar reflections, so the nearest thing is terrain
+-- water's own reflection: small slow waves keep the mirrored sky and trees crisp instead of broken up, and a little
+-- more see-through so pond floors, koi and lily stems still show (lighting pass, 2026-12-28).
 Terrain.WaterColor = Color3.fromRGB(150, 192, 230)
-Terrain.WaterTransparency = 0.2
-Terrain.WaterReflectance = 0.65
-Terrain.WaterWaveSize = 0.35
-Terrain.WaterWaveSpeed = 8
+Terrain.WaterTransparency = 0.3
+Terrain.WaterReflectance = 0.8
+Terrain.WaterWaveSize = 0.18
+Terrain.WaterWaveSpeed = 6
 
 -- The cloud sea far below every island: an ocean of cloud water, seen through thin drifting mist.
 -- Its surface (y 36) sits under every terrain clear (which reach down to y 40), so islands

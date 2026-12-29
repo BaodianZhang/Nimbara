@@ -32,7 +32,52 @@ end
 local grade = Lighting:FindFirstChild("NimbaraGrade") :: ColorCorrectionEffect?
 local bloom = Lighting:FindFirstChildOfClass("BloomEffect")
 local rays = Lighting:FindFirstChildOfClass("SunRaysEffect")
-local DAY_TINT, NIGHT_TINT = Color3.fromRGB(255, 250, 244), Color3.fromRGB(196, 212, 255)
+
+-- Tone mapping: Roblox's filmic tone mapper (TonemapperPreset.Default) pinned explicitly, so the look never
+-- falls back to the flat pre-2019 curve; the per-hour grade below does the rest of the "tone" work
+if not Lighting:FindFirstChildOfClass("ColorGradingEffect") then
+	local cg = Instance.new("ColorGradingEffect")
+	cg.Name = "NimbaraTonemap"
+	cg.TonemapperPreset = Enum.TonemapperPreset.Default
+	cg.Parent = Lighting
+end
+
+-- The look of each hour (every server but Moonveil, which has MoonveilSky): an anime palette rather than one
+-- day-to-night blend. Colour grade (tint, saturation, contrast, brightness), bloom (intensity, threshold, size)
+-- and sun rays (intensity, spread). Low sun = long god rays and a soft warm bloom; noon = crisp and clear with a
+-- high bloom threshold so nothing white glows; night = cool, gently lifted shadows, bloom only on lamps.
+local rgb = Color3.fromRGB
+local LOOK = {
+	-- clock, tint, sat, con, bri, bloomI, bloomT, bloomS, raysI, raysSpread
+	{ 0, rgb(198, 212, 255), 0.04, 0.10, 0.012, 0.7, 1.3, 36, 0, 0.5 },
+	{ 4.8, rgb(206, 210, 255), 0.06, 0.09, 0.012, 0.65, 1.32, 36, 0, 0.5 },
+	{ 5.8, rgb(255, 222, 236), 0.14, 0.05, 0.01, 0.55, 1.42, 36, 0.13, 0.75 },
+	{ 7, rgb(255, 238, 224), 0.16, 0.06, 0.005, 0.45, 1.55, 32, 0.1, 0.7 },
+	{ 9, rgb(255, 250, 244), 0.14, 0.07, 0, 0.35, 1.7, 28, 0.05, 0.55 },
+	{ 15, rgb(255, 250, 244), 0.14, 0.07, 0, 0.35, 1.7, 28, 0.05, 0.55 },
+	{ 16.8, rgb(255, 236, 214), 0.18, 0.07, 0.004, 0.45, 1.55, 32, 0.12, 0.75 },
+	{ 17.9, rgb(255, 214, 198), 0.2, 0.08, 0.008, 0.58, 1.42, 36, 0.18, 0.85 },
+	{ 18.8, rgb(236, 202, 232), 0.12, 0.08, 0.01, 0.62, 1.36, 36, 0.06, 0.7 },
+	{ 20, rgb(204, 214, 255), 0.05, 0.10, 0.012, 0.7, 1.3, 36, 0, 0.5 },
+	{ 24, rgb(198, 212, 255), 0.04, 0.10, 0.012, 0.7, 1.3, 36, 0, 0.5 },
+}
+local function lookAt(clock: number)
+	for i = 1, #LOOK - 1 do
+		local a, b = LOOK[i], LOOK[i + 1]
+		if clock >= a[1] and clock <= b[1] then
+			local t = (clock - a[1]) / (b[1] - a[1])
+			t = t * t * (3 - 2 * t)
+			local out = {}
+			for k = 2, #a do
+				local x, y = a[k], b[k]
+				out[k] = if typeof(x) == "Color3" then x:Lerp(y, t) else x + (y - x) * t
+			end
+			return out
+		end
+	end
+	return LOOK[1]
+end
+Ambience.lookAt = lookAt
 local GRASS = {
 	[Enum.Material.Grass] = Terrain:GetMaterialColor(Enum.Material.Grass),
 	[Enum.Material.LeafyGrass] = Terrain:GetMaterialColor(Enum.Material.LeafyGrass),
@@ -147,19 +192,23 @@ local function step()
 
 	-- on Moonveil's own servers MoonveilSky drives the grade, bloom and rays, and the terrain keeps its painted slots
 	local moonveil = workspace:GetAttribute("MoonveilSky") == true
-	if grade and not moonveil then
-		grade.TintColor = DAY_TINT:Lerp(NIGHT_TINT, n)
-		grade.Saturation = lerp(0.12, 0.02, n)
-		grade.Contrast = lerp(0.06, 0.12, n)
+	local look = if moonveil then nil else lookAt(Lighting.ClockTime)
+	if grade and look then
+		grade.TintColor = look[2]
+		grade.Saturation = look[3]
+		grade.Contrast = look[4]
+		grade.Brightness = look[5]
 	end
-	if bloom and not moonveil then
-		-- night bloom stays on lamps and lanterns, not on a lit player's shirt (it was threshold 0.95, intensity 0.95)
-		bloom.Intensity = lerp(0.35, 0.7, n)
-		bloom.Threshold = lerp(1.7, 1.3, n)
-		bloom.Size = lerp(28, 36, n)
+	if bloom and look then
+		-- night bloom stays on lamps and lanterns, not on a lit player's shirt (threshold never under 1.3)
+		bloom.Intensity = look[6]
+		bloom.Threshold = look[7]
+		bloom.Size = look[8]
 	end
-	if rays and not moonveil then
-		rays.Intensity = lerp(0.06, 0, n)
+	if rays and look then
+		-- volumetric feel: long soft god rays when the sun is low, barely any at noon
+		rays.Intensity = look[9]
+		rays.Spread = look[10]
 	end
 	for mat, day in (if moonveil then {} else GRASS) do
 		Terrain:SetMaterialColor(mat, day:Lerp(NIGHT_GRASS, n * 0.55))
