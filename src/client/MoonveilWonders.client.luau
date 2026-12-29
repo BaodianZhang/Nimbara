@@ -630,10 +630,13 @@ RunService.Heartbeat:Connect(function(dt)
 	for light, rec in lanternLights do
 		if not light.Parent then
 			lanternLights[light] = nil
-		elseif light.Enabled and (rec.flame.Position - cam).Magnitude < 160 then
+		elseif frame % 2 == 0 and light.Enabled and (rec.flame.Position - cam).Magnitude < 160 then -- slow drift: every 2nd frame is plenty
 			local n = math.noise(t * 0.9, rec.seed)
 			light.Brightness = 0.85 + n * 0.18
-			local sm = rec.flame:FindFirstChildOfClass("SpecialMesh")
+			if rec.sm == nil then
+				rec.sm = rec.flame:FindFirstChildOfClass("SpecialMesh") or false
+			end
+			local sm = rec.sm
 			if sm then
 				local k = 1 + math.noise(t * 1.3, rec.seed + 7) * 0.08
 				sm.Scale = Vector3.new(0.68 / k, 1 * k, 0.68 / k)

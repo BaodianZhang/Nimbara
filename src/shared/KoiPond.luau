@@ -406,10 +406,11 @@ local function step(pond, dt: number, now: number, cam: Vector3, frame: number)
 	end
 	for _, k in pond.koi do
 		steer(pond, k, dt, now)
-		-- detail by distance: every frame close by, every 2nd mid-range, every 4th far
+		-- body bend by distance (2026-12-28 perf pass: per-vertex bending every frame cost ~5 ms): every 2nd
+		-- frame close by, every 4th mid-range, none far away; the swim position still moves every frame
 		local kd = (cam - k.pos).Magnitude
-		local every = if kd < 50 then 1 elseif kd < 110 then 2 else 4
-		pose(k, (frame + k.frame) % every ~= 0)
+		local every = if kd < 35 then 2 elseif kd < 80 then 4 else 0
+		pose(k, every == 0 or (frame + k.frame) % every ~= 0)
 	end
 end
 

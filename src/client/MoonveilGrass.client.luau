@@ -244,10 +244,16 @@ local function brush(root, dt, cam)
 	local speed = math.min(1, delta.Magnitude / math.max(dt * 16, .001))
 	table.insert(chars, {at, delta, speed})
 end
+local frameNo = 0
 RunService.RenderStepped:Connect(function(dt)
 	dt = math.min(dt, 1 / 20)
 	if #tufts==0 then return end
+	frameNo += 1
 	local t = os.clock()
+	-- detail by distance (2026-12-28 perf pass, this loop cost ~4 ms a frame): tufts close by move every frame,
+	-- mid-range every 2nd, far every 3rd; the Graphics setting shrinks the moving area
+	local animR = ANIM_R * math.clamp(Quality.scale(), 0.55, 1)
+	local animR2 = animR * animR
 	local cam = workspace.CurrentCamera and workspace.CurrentCamera.CFrame.Position
 	if not cam then return end
 	table.clear(chars)
@@ -277,10 +283,11 @@ RunService.RenderStepped:Connect(function(dt)
 	local lane=if hero and typeof(aim)=="Vector3" then aim-hero.Position else nil
 	local wx, wz = WIND.X, WIND.Z
 	local n = 0
-	for _, r in tufts do
+	for idx, r in tufts do
 		local pos = r[9]
 		local dc = pos - cam
-		if dc.X * dc.X + dc.Z * dc.Z > ANIM_R * ANIM_R then
+		local dd = dc.X * dc.X + dc.Z * dc.Z
+		if dd > animR2 then
 			if r[3] ~= 0 or r[4] ~= 0 or r[10] then
 				r[10]=nil
 				r[3],r[4] = 0,0
@@ -289,13 +296,19 @@ RunService.RenderStepped:Connect(function(dt)
 			end
 			continue
 		end
+		local every = if dd < 784 then 1 elseif dd < 2116 then 2 else 3
+		if every > 1 and (frameNo + idx) % every ~= 0 then
+			continue
+		end
+		local rdt = math.min(t - (r[11] or (t - dt)), 0.15)
+		r[11] = t
 		-- wind: a gust band travelling with the wind, plus flutter
 		local along = pos.X * wx + pos.Z * wz
 		local g = 0.5 + 0.5 * math.sin(t * 1.15 - along * 0.07)
 		g = g * g
 		local flutter = math.sin(t * 3.3 + r[7]) * 0.05 + math.sin(t * 5.1 + r[7] * 1.7) * 0.025
 		local windA = 0.07 + 0.26 * g + flutter
-		windA *= math.clamp((ANIM_R - math.sqrt(dc.X*dc.X+dc.Z*dc.Z))/12,0,1)
+		windA *= math.clamp((animR - math.sqrt(dd))/12,0,1)
 		local tx, tz = wx * windA, wz * windA
 		-- push: bend away from anyone close
 		local pushed = false
@@ -338,7 +351,7 @@ RunService.RenderStepped:Connect(function(dt)
 		end
 		-- spring toward the target lean: quick to be pushed, slow to recover
 		local rate = if pushed then 24 else 3.8
-		local a = 1 - math.exp(-rate * dt)
+		local a = 1 - math.exp(-rate * rdt)
 		r[3] += (tx - r[3]) * a
 		r[4] += (tz - r[4]) * a
 		-- lean about the root: rotate about the axis perpendicular to the lean direction
@@ -353,7 +366,7 @@ RunService.RenderStepped:Connect(function(dt)
 		end
 		if flatten>0 or r[10] then
 			local old=r[10] or 0
-			local pressure=old+(flatten-old)*(1-math.exp(-dt*(if flatten>old then 7 else 3)))
+			local pressure=old+(flatten-old)*(1-math.exp(-rdt*(if flatten>old then 7 else 3)))
 			r[10]=if pressure>.002 then pressure else nil
 			cf-=Vector3.yAxis*pressure*math.min(r[8]*.76,.95)
 		end

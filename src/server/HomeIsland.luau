@@ -229,6 +229,58 @@ local function boxesFrom(m: Model, data, cf: CFrame, scale: number, material: En
 	end
 end
 
+-- one smooth round collider hugging the trunk: you slide round it instead of catching on the invisible square
+-- root boxes the bark data carries (the user hit "invisible objects" there, 2026-12-28)
+local function trunk(m: Model, data, cf: CFrame, scale: number)
+	local boxes = {}
+	for row in string.gmatch(data.boxes or "", "[^;]+") do
+		local n = {}
+		for x in string.gmatch(row, "[%-%d%.]+") do
+			n[#n + 1] = tonumber(x)
+		end
+		if #n >= 6 then
+			table.insert(boxes, n)
+		end
+	end
+	if #boxes == 0 then
+		return
+	end
+	local minY, maxY = math.huge, -math.huge
+	for _, n in boxes do
+		minY = math.min(minY, n[2] - n[5] / 2)
+		maxY = math.max(maxY, n[2] + n[5] / 2)
+	end
+	local cx, cz, w, k = 0, 0, 0, 0
+	for _, n in boxes do
+		if n[2] - n[5] / 2 - minY > 1.9 then -- above the root flare
+			cx += n[1]
+			cz += n[3]
+			w += math.min(n[4], n[6])
+			k += 1
+		end
+	end
+	if k == 0 then
+		for _, n in boxes do
+			cx += n[1]
+			cz += n[3]
+			w += math.min(n[4], n[6])
+			k += 1
+		end
+	end
+	local width = math.clamp(w / k * scale * 1.1, 1.2, 7)
+	local h = math.max(6, (maxY - minY) * scale)
+	local c = Instance.new("Part")
+	c.Name = "Collision"
+	c.Shape = Enum.PartType.Cylinder
+	c.Anchored, c.CanCollide, c.CanQuery, c.CanTouch = true, true, true, false
+	c.Transparency = 1
+	c.CastShadow = false
+	c.Material = Enum.Material.Wood
+	c.Size = Vector3.new(h, width, width)
+	c.CFrame = cf * CFrame.new(cx / k * scale, minY * scale + h / 2, cz / k * scale) * CFrame.Angles(0, 0, math.rad(90))
+	c.Parent = m
+end
+
 local function treeParts(mesh: string): string
 	local parts = { "Bark", "Crown" }
 	for k = 1, 6 do
@@ -250,7 +302,7 @@ local function tree(parent: Instance, name: string, foot: Vector3, mesh: string,
 	m:SetAttribute("TreeMesh", mesh)
 	local cf = CFrame.new(foot - Vector3.new(0, 0.4 * scale, 0)) * yawAt(foot)
 	marker(m, mesh, cf, scale, near or 340, 0.45, treeParts(mesh))
-	boxesFrom(m, bark, cf, scale, Enum.Material.Wood, 1.18)
+	trunk(m, bark, cf, scale)
 	m.Parent = parent
 	return m
 end
@@ -440,9 +492,7 @@ function H.dress(island, folder: Folder, free: (Vector3, number, boolean) -> boo
 		local foot = ground(p)
 		local cf = CFrame.new(foot - Vector3.new(0, 0.15, 0)) * yawAt(foot)
 		marker(m, mesh, cf, scale, 260, 1.2)
-		local hw = data.size.X * 0.36 * scale
-		local h = math.max(3.2, data.size.Y * 0.72 * scale)
-		box(m, cf * CFrame.new(0, h / 2 + 0.15, 0), Vector3.new(hw * 2, h, hw * 2), Enum.Material.Grass)
+		local hw = data.size.X * 0.36 * scale -- bushes are walk-through (the user's ask); hw only spaces them out
 		cellOf(m, p)
 		m.Parent = folder
 		table.insert(solids, { p, hw })
