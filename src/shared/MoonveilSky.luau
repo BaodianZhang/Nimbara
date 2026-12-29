@@ -13,10 +13,10 @@ local MoonveilSky = {}
 MoonveilSky.PERIOD = 24 * 60 -- seconds for dusk -> moonlight -> dusk
 
 local DUSK = {
-	ClockTime = 18.35,
+	ClockTime = 17.75, -- the sun just above the horizon: at 18.35 it had set, so no direct light, long shadows or god rays (lighting r37)
 	Brightness = 2.1,
 	Ambient = Color3.fromRGB(64, 66, 96),
-	OutdoorAmbient = Color3.fromRGB(150, 136, 146), -- warm rose shade, not violet: sakura stays pink, oaks stay green
+	OutdoorAmbient = Color3.fromRGB(146, 138, 142), -- soft rose shade, not violet: sakura stays pink, oaks stay green
 	ColorShift_Top = Color3.fromRGB(255, 206, 168),
 	ColorShift_Bottom = Color3.fromRGB(176, 150, 170),
 	EnvironmentDiffuseScale = 0.55,
@@ -128,7 +128,7 @@ function MoonveilSky.write(k: number, clientSide: boolean?)
 	Lighting.EnvironmentDiffuseScale = s.EnvironmentDiffuseScale
 	Lighting.EnvironmentSpecularScale = s.EnvironmentSpecularScale
 	Lighting.ExposureCompensation = s.ExposureCompensation
-	Lighting.ShadowSoftness = 0.38
+	Lighting.ShadowSoftness = 0.2 -- crisper dappled light under the canopy (lighting r39)
 	local atm = effect("Atmosphere")
 	if atm then
 		atm.Density, atm.Offset, atm.Color, atm.Decay, atm.Glare, atm.Haze =

@@ -314,8 +314,8 @@ end
 -- Cloud water: pale sky-blue, clear and calm. Roblox has no planar reflections, so the nearest thing is terrain
 -- water's own reflection: small slow waves keep the mirrored sky and trees crisp instead of broken up, and a little
 -- more see-through so pond floors, koi and lily stems still show (lighting pass, 2026-12-28).
-Terrain.WaterColor = Color3.fromRGB(150, 192, 230)
-Terrain.WaterTransparency = 0.3
+Terrain.WaterColor = Color3.fromRGB(66, 124, 166) -- a deeper blue base so mirrored sky, trees and lily pads read clearly (lighting r33)
+Terrain.WaterTransparency = 0.4
 Terrain.WaterReflectance = 0.8
 Terrain.WaterWaveSize = 0.18
 Terrain.WaterWaveSpeed = 6
@@ -534,11 +534,13 @@ local function buildFeatures(island)
 	local gPos = IslandService.groundAt(world(island, LAYOUT.gate))
 	local gate = Models.portal(f, CFrame.lookAt(gPos, Vector3.new(island.center.X, gPos.Y, island.center.Z)), Color3.fromRGB(255, 214, 140), "Sky Gate")
 	gate.Name = "SkyGate"
-	-- a pale sky-blue veil you can see through, instead of a gold sheet the bloom turned into a white blob (lighting r4)
+	-- a faint sky-blue veil you can see through; at 0.6 the bloom still turned it into a white blob (lighting r25)
 	for _, d in gate:GetDescendants() do
 		if d:IsA("BasePart") and d.Material == Enum.Material.Neon and d.Transparency > 0.2 then
-			d.Color = Color3.fromRGB(170, 218, 255)
-			d.Transparency = 0.6
+			d.Color = Color3.fromRGB(110, 170, 255)
+			d.Transparency = 0.82
+		elseif d.Name == "Keystone" then
+			d.Color = Color3.fromRGB(214, 168, 96) -- soft gold, so the bloom doesn't blow it out
 		end
 	end
 	local gp = prompt(gate.PrimaryPart, "Travel", "Sky Gate", 0, "IslandGate")

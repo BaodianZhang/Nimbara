@@ -24,12 +24,12 @@ local SKY_KEYS = {
 	{ 5.8, rgb(214, 160, 196), rgb(112, 104, 176), 1.9, 0.5, 0.38, rgb(255, 190, 214), rgb(140, 120, 150), rgb(255, 170, 170) },
 	{ 7, rgb(255, 214, 190), rgb(150, 176, 226), 1.7, 0.6, 0.34, rgb(255, 236, 228), rgb(150, 146, 160), rgb(255, 212, 180) },
 	-- day: a cooler sky-blue fill in the shade and a softer warm sun, so grass reads green, not lime (r7)
-	{ 9, rgb(196, 236, 244), rgb(104, 170, 230), 1.4, 0.35, 0.3, rgb(255, 255, 255), rgb(140, 152, 180), rgb(255, 240, 222) },
-	{ 15, rgb(190, 234, 246), rgb(96, 164, 228), 1.4, 0.35, 0.3, rgb(255, 255, 255), rgb(140, 152, 180), rgb(255, 240, 222) },
+	{ 9, rgb(196, 236, 244), rgb(104, 170, 230), 1.1, 0.35, 0.3, rgb(255, 255, 255), rgb(116, 130, 168), rgb(255, 232, 200) }, -- warm sun, cool shade (about 7:3), clear blue distance
+	{ 15, rgb(190, 234, 246), rgb(96, 164, 228), 1.1, 0.35, 0.3, rgb(255, 255, 255), rgb(116, 130, 168), rgb(255, 232, 200) },
 	{ 16.8, rgb(255, 222, 168), rgb(128, 160, 216), 1.7, 0.7, 0.33, rgb(255, 238, 210), rgb(150, 140, 140), rgb(255, 204, 150) },
 	-- sunset: a gold horizon under a violet sky (not one red wash), lavender shade instead of brown (r5-r6)
-	{ 17.9, rgb(255, 184, 140), rgb(118, 110, 196), 1.5, 0.9, 0.31, rgb(255, 196, 186), rgb(164, 144, 182), rgb(255, 170, 120) },
-	{ 18.8, rgb(214, 132, 170), rgb(74, 66, 146), 1.6, 0.5, 0.33, rgb(220, 150, 190), rgb(128, 116, 168), rgb(210, 120, 150) },
+	{ 17.9, rgb(255, 184, 140), rgb(118, 110, 196), 1.5, 0.9, 0.31, rgb(255, 196, 186), rgb(196, 172, 200), rgb(255, 170, 120) },
+	{ 18.8, rgb(214, 132, 170), rgb(74, 66, 146), 1.6, 0.5, 0.33, rgb(220, 150, 190), rgb(150, 138, 184), rgb(210, 120, 150) },
 	{ 20, rgb(76, 88, 152), rgb(32, 40, 94), 1.3, 0, 0.34, rgb(130, 136, 186), rgb(104, 118, 176), rgb(120, 140, 200) },
 	{ 24, rgb(72, 90, 150), rgb(30, 40, 92), 1.2, 0, 0.34, rgb(126, 138, 184), rgb(104, 120, 178), rgb(120, 140, 200) },
 }
@@ -83,6 +83,7 @@ function DaySky.write(t: number)
 	end
 	local k = skyAt(clock)
 	Lighting.OutdoorAmbient = k[8]
+	Lighting.ShadowSoftness = 0.2 -- soft but defined shadow edges, the anime look
 	Lighting.ColorShift_Top = k[9]
 	-- a softer sun than it was (peak 2.15, was 2.6), no extra exposure and little shine on skin and clothes, so a
 	-- player standing in daylight never reads blown out (tools/LightAudit.luau, 2026-12-28)
